@@ -6,7 +6,7 @@ import { parse } from "yaml";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
-/** Why each `pnpm.auditConfig.ignoreGhsas` id is accepted: the recorded disposition advisory-tracking.yml's listing stops naming it for. */
+/** Records why each `auditConfig.ignoreGhsas` entry in `pnpm-workspace.yaml` is accepted. */
 const REASONS: Record<string, string> = {};
 
 it("records exactly one non-blank reason per accepted advisory id", async () => {
