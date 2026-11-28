@@ -369,6 +369,13 @@ package files untouched. Existing deployments must first complete section 10's
 one-time dependency migration: an unchanged install does not replace old
 hardlinks. The service's permissions inside the deployment tree stay as they are.
 
+A package script (`pnpm db:migrate`, `pnpm build`, `pnpm release:switch` and the
+rest) never installs. `pnpm-workspace.yaml` sets `verifyDepsBeforeRun: error`, so
+in a tree whose `node_modules` is behind its `package.json` or `pnpm-lock.yaml`
+the script refuses with `ERR_PNPM_VERIFY_DEPS_BEFORE_RUN` before running
+anything, and leaves `node_modules` and `pnpm-lock.yaml` as they were. Run the
+documented copy install first, then the script.
+
 `next start` writes inside `.next/cache` — the image optimizer's output and the
 `.previewinfo` and `.rscinfo` files — and that directory is the only one the
 unit makes writable. The cache lives inside the new release. Create it and
