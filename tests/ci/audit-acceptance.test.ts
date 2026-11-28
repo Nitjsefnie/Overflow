@@ -2,12 +2,12 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { parse } from "yaml";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-
 it("records exactly the accepted advisory ids, scoped to the audited picomatch", async () => {
   const [workspace, lock] = await Promise.all(["pnpm-workspace.yaml", "pnpm-lock.yaml"].map((file) => readFile(resolve(root, file), "utf8")));
-  const ids = [...workspace.matchAll(/^    - (GHSA-[\w-]+)$/gm)].map((match) => match[1]);
+  const ids = (parse(workspace) as { auditConfig: { ignoreGhsas: string[] } }).auditConfig.ignoreGhsas;
   expect([ids, new Set(lock.match(/picomatch@\d+\.\d+\.\d+/g))]).toStrictEqual([["GHSA-fc5q-39xc-vjpf"], new Set(["picomatch@4.0.7"])]);
 });
 
@@ -17,7 +17,7 @@ const REASONS: Record<string, string> = {
 };
 
 it("records exactly one non-blank reason per accepted advisory id", async () => {
-  const ids = [...(await readFile(resolve(root, "pnpm-workspace.yaml"), "utf8")).matchAll(/^    - (GHSA-[\w-]+)$/gm)].map((match) => match[1]);
+  const ids = (parse(await readFile(resolve(root, "pnpm-workspace.yaml"), "utf8")) as { auditConfig: { ignoreGhsas: string[] } }).auditConfig.ignoreGhsas;
   expect([[...ids].sort(), Object.values(REASONS).filter((reason) => reason.trim() === "")]).toStrictEqual([Object.keys(REASONS).sort(), []]);
 });
 
