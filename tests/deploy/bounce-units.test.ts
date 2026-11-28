@@ -243,10 +243,7 @@ describe("Overflow bounce service unit", () => {
   });
 
   it("runs the bounce watcher script through /bin/sh with no arguments", () => {
-    expect(only("Service", "ExecStart").words).toEqual([
-      "/bin/sh",
-      "/srv/overflow/scripts/overflow-bounce.sh",
-    ]);
+    expect(only("Service", "ExecStart").words).toEqual(["/bin/sh", "/srv/overflow/scripts/overflow-bounce.sh"]);
   });
 
   it("keeps the offset in a state directory, not the canary's runtime directory", () => {
@@ -322,23 +319,14 @@ function parseTimer(source: string): TimerEntry[] {
       );
     }
 
-    entries.push({
-      line: number,
-      section,
-      key: assignment[1]!,
-      value: assignment[2]!,
-    });
+    entries.push({ line: number, section, key: assignment[1]!, value: assignment[2]! });
   });
 
   return entries;
 }
 
 const REVIEWED_TIMER_UNIT_KEYS: ReadonlySet<string> = new Set(["Description"]);
-const REVIEWED_TIMER_TIMER_KEYS: ReadonlySet<string> = new Set([
-  "OnCalendar",
-  "Persistent",
-  "Unit",
-]);
+const REVIEWED_TIMER_TIMER_KEYS: ReadonlySet<string> = new Set(["OnCalendar", "Persistent", "Unit"]);
 const REVIEWED_TIMER_INSTALL_KEYS: ReadonlySet<string> = new Set(["WantedBy"]);
 
 const REVIEWED_TIMER_KEYS: ReadonlyMap<TimerSection, ReadonlySet<string>> = new Map([
@@ -349,18 +337,8 @@ const REVIEWED_TIMER_KEYS: ReadonlyMap<TimerSection, ReadonlySet<string>> = new 
 
 const requiredTimerValues: ReadonlyMap<TimerSection, ReadonlyArray<readonly [string, string]>> =
   new Map([
-    [
-      "Unit",
-      [["Description", "Check every 15 minutes for failed deliveries of Overflow alert and canary mail"]],
-    ],
-    [
-      "Timer",
-      [
-        ["OnCalendar", "*-*-* *:00/15:00 UTC"],
-        ["Persistent", "true"],
-        ["Unit", "overflow-bounce.service"],
-      ],
-    ],
+    ["Unit", [["Description", "Check every 15 minutes for failed deliveries of Overflow alert and canary mail"]]],
+    ["Timer", [["OnCalendar", "*-*-* *:00/15:00 UTC"], ["Persistent", "true"], ["Unit", "overflow-bounce.service"]]],
     ["Install", [["WantedBy", "timers.target"]]],
   ]);
 
@@ -382,11 +360,7 @@ describe("Overflow bounce timer unit", () => {
 
   it("parses as exactly the three sections the guard models", () => {
     expect(() => parseTimer(source)).not.toThrow();
-    expect([...new Set(entries().map((entry) => entry.section))].sort()).toEqual([
-      "Install",
-      "Timer",
-      "Unit",
-    ]);
+    expect([...new Set(entries().map((entry) => entry.section))].sort()).toEqual(["Install", "Timer", "Unit"]);
   });
 
   it.each(TIMER_SECTIONS)(

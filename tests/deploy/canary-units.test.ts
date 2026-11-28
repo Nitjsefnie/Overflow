@@ -229,10 +229,7 @@ describe("Overflow canary service unit", () => {
   });
 
   it("runs the canary script through /bin/sh with no arguments", () => {
-    expect(only("Service", "ExecStart").words).toEqual([
-      "/bin/sh",
-      "/srv/overflow/scripts/overflow-canary.sh",
-    ]);
+    expect(only("Service", "ExecStart").words).toEqual(["/bin/sh", "/srv/overflow/scripts/overflow-canary.sh"]);
   });
 
   it("grants the exim mainlog read by group alone, so the empty bounding set still holds", () => {
@@ -309,12 +306,7 @@ function parseTimer(source: string): TimerEntry[] {
       );
     }
 
-    entries.push({
-      line: number,
-      section,
-      key: assignment[1]!,
-      value: assignment[2]!,
-    });
+    entries.push({ line: number, section, key: assignment[1]!, value: assignment[2]! });
   });
 
   return entries;
@@ -324,11 +316,7 @@ function parseTimer(source: string): TimerEntry[] {
 const BACKUP_CALENDAR = "*-*-* 01:30:00 UTC";
 
 const REVIEWED_TIMER_UNIT_KEYS: ReadonlySet<string> = new Set(["Description"]);
-const REVIEWED_TIMER_TIMER_KEYS: ReadonlySet<string> = new Set([
-  "OnCalendar",
-  "Persistent",
-  "Unit",
-]);
+const REVIEWED_TIMER_TIMER_KEYS: ReadonlySet<string> = new Set(["OnCalendar", "Persistent", "Unit"]);
 const REVIEWED_TIMER_INSTALL_KEYS: ReadonlySet<string> = new Set(["WantedBy"]);
 
 const REVIEWED_TIMER_KEYS: ReadonlyMap<TimerSection, ReadonlySet<string>> = new Map([
@@ -340,14 +328,7 @@ const REVIEWED_TIMER_KEYS: ReadonlyMap<TimerSection, ReadonlySet<string>> = new 
 const requiredTimerValues: ReadonlyMap<TimerSection, ReadonlyArray<readonly [string, string]>> =
   new Map([
     ["Unit", [["Description", "Daily check that the Overflow failure-alert path delivers"]]],
-    [
-      "Timer",
-      [
-        ["OnCalendar", "*-*-* 03:20:00 UTC"],
-        ["Persistent", "true"],
-        ["Unit", "overflow-canary.service"],
-      ],
-    ],
+    ["Timer", [["OnCalendar", "*-*-* 03:20:00 UTC"], ["Persistent", "true"], ["Unit", "overflow-canary.service"]]],
     ["Install", [["WantedBy", "timers.target"]]],
   ]);
 
@@ -369,11 +350,7 @@ describe("Overflow canary timer unit", () => {
 
   it("parses as exactly the three sections the guard models", () => {
     expect(() => parseTimer(source)).not.toThrow();
-    expect([...new Set(entries().map((entry) => entry.section))].sort()).toEqual([
-      "Install",
-      "Timer",
-      "Unit",
-    ]);
+    expect([...new Set(entries().map((entry) => entry.section))].sort()).toEqual(["Install", "Timer", "Unit"]);
   });
 
   it.each(TIMER_SECTIONS)(
