@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,14 +34,15 @@ it.each([
     expect(installed.status, installed.stdout).toBe(0);
   }
   for (const file of arriving) await copyFile(path.join(tree, "later", file), path.join(tree, "earlier", file));
+  const modules = path.join(tree, "earlier/node_modules");
+  const read = async (entry: string) => [entry, (await lstat(path.join(modules, entry))).isFile() ? await readFile(path.join(modules, entry), "latin1") : null];
   const state = async () => ({
-    modules: (await readdir(path.join(tree, "earlier/node_modules"), { recursive: true })).sort(),
+    modules: await Promise.all((await readdir(modules, { recursive: true })).sort().map(read)),
     lockfile: await readFile(path.join(tree, "earlier/pnpm-lock.yaml"), "latin1"), // one character per byte
   });
   const before = await state();
 
   const run = pnpm("earlier", "run", "hello");
-
   const output = `${run.stdout}${run.stderr}`;
   expect({ ...(await state()), failed: run.status !== 0, refused: output.includes("ERR_PNPM_VERIFY_DEPS_BEFORE_RUN"), ran: run.stdout.split("\n").includes("SCRIPT RAN") }, output)
     .toEqual({ ...before, failed: true, refused: true, ran: false });
