@@ -72,7 +72,10 @@ jobs:
       - name: Install actionlint
         run: |
           tarball="actionlint_${OVERFLOW_ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl -fsSL --retry 3 -o "$tarball" \
+          curl --fail --silent --show-error --location \
+            --connect-timeout 10 --max-time 60 \
+            --retry 8 --retry-all-errors --retry-max-time 300 \
+            --output "$tarball" \
             "https://github.com/${OVERFLOW_ACTIONLINT_REPO}/releases/download/v${OVERFLOW_ACTIONLINT_VERSION}/${tarball}"
           echo "${OVERFLOW_ACTIONLINT_SHA256}  ${tarball}" | sha256sum -c -
           tar -xzf "$tarball" actionlint

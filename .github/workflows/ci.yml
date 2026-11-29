@@ -102,7 +102,7 @@ jobs:
     needs: [postgres-image, record-source]
     if: ${{ !cancelled() && needs.postgres-image.result == 'success' && (needs.postgres-image.outputs.records-only != 'true' || (needs.record-source.result == 'success' && needs.record-source.outputs.run-id == '')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
@@ -244,7 +244,7 @@ jobs:
     needs: [postgres-image, test, record-source]
     if: ${{ !cancelled() && (needs.postgres-image.outputs.records-only != 'true' || needs.record-source.result == 'success') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     environment: main-push
     permissions:
       contents: read
@@ -456,7 +456,10 @@ jobs:
       - name: Install ShellCheck
         run: |
           tarball="shellcheck-v${OVERFLOW_SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
-          curl -fsSL --retry 3 -o "$tarball" \
+          curl --fail --silent --show-error --location \
+            --connect-timeout 10 --max-time 60 \
+            --retry 8 --retry-all-errors --retry-max-time 300 \
+            --output "$tarball" \
             "https://github.com/${OVERFLOW_SHELLCHECK_REPO}/releases/download/v${OVERFLOW_SHELLCHECK_VERSION}/${tarball}"
           echo "${OVERFLOW_SHELLCHECK_SHA256}  ${tarball}" | sha256sum -c -
           tar -xJf "$tarball" --strip-components=1 "shellcheck-v${OVERFLOW_SHELLCHECK_VERSION}/shellcheck"

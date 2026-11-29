@@ -16,6 +16,17 @@ type Schedule = { interval: string; day?: string; time?: string; timezone?: stri
 // compared with a schedule's day directly.
 const CRON_DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
+const ACTIONLINT_INSTALL = `tarball="actionlint_\${OVERFLOW_ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+curl --fail --silent --show-error --location \\
+  --connect-timeout 10 --max-time 60 \\
+  --retry 8 --retry-all-errors --retry-max-time 300 \\
+  --output "$tarball" \\
+  "https://github.com/\${OVERFLOW_ACTIONLINT_REPO}/releases/download/v\${OVERFLOW_ACTIONLINT_VERSION}/\${tarball}"
+echo "\${OVERFLOW_ACTIONLINT_SHA256}  \${tarball}" | sha256sum -c -
+tar -xzf "$tarball" actionlint
+./actionlint --version
+`;
+
 type Workflow = {
   on: Record<
     string,
@@ -508,13 +519,7 @@ fi
         {},
         {
           name: "Install actionlint",
-          run: `tarball="actionlint_\${OVERFLOW_ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-curl -fsSL --retry 3 -o "$tarball" \\
-  "https://github.com/\${OVERFLOW_ACTIONLINT_REPO}/releases/download/v\${OVERFLOW_ACTIONLINT_VERSION}/\${tarball}"
-echo "\${OVERFLOW_ACTIONLINT_SHA256}  \${tarball}" | sha256sum -c -
-tar -xzf "$tarball" actionlint
-./actionlint --version
-`,
+          run: ACTIONLINT_INSTALL,
         },
         { name: "Install zizmor", id: "install_zizmor", run: "pip install --require-hashes -r .github/requirements-zizmor.txt\n" },
         {
@@ -573,13 +578,7 @@ git ls-tree -z --name-only refs/remotes/pr/head:.github/workflows/ |
         {},
         {
           name: "Install actionlint",
-          run: `tarball="actionlint_\${OVERFLOW_ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-curl -fsSL --retry 3 -o "$tarball" \\
-  "https://github.com/\${OVERFLOW_ACTIONLINT_REPO}/releases/download/v\${OVERFLOW_ACTIONLINT_VERSION}/\${tarball}"
-echo "\${OVERFLOW_ACTIONLINT_SHA256}  \${tarball}" | sha256sum -c -
-tar -xzf "$tarball" actionlint
-./actionlint --version
-`,
+          run: ACTIONLINT_INSTALL,
         },
         { name: "Install zizmor", id: "install_zizmor", run: "pip install --require-hashes -r .github/requirements-zizmor.txt\n" },
         {
