@@ -2567,6 +2567,9 @@
       "tests/deploy/unit-file.test.ts": [
         0.11
       ],
+      "tests/deploy/verify-deps-before-run.test.ts": [
+        0.79
+      ],
       "tests/deploy/webhook-upgrade-cli.test.ts": [
         4.94,
         3.63,
