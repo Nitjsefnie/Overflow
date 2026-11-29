@@ -241,13 +241,13 @@ describe("legal revision markers", () => {
     // for the same reason. Bumping a REVISION constant is a deliberate edit
     // of this file's expectation — that is what makes the bump reviewable: the
     // bump and the pin it trips arrive in the same diff.
-    expect(TERMS_REVISION.version).toBe("1.3");
+    expect(TERMS_REVISION.version).toBe("1.4");
     expect(ACCOUNT_DATA_REVISION.version).toBe("1.20");
     expect(RULES_REVISION.version).toBe("1.6");
   });
 
-  it("dates the balance-guarantee terms revision and the settlement-window rules revision from when they take effect", () => {
-    expect(TERMS_REVISION.effectiveDate).toBe("2026-10-23");
+  it("dates the agent-account terms revision and the settlement-window rules revision from when they take effect", () => {
+    expect(TERMS_REVISION.effectiveDate).toBe("2026-11-29");
     expect(RULES_REVISION.effectiveDate).toBe("2026-10-29");
   });
 });
