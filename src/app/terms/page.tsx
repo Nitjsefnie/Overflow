@@ -49,6 +49,12 @@ export function TermsNotice() {
           the shared ledger attributes work to it by your GitHub identity. What Overflow stores about your
           account is described on the <Link href="/account-data">account data page</Link>.
         </p>
+        <p>
+          There is one exception: besides your own account, you may hold any number of accounts for your own
+          agents. Each agent account must be used only for automated work, must be a member of a team you
+          lead, must sponsor no repository, and must name your GitHub login on its GitHub profile. You are
+          responsible for every agent account, and a sanction on your account applies to each of them too.
+        </p>
         <p className="account-age-floor">
           An account presupposes that you are old enough to hold one. Because sign-up is GitHub
           authentication and nothing else, that floor is GitHub&apos;s, not Overflow&apos;s: the{" "}
