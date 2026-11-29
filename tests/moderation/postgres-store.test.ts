@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { NextAuthConfig, Profile } from "next-auth";
 import type { Sql } from "postgres";
@@ -92,6 +93,33 @@ describe("PostgreSQL account moderation transitions", () => {
     `;
     expect(audits.count).toBe(0);
     expect(await targetState(targetId)).toEqual({ state: "ACTIVE", confirmedCount: 0 });
+  });
+
+  it("stores an audit on a sample window or on cited records, never both or neither, and freezes the citation", async () => {
+    const targetId = await insertUser("MEMBER");
+    const repositoryId = await insertRepository(targetId);
+    const records = [{ kind: "settlement", id: randomUUID() }];
+    const window = { sample_started_at: "2020-01-01T00:00:00Z", sample_ended_at: "2030-01-01T00:00:00Z", settled_sample_size: 10 };
+    const unwindowed = { sample_started_at: null, sample_ended_at: null, settled_sample_size: null };
+    const insertAudit = (row: Record<string, unknown>) => sql<{ id: string }[]>`
+      insert into calibration_audits ${sql({ account_id: targetId, reporter_id: targetId, rationale: "Evidence.", state: "DISMISSED",
+        cited_records: null, repository_id: null, ...row } as Record<string, never>)} returning id
+    `;
+    const cited = { ...unwindowed, cited_records: sql.json(records) };
+    await expect(insertAudit({ ...window, repository_id: repositoryId })).resolves.toHaveLength(1);
+    const [stored] = await insertAudit(cited);
+    for (const refused of [
+      { ...unwindowed }, { ...window, cited_records: sql.json(records) }, { ...cited, cited_records: sql.json([]) },
+      { ...cited, cited_records: sql.json({}) }, { ...cited, sample_started_at: window.sample_started_at },
+      { ...cited, sample_ended_at: window.sample_ended_at }, { ...cited, settled_sample_size: 10 },
+      { ...cited, repository_id: repositoryId }, { ...cited, cohort_definition: sql.json({ selfWorkPairs: [] }) },
+      { ...cited, cohort_statistics: sql.json({ selfWork: {} }) }, { ...window, sample_started_at: null },
+      { ...window, sample_ended_at: null }, { ...window, settled_sample_size: null },
+    ]) {
+      await expect(insertAudit(refused)).rejects.toMatchObject({ constraint_name: "calibration_audits_evidence_check" });
+    }
+    await expect(sql`update calibration_audits set cited_records = ${sql.json([...records, ...records])} where id = ${stored.id}`)
+      .rejects.toThrow("Calibration audit snapshot is immutable");
   });
 
   it("locks account and audit transitions, preserves evidence, and applies the account-level enforcement ladder", async () => {
