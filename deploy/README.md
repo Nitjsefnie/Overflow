@@ -374,8 +374,10 @@ hardlinks. The service's permissions inside the deployment tree stay as they are
 (`pnpm db:migrate`, `pnpm build`, `pnpm release:switch` and the rest) refuses with
 `ERR_PNPM_VERIFY_DEPS_BEFORE_RUN` before running anything, and leaves
 `node_modules` and `pnpm-lock.yaml` as they were. An exported
-`pnpm_config_verify_deps_before_run` overrides that setting, so leave it unset.
-Run the documented copy install first, then the script.
+`pnpm_config_verify_deps_before_run` (lower- or upper-case) or a
+`--config.verify-deps-before-run` flag overrides that setting, so set neither;
+a user or project `.npmrc` and pnpm's global `config.yaml` do not. Run the
+documented copy install first, then the script.
 
 `next start` writes inside `.next/cache` — the image optimizer's output and the
 `.previewinfo` and `.rscinfo` files — and that directory is the only one the
