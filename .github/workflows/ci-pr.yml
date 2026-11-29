@@ -235,10 +235,9 @@ jobs:
         run: node "${GITHUB_WORKSPACE}/scripts/check-legal-revisions.ts" "${OVERFLOW_MERGE_SHA:?}^1" "${OVERFLOW_MERGE_SHA}"
 
       # CONTRIBUTING.md allows a workflow's name as a scope only with type
-      # ci. This belongs in the already-required verify job: a new job would
-      # be a new required status context. The base checkout's script judges
-      # the merge tree's outgoing range against freshly fetched main, and
-      # derives the workflow-name set from the merge tree's workflows.
+      # ci. In the required verify job, as a new job is a new required
+      # context. Not Nitjsefnie-Actions/commit-scopes: its --root is the base
+      # checkout, so it would judge main; this takes the merge tree's range.
       - name: Refuse a commit whose scope names a workflow outside the ci type
         if: ${{ steps.pr.outputs.superseded != 'true' }}
         env:

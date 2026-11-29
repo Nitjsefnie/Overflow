@@ -155,7 +155,7 @@ describe.each(LEGS)("$file", ({ file, pr }) => {
 
   it("bounds the history scan's runtime", () => {
     // A hung full-history scan must release its runner within a bounded time.
-    expect(scan["timeout-minutes"]).toBe(15);
+    expect(scan["timeout-minutes"]).toBe(10);
   });
 
   it("checks out the repository before scanning its history", () => {
