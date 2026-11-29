@@ -199,7 +199,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       # Each event must have a comparison path; otherwise a new trigger could
       # produce a green job that ran only setup-node.
