@@ -31,7 +31,7 @@ it.each([
   }
   for (const [cwd, ...args] of [["earlier", "install"], ["later", "install", "--lockfile-only"]]) {
     const installed = pnpm(cwd, ...args);
-    expect(installed.status, installed.stdout).toBe(0);
+    expect(installed.status, `${installed.stdout}${installed.stderr}`).toBe(0);
   }
   for (const file of arriving) await copyFile(path.join(tree, "later", file), path.join(tree, "earlier", file));
   const modules = path.join(tree, "earlier/node_modules");
