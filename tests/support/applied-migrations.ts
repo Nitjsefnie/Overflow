@@ -103,4 +103,5 @@ export const appliedMigrationNames: readonly string[] = [
   "096_drop_sweep_pass_walk_cursor.sql",
   "097_team_accounts.sql",
   "098_reconciliation_open_listing.sql",
+  "099_cited_evidence_audits.sql",
 ];
