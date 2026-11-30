@@ -7,8 +7,7 @@ overrides:
   'readdir-glob>minimatch': 11.0.4
   'archiver-utils>glob': 14.0.3
 auditConfig:
-  ignoreGhsas:
-    - GHSA-fc5q-39xc-vjpf
+  ignoreGhsas: []
 allowBuilds:
   cpu-features: false
   protobufjs: false
