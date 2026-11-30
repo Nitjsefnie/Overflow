@@ -94,8 +94,7 @@ async function seedHandScenario(): Promise<HandSeeded> {
   const [sponsor] = await sql<{ id: string; github_user_id: string }[]>`
     insert into users (github_user_id, github_login, encrypted_oauth_token)
     values (${9_200_000 + seed}, ${`sponsor-${seed}`},
-            ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY,
-              credentialBinding.userOAuthToken(9_200_000 + seed)), "utf8")})
+            ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY, credentialBinding.userOAuthToken(9_200_000 + seed)), "utf8")})
     returning id, github_user_id
   `;
   const [member] = await sql<{ id: string; github_user_id: string }[]>`
@@ -363,10 +362,8 @@ describe("data-subject export", () => {
       const serialized = JSON.stringify(section.rows);
       expect(serialized, `section ${section.table} carries no member row`).not.toContain(seed.member.id);
       expect(serialized, `section ${section.table} carries no member issue`).not.toContain(seed.memberIssue.id);
-      expect(serialized, `section ${section.table} carries no member pull request`)
-        .not.toContain(seed.memberPullRequest.id);
-      expect(serialized, `section ${section.table} carries no member settlement`)
-        .not.toContain(seed.memberSettlement.id);
+      expect(serialized, `section ${section.table} carries no member pull request`).not.toContain(seed.memberPullRequest.id);
+      expect(serialized, `section ${section.table} carries no member settlement`).not.toContain(seed.memberSettlement.id);
     }
   });
 
@@ -686,8 +683,7 @@ describe("suppression at the reconciliation import", () => {
     const [sponsor] = await sql<{ id: string; github_login: string }[]>`
       insert into users (github_user_id, github_login, encrypted_oauth_token)
       values (${sponsorGitHubId}, ${`sponsor-${seedNumber}`},
-              ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY,
-                credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
+              ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY, credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
       returning id, github_login
     `;
     const [member] = await sql<{ id: string }[]>`
@@ -770,8 +766,7 @@ describe("suppression at the reconciliation import", () => {
         where issues.repository_id = ${repositoryId} and issues.github_issue_id = ${personIssueId}
       `;
     const payloadRow = () =>
-      sql<{ payload: { authorLogin: string | null; authorGitHubUserId: number | null;
-        comments: Array<{ authorLogin: string | null }> } }[]>`
+      sql<{ payload: { authorLogin: string | null; authorGitHubUserId: number | null; comments: Array<{ authorLogin: string | null }> } }[]>`
         select payload from repository_reconciliation_evidence_facts
         where repository_id = ${repositoryId} and kind = 'issue' and subject_key = ${String(personIssueId)}
       `;
@@ -940,8 +935,7 @@ describe("whole branch review regressions", () => {
     const [sponsor] = await sql<{ id: string; github_login: string }[]>`
       insert into users (github_user_id, github_login, encrypted_oauth_token)
       values (${sponsorGitHubId}, ${`sponsor-${seedNumber}`},
-              ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY,
-                credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
+              ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY, credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
       returning id, github_login
     `;
     await sql<{ id: string }[]>`
@@ -1031,8 +1025,7 @@ describe("whole branch review regressions", () => {
     const [sponsor] = await sql<{ id: string; github_login: string }[]>`
       insert into users (github_user_id, github_login, encrypted_oauth_token)
       values (${sponsorGitHubId}, ${`sponsor-${seedNumber}`},
-              ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY,
-                credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
+              ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY, credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
       returning id, github_login
     `;
     await sql<{ id: string }[]>`
@@ -1176,8 +1169,7 @@ describe("identity authority and access inventory", () => {
     const [sponsor] = await sql<{ id: string; github_login: string }[]>`
       insert into users (github_user_id, github_login, encrypted_oauth_token)
       values (${sponsorGitHubId}, ${`sponsor-${seedNumber}`},
-              ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY,
-                credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
+              ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY, credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
       returning id, github_login
     `;
     await sql<{ id: string }[]>`

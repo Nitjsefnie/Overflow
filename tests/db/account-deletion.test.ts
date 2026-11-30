@@ -425,10 +425,7 @@ describe("account deletion as pseudonymisation", () => {
   });
 
   it("case 7: an unknown account is reported and left alone", async () => {
-    expect(await deleteAccount(sql, 9_876_543_210, { confirm: true })).toStrictEqual({
-      kind: "UNKNOWN_ACCOUNT",
-      githubUserId: 9_876_543_210,
-    });
+    expect(await deleteAccount(sql, 9_876_543_210, { confirm: true })).toStrictEqual({ kind: "UNKNOWN_ACCOUNT", githubUserId: 9_876_543_210 });
   });
 
   it("case 8: exports the account before and after deletion without any secret material", async () => {
@@ -473,11 +470,7 @@ describe("account deletion as pseudonymisation", () => {
     const [storedForgeToken] = await sql<{ encrypted_token: Buffer }[]>`
       select encrypted_token from user_forge_identities where user_id = ${contributor.id}
     `;
-    const secretBytes = [
-      Buffer.from("github-oauth-token-bytes", "utf8"),
-      seed.apiTokenHash,
-      Buffer.from(storedForgeToken!.encrypted_token),
-    ];
+    const secretBytes = [Buffer.from("github-oauth-token-bytes", "utf8"), seed.apiTokenHash, Buffer.from(storedForgeToken!.encrypted_token)];
     for (const bytes of secretBytes) {
       expect(serialized).not.toContain(bytes.toString("utf8"));
       expect(serialized.toLowerCase()).not.toContain(bytes.toString("hex"));
@@ -746,8 +739,7 @@ describe("account deletion as pseudonymisation", () => {
     expect(exported.forgeIdentities).toHaveLength(1);
     expect(exported.forgeIdentities[0]!.hasStoredToken).toBe(true);
     expect(exported.apiToken).not.toBeNull();
-    const [workMail] = await sql<{ created_at: Date; confirm_expires_at: Date; confirmed_at: Date; last_notified_at: Date;
-      last_digest_at: Date }[]>`
+    const [workMail] = await sql<{ created_at: Date; confirm_expires_at: Date; confirmed_at: Date; last_notified_at: Date; last_digest_at: Date }[]>`
       select created_at, confirm_expires_at, confirmed_at, last_notified_at, last_digest_at
       from contributor_work_mail_subscriptions where user_id = ${exporter.id}
     `;

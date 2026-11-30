@@ -50,15 +50,9 @@ function follows(earlier: Element, later: Element): boolean {
 // without matching its or its introduction's wording.
 function keptList(section: Element): Element {
   const lists = Array.from(section.querySelectorAll("ul"));
-  expect(
-    lists,
-    "the section renders two lists: what it stores, then how long it is kept",
-  ).toHaveLength(2);
+  expect(lists, "the section renders two lists: what it stores, then how long it is kept").toHaveLength(2);
   const kept = lists[1]!;
-  expect(
-    kept.previousElementSibling?.tagName,
-    "the kept list is introduced by a paragraph",
-  ).toBe("P");
+  expect(kept.previousElementSibling?.tagName, "the kept list is introduced by a paragraph").toBe("P");
   return kept;
 }
 
@@ -284,22 +278,13 @@ describe("account-data notice page", () => {
     expect(removesList, "the deletion section's first list holds what deletion removes").toBeDefined();
     expect(keepsList, "the deletion section's second list holds what deletion keeps").toBeDefined();
     expect(afterwardsList, "the deletion section's third list holds what happens afterwards").toBeDefined();
-    expect(
-      preconditionsList,
-      "the deletion section's fourth list holds the preconditions and limits",
-    ).toBeDefined();
+    expect(preconditionsList, "the deletion section's fourth list holds the preconditions and limits").toBeDefined();
     for (const list of [removesList!, keepsList!, afterwardsList!, preconditionsList!]) {
-      expect(
-        list.previousElementSibling?.tagName,
-        "each of the deletion section's lists is introduced by a paragraph",
-      ).toBe("P");
+      expect(list.previousElementSibling?.tagName, "each of the deletion section's lists is introduced by a paragraph").toBe("P");
     }
     expect(follows(removesList!, keepsList!), "the keeps list follows the removes list").toBe(true);
     expect(follows(keepsList!, afterwardsList!), "the afterwards list follows the keeps list").toBe(true);
-    expect(
-      follows(afterwardsList!, preconditionsList!),
-      "the preconditions list follows the afterwards list",
-    ).toBe(true);
+    expect(follows(afterwardsList!, preconditionsList!), "the preconditions list follows the afterwards list").toBe(true);
 
     const keepsItems = Array.from(keepsList!.querySelectorAll("li"));
     expect(
@@ -322,10 +307,7 @@ describe("account-data notice page", () => {
     expect(controller, "the controller section exists").not.toBeNull();
     expect(controller).toHaveAttribute("aria-labelledby", "account-data-controller-heading");
     expect(controller!.querySelector("h2")).not.toBeNull();
-    expect(
-      sections[0],
-      "the controller section is the first surface after the page heading",
-    ).toBe(controller);
+    expect(sections[0], "the controller section is the first surface after the page heading").toBe(controller);
     expect(
       controller!.querySelector('a[href="https://github.com/Nitjsefnie/Overflow/issues"]'),
       "the controller section names the public issue tracker",
@@ -493,13 +475,7 @@ describe("account-data notice page", () => {
     const recipients = sectionLabelledBy("account-data-recipients-heading");
     const text = recipients.textContent ?? "";
 
-    for (const recipient of [
-      /Cloudflare, Inc\./i,
-      /GitHub, Inc\./i,
-      /GitLab,\s+Inc\./i,
-      /Google LLC/i,
-      /Discord Inc\./i,
-    ]) {
+    for (const recipient of [/Cloudflare, Inc\./i, /GitHub, Inc\./i, /GitLab,\s+Inc\./i, /Google LLC/i, /Discord Inc\./i]) {
       expect(text, "each US recipient is named in the section").toMatch(recipient);
     }
     expect(text, "the active DPF List statement names its source and check date").toMatch(
@@ -541,15 +517,9 @@ describe("account-data notice page", () => {
     const lists = Array.from(retention.querySelectorAll("ul"));
     expect(lists, "the retention section renders one list").toHaveLength(1);
     const items = Array.from(lists[0]!.querySelectorAll("li"));
-    expect(
-      items,
-      "the retention list holds eleven items, the privileged-action export among them tenth",
-    ).toHaveLength(11);
+    expect(items, "the retention list holds eleven items, the privileged-action export among them tenth").toHaveLength(11);
     const [backupsItem, exportItem, nightlyCopyItem] = items.slice(8, 11);
-    expect(
-      follows(backupsItem!, exportItem!),
-      "the export item follows the daily-backups item",
-    ).toBe(true);
+    expect(follows(backupsItem!, exportItem!), "the export item follows the daily-backups item").toBe(true);
     expect(
       follows(exportItem!, nightlyCopyItem!),
       "the nightly-copy item follows the export item",

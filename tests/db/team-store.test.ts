@@ -158,8 +158,7 @@ describe("membership and distribution history", () => {
     await expect(sql`update team_memberships set left_at = now(), team_id = ${teamId}, joined_at = joined_at + interval '1 second'
       where user_id = ${member.id}`).rejects.toMatchObject(refusal);
     await sql`update team_memberships set left_at = now() where user_id = ${member.id}`;
-    await expect(sql`update team_memberships set left_at = now() + interval '1 day' where user_id = ${member.id}`)
-      .rejects.toMatchObject(refusal);
+    await expect(sql`update team_memberships set left_at = now() + interval '1 day' where user_id = ${member.id}`).rejects.toMatchObject(refusal);
     await expect(sql`update team_memberships set left_at = null where user_id = ${member.id}`).rejects.toMatchObject(refusal);
   });
 
