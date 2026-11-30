@@ -101,7 +101,7 @@ function parseAccountCommand(argumentsList: readonly string[]): ParsedCommand | 
       }
       login = value.trim();
     } else if (argument === "--confirm") {
-      if (command === "export" || command === "export-forge" || confirm) {
+      if ((command !== "delete" && command !== "remove-forge" && command !== "unregister" && command !== "distribute-team") || confirm) {
         return null;
       }
       confirm = true;
