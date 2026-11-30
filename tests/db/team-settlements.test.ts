@@ -590,7 +590,9 @@ describe("a credit for work merged during a membership, settled after the operat
     } else {
       const view = await deletedLeadView(teamId, lead, 6, ...release ? [member] : []);
       expect(await listed()).toEqual([view]);
+      const [before] = await stateOf(teamId, lead);
       expect(await distributeDeletedLeadTeam(sql, teamId, { allocation }, true)).toEqual({ kind: "DISTRIBUTED", team: view, distributions: allocation });
+      expect(await stateOf(teamId, lead), "ends no membership, hands over no leadership").toMatchObject([{ memberships: before!.memberships, lead: lead.id }]);
     }
     expect(await balancesOf(sql, teamId, author.id)).toEqual([0, 6]);
     expect(await listed()).toEqual([]);
