@@ -302,6 +302,18 @@ describe("account controls panel", () => {
     expect(screen.getByRole("button", { name: "Delete account" })).toBeEnabled();
   });
 
+  it("links the blocking team to its page when deletion is team-lead-blocked", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: {
+      code: "TEAM_LEAD_BLOCKED", message: "route-message-sentinel", team: { id: "team-id", name: "The Tide" },
+    } }, { status: 409 })));
+    render(<AccountControlsPanel reauthenticateAction={vi.fn(async () => {})} />);
+    typedConfirmation();
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("route-message-sentinel");
+    expect(within(screen.getByRole("region", { name: "Your account data" })).getByRole("link", { name: "The Tide" })).toHaveAttribute("href", "/team");
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it("allows only one in-flight delete request and re-arms after the outcome", async () => {
     let resolveDeletion!: (response: Response) => void;
     const deletion = new Promise<Response>((resolve) => { resolveDeletion = resolve; });

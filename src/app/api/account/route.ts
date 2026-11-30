@@ -98,6 +98,10 @@ export function createAccountDeleteHandler(dependencies: AccountDeleteRouteDepen
         return errorResponse(409, "SPONSOR_BLOCKED", "Unregister your sponsored repositories before deleting your account.", {
           extra: { repositories: outcome.repositories },
         });
+      case "TEAM_LEAD_BLOCKED":
+        return errorResponse(409, "TEAM_LEAD_BLOCKED", "Remove your team's other members and distribute its balance before deleting your account.", {
+          extra: { team: outcome.team },
+        });
       case "UNKNOWN_ACCOUNT":
         return errorResponse(403, "FORBIDDEN", "A member account is required.");
       case "PLANNED":

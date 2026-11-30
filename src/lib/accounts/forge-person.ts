@@ -1,7 +1,7 @@
 import type { ParameterOrJSON } from "postgres";
 import type { SqlClient, TransactionClient } from "@/lib/db/types";
 import { normalizeInstanceUrl } from "@/lib/forge/identities";
-import { DELETED_ACCOUNT_LOGIN, scrubLinkedForgeIdentities } from "@/lib/accounts/deletion";
+import { DELETED_ACCOUNT_LOGIN, lockBlockingLedTeams, scrubLinkedForgeIdentities, type BlockingTeam } from "@/lib/accounts/deletion";
 import { countAllWorkMailData, deleteAllWorkMailData } from "@/lib/accounts/work-mail-store";
 import { repositoryLockNamespace } from "@/lib/fold/postgres-store";
 import { waitForRepositoryLockRetry } from "@/lib/fold/repository-lock-retry";
@@ -452,6 +452,7 @@ export type ForgePersonBlockedRegistration = {
 
 export type ForgePersonRemovalOutcome =
   | { kind: "SPONSOR_BLOCKED"; provider: string; instanceUrl: string; forgeId: number; repositories: ForgePersonBlockedRegistration[] }
+  | { kind: "TEAM_LEAD_BLOCKED"; provider: string; instanceUrl: string; forgeId: number; teams: BlockingTeam[] }
   | { kind: "PLANNED"; provider: string; instanceUrl: string; forgeId: number; login: string | null; perStore: ForgePersonRemovalPerStore }
   | {
       kind: "REMOVED";
@@ -531,6 +532,8 @@ export async function removeForgePerson(
         })),
       };
     }
+    const teams = await lockBlockingLedTeams(tx, userIds);
+    if (teams.length > 0) return { kind: "TEAM_LEAD_BLOCKED", provider: request.provider, instanceUrl, forgeId: request.forgeId, teams };
 
     const logins = await resolveForgePersonLogins(tx, request.forgeId, request.provider, instanceUrl);
     if (request.login !== null && request.login !== undefined && request.login.trim().length > 0 &&
