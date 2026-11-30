@@ -34,20 +34,19 @@ export type BlockingTeam = { id: string; name: string };
  * or a positive balance; a negative balance blocks nothing, since no lead
  * action raises it, and it stays with the deleted account as a deleted
  * account's own negative balance does. An already-deleted lead blocks
- * nothing: no member can join its team any more. The led teams are locked
- * `for no key update`, the team store's lead lock, so a membership change or
- * distribution waiting on them re-reads the lead after the deletion commits;
- * then the account rows; then the teams again, since createTeam holds its
- * lead's row while it creates a team the first lock could not see. Teams come
- * first: a lead's self-distribution holds the team row, then key-shares the
- * lead's row. The read is its own statement, so it sees what those locks
- * waited out.
+ * nothing. The led teams are locked `for no key update`, the store's lead
+ * lock, so a lead action waiting on them re-reads the lead after the deletion
+ * commits; then the account rows, in the mode that waits out createTeam and
+ * the sign-in upsert but no key-share insert; then the teams again, as
+ * createTeam may have made one meanwhile. Teams come first: a lead's
+ * self-distribution holds the team row, then key-shares the lead's row. The
+ * read is its own statement, so it sees what those locks waited out.
  */
 export async function lockBlockingLedTeams(tx: TransactionClient, userIds: readonly string[]): Promise<BlockingTeam[]> {
   const leads = tx.array([...userIds]);
   const lockTeams = () => tx`select id from teams where lead_id = any(${leads}::uuid[]) order by id for no key update`;
   await lockTeams();
-  await tx`select id from users where id = any(${leads}::uuid[]) order by id for update`;
+  await tx`select id from users where id = any(${leads}::uuid[]) order by id for no key update`;
   await lockTeams();
   const teams = await tx<BlockingTeam[]>`
     select teams.id, teams.name from teams
