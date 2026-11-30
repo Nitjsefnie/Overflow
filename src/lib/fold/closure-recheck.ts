@@ -2,7 +2,7 @@ import type { GitHubSubject } from "@/lib/github/types";
 
 export const CLOSURE_RECHECK_LIMIT = 50;
 
-// The ids after the cursor first, then from the lowest: N candidates are all read within ceil(N / limit) re-checks.
+// After the cursor, then wrapping: N candidates take ceil(N / limit) re-checks.
 export function closureRecheck(candidates: readonly GitHubSubject[], cursor: number | null): { subjects: GitHubSubject[]; cursor: number | null } {
   const sorted = [...candidates].sort((left, right) => left.id - right.id);
   const after = sorted.findIndex(({ id }) => cursor === null || id > cursor);
