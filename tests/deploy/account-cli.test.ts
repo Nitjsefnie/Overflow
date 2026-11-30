@@ -321,36 +321,31 @@ describe("account CLI with PostgreSQL", () => {
     expect(JSON.parse(repeat.lines[0]!).alreadyDeleted).toBe(true);
   });
 
-  it("refuses a sponsor with an active registration, naming the repository", async () => {
-    const githubUserId = await seedUser("blocked-sponsor");
+  it.each([["delete", "SPONSOR_BLOCKED"], ["delete", "TEAM_LEAD_BLOCKED"], ["remove-forge", "TEAM_LEAD_BLOCKED"]])("%s refuses with %s, naming what blocks it", async (command, kind) => {
+    const login = `blocked-${command}-${kind}`;
+    const githubUserId = await seedUser(login);
     const [account] = await sql<{ id: string }[]>`select id from users where github_user_id = ${githubUserId}`;
-    await sql`
-      insert into registered_repositories
-        (github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id,
-         difficulty_scheme, reconciliation_not_before)
-      values (${nextGithubUserId() + 10_000}, 'octocat/hello-world', ${account!.id}, 'PUBLIC',
-        ${nextGithubUserId() + 10_000}, ${sql.json(validDifficultyScheme())}, now() + interval '1 day')
-    `;
-    const { lines, dependencies } = fixture(getSql());
-    expect(await runAccountCli(["delete", "--github-user-id", String(githubUserId), "--confirm"], dependencies)).toBe(1);
-    expect(JSON.parse(lines[0]!)).toEqual({
-      kind: "SPONSOR_BLOCKED",
-      githubUserId,
-      repositories: [{ ownerName: "octocat/hello-world", provider: "github", instanceUrl: null }],
-    });
-    expect((await userRow(githubUserId)).github_login).toBe("blocked-sponsor");
-  });
-
-  it.each(["delete", "remove-forge"])("%s refuses a lead whose team holds another member, naming the team", async (command) => {
-    const githubUserId = await seedUser(`blocked-lead-${command}`);
-    const [team] = await sql<{ id: string; name: string }[]>`insert into teams (lead_id, name)
-      select id, ${`cli ${command}`} from users where github_user_id = ${githubUserId} returning id, name`;
-    await sql`insert into team_memberships (team_id, user_id) select ${team!.id}, id from users where github_user_id = ${await seedUser(`member-${command}`)}`;
+    let blocker: Record<string, unknown>;
+    if (kind === "SPONSOR_BLOCKED") {
+      await sql`
+        insert into registered_repositories
+          (github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id,
+           difficulty_scheme, reconciliation_not_before)
+        values (${nextGithubUserId() + 10_000}, 'octocat/hello-world', ${account!.id}, 'PUBLIC',
+          ${nextGithubUserId() + 10_000}, ${sql.json(validDifficultyScheme())}, now() + interval '1 day')
+      `;
+      blocker = { repositories: [{ ownerName: "octocat/hello-world", provider: "github", instanceUrl: null }] };
+    } else {
+      const [team] = await sql<{ id: string; name: string }[]>`insert into teams (lead_id, name) values (${account!.id}, ${login}) returning id, name`;
+      await sql`insert into team_memberships (team_id, user_id) select ${team!.id}, id from users where github_user_id = ${await seedUser(`member-${command}`)}`;
+      blocker = command === "delete" ? { team: { ...team } } : { teams: [{ ...team }] };
+    }
     const { lines, dependencies } = fixture(getSql());
     const target = command === "delete" ? ["--github-user-id", String(githubUserId)] : ["--provider", "github", "--forge-id", String(githubUserId)];
     expect(await runAccountCli([command, ...target, "--confirm"], dependencies)).toBe(1);
-    expect(lines.map((line) => JSON.parse(line))).toEqual([expect.objectContaining({ kind: "TEAM_LEAD_BLOCKED", ...command === "delete" ? { team } : { teams: [team] } })]);
-    expect((await userRow(githubUserId)).deleted_at).toBeNull();
+    expect(lines.map((line) => JSON.parse(line))).toEqual([{ kind, ...blocker,
+      ...command === "delete" ? { githubUserId } : { provider: "github", instanceUrl: "https://github.com", forgeId: githubUserId } }]);
+    expect(await userRow(githubUserId)).toMatchObject({ github_login: login, deleted_at: null });
   });
 
   it("runs the documented commands in document order against a seeded account", async () => {
