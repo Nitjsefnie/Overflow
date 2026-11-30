@@ -19,6 +19,7 @@ import type {
   RecalibrationPreviewFailure,
 } from "@/lib/moderation/credit-adjustment-store";
 import type { EnforcementState, UserRole } from "@/lib/db/types";
+import { citedRecordSchema, type CitedRecord } from "@/lib/moderation/cited-records";
 import { normalizeRecalibrationPlan } from "@/lib/moderation/transitions";
 import type { RouteCredentialReference } from "@/lib/security/route-credential";
 
@@ -52,7 +53,9 @@ export type AccountAudit = {
   priorState: EnforcementState;
   targetState: EnforcementState;
   confirmedPatternCount: number;
-  cohort: CalibrationCohortSnapshot;
+  /** Null for an audit opened on cited records, which carries them instead. */
+  cohort: CalibrationCohortSnapshot | null;
+  citedRecords: readonly CitedRecord[] | null;
 };
 
 export type RecalibrationClosure = {
@@ -88,6 +91,13 @@ export type OpenAccountAuditInput = {
   reason: string;
 };
 
+/** An audit on stated evidence: no sample window, so no sample-size floor. */
+export type OpenCitedAccountAuditInput = {
+  targetAccountId: string;
+  reason: string;
+  citedRecords: readonly CitedRecord[];
+};
+
 export type CalibrationCohortPreview = {
   targetAccountId: string;
   repositoryId: string | null;
@@ -108,6 +118,14 @@ export type OpenAccountAuditStoreInput = {
    * event. Absent for a writer with no HTTP request behind it, which the store
    * records as NULL for both columns.
    */
+  credential: RouteCredentialReference | null;
+};
+
+export type OpenCitedAccountAuditStoreInput = {
+  actorId: string;
+  targetAccountId: string;
+  reason: string;
+  citedRecords: readonly CitedRecord[];
   credential: RouteCredentialReference | null;
 };
 
@@ -158,6 +176,7 @@ export type ModerationStore = {
     sampleEndedAt: string;
   }): Promise<LoadedCalibrationCohort | null>;
   openAccountAudit(input: OpenAccountAuditStoreInput): Promise<ModerationStoreResult<AccountAudit>>;
+  openCitedAccountAudit(input: OpenCitedAccountAuditStoreInput): Promise<ModerationStoreResult<AccountAudit>>;
   dismissAccountAudit(input: {
     actorId: string;
     auditId: string;
@@ -252,12 +271,32 @@ export class AccountModerationService {
     );
   }
 
+  /**
+   * Opens an audit over a calibration sample, held to the sample-size floor, or
+   * on cited records, which need no sample and so reach an account that has
+   * never sponsored a repository.
+   */
   public async openAccountAudit(
     actor: ModerationActor,
-    input: OpenAccountAuditInput,
+    input: OpenAccountAuditInput | OpenCitedAccountAuditInput,
     credential: RouteCredentialReference | null,
   ): Promise<AccountAudit> {
     requireModerator(actor);
+    if ("citedRecords" in input) {
+      const citedRecords = citedRecordSchema.array().min(1).safeParse(input.citedRecords);
+      if (!citedRecords.success) {
+        throw new ModerationServiceError("INVALID_INPUT", "At least one well-formed cited record is required.");
+      }
+      return unwrapStoreResult(
+        await this.store.openCitedAccountAudit({
+          actorId: actor.id,
+          targetAccountId: normalizeIdentifier(input.targetAccountId, "Target account identifier"),
+          reason: normalizeReason(input.reason),
+          citedRecords: citedRecords.data,
+          credential,
+        }),
+      );
+    }
     const { reason, ...window } = normalizeOpenInput(input);
     const { loaded, comparison } = await this.compareCohort(window);
     if (

@@ -1,6 +1,6 @@
 {
   "snapshotFormat": 2,
-  "httpServerVersion": "2.1.0",
+  "httpServerVersion": "2.2.0",
   "errorEnvelope": {
     "error": {
       "code": "string",
@@ -646,6 +646,7 @@
     },
     "POST /api/moderation": {
       "audit": {
+        "citedRecords": "null",
         "cohort": {
           "comparison": {
             "differenceBetweenMeans": "number",
@@ -694,6 +695,7 @@
     },
     "PATCH /api/moderation/<id>": {
       "audit": {
+        "citedRecords": "null",
         "cohort": {
           "comparison": {
             "differenceBetweenMeans": "number",

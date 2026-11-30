@@ -1306,6 +1306,9 @@ describe("dashboard projections", () => {
           settled_sample_size: 20,
           cohort_statistics: { differenceBetweenMeans: -1.5 },
         },
+        { id: "audit-2", target_account_id: "account-2", target_login: "lee", reporter_login: "moderator", repository_name: null,
+          opened_at: "2026-09-05T00:00:00.000Z", settled_sample_size: null, cohort_statistics: {}, sample_started_at: null,
+          sample_ended_at: null, cited_records: [{ kind: "settlement", id: "settlement-1" }] },
       ],
     ]);
 
@@ -1323,6 +1326,9 @@ describe("dashboard projections", () => {
         differenceBetweenMeans: -1.5,
         cohortStatistics: { differenceBetweenMeans: -1.5 },
       },
+      { id: "audit-2", targetAccountId: "account-2", targetLogin: "lee", reporterLogin: "moderator", repositoryName: null,
+        openedAt: "2026-09-05T00:00:00.000Z", settledSampleSize: null, differenceBetweenMeans: 0, cohortStatistics: {},
+        citedRecords: [{ kind: "settlement", id: "settlement-1" }] },
     ]);
     const projectedSql = captures.map((capture) => capture.text).join("\n").toLowerCase();
     expect(projectedSql).not.toMatch(/encrypted_oauth_token|access_token|auth_secret|webhook_secret|credential/);

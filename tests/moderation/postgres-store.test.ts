@@ -5,10 +5,14 @@ import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { startPostgresContainer } from "../support/postgres-container";
+import { insertAccount, insertSettlement } from "../support/team-fixtures";
 import type { CalibrationPair } from "@/lib/calibration/statistics";
+import { listOpenAudits } from "@/lib/dashboard/settlement-calibration";
+import type { DashboardSql } from "@/lib/dashboard/queries";
 import { closeSql, getSql } from "@/lib/db/client";
 import { isParticipationEligible } from "@/lib/db/types";
-import type { OpenAccountAuditStoreInput } from "@/lib/moderation/service";
+import type { CitedRecord } from "@/lib/moderation/cited-records";
+import type { AccountAudit, ModerationStoreResult, OpenAccountAuditStoreInput } from "@/lib/moderation/service";
 import { PostgresModerationStore } from "@/lib/moderation/postgres-store";
 import { PostgresRepositoryStore } from "@/lib/repositories/postgres-store";
 import { RepositoryRegistrationEnforcementError } from "@/lib/repositories/register";
@@ -103,7 +107,7 @@ describe("PostgreSQL account moderation transitions", () => {
     const unwindowed = { sample_started_at: null, sample_ended_at: null, settled_sample_size: null };
     const insertAudit = (row: Record<string, unknown>) => sql<{ id: string }[]>`
       insert into calibration_audits ${sql({ account_id: targetId, reporter_id: targetId, rationale: "Evidence.", state: "DISMISSED",
-        cited_records: null, repository_id: null, ...row } as Record<string, never>)} returning id
+        cited_records: null, repository_id: null, ...row })} returning id
     `;
     const cited = { ...unwindowed, cited_records: sql.json(records) };
     await expect(insertAudit({ ...window, repository_id: repositoryId })).resolves.toHaveLength(1);
@@ -120,6 +124,32 @@ describe("PostgreSQL account moderation transitions", () => {
     }
     await expect(sql`update calibration_audits set cited_records = ${sql.json([...records, ...records])} where id = ${stored.id}`)
       .rejects.toThrow("Calibration audit snapshot is immutable");
+  });
+
+  it.each([
+    ["pull_request", "pullRequest"], ["settlement", "settlement"], ["issue_comment", "issue"], ["ledger_entry", "settlement"],
+    ["ledger_entry", "moderationAdjustment"], ["ledger_entry", "disputeAdjustment"], ["ledger_entry", "teamDistribution"],
+  ] as const)("opens a cited audit when a %s resolves against its %s row, and writes nothing beside an id naming none", async (kind, source) => {
+    const moderatorId = await insertUser("MODERATOR");
+    const targetId = await insertUser("MEMBER");
+    const sources = await seedCitableSources(moderatorId);
+    const store = new PostgresModerationStore(sql);
+    const cite = (id: string) => (kind === "issue_comment" ? { kind, id, commentId: "4021" } : { kind, id }) as CitedRecord;
+    const open = (citedRecords: CitedRecord[]) => store.openCitedAccountAudit({
+      actorId: moderatorId, targetAccountId: targetId, reason: "The cited records support a review.", citedRecords, credential: null,
+    });
+
+    await expect(open([cite(sources[source]), cite(randomUUID())])).resolves.toEqual({ kind: "not_found" });
+    await expect(sql`
+      select (select count(*)::integer from calibration_audits where account_id = ${targetId}) as audits,
+        (select count(*)::integer from moderation_events where target_user_id = ${targetId}) as events
+    `).resolves.toEqual([{ audits: 0, events: 0 }]);
+    expect(await targetState(targetId)).toEqual({ state: "ACTIVE", confirmedCount: 0 });
+    const audit = opened(await open([cite(sources[source])]));
+    expect(audit).toMatchObject({ state: "OPEN", targetState: "UNDER_AUDIT", repositoryId: null, cohort: null, citedRecords: [cite(sources[source])] });
+    await expect(sql`select cited_records from calibration_audits where id = ${audit.id}`).resolves.toEqual([{ cited_records: [cite(sources[source])] }]);
+    expect((await listOpenAudits({ sql: sql as unknown as DashboardSql })).find((row) => row.id === audit.id))
+      .toMatchObject({ settledSampleSize: null, citedRecords: [cite(sources[source])] });
   });
 
   it("locks account and audit transitions, preserves evidence, and applies the account-level enforcement ladder", async () => {
@@ -317,46 +347,39 @@ describe("PostgreSQL account moderation transitions", () => {
     );
   }, 60_000);
 
-  it.each([
+  it.each((["cohort", "cited"] as const).flatMap((evidence) => ([
     ["ACTIVE", 0, "UNDER_AUDIT", true, "WARNED"],
     ["WARNED", 1, "UNDER_AUDIT", true, "RECALIBRATING"],
     ["UNDER_AUDIT", 1, "UNDER_AUDIT", true, "RECALIBRATING"],
     ["RECALIBRATING", 2, "RECALIBRATING", false, "BANNED"],
     ["BANNED", 3, "BANNED", false, "BANNED"],
-  ] as const)("opening an audit preserves participation restrictions for %s", async (
-    priorState, confirmedCount, openedState, eligible, substantiatedState,
+  ] as const).map((row) => [evidence, ...row] as const)))("opening a %s audit preserves participation restrictions for %s", async (
+    evidence, priorState, confirmedCount, openedState, eligible, substantiatedState,
   ) => {
     const moderatorId = await insertUser("MODERATOR");
     const targetId = await insertUser("MEMBER");
-    const repositoryId = await insertRepository(targetId);
-    const pairs = await insertCalibrationPairs({ targetId, repositoryId, count: 10 });
+    const store = new PostgresModerationStore(sql);
+    const { open, citedRecords } = await auditOpener(store, evidence, moderatorId, targetId);
     await sql`
       update users
       set enforcement_state = ${priorState}, confirmed_miscalibration_count = ${confirmedCount}
       where id = ${targetId}
     `;
-    const store = new PostgresModerationStore(sql);
-    const input = auditInput({
-      actorId: moderatorId,
-      targetAccountId: targetId,
-      repositoryId,
-      sampleStartedAt: "2020-01-01T00:00:00.000Z",
-      sampleEndedAt: "2030-01-01T00:00:00.000Z",
-      ...pairs,
-    });
+    // A cited audit's events carry no cohort: the columns keep their '{}' default.
+    const bare = evidence === "cited";
 
-    const opened = await openAudit(store, input);
+    const opened = await open();
     expect(await targetState(targetId)).toEqual({ state: openedState, confirmedCount });
     expect(opened).toMatchObject({
-      state: "OPEN", targetState: openedState, confirmedPatternCount: confirmedCount,
+      state: "OPEN", targetState: openedState, confirmedPatternCount: confirmedCount, citedRecords,
     });
     expect(isParticipationEligible(opened.targetState)).toBe(eligible);
     await expect(sql`
       select state, prior_enforcement_state from calibration_audits where id = ${opened.id}
     `).resolves.toEqual([{ state: "OPEN", prior_enforcement_state: priorState }]);
     await expect(sql`
-      select prior_state, new_state from moderation_events where audit_id = ${opened.id}
-    `).resolves.toEqual([{ prior_state: priorState, new_state: openedState }]);
+      select prior_state, new_state, cohort_definition = '{}' as bare from moderation_events where audit_id = ${opened.id}
+    `).resolves.toEqual([{ prior_state: priorState, new_state: openedState, bare }]);
     await expect(sql`
       select participation_eligible_at(${targetId}, now()) as eligible
     `).resolves.toEqual([{ eligible }]);
@@ -373,11 +396,11 @@ describe("PostgreSQL account moderation transitions", () => {
     });
     expect(await targetState(targetId)).toEqual({ state: priorState, confirmedCount });
     await expect(sql`
-      select prior_state, new_state from moderation_events
+      select prior_state, new_state, cohort_definition = '{}' as bare from moderation_events
       where audit_id = ${opened.id} and reason = ${"This cohort did not substantiate another pattern."}
-    `).resolves.toEqual([{ prior_state: openedState, new_state: priorState }]);
+    `).resolves.toEqual([{ prior_state: openedState, new_state: priorState, bare }]);
 
-    const reopened = await openAudit(store, input);
+    const reopened = await open();
     const substantiated = await store.substantiateAccountAudit({
       actorId: moderatorId,
       auditId: reopened.id,
@@ -392,9 +415,9 @@ describe("PostgreSQL account moderation transitions", () => {
     });
     expect(await targetState(targetId)).toEqual({ state: substantiatedState, confirmedCount: confirmedCount + 1 });
     await expect(sql`
-      select prior_state, new_state from moderation_events
+      select prior_state, new_state, cohort_definition = '{}' as bare from moderation_events
       where audit_id = ${reopened.id} and reason = ${"Independent review confirms another account-level pattern."}
-    `).resolves.toEqual([{ prior_state: openedState, new_state: substantiatedState }]);
+    `).resolves.toEqual([{ prior_state: openedState, new_state: substantiatedState, bare }]);
   });
 
   it.each(["open-then-close", "close-then-open"] as const)(
@@ -1147,12 +1170,59 @@ describe("PostgreSQL account moderation transitions", () => {
 });
 
 async function openAudit(store: PostgresModerationStore, input: OpenAccountAuditStoreInput) {
-  const result = await store.openAccountAudit(input);
+  return opened(await store.openAccountAudit(input));
+}
+
+function opened(result: ModerationStoreResult<AccountAudit>) {
   expect(result.kind).toBe("ok");
   if (result.kind !== "ok") {
     throw new Error("Expected the audit to open.");
   }
   return result.value;
+}
+
+/** Opens audits on `targetId` over a fresh ten-pair cohort, or citing a pull request in a repository it does not sponsor. */
+async function auditOpener(store: PostgresModerationStore, evidence: "cohort" | "cited", actorId: string, targetId: string) {
+  if (evidence === "cited") {
+    const citedRecords: CitedRecord[] = [{ kind: "pull_request", id: (await seedCitableSources(actorId)).pullRequest }];
+    const reason = "The cited records support an account-level review.";
+    return { citedRecords, open: async () => opened(await store.openCitedAccountAudit({ actorId, targetAccountId: targetId, reason, citedRecords, credential: null })) };
+  }
+  const repositoryId = await insertRepository(targetId);
+  const pairs = await insertCalibrationPairs({ targetId, repositoryId, count: 10 });
+  const input = auditInput({ actorId, targetAccountId: targetId, repositoryId, sampleStartedAt: "2020-01-01T00:00:00.000Z", sampleEndedAt: "2030-01-01T00:00:00.000Z", ...pairs });
+  return { citedRecords: null, open: () => openAudit(store, input) };
+}
+
+/** One row of every table a cited record resolves against, outside any account the caller audits. */
+async function seedCitableSources(moderatorId: string) {
+  const [debtor, author] = [await insertAccount(sql), await insertAccount(sql)];
+  const { id: settlement, issueId: issue, pullRequestId: pullRequest } = await insertSettlement(sql, { author, debtor, credits: 5 });
+  const [audit] = await sql<{ id: string }[]>`
+    insert into calibration_audits (account_id, reporter_id, rationale, sample_started_at, sample_ended_at, settled_sample_size)
+    values (${debtor.id}, ${moderatorId}, 'Seed.', '2020-01-01Z', '2030-01-01Z', 10) returning id
+  `;
+  const [event] = await sql<{ id: string }[]>`
+    insert into moderation_events (target_user_id, actor_id, prior_state, new_state, reason)
+    values (${debtor.id}, ${moderatorId}, 'ACTIVE', 'ACTIVE', 'Seed.') returning id
+  `;
+  const [moderationAdjustment] = await sql<{ id: string }[]>`
+    insert into moderation_credit_adjustments (moderation_event_id, calibration_audit_id, target_account_id, gap_per_pair, pair_count, total_amount, reason)
+    values (${event.id}, ${audit.id}, ${debtor.id}, 1, 1, 1, 'Seed.') returning id
+  `;
+  const [dispute] = await sql<{ id: string }[]>`
+    insert into closed_pr_dispute_requests (contributor_id, pull_request_id, issue_id, landed_commit_url, request_reason)
+    values (${author.id}, ${pullRequest}, ${issue}, 'https://example.test/commit/1', 'Seed.') returning id
+  `;
+  const [disputeAdjustment] = await sql<{ id: string }[]>`
+    insert into dispute_credit_adjustments (moderation_event_id, dispute_id, target_account_id, reason)
+    values (${event.id}, ${dispute.id}, ${debtor.id}, 'Seed.') returning id
+  `;
+  const [team] = await sql<{ id: string }[]>`insert into teams (lead_id, name) values (${author.id}, ${author.login}) returning id`;
+  const [teamDistribution] = await sql<{ id: string }[]>`
+    insert into team_distributions (team_id, member_id, points) values (${team.id}, ${author.id}, 1) returning id
+  `;
+  return { pullRequest, settlement, issue, moderationAdjustment: moderationAdjustment.id, disputeAdjustment: disputeAdjustment.id, teamDistribution: teamDistribution.id };
 }
 
 function auditInput(input: {

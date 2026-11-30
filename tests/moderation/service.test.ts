@@ -19,6 +19,7 @@ import {
   type ModerationStore,
   type ModerationStoreResult,
   type OpenAccountAuditStoreInput,
+  type OpenCitedAccountAuditStoreInput,
 } from "@/lib/moderation/service";
 import type { RouteCredentialReference } from "@/lib/security/route-credential";
 
@@ -113,6 +114,28 @@ describe("account moderation service", () => {
       selfWork: { count: MINIMUM_CALIBRATION_SAMPLE_SIZE },
       outsider: { count: MINIMUM_CALIBRATION_SAMPLE_SIZE },
     });
+  });
+
+  it("opens a cited audit with no cohort read or floor, and refuses a member, a blank reason or no well-formed record", async () => {
+    const store = new TestModerationStore({ selfWorkPairs: [], outsiderSettlementPairs: [] });
+    const service = new AccountModerationService(store);
+    const citedRecords = [{ kind: "settlement", id: "00000000-0000-4000-8000-000000000009" }] as const;
+    const input = { targetAccountId: " target-account ", reason: " Stated evidence. ", citedRecords };
+
+    await expect(service.openAccountAudit(moderator(), input, null)).resolves.toMatchObject({ cohort: null, citedRecords });
+    expect(store.lastCitedOpenInput).toEqual({
+      actorId: moderator().id, targetAccountId: "target-account", reason: "Stated evidence.", citedRecords, credential: null,
+    });
+    for (const [actor, refused, code] of [
+      [{ id: "member", role: "MEMBER" }, input, "FORBIDDEN"], [moderator(), { ...input, reason: "  " }, "INVALID_INPUT"],
+      [moderator(), { ...input, citedRecords: [] }, "INVALID_INPUT"],
+      [moderator(), { ...input, citedRecords: [{ kind: "settlement", id: "not-a-uuid" }] }, "INVALID_INPUT"],
+    ] as const) {
+      store.lastCitedOpenInput = undefined;
+      await expect(service.openAccountAudit(actor, refused, null)).rejects.toMatchObject({ code });
+      expect(store.lastCitedOpenInput).toBeUndefined();
+    }
+    expect(store.cohortReadCount).toBe(0);
   });
 
   it("requires a moderator before reading or changing account-moderation state", async () => {
@@ -1158,6 +1181,7 @@ class TestModerationStore implements ModerationStore {
   public settlementMutationCount = 0;
   public ledgerMutationCount = 0;
   public lastOpenInput: OpenAccountAuditStoreInput | undefined;
+  public lastCitedOpenInput: OpenCitedAccountAuditStoreInput | undefined;
   public lastDismissInput: { actorId: string; auditId: string; reason: string; credential: RouteCredentialReference | null } | undefined;
   public lastSubstantiateInput: { actorId: string; auditId: string; reason: string; credential: RouteCredentialReference | null } | undefined;
   public lastCloseInput: { actorId: string; targetAccountId: string; plan: string; credential: RouteCredentialReference | null } | undefined;
@@ -1208,6 +1232,11 @@ class TestModerationStore implements ModerationStore {
       kind: "ok",
       value: accountAudit({ cohort: input.cohort, repositoryId: input.repositoryId }),
     };
+  }
+
+  public async openCitedAccountAudit(input: OpenCitedAccountAuditStoreInput): Promise<ModerationStoreResult<AccountAudit>> {
+    this.lastCitedOpenInput = input;
+    return { kind: "ok", value: accountAudit({ cohort: null, citedRecords: input.citedRecords }) };
   }
 
   public async dismissAccountAudit(input: {
@@ -1407,6 +1436,7 @@ function accountAudit(overrides: Partial<AccountAudit> = {}): AccountAudit {
     targetState: "UNDER_AUDIT",
     confirmedPatternCount: 0,
     cohort: emptyCohort(),
+    citedRecords: null,
     ...overrides,
   };
 }

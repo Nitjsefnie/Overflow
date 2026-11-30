@@ -27,6 +27,13 @@ the security reason and the change.
 
 **Version history:**
 
+- 2.2.0: The account audit `POST /api/moderation` and
+  `PATCH /api/moderation/<id>` answer with adds `citedRecords`, the records an
+  audit opened on stated evidence cites (`null` on an audit opened over a
+  calibration sample); such an audit's `cohort` is `null`. On
+  `GET /api/moderation/audits` such an audit's `settledSampleSize` is `null`,
+  it carries no `sampleStartedAt` or `sampleEndedAt`, and it adds
+  `citedRecords`.
 - 2.1.0: `POST /api/account/export` adds `teamsLed` (the team the account
   leads), `teamMemberships` (the account's team membership history) and
   `teamDistributions` (the team points distributed to the account). Each

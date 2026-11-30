@@ -129,6 +129,7 @@ function createHarness(options: HarnessOptions = {}) {
   const store: ModerationStore = {
     loadCalibrationCohort: async () => null,
     openAccountAudit: async () => ({ kind: "not_found" }),
+    openCitedAccountAudit: async () => ({ kind: "not_found" }),
     dismissAccountAudit: async () => ({ kind: "not_found" }),
     substantiateAccountAudit: async () => ({ kind: "not_found" }),
     closeRecalibration: async () => ({ kind: "not_found" }),
