@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   expectNoDependencyCall,
+  foreignOrigin,
   guardedRequests,
   requestHost,
   unusedDependencies,
@@ -118,6 +119,54 @@ describe("account moderation API", () => {
     const response = await handler(jsonRequest({ ...openPayload(), correctedCredits: 99 }));
 
     await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
+  });
+
+  it("opens an audit on cited records and hands the service exactly the cited body", async () => {
+    const open = vi.fn().mockResolvedValue(auditFixture());
+    const handler = createModerationPostHandler({
+      getSession: async () => moderatorSession,
+      findAccountByTokenHash: async () => null,
+      getCurrentRole: async () => "MODERATOR",
+      createService: async () => serviceHarness({ open }),
+    });
+
+    const response = await handler(jsonRequest(citedPayload()));
+
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toEqual({ audit: auditFixture() });
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      { id: moderatorSession.user.id, role: "MODERATOR" },
+      citedPayload(),
+      { kind: "session" },
+    );
+  });
+
+  it.each([
+    ["a sample window beside the cited records", { sampleStartedAt: "2026-01-01T00:00:00.000Z", sampleEndedAt: "2026-02-01T00:00:00.000Z" }],
+    ["a repository scope beside the cited records", { repositoryId: repositoryScopeId }],
+    ["neither cited records nor a sample window", { citedRecords: undefined }],
+    ["an empty record list", { citedRecords: [] }],
+    ["a record of an unknown kind", { citedRecords: [{ kind: "comment", id: auditId }] }],
+    ["a record whose id is not a uuid", { citedRecords: [{ kind: "pull_request", id: "pull-1" }] }],
+    ["a record with a field its kind does not take", { citedRecords: [{ kind: "pull_request", id: auditId, commentId: "4021" }] }],
+    ["an issue comment without its comment id", { citedRecords: [{ kind: "issue_comment", id: auditId }] }],
+    ["a comment id with a leading zero", { citedRecords: [{ kind: "issue_comment", id: auditId, commentId: "0421" }] }],
+    ["a comment id of 20 digits", { citedRecords: [{ kind: "issue_comment", id: auditId, commentId: "12345678901234567890" }] }],
+    ["a comment id that is not all digits", { citedRecords: [{ kind: "issue_comment", id: auditId, commentId: "42a1" }] }],
+    ["a comment id that is a number", { citedRecords: [{ kind: "issue_comment", id: auditId, commentId: 4021 }] }],
+  ] as const)("refuses a cited open carrying %s before calling the service", async (_label, overrides) => {
+    const open = vi.fn();
+    const handler = createModerationPostHandler({
+      getSession: async () => moderatorSession,
+      findAccountByTokenHash: async () => null,
+      getCurrentRole: async () => "MODERATOR",
+      createService: async () => serviceHarness({ open }),
+    });
+
+    const response = await handler(jsonRequest({ ...citedPayload(), ...overrides }));
+
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
+    expect(open).not.toHaveBeenCalled();
   });
 
   // The payload schema takes both bounds as bare strings, so an offset-less bound is a
@@ -274,17 +323,6 @@ describe("ban reversal API", () => {
       "The flagged pattern was re-reviewed and does not hold.",
       { kind: "session" },
     );
-  });
-
-  it("refuses a foreign-origin reversal before any session or database work", async () => {
-    const dependencies = unusedDependencies();
-
-    const response = await createModerationReversalPatchHandler(dependencies)(
-      foreignTextRequest({ targetAccountId, reason: "The pattern does not hold." }, "PATCH"),
-    );
-
-    await expectRejection(response, ...foreignOriginRejection);
-    expectNoDependencyCall(dependencies);
   });
 
   it.each([
@@ -685,28 +723,6 @@ describe("recalibration adjustment apply API", () => {
     );
   });
 
-  it("refuses a foreign-origin apply before any session or database work", async () => {
-    const dependencies = unusedDependencies();
-
-    const response = await createModerationAdjustmentPostHandler(dependencies)(
-      foreignTextRequest(adjustmentPayload()),
-    );
-
-    await expectRejection(response, ...foreignOriginRejection);
-    expectNoDependencyCall(dependencies);
-  });
-
-  it("refuses a trusted-origin apply that is not JSON", async () => {
-    const dependencies = unusedDependencies();
-
-    const response = await createModerationAdjustmentPostHandler(dependencies)(
-      trustedTextRequest(adjustmentPayload()),
-    );
-
-    await expectRejection(response, ...unsupportedMediaTypeRejection);
-    expectNoDependencyCall(dependencies);
-  });
-
   it.each([
     ["no target account", { targetAccountId: undefined }],
     ["a target account that is not a uuid", { targetAccountId: "target-account" }],
@@ -815,28 +831,6 @@ describe("recalibration adjustment reversal API", () => {
       reversalReason,
       { kind: "session" },
     );
-  });
-
-  it("refuses a foreign-origin reversal before any session or database work", async () => {
-    const dependencies = unusedDependencies();
-
-    const response = await createModerationReversalPostHandler(dependencies)(
-      foreignTextRequest(reversalPayload()),
-    );
-
-    await expectRejection(response, ...foreignOriginRejection);
-    expectNoDependencyCall(dependencies);
-  });
-
-  it("refuses a trusted-origin reversal that is not JSON", async () => {
-    const dependencies = unusedDependencies();
-
-    const response = await createModerationReversalPostHandler(dependencies)(
-      trustedTextRequest(reversalPayload()),
-    );
-
-    await expectRejection(response, ...unsupportedMediaTypeRejection);
-    expectNoDependencyCall(dependencies);
   });
 
   it.each([
@@ -1363,96 +1357,28 @@ describe("the shared moderator gate's bearer credential", () => {
   );
 });
 
+const foreignOriginRejection: readonly [number, string, string] = [403, "FORBIDDEN", "The request origin is not allowed."];
+const unsupportedMediaTypeRejection: readonly [number, string, string] = [
+  415,
+  "UNSUPPORTED_MEDIA_TYPE",
+  "The request must use the application/json content type.",
+];
+
 describe("moderation mutations reachable only from the deployment's own origin", () => {
-  const auditContext = () => ({ params: Promise.resolve({ id: auditId }) });
-
-  it("refuses a foreign-origin audit opening before any session or database work", async () => {
+  it.each(
+    gateCases
+      .filter(({ family }) => !family.startsWith("GET "))
+      .flatMap((gateCase) => [
+        { ...gateCase, what: "a foreign origin", headers: { origin: foreignOrigin }, rejection: foreignOriginRejection },
+        { ...gateCase, what: "a non-JSON body", headers: { "content-type": "text/plain" }, rejection: unsupportedMediaTypeRejection },
+      ]),
+  )("$family refuses $what before any session or database work", async ({ invoke, request, headers, rejection }) => {
     const dependencies = unusedDependencies();
+    const sent = request();
 
-    const response = await createModerationPostHandler(dependencies)(
-      foreignTextRequest(openPayload()),
-    );
+    const response = await invoke(dependencies, new Request(sent, { headers: { ...Object.fromEntries(sent.headers), ...headers } }));
 
-    await expectRejection(response, ...foreignOriginRejection);
-    expectNoDependencyCall(dependencies);
-  });
-
-  it("refuses a trusted-origin audit opening that is not JSON", async () => {
-    const dependencies = unusedDependencies();
-
-    const response = await createModerationPostHandler(dependencies)(
-      trustedTextRequest(openPayload()),
-    );
-
-    await expectRejection(response, ...unsupportedMediaTypeRejection);
-    expectNoDependencyCall(dependencies);
-  });
-
-  it("refuses a foreign-origin recalibration closure before any session or database work", async () => {
-    const dependencies = unusedDependencies();
-
-    const response = await createModerationClosePatchHandler(dependencies)(
-      foreignTextRequest({ targetAccountId, plan: "Forged." }, "PATCH"),
-    );
-
-    await expectRejection(response, ...foreignOriginRejection);
-    expectNoDependencyCall(dependencies);
-  });
-
-  it("refuses a trusted-origin recalibration closure that is not JSON", async () => {
-    const dependencies = unusedDependencies();
-
-    const response = await createModerationClosePatchHandler(dependencies)(
-      trustedTextRequest({ targetAccountId, plan: "Wrong type." }, "PATCH"),
-    );
-
-    await expectRejection(response, ...unsupportedMediaTypeRejection);
-    expectNoDependencyCall(dependencies);
-  });
-
-  it("refuses a foreign-origin audit decision before any session or database work", async () => {
-    const dependencies = unusedDependencies();
-
-    const response = await createModerationAuditPatchHandler(dependencies)(
-      foreignTextRequest({ action: "dismiss", reason: "Forged." }, "PATCH"),
-      auditContext(),
-    );
-
-    await expectRejection(response, ...foreignOriginRejection);
-    expectNoDependencyCall(dependencies);
-  });
-
-  it("refuses a trusted-origin audit decision that is not JSON", async () => {
-    const dependencies = unusedDependencies();
-
-    const response = await createModerationAuditPatchHandler(dependencies)(
-      trustedTextRequest({ action: "dismiss", reason: "Wrong type." }, "PATCH"),
-      auditContext(),
-    );
-
-    await expectRejection(response, ...unsupportedMediaTypeRejection);
-    expectNoDependencyCall(dependencies);
-  });
-
-  it("refuses a foreign-origin moderator role change before any session or database work", async () => {
-    const dependencies = unusedDependencies();
-
-    const response = await createModeratorPostHandler(dependencies)(
-      foreignTextRequest({ targetAccountId, moderator: true }),
-    );
-
-    await expectRejection(response, ...foreignOriginRejection);
-    expectNoDependencyCall(dependencies);
-  });
-
-  it("refuses a trusted-origin moderator role change that is not JSON", async () => {
-    const dependencies = unusedDependencies();
-
-    const response = await createModeratorPostHandler(dependencies)(
-      trustedTextRequest({ targetAccountId, moderator: true }),
-    );
-
-    await expectRejection(response, ...unsupportedMediaTypeRejection);
+    await expectRejection(response, ...rejection);
     expectNoDependencyCall(dependencies);
   });
 
@@ -1505,8 +1431,7 @@ const roleChange: ModeratorRoleChange = {
   changedAt: "2026-09-05T10:00:00.000Z",
 };
 
-const { json: jsonRequest, foreignText: foreignTextRequest, trustedText: trustedTextRequest } =
-  guardedRequests("/api/moderation");
+const { json: jsonRequest } = guardedRequests("/api/moderation");
 
 async function expectRejection(
   response: Response,
@@ -1517,13 +1442,6 @@ async function expectRejection(
   expect(response.status).toBe(status);
   await expect(response.json()).resolves.toEqual({ error: { code, message } });
 }
-
-const foreignOriginRejection = [403, "FORBIDDEN", "The request origin is not allowed."] as const;
-const unsupportedMediaTypeRejection = [
-  415,
-  "UNSUPPORTED_MEDIA_TYPE",
-  "The request must use the application/json content type.",
-] as const;
 
 function cohortQuery() {
   return {
@@ -1570,6 +1488,17 @@ function openPayload() {
   };
 }
 
+function citedPayload() {
+  return {
+    targetAccountId,
+    reason: "A moderator cites the records that show a sustained pattern.",
+    citedRecords: [
+      { kind: "pull_request", id: auditId },
+      { kind: "issue_comment", id: repositoryScopeId, commentId: "4021" },
+    ],
+  };
+}
+
 /**
  * A store whose every method fails the test if it is reached, so a route-level refusal is
  * proved to happen before any database work rather than merely instead of a happy path.
@@ -1594,7 +1523,7 @@ function unreachableCohortStore() {
 }
 
 function serviceHarness(overrides: Partial<{
-  open: (actor: { id: string; role: "MEMBER" | "MODERATOR" }, input: ReturnType<typeof openPayload>) => Promise<AccountAudit>;
+  open: (actor: { id: string; role: "MEMBER" | "MODERATOR" }, input: Parameters<AccountModerationService["openAccountAudit"]>[1]) => Promise<AccountAudit>;
   dismiss: (actor: { id: string; role: "MEMBER" | "MODERATOR" }, id: string, reason: string) => Promise<AccountAudit>;
   substantiate: (actor: { id: string; role: "MEMBER" | "MODERATOR" }, id: string, reason: string) => Promise<AccountAudit>;
   close: (actor: { id: string; role: "MEMBER" | "MODERATOR" }, id: string, plan: string) => Promise<RecalibrationClosure>;
