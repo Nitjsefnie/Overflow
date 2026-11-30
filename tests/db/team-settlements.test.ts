@@ -3,6 +3,7 @@ import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { deleteAccount } from "@/lib/accounts/deletion";
+import { removeForgePerson } from "@/lib/accounts/forge-person";
 import { closeSql, getSql } from "@/lib/db/client";
 import { getSettlementProof, listSettlementHistory } from "@/lib/dashboard/settlement-calibration";
 import { claimForgeIdentity, claimGitHubIdentity, reResolveIdentityClaims } from "@/lib/fold/identity-claims";
@@ -342,6 +343,17 @@ describe("a team lead's account deletion", () => {
     await reconcile(repo, issues);
     expect(await settlementOf(later.closingPullRequests[0]!)).toMatchObject({ creditor_id: member.id, team_id: null, credits: 6 });
     expect(await balancesOf(sql, teamId, member.id)).toEqual([0, 12]);
+  });
+
+  it("lets an already-deleted lead's deletion and data-subject removal proceed though a late merge credits the team", async () => {
+    const [sponsor, lead, member] = await Promise.all(Array.from({ length: 3 }, account));
+    const teamId = await team(lead, [member, "2026-08-01T00:00:00Z", "2026-09-02T00:00:00Z"]);
+    expect(await deleteAccount(sql, lead.githubId, { confirm: true })).toMatchObject({ kind: "DELETED" });
+    const repo = await repository(sponsor);
+    await reconcile(repo, [closedIssue(repo, pullRequest(repo, member))]);
+    expect(await balancesOf(sql, teamId)).toEqual([6]);
+    expect(await deleteAccount(sql, lead.githubId, { confirm: true })).toMatchObject({ kind: "DELETED", alreadyDeleted: true });
+    expect(await removeForgePerson(sql, { provider: "github", forgeId: lead.githubId }, { confirm: true })).toMatchObject({ kind: "REMOVED" });
   });
 
   it("locks the led team before the account row, so the lead's distribution to itself cannot deadlock it", async () => {
