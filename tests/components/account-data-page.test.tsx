@@ -103,10 +103,7 @@ describe("account-data notice page", () => {
       expect(section.querySelector(`#${CSS.escape(labelledBy!)}`)).not.toBeNull();
       expect(section.querySelector("h2")).not.toBeNull();
     }
-    expect(
-      new Set(sections.map((section) => section.getAttribute("aria-labelledby"))).size,
-      "no labelledby id names two sections",
-    ).toBe(sections.length);
+    expect(new Set(sections.map((section) => section.getAttribute("aria-labelledby"))).size, "no labelledby id names two sections").toBe(sections.length);
   });
 
   it("keeps every internal link on a page route or the generated notices asset", async () => {
@@ -123,8 +120,7 @@ describe("account-data notice page", () => {
     // The build writes this file into the dist dir; its route serves the URL.
     routes.add("/third-party-notices.txt");
 
-    const internal = Array.from(document.querySelectorAll("a[href]"))
-      .map((anchor) => anchor.getAttribute("href") ?? "")
+    const internal = Array.from(document.querySelectorAll("a[href]")).map((anchor) => anchor.getAttribute("href") ?? "")
       .filter((href) => href.startsWith("/") && !href.startsWith("//"));
 
     expect(internal.length).toBeGreaterThan(0);
@@ -136,8 +132,7 @@ describe("account-data notice page", () => {
     vi.stubEnv("OVERFLOW_APP_URL", "https://overflow.nitjsefni.eu");
     await renderAccountDataPage();
 
-    const external = Array.from(document.querySelectorAll("a[href]"))
-      .map((anchor) => anchor.getAttribute("href") ?? "")
+    const external = Array.from(document.querySelectorAll("a[href]")).map((anchor) => anchor.getAttribute("href") ?? "")
       .filter((href) => /^https?:/i.test(href));
 
     expect(external.length).toBeGreaterThan(0);
@@ -271,9 +266,7 @@ describe("account-data notice page", () => {
     await renderAccountDataPage();
 
     const deletion = sectionLabelledBy("account-data-deletion-heading");
-    const [removesList, keepsList, afterwardsList, preconditionsList] = Array.from(
-      deletion.querySelectorAll("ul"),
-    );
+    const [removesList, keepsList, afterwardsList, preconditionsList] = Array.from(deletion.querySelectorAll("ul"));
     expect(removesList, "the deletion section's first list holds what deletion removes").toBeDefined();
     expect(keepsList, "the deletion section's second list holds what deletion keeps").toBeDefined();
     expect(afterwardsList, "the deletion section's third list holds what happens afterwards").toBeDefined();
@@ -290,10 +283,7 @@ describe("account-data notice page", () => {
       keepsItems,
       "the keeps list holds four items: the retained identifiers, standing (the role is not kept), the ledger records, and the free text others wrote",
     ).toHaveLength(4);
-    expect(
-      follows(keepsItems[2]!, keepsItems[3]!),
-      "the free-text item is the keeps list's last item, after the ledger-records item",
-    ).toBe(true);
+    expect(follows(keepsItems[2]!, keepsItems[3]!), "the free-text item is the keeps list's last item, after the ledger-records item").toBe(true);
   });
 
   it("opens with the controller section, which carries both contact routes", async () => {
@@ -340,9 +330,7 @@ describe("account-data notice page", () => {
 
     expect(sectionLabelledBy("account-data-work-mail-heading")).toHaveAttribute("data-work-mail", configured ? "on" : "off");
     expect(document.querySelector("form")).toBeNull();
-    const hrefs = Array.from(document.querySelectorAll("a[href]")).map(
-      (anchor) => anchor.getAttribute("href") ?? "",
-    );
+    const hrefs = Array.from(document.querySelectorAll("a[href]")).map((anchor) => anchor.getAttribute("href") ?? "");
     expect(hrefs.filter((href) => href.startsWith("mailto:") || /emails/i.test(href))).toEqual([]);
   });
 
@@ -382,14 +370,7 @@ describe("account-data notice page", () => {
     const lists = [...scoring.querySelectorAll("ul")];
     expect(lists, "the scoring section renders one list").toHaveLength(1);
     const items = [...lists[0]!.querySelectorAll("li")].map((item) => item.textContent);
-    expect(items).toEqual([
-      expect.any(String),
-      expect.any(String),
-      expect.any(String),
-      expect.any(String),
-      ...SANCTION_EFFECT_RULES,
-      expect.any(String),
-    ]);
+    expect(items).toEqual([expect.any(String), expect.any(String), expect.any(String), expect.any(String), ...SANCTION_EFFECT_RULES, expect.any(String)]);
   });
 
   it("discloses the sanction-contest request data facts in the scoring section", async () => {
@@ -661,9 +642,7 @@ describe("controller identity renders from the instance's configuration (issue 1
     // instead of at the document-wide guard below — which would fire on a tracker
     // link anywhere at all and leave this one unreachable.
     expect(
-      document
-        .getElementById("account-data-deletion-heading")!
-        .closest("section")!
+      document.getElementById("account-data-deletion-heading")!.closest("section")!
         .querySelector('a[href="https://github.com/Nitjsefnie/Overflow/issues"]'),
       "the deletion description does not send readers to the maintainer's tracker",
     ).toBeNull();
@@ -706,23 +685,17 @@ describe("controller identity renders from the instance's configuration (issue 1
     // the secondary mentions render the configured channel too, not only the
     // controller section.
     expect(
-      document
-        .getElementById("account-data-non-member-heading")!
-        .closest("section")!
+      document.getElementById("account-data-non-member-heading")!.closest("section")!
         .querySelector('a[href="https://issues.example.org/overflow-requests"]'),
       "the non-member section's removal request names the operator's channel",
     ).not.toBeNull();
     expect(
-      document
-        .getElementById("account-data-controls-heading")!
-        .closest("section")!
+      document.getElementById("account-data-controls-heading")!.closest("section")!
         .querySelector('a[href="https://issues.example.org/overflow-requests"]'),
       "the controls section's cannot-sign-in request names the operator's channel",
     ).not.toBeNull();
     expect(
-      document
-        .getElementById("account-data-deletion-heading")!
-        .closest("section")!
+      document.getElementById("account-data-deletion-heading")!.closest("section")!
         .querySelector('a[href="https://issues.example.org/overflow-requests"]'),
       "the deletion description names the operator's channel",
     ).not.toBeNull();
@@ -740,10 +713,7 @@ describe("controller identity renders from the instance's configuration (issue 1
     await renderAccountDataPage();
 
     const controller = document.getElementById("account-data-controller-heading")!.closest("section")!;
-    expect(
-      controller.textContent,
-      "the configured operator's name renders on the hosted origin",
-    ).toContain("Example Operator");
+    expect(controller.textContent, "the configured operator's name renders on the hosted origin").toContain("Example Operator");
     expect(
       controller.querySelector('a[href="https://issues.example.org/overflow-requests"]'),
       "the configured public channel renders on the hosted origin",
@@ -756,9 +726,6 @@ describe("controller identity renders from the instance's configuration (issue 1
       document.querySelector('a[href="https://github.com/Nitjsefnie/Overflow/issues"]'),
       "the maintainer's tracker yields to the operator's configuration",
     ).toBeNull();
-    expect(
-      document.querySelector(".self-hosted-statement"),
-      "the hosted origin still carries no self-hosted disclosure",
-    ).toBeNull();
+    expect(document.querySelector(".self-hosted-statement"), "the hosted origin still carries no self-hosted disclosure").toBeNull();
   });
 });

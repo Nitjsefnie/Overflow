@@ -24,18 +24,9 @@ const IMPOSTOR_GITHUB_USER_ID = 7777;
 
 type FixtureActor = { login: string | null; githubUserId: number | null };
 
-const renamedSponsor: FixtureActor = {
-  login: RENAMED_SPONSOR_LOGIN,
-  githubUserId: SPONSOR_GITHUB_USER_ID,
-};
-const sponsorBeforeTheRename: FixtureActor = {
-  login: STORED_SPONSOR_LOGIN,
-  githubUserId: SPONSOR_GITHUB_USER_ID,
-};
-const impostorHoldingTheFreedLogin: FixtureActor = {
-  login: STORED_SPONSOR_LOGIN,
-  githubUserId: IMPOSTOR_GITHUB_USER_ID,
-};
+const renamedSponsor: FixtureActor = { login: RENAMED_SPONSOR_LOGIN, githubUserId: SPONSOR_GITHUB_USER_ID };
+const sponsorBeforeTheRename: FixtureActor = { login: STORED_SPONSOR_LOGIN, githubUserId: SPONSOR_GITHUB_USER_ID };
+const impostorHoldingTheFreedLogin: FixtureActor = { login: STORED_SPONSOR_LOGIN, githubUserId: IMPOSTOR_GITHUB_USER_ID };
 
 describe("foldRepository across a sponsor's GitHub account rename", () => {
   it("resolves the same opening after the sponsor renamed, with the stored login untouched", () => {
