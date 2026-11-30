@@ -85,12 +85,7 @@ export class PostgresTeamStore {
       const team = await lockLeadTeam(tx, leadId);
       if (team === undefined) return { kind: "not_lead" };
       if (memberId === leadId) return { kind: "lead_cannot_leave" };
-      const removed = await tx`
-        update team_memberships set left_at = now()
-        where team_id = ${team.id} and user_id = ${memberId} and left_at is null
-        returning id
-      `;
-      return removed.length === 0 ? { kind: "not_member" } : { kind: "ok", value: { userId: memberId } };
+      return (await endTeamMembership(tx, team.id, memberId)) ? { kind: "ok", value: { userId: memberId } } : { kind: "not_member" };
     });
   }
 
@@ -104,14 +99,7 @@ export class PostgresTeamStore {
       `;
       if (member === undefined) return { kind: "not_member" };
       if ((await teamBalance(tx, team.id)) - points < 0) return { kind: "insufficient_balance" };
-      const [row] = await tx<{ id: string; team_id: string; member_id: string; points: number; created_at: Date }[]>`
-        insert into team_distributions (team_id, member_id, points) values (${team.id}, ${memberId}, ${points})
-        returning id, team_id, member_id, points, created_at
-      `;
-      return {
-        kind: "ok",
-        value: { id: row!.id, teamId: row!.team_id, memberId: row!.member_id, points: row!.points, createdAt: row!.created_at.toISOString() },
-      };
+      return { kind: "ok", value: await insertTeamDistribution(tx, team.id, memberId, points) };
     });
   }
 
@@ -180,7 +168,25 @@ async function hasOpenMembership(tx: TransactionClient, userId: string): Promise
   return rows.length > 0;
 }
 
-async function teamBalance(tx: TransactionClient, teamId: string): Promise<number> {
+// Transaction-scoped writes: callers hold the team lock and checked member and balance.
+export async function insertTeamDistribution(tx: TransactionClient, teamId: string, memberId: string, points: number): Promise<TeamDistribution> {
+  const [row] = await tx<{ id: string; team_id: string; member_id: string; points: number; created_at: Date }[]>`
+    insert into team_distributions (team_id, member_id, points) values (${teamId}, ${memberId}, ${points})
+    returning id, team_id, member_id, points, created_at
+  `;
+  return { id: row!.id, teamId: row!.team_id, memberId: row!.member_id, points: row!.points, createdAt: row!.created_at.toISOString() };
+}
+
+export async function endTeamMembership(tx: TransactionClient, teamId: string, userId: string): Promise<boolean> {
+  const removed = await tx`
+    update team_memberships set left_at = now()
+    where team_id = ${teamId} and user_id = ${userId} and left_at is null
+    returning id
+  `;
+  return removed.length > 0;
+}
+
+export async function teamBalance(tx: TransactionClient, teamId: string): Promise<number> {
   const [row] = await tx<{ balance: number }[]>`select coalesce(sum(amount), 0)::integer as balance from ledger_entries where account_id = ${teamId}`;
   return row!.balance;
 }
