@@ -2133,7 +2133,8 @@
         0.81
       ],
       "tests/db/account-deletion.test.ts": [
-        0.56
+        0.56,
+        2.24
       ],
       "tests/db/account-pseudonymisation-schema.test.ts": [
         0.04
@@ -2222,7 +2223,8 @@
         2.39
       ],
       "tests/db/data-subject-requests.test.ts": [
-        2.83
+        2.83,
+        5.64
       ],
       "tests/db/deploy-migration-status.test.ts": [
         0.97
@@ -3071,7 +3073,8 @@
       "tests/moderation/postgres-store.test.ts": [
         2.79,
         4.1,
-        5.92
+        5.92,
+        9.66
       ],
       "tests/moderation/service.test.ts": [
         0.05
@@ -3101,7 +3104,8 @@
         0.01
       ],
       "tests/repositories/postgres-store.test.ts": [
-        0.56
+        0.56,
+        1.9
       ],
       "tests/repositories/register.test.ts": [
         0.15
