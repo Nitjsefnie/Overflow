@@ -261,9 +261,7 @@ describe("production DELETE /api/account", () => {
     productionGetSql.mockReturnValueOnce(sql);
     productionFindIdentity.mockResolvedValueOnce({ githubUserId: 42, githubLogin: "Alice" });
     productionDeleteAccount.mockResolvedValueOnce(deleted);
-    productionSignOut.mockImplementationOnce(async () => {
-      expect(productionDeleteAccount).toHaveBeenCalledTimes(1);
-    });
+    productionSignOut.mockImplementationOnce(async () => { expect(productionDeleteAccount).toHaveBeenCalledTimes(1); });
     const response = await productionDelete(requests.json({ confirmLogin: "Alice" }, "DELETE"));
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ deleted: true });

@@ -131,9 +131,7 @@ describe.each(cases)("$label", (route) => {
 
   it("acts for the bearer token's account rather than the browser account", async () => {
     const tokenAccount = "00000000-0000-4000-8000-000000000099";
-    const deps = dependencies(undefined, {
-      findAccountByTokenHash: vi.fn().mockResolvedValue({ id: tokenAccount, tokenId: "token-1" }),
-    });
+    const deps = dependencies(undefined, { findAccountByTokenHash: vi.fn().mockResolvedValue({ id: tokenAccount, tokenId: "token-1" }) });
     const response = await route.call(deps)(json(route.valid, route.method, { authorization: `Bearer ovf_${"r".repeat(43)}` }));
 
     expect(response.status).toBe(route.success.status);
@@ -142,9 +140,7 @@ describe.each(cases)("$label", (route) => {
   });
 
   it("lets a bearer token skip the origin check, which only a cookie request owes", async () => {
-    const deps = dependencies(undefined, {
-      findAccountByTokenHash: vi.fn().mockResolvedValue({ id: leadId, tokenId: "token-1" }),
-    });
+    const deps = dependencies(undefined, { findAccountByTokenHash: vi.fn().mockResolvedValue({ id: leadId, tokenId: "token-1" }) });
     const response = await route.call(deps)(
       json(route.valid, route.method, { origin: foreignOrigin, authorization: `Bearer ovf_${"r".repeat(43)}` }),
     );
@@ -154,14 +150,10 @@ describe.each(cases)("$label", (route) => {
 
   it("holds a request with a non-bearer authorization header to the origin check", async () => {
     const deps = dependencies();
-    const response = await route.call(deps)(
-      json(route.valid, route.method, { origin: foreignOrigin, authorization: "Basic abc" }),
-    );
+    const response = await route.call(deps)(json(route.valid, route.method, { origin: foreignOrigin, authorization: "Basic abc" }));
 
     expect(response.status).toBe(403);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "FORBIDDEN", message: "The request origin is not allowed." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "FORBIDDEN", message: "The request origin is not allowed." } });
     expectNoDependencyCall({ getSession: deps.getSession, createStore: deps.createStore });
   });
 
@@ -170,9 +162,7 @@ describe.each(cases)("$label", (route) => {
     const response = await send(deps);
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
     expectNoDependencyCall({ createStore: deps.createStore });
   });
 
@@ -181,9 +171,7 @@ describe.each(cases)("$label", (route) => {
     const response = await send(deps, route.invalid[1]);
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
     expectNoDependencyCall({ createStore: deps.createStore });
   });
 
@@ -200,9 +188,7 @@ describe.each(cases)("$label", (route) => {
     const response = await route.call(deps)(foreignJson(route.valid, route.method));
 
     expect(response.status).toBe(403);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "FORBIDDEN", message: "The request origin is not allowed." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "FORBIDDEN", message: "The request origin is not allowed." } });
     expectNoDependencyCall({ getSession: deps.getSession, createStore: deps.createStore });
   });
 
@@ -232,9 +218,7 @@ describe.each(cases)("$label", (route) => {
     const response = await route.call(deps)(request);
 
     expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid team request." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "INVALID_REQUEST", message: "Invalid team request." } });
     expectNoDependencyCall({ createStore: deps.createStore });
   });
 

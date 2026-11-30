@@ -99,9 +99,7 @@ describe("unwritable closure correction eligibility in PostgreSQL", () => {
   ])("projects each row's eligibility for $viewer", async ({ viewer, eligible }) => {
     const closures = await listUnwritableClosures(viewer, { sql: sql as unknown as DashboardSql });
 
-    expect(closures.queue.map((row) => row.id)).toEqual([
-      "settlement", "null-creditor", "calibration", "neither", "both",
-    ]);
+    expect(closures.queue.map((row) => row.id)).toEqual(["settlement", "null-creditor", "calibration", "neither", "both"]);
     expect(closures.queue.map((row) => row.viewerCanRequestCorrection)).toEqual(eligible);
   });
 
@@ -279,10 +277,7 @@ describe("unwritable closures", () => {
 
     const closures = await listUnwritableClosures("creditor", { sql });
 
-    expect(closures.history[0]?.latestCorrection).toEqual({
-      state: "GRANTED",
-      requestedAt: "2026-09-05T12:00:00.000Z",
-    });
+    expect(closures.history[0]?.latestCorrection).toEqual({ state: "GRANTED", requestedAt: "2026-09-05T12:00:00.000Z" });
     expect(closures.queue).toEqual([]);
     expect(captures).toHaveLength(1);
     const query = captures[0]?.text ?? "";
@@ -401,9 +396,7 @@ describe("self-work calibrations", () => {
     expect(projection).toMatch(
       /(?:^|,)\s*self_work_calibrations\.opening_comparison_points(?:\s+as\s+opening_comparison_points)?\s*(?:,|$)/i,
     );
-    expect(projection).toMatch(
-      /(?:^|,)\s*self_work_calibrations\.actual_points(?:\s+as\s+actual_points)?\s*(?:,|$)/i,
-    );
+    expect(projection).toMatch(/(?:^|,)\s*self_work_calibrations\.actual_points(?:\s+as\s+actual_points)?\s*(?:,|$)/i);
     expect(projection).toMatch(/(?:^|,)\s*issues\.settled_label\s+as\s+actual_label\s*(?:,|$)/i);
     expect(projection).toMatch(/(?:^|,)\s*issues\.opening_label(?:\s+as\s+opening_label)?\s*(?:,|$)/i);
     expect(projection).toMatch(/(?:^|,)\s*pull_requests\.proof_sha256(?:\s+as\s+proof_sha256)?\s*(?:,|$)/i);
@@ -411,26 +404,17 @@ describe("self-work calibrations", () => {
   });
 
   it("keeps the calibration whose settled evidence was rejected, with no actual figure", async () => {
-    const { sql } = sqlHarness([[
-      { ...calibrationRow, actual_label: null, actual_points: null, proof_sha256: null },
-    ]]);
+    const { sql } = sqlHarness([[{ ...calibrationRow, actual_label: null, actual_points: null, proof_sha256: null }]]);
 
     const calibration = await getSelfWorkCalibrationProof("member-1", "calibration-1", { sql });
 
-    expect(calibration).toMatchObject({
-      openingComparisonPoints: 7,
-      actualLabel: null,
-      actualPoints: null,
-      proofSha256: null,
-    });
+    expect(calibration).toMatchObject({ openingComparisonPoints: 7, actualLabel: null, actualPoints: null, proofSha256: null });
   });
 
   it("refuses an actual label that is not text, and keeps the absent one", async () => {
     const { sql } = sqlHarness([[{ ...calibrationRow, actual_label: 4 }]]);
 
-    await expect(getSelfWorkCalibrationProof("member-1", "calibration-1", { sql })).rejects.toThrow(
-      "Actual label was not text.",
-    );
+    await expect(getSelfWorkCalibrationProof("member-1", "calibration-1", { sql })).rejects.toThrow("Actual label was not text.");
   });
 
   it("lists the account's calibrations newest merge first, capped at a stated depth", async () => {
@@ -482,9 +466,7 @@ describe("self-work calibrations", () => {
     expect(projection).toMatch(
       /(?:^|,)\s*self_work_calibrations\.opening_comparison_points(?:\s+as\s+opening_comparison_points)?\s*(?:,|$)/i,
     );
-    expect(projection).toMatch(
-      /(?:^|,)\s*self_work_calibrations\.actual_points(?:\s+as\s+actual_points)?\s*(?:,|$)/i,
-    );
+    expect(projection).toMatch(/(?:^|,)\s*self_work_calibrations\.actual_points(?:\s+as\s+actual_points)?\s*(?:,|$)/i);
     expect(projection).toMatch(/(?:^|,)\s*pull_requests\.merged_at(?:\s+as\s+merged_at)?\s*(?:,|$)/i);
     expect(query).toMatch(/where self_work_calibrations\.user_id = \?/i);
     expect(query).toMatch(/order by pull_requests\.merged_at desc nulls last, self_work_calibrations\.id desc/i);
@@ -631,9 +613,7 @@ describe("dashboard projections", () => {
       [],
     ]);
 
-    await expect(getDashboard("member-1", { sql })).rejects.toThrow(
-      "Repository unavailability reason was not text.",
-    );
+    await expect(getDashboard("member-1", { sql })).rejects.toThrow("Repository unavailability reason was not text.");
   });
 
   it("refuses a registered repository whose reconciliation job state is not one the queue can hold", async () => {
@@ -659,9 +639,7 @@ describe("dashboard projections", () => {
       [],
     ]);
 
-    await expect(getDashboard("member-1", { sql })).rejects.toThrow(
-      "Repository reconciliation state was not a known job state.",
-    );
+    await expect(getDashboard("member-1", { sql })).rejects.toThrow("Repository reconciliation state was not a known job state.");
   });
 
   it("reads a reconciliation failure time given as text", async () => {
@@ -669,9 +647,7 @@ describe("dashboard projections", () => {
 
     const dashboard = await getDashboard("member-1", { sql });
 
-    expect(dashboard.registeredRepositories[0]?.reconciliationLastFailureAt).toEqual(
-      new Date("2026-09-04T11:00:00.000Z"),
-    );
+    expect(dashboard.registeredRepositories[0]?.reconciliationLastFailureAt).toEqual(new Date("2026-09-04T11:00:00.000Z"));
   });
 
   it("projects each registered repository's opening label names in stored order", async () => {
@@ -733,28 +709,17 @@ describe("dashboard projections", () => {
       [],
     ]);
 
-    await expect(getDashboard("member-1", { sql })).rejects.toThrow(
-      "Repository opening labels was not a list of label entries.",
-    );
+    await expect(getDashboard("member-1", { sql })).rejects.toThrow("Repository opening labels was not a list of label entries.");
   });
 
   it("refuses a reconciliation failure time that is not a time at all", async () => {
     const { sql } = sqlHarness(failingRepositoryResponses("the day it broke"));
 
-    await expect(getDashboard("member-1", { sql })).rejects.toThrow(
-      "Repository reconciliation failure time was not a timestamp.",
-    );
+    await expect(getDashboard("member-1", { sql })).rejects.toThrow("Repository reconciliation failure time was not a timestamp.");
   });
 
   it("derives headroom from settled balance minus outsider reservations without a default floor", async () => {
-    const { sql } = sqlHarness([
-      [{ settled_balance: -2, earned_total: 3, given_total: 5, reserved_points: 7 }],
-      [],
-      [],
-      [],
-      [],
-      [],
-    ]);
+    const { sql } = sqlHarness([[{ settled_balance: -2, earned_total: 3, given_total: 5, reserved_points: 7 }], [], [], [], [], []]);
 
     const dashboard = await getDashboard("member-1", { sql });
 
@@ -812,27 +777,16 @@ describe("dashboard projections", () => {
     expect(dashboard.openAudit).toEqual({ id: "audit-1", openedAt: "2026-09-04T00:00:00.000Z" });
     const auditSql = captures[5]?.text ?? "";
     expect(auditSql).toMatch(/from calibration_audits/i);
-    expect(auditSql).toMatch(
-      /where calibration_audits\.account_id = \?\s+and calibration_audits\.state = 'OPEN'/i,
-    );
+    expect(auditSql).toMatch(/where calibration_audits\.account_id = \?\s+and calibration_audits\.state = 'OPEN'/i);
     // The notice rides the open audit alone: nothing in the read consults the
     // enforcement state or any moderator-facing column.
-    expect(auditSql).not.toMatch(
-      /enforcement_state|rationale|decision|cohort_|sample_|reporter|moderator/i,
-    );
+    expect(auditSql).not.toMatch(/enforcement_state|rationale|decision|cohort_|sample_|reporter|moderator/i);
     expect(auditSql).not.toMatch(/encrypted_oauth_token|access_token|webhook_secret|credential/i);
     expect(captures[5]?.values).toEqual(["member-1"]);
   });
 
   it("leaves the open audit out of the projection when no audit is open", async () => {
-    const { sql } = sqlHarness([
-      [{ settled_balance: 0, earned_total: 0, given_total: 0, reserved_points: 0 }],
-      [],
-      [],
-      [],
-      [],
-      [],
-    ]);
+    const { sql } = sqlHarness([[{ settled_balance: 0, earned_total: 0, given_total: 0, reserved_points: 0 }], [], [], [], [], []]);
 
     const dashboard = await getDashboard("member-1", { sql });
 
@@ -1407,16 +1361,8 @@ describe("dashboard projections", () => {
       sampleEndedAt: "2026-02-01T00:00:00.000Z",
     });
     expect(history[0]).toMatchObject({ targetLogin: "mira", newState: "UNDER_AUDIT" });
-    expect(recalibrating[0]).toEqual({
-      id: "account-2",
-      githubLogin: "quinn",
-      confirmedPatternCount: 2,
-    });
-    expect(banned[0]).toEqual({
-      id: "account-3",
-      githubLogin: "riley",
-      confirmedPatternCount: 3,
-    });
+    expect(recalibrating[0]).toEqual({ id: "account-2", githubLogin: "quinn", confirmedPatternCount: 2 });
+    expect(banned[0]).toEqual({ id: "account-3", githubLogin: "riley", confirmedPatternCount: 3 });
     expect(captures.map((capture) => capture.text).join("\n").toLowerCase()).not.toMatch(
       /encrypted_oauth_token|access_token|webhook_secret|credential/,
     );
@@ -1526,10 +1472,7 @@ describe("calibration comparison per repository", () => {
   });
 
   it("keeps a repository the account has only outsider settlements in", async () => {
-    const { sql } = sqlHarness([
-      [selfWorkRow(2, harbour, 10, 5, 6)],
-      [selfWorkRow(7, lighthouse, 20, 4, 7)],
-    ]);
+    const { sql } = sqlHarness([[selfWorkRow(2, harbour, 10, 5, 6)], [selfWorkRow(7, lighthouse, 20, 4, 7)]]);
 
     const cohorts = await loadCalibrationCohorts("member-1", { sql });
     const entries = getCalibrationComparisonByRepository(cohorts);
@@ -1546,11 +1489,7 @@ describe("calibration comparison per repository", () => {
   // views derive from the one selection, so these properties pin the
   // derivation arithmetic itself.
   describe("as a partition of the pooled comparison", () => {
-    const selfWorkRows = [
-      selfWorkRow(2, harbour, 10, 5, 6),
-      selfWorkRow(2, harbour, 11, 7, 5),
-      selfWorkRow(7, lighthouse, 20, 4, 8),
-    ];
+    const selfWorkRows = [selfWorkRow(2, harbour, 10, 5, 6), selfWorkRow(2, harbour, 11, 7, 5), selfWorkRow(7, lighthouse, 20, 4, 8)];
     const outsiderRows = [
       selfWorkRow(2, harbour, 12, 4, 7),
       selfWorkRow(2, harbour, 13, 8, 7),
@@ -1559,9 +1498,7 @@ describe("calibration comparison per repository", () => {
     ];
 
     async function bothViews() {
-      const cohorts = await loadCalibrationCohorts("member-1", {
-        sql: sqlHarness([selfWorkRows, outsiderRows]).sql,
-      });
+      const cohorts = await loadCalibrationCohorts("member-1", { sql: sqlHarness([selfWorkRows, outsiderRows]).sql });
       const pooled = getCalibrationComparison(cohorts);
       const entries = getCalibrationComparisonByRepository(cohorts);
       return { pooled, entries };
@@ -1570,8 +1507,7 @@ describe("calibration comparison per repository", () => {
     it("sums each cohort's per-repository counts back to the pooled count", async () => {
       const { pooled, entries } = await bothViews();
 
-      const summed = (cohort: "selfWork" | "outsider") =>
-        entries.reduce((total, entry) => total + entry.comparison[cohort].count, 0);
+      const summed = (cohort: "selfWork" | "outsider") => entries.reduce((total, entry) => total + entry.comparison[cohort].count, 0);
       expect(summed("selfWork")).toBe(pooled.selfWork.count);
       expect(summed("outsider")).toBe(pooled.outsider.count);
     });
@@ -1609,10 +1545,7 @@ describe("calibration comparison per repository", () => {
       return captures.map((capture) => capture.values);
     };
 
-    expect(await capturedValues(loadCalibrationCohorts)).toEqual([
-      ["member-1"],
-      ["member-1", "member-1"],
-    ]);
+    expect(await capturedValues(loadCalibrationCohorts)).toEqual([["member-1"], ["member-1", "member-1"]]);
   });
 
   // Both projections derive from one cohort loader, so neither runs a
@@ -1622,14 +1555,8 @@ describe("calibration comparison per repository", () => {
   // the harness loudly, and the count below pins that outright.
   describe("one cohort selection for both projections", () => {
     it("reads each cohort once and derives both projections from that one selection", async () => {
-      const selfWorkRows = [
-        selfWorkRow(2, harbour, 10, 5, 6),
-        selfWorkRow(7, lighthouse, 20, 4, 8),
-      ];
-      const outsiderRows = [
-        selfWorkRow(2, harbour, 12, 4, 7),
-        selfWorkRow(7, lighthouse, 21, 4, 6),
-      ];
+      const selfWorkRows = [selfWorkRow(2, harbour, 10, 5, 6), selfWorkRow(7, lighthouse, 20, 4, 8)];
+      const outsiderRows = [selfWorkRow(2, harbour, 12, 4, 7), selfWorkRow(7, lighthouse, 21, 4, 6)];
       const { sql, captures } = sqlHarness([selfWorkRows, outsiderRows]);
 
       const cohorts = await loadCalibrationCohorts("member-1", { sql });
@@ -1691,12 +1618,7 @@ describe("ambiguous claim assignee sentinel", () => {
 
     const issues = await listEligibleIssues("member-1", {}, { sql });
 
-    expect(issues).toEqual([
-      expect.objectContaining({
-        claimState: "CLAIMED",
-        assigneeGitHubLogin: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN,
-      }),
-    ]);
+    expect(issues).toEqual([expect.objectContaining({ claimState: "CLAIMED", assigneeGitHubLogin: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN })]);
     // The OPEN board's exclusion runs on the column's nullity, and the sentinel
     // is a non-null value, so it never passes this filter. Special-casing the
     // sentinel here would wave an ambiguous claim back onto the board — in the
@@ -1729,9 +1651,7 @@ describe("ambiguous claim assignee sentinel", () => {
     // WHO claims is the immutable account id: the sentinel is a non-null login
     // whose id is null, and null is distinct from the sponsor's id, so an
     // ambiguous claim reserves without the SQL ever naming the sentinel.
-    expect(reservedSql).toContain(
-      "issues.claim_assignee_github_user_id is distinct from sponsors.github_user_id",
-    );
+    expect(reservedSql).toContain("issues.claim_assignee_github_user_id is distinct from sponsors.github_user_id");
     expect(reservedSql).not.toContain(AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN);
     expect(captures[0]?.values).not.toContain(AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN);
   });
@@ -1767,9 +1687,7 @@ describe("ambiguous claim assignee sentinel", () => {
     expect(headroomSql).toContain("reserved.claim_assignee_github_login is not null");
     // Same identity pricing as the dashboard reservation: the sentinel login's
     // null id is distinct from the sponsor's id, so it reserves.
-    expect(headroomSql).toContain(
-      "reserved.claim_assignee_github_user_id is distinct from sponsors.github_user_id",
-    );
+    expect(headroomSql).toContain("reserved.claim_assignee_github_user_id is distinct from sponsors.github_user_id");
     expect(headroomSql).not.toContain(AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN);
     expect(captures[0]?.values).not.toContain(AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN);
   });
@@ -1908,17 +1826,10 @@ describe("ambiguous claim sentinel against PostgreSQL", () => {
     // sponsor's 100 balance minus the claimed (6) and ambiguous (9) reserves.
     expect(openBoard.map((row) => row.availableHeadroom)).toEqual([85]);
 
-    const claimedBoard = await listEligibleIssues(
-      "member",
-      { claimState: "CLAIMED" },
-      { sql: sql as unknown as DashboardSql },
-    );
+    const claimedBoard = await listEligibleIssues("member", { claimState: "CLAIMED" }, { sql: sql as unknown as DashboardSql });
     expect(claimedBoard.map((row) => row.id)).toEqual(["ambiguous", "claimed"]);
     expect(claimedBoard.map((row) => row.claimState)).toEqual(["CLAIMED", "CLAIMED"]);
-    expect(claimedBoard.map((row) => row.assigneeGitHubLogin)).toEqual([
-      AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN,
-      "outsider",
-    ]);
+    expect(claimedBoard.map((row) => row.assigneeGitHubLogin)).toEqual([AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN, "outsider"]);
 
     const dashboard = await getDashboard("sponsor", { sql: sql as unknown as DashboardSql });
     // claimed (6) + ambiguous (9) reserve; the closed ambiguous issue releases.
