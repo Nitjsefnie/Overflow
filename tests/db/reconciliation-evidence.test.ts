@@ -171,10 +171,7 @@ describe("durable reconciliation evidence", () => {
     expect(await sql`select omitted_oversized_facts from repository_reconciliation_evidence where repository_id = ${repositoryId}`)
       .toEqual([{ omitted_oversized_facts: 1 }]);
     expect(await sql`select kind, subject_key from repository_reconciliation_evidence_facts where repository_id = ${repositoryId} order by kind, subject_key`)
-      .toEqual([
-        { kind: "issue", subject_key: "101" },
-        { kind: "pull_request", subject_key: "201" },
-      ]);
+      .toEqual([{ kind: "issue", subject_key: "101" }, { kind: "pull_request", subject_key: "201" }]);
     const cached = await store.getReconciliationEvidence(repositoryId);
     expect(cached?.issues.map(({ id }) => id)).toEqual([101]);
     expect(cached?.pullRequests.map(({ id }) => id)).toEqual([201]);
