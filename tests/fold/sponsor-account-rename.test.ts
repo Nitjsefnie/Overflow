@@ -97,9 +97,7 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
   it("refuses the settled label of a different account that took the sponsor's freed login", () => {
     const result = foldRepository(fixture({ settledLabel: impostorHoldingTheFreedLogin }));
 
-    expect(result.policyViolations).toEqual([
-      { code: "SETTLED_LABEL_UNAUTHORIZED", githubIssueId: 101 },
-    ]);
+    expect(result.policyViolations).toEqual([{ code: "SETTLED_LABEL_UNAUTHORIZED", githubIssueId: 101 }]);
     expect(result.unwritableClosures).toEqual([{
       githubIssueId: 101,
       kind: "SETTLEMENT_EVIDENCE_REJECTED",
@@ -110,9 +108,7 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
       reason: "The settled label `delivered/6` was applied by a different GitHub account using the login "
         + "`sponsor-old`, not by the repository sponsor.",
     }]);
-    expect(result.settlements).toEqual([
-      expect.objectContaining({ settledLabel: null, settledPoints: null, status: "UNSETTLED" }),
-    ]);
+    expect(result.settlements).toEqual([expect.objectContaining({ settledLabel: null, settledPoints: null, status: "UNSETTLED" })]);
   });
 
   it("accepts the rationale comment the sponsor wrote under the new login", () => {
@@ -138,21 +134,14 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
         + "posted between fifteen minutes before the label at 2026-09-01T11:00:00.000Z "
         + "and fifteen minutes after the merge at 2026-09-01T12:00:00.000Z.",
     }]);
-    expect(result.settlements).toEqual([
-      expect.objectContaining({ settledLabel: null, settledPoints: null, status: "UNSETTLED" }),
-    ]);
+    expect(result.settlements).toEqual([expect.objectContaining({ settledLabel: null, settledPoints: null, status: "UNSETTLED" })]);
   });
 
   it("still identifies the sponsor by login when GitHub reports no account id", () => {
     // A Bot, a Mannequin, an Organization or a deleted account carries no
     // numeric id, and the stored login is then all there is to go on.
     const withoutIds: FixtureActor = { login: STORED_SPONSOR_LOGIN, githubUserId: null };
-    const result = foldRepository(fixture({
-      author: withoutIds,
-      opening: withoutIds,
-      settledLabel: withoutIds,
-      rationale: withoutIds,
-    }));
+    const result = foldRepository(fixture({ author: withoutIds, opening: withoutIds, settledLabel: withoutIds, rationale: withoutIds }));
 
     expect(result.unwritableClosures).toEqual([]);
     expect(result.policyViolations).toEqual([]);
@@ -210,19 +199,14 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
       githubPullRequestId: 201,
       reason: "The repository sponsor has no login, so no settled label can be attributed to the sponsor.",
     }]);
-    expect(result.settlements).toEqual([
-      expect.objectContaining({ settledLabel: null, settledPoints: null, status: "UNSETTLED" }),
-    ]);
+    expect(result.settlements).toEqual([expect.objectContaining({ settledLabel: null, settledPoints: null, status: "UNSETTLED" })]);
   });
 
   it("names the sponsor's account, and no login, when the stored login is blank", () => {
     // The other half of the same rendering: with the sponsor identified by id
     // alone there is no stored login to put in the sentence, and a refusal
     // still has to say whose account the missing comment had to come from.
-    const result = foldRepository(fixture({
-      storedSponsorLogin: "\t",
-      rationale: { login: "someone-else", githubUserId: 3001 },
-    }));
+    const result = foldRepository(fixture({ storedSponsorLogin: "\t", rationale: { login: "someone-else", githubUserId: 3001 } }));
 
     expect(result.unwritableClosures).toEqual([{
       githubIssueId: 101,
