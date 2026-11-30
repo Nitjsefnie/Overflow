@@ -220,8 +220,7 @@ const documentedCommands = extractAccountCommands(operating);
  * being silently passed through.
  */
 function documentedArgumentWords(command: string, githubUserId: number): string[] {
-  const words = command.replaceAll("<github-user-id>", String(githubUserId)).replaceAll("<forge-id>", String(githubUserId))
-    .replaceAll("<provider>", "github")
+  const words = command.replaceAll("<github-user-id>", String(githubUserId)).replaceAll("<forge-id>", String(githubUserId)).replaceAll("<provider>", "github")
     .replaceAll("<forge-origin>", "https://github.com")
     .trim()
     .split(/\s+/);
