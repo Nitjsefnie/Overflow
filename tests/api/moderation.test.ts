@@ -1217,8 +1217,7 @@ const unsupportedMediaTypeRejection: readonly [number, string, string] = [
 
 describe("moderation mutations reachable only from the deployment's own origin", () => {
   it.each(
-    gateCases
-      .filter(({ family }) => !family.startsWith("GET "))
+    gateCases.filter(({ family }) => !family.startsWith("GET "))
       .flatMap((gateCase) => [
         { ...gateCase, what: "a foreign origin", headers: { origin: foreignOrigin }, rejection: foreignOriginRejection },
         { ...gateCase, what: "a non-JSON body", headers: { "content-type": "text/plain" }, rejection: unsupportedMediaTypeRejection },
