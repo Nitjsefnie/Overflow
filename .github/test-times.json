@@ -2146,7 +2146,8 @@
       "tests/db/api-token-delivery-window.test.ts": [
         3.54,
         2.24,
-        5.04
+        5.04,
+        1.04
       ],
       "tests/db/api-token-expiry.test.ts": [
         0.54
