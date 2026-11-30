@@ -596,7 +596,8 @@ describe("incremental reconciliation", () => {
       where pr.repository_id = ${f.id} order by 1`).toEqual([{ id: linked.closingPullRequests[0]!.id }, { id: pr.id }]);
   });
 
-  // Mutants: RECHECK_CURSOR_NOT_PERSISTED, RECHECK_ANY_KIND, RECHECK_ANY_REPOSITORY, RECHECK_UNLIMITED, RECHECK_EVERY_FOLD.
+  // Mutants: RECHECK_CURSOR_NOT_PERSISTED, RECHECK_CURSOR_CLEARED_BY_A_QUIET_FOLD, RECHECK_ANY_KIND, RECHECK_ANY_REPOSITORY,
+  // RECHECK_UNLIMITED, RECHECK_EVERY_FOLD, RECHECK_NO_WRAP_PAST_THE_HIGHEST_ID, RECHECK_UNSORTED.
   it("re-reads at most the limit of no-closing-pull-request closures per open-listing interval, rotating by issue id", async () => {
     const other = await fixture();
     other.issues[1]!.closingPullRequests = [];
@@ -610,16 +611,25 @@ describe("incremental reconciliation", () => {
     };
     // The lowest id holds another kind of closure: a foreign closing pull request.
     const foreign = issue(1, [{ ...template.closingPullRequests[0]!, repositoryGitHubId: f.githubRepositoryId + 1 }]);
+    const [limit, last] = [CLOSURE_RECHECK_LIMIT, CLOSURE_RECHECK_LIMIT * 3 / 2 + 1];
     const numbers = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
-    f.issues = [foreign, ...numbers(2, CLOSURE_RECHECK_LIMIT + 2).map((number) => issue(number, []))];
+    // Listed, so stored, highest id first: only the re-check's own sort orders the candidates.
+    f.issues = [foreign, ...numbers(2, last).map((number) => issue(number, [])).reverse()];
     await f.run();
     expect(await closuresOf(f.id, foreign.id)).toEqual([{ kind: "CROSS_REPOSITORY_CLOSING_PULL_REQUEST" }]);
-    await f.runAt("2026-09-08T10:02:00Z", { reason: "WEBHOOK" });
-    expect(f.issueReads).toEqual([]);
-    await f.runAt("2026-09-08T16:00:00Z", { reason: "WEBHOOK" });
-    expect(f.issueReads).toEqual(numbers(2, CLOSURE_RECHECK_LIMIT + 1));
-    await f.runAt("2026-09-08T22:00:00Z", { reason: "WEBHOOK" });
-    expect(f.issueReads).toEqual([...numbers(2, CLOSURE_RECHECK_LIMIT + 1), CLOSURE_RECHECK_LIMIT + 2, ...numbers(2, CLOSURE_RECHECK_LIMIT)]);
+    const fold = async (clock: string, reads: number[]) => {
+      f.issueReads.length = 0;
+      await f.runAt(clock, { reason: "WEBHOOK" });
+      expect(f.issueReads).toEqual(reads);
+    };
+    await fold("2026-09-08T10:02:00Z", []);
+    await fold("2026-09-08T16:00:00Z", numbers(2, limit + 1));
+    // A fold that re-checks nothing keeps the stored cursor.
+    await fold("2026-09-08T16:02:00Z", []);
+    await fold("2026-09-08T22:00:00Z", [...numbers(limit + 2, last), ...numbers(2, limit / 2 + 1)]);
+    await fold("2026-09-09T04:00:00Z", numbers(limit / 2 + 2, last));
+    // The cursor now holds the highest id, so the next re-check starts again from the lowest.
+    await fold("2026-09-09T10:00:00Z", numbers(2, limit + 1));
     expect([f.reviewReads, f.diffReads]).toEqual([[], []]);
   });
 
