@@ -289,7 +289,7 @@ describe("account-data notice page", () => {
     const keepsItems = Array.from(keepsList!.querySelectorAll("li"));
     expect(
       keepsItems,
-      "the keeps list holds four items: the retained identifiers, role and standing, the ledger records, and the free text others wrote",
+      "the keeps list holds four items: the retained identifiers, standing (the role is not kept), the ledger records, and the free text others wrote",
     ).toHaveLength(4);
     expect(
       follows(keepsItems[2]!, keepsItems[3]!),
