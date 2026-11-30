@@ -53,9 +53,7 @@ const correction: SettlementOverrideRequest = {
   decidedAt: null,
 };
 
-beforeEach(() => {
-  vi.clearAllMocks();
-});
+beforeEach(() => { vi.clearAllMocks(); });
 
 /**
  * Direct-call harness: the query and the corrections service are mocks on the
@@ -99,9 +97,7 @@ function proofContext(id: string): { params: Promise<{ id: string }> } {
 
 describe("GET /api/settlements", () => {
   it("answers an anonymous request with the 401 sign-in refusal, before the query runs", async () => {
-    const dependencies = historyDependencies({
-      getSession: vi.fn().mockResolvedValue(null),
-    });
+    const dependencies = historyDependencies({ getSession: vi.fn().mockResolvedValue(null) });
 
     const response = await createSettlementsGetHandler(dependencies)(settlementsRequest());
 
