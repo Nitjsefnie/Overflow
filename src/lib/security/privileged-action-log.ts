@@ -34,6 +34,7 @@ export type PrivilegedAction =
   | "audit.substantiate"
   | "recalibration.close"
   | "ban.reverse"
+  | "owner-sanction.apply"
   | "credit-adjustment.create"
   | "credit-adjustment.reverse"
   | "repository.rederivation-request"

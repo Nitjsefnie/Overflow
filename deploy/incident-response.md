@@ -405,6 +405,7 @@ The implemented action names and `subject` keys are:
 | `audit.open`, `audit.dismiss`, `audit.substantiate` | `auditId`, `targetAccountId` |
 | `recalibration.close` | `targetAccountId` |
 | `ban.reverse` | `targetAccountId` |
+| `owner-sanction.apply` | `memberAccountId`, `ownerSanctionEventId` |
 | `credit-adjustment.create` | `adjustmentId`, `targetAccountId` |
 | `credit-adjustment.reverse` | `adjustmentId`, `reversalId`, `targetAccountId` |
 | `repository.rederivation-request` | `repositoryId` |

@@ -52,6 +52,7 @@ import type {
   CalibrationCohortSnapshot,
   ModeratorRoleChange,
   ModeratorSummary,
+  OwnerSanction,
   RecalibrationClosure,
 } from "../src/lib/moderation/service.ts";
 import type {
@@ -445,6 +446,12 @@ const fixtureBanReversal: BanReversal = {
   reactivatedRepositories: [fixtureRepositoryRowId],
 };
 
+/** A team member set to its owner's live ban. */
+const fixtureOwnerSanction: OwnerSanction = {
+  memberAccountId: fixtureTargetId, ownerAccountId: fixtureMemberId, ownerSanctionEventId: fixtureAuditId,
+  priorState: "ACTIVE", targetState: "BANNED", confirmedPatternCount: 0,
+};
+
 const fixtureCreditAdjustmentLines = [
   { settlementId: fixtureCreditLineSettlementId, creditorId: fixtureMemberId, amount: 17 },
 ];
@@ -700,6 +707,7 @@ export function fixtureModerationRouteDependencies(): ModerationRouteDependencie
       substantiateAccountAudit: async () => ({ ...fixtureAccountAudit, state: "SUBSTANTIATED" }),
       closeRecalibration: async () => fixtureRecalibrationClosure,
       reverseBan: async () => fixtureBanReversal,
+      applyOwnerSanction: async () => fixtureOwnerSanction,
     }),
   };
 }

@@ -40,6 +40,7 @@ import {
 import { createModerationAdjustmentPostHandler } from "@/app/api/moderation/recalibration/adjustment/route";
 import { createModerationReversalPostHandler } from "@/app/api/moderation/adjustments/reversal/route";
 import { createModerationReversalPatchHandler } from "@/app/api/moderation/reversal/route";
+import { createModerationOwnerSanctionPatchHandler } from "@/app/api/moderation/owner-sanction/route";
 import { type RecalibrationCreditStore } from "@/lib/moderation/credit-adjustment-store";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 import { hashApiToken } from "@/lib/security/api-token";
@@ -51,6 +52,7 @@ import {
   type CalibrationCohortPreview,
   type ModerationStore,
   type ModeratorRoleChange,
+  type OwnerSanction,
   type RecalibrationClosure,
   type RecalibrationCreditPreview,
 } from "@/lib/moderation/service";
@@ -395,6 +397,46 @@ describe("ban reversal API", () => {
     });
     expect(JSON.stringify(body)).not.toContain("postgresql");
     expect(JSON.stringify(body)).not.toContain("password");
+  });
+});
+
+describe("owner sanction API", () => {
+  const ownerSanctionHandler = (ownerSanction: AccountModerationService["applyOwnerSanction"]) => createModerationOwnerSanctionPatchHandler({
+    getSession: async () => moderatorSession, findAccountByTokenHash: async () => null, getCurrentRole: async () => "MODERATOR",
+    createService: async () => serviceHarness({ ownerSanction }),
+  });
+
+  it("sets the named member to its owner's sanction and answers the recorded move", async () => {
+    const applyOwnerSanction = vi.fn(async () => ownerSanctionFixture());
+
+    const response = await ownerSanctionHandler(applyOwnerSanction)(jsonRequest(ownerSanctionPayload(), "PATCH"));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ sanction: ownerSanctionFixture() });
+    expect(applyOwnerSanction).toHaveBeenCalledExactlyOnceWith(
+      { id: moderatorSession.user.id, role: "MODERATOR" }, ownerSanctionPayload(), { kind: "session" },
+    );
+  });
+
+  it.each([
+    ["a member id that is not a uuid", { memberAccountId: "member-account" }, 422, "INVALID_REQUEST", "Invalid moderation request."],
+    ["no owner sanction event", { ownerSanctionEventId: undefined }, 422, "INVALID_REQUEST", "Invalid moderation request."],
+    ["cited records beside the event", { citedRecords: [{ kind: "settlement", id: auditId }] }, 422, "INVALID_REQUEST", "Invalid moderation request."],
+  ] as const)("refuses an owner sanction with %s before calling the service", async (_label, overrides, status, code, message) => {
+    const applyOwnerSanction = vi.fn(async () => ownerSanctionFixture());
+
+    const response = await ownerSanctionHandler(applyOwnerSanction)(jsonRequest({ ...ownerSanctionPayload(), ...overrides }, "PATCH"));
+
+    await expectRejection(response, status, code, message);
+    expect(applyOwnerSanction).not.toHaveBeenCalled();
+  });
+
+  it("maps a refused owner sanction to a structured 409", async () => {
+    const response = await ownerSanctionHandler(async () => {
+      throw new ModerationServiceError("CONFLICT", "internal detail must not change the route contract");
+    })(jsonRequest(ownerSanctionPayload(), "PATCH"));
+
+    await expectRejection(response, 409, "CONFLICT", "Unable to process moderation request.");
   });
 });
 
@@ -1143,6 +1185,14 @@ const gateCases: ReadonlyArray<{
         )(request),
     },
     {
+      family: "PATCH /api/moderation/owner-sanction",
+      request: () => jsonRequest(ownerSanctionPayload(), "PATCH"),
+      invoke: (dependencies, request) =>
+        createModerationOwnerSanctionPatchHandler(
+          dependencies as Parameters<typeof createModerationOwnerSanctionPatchHandler>[0],
+        )(request),
+    },
+    {
       family: "GET /api/moderation/recalibration",
       request: () => recalibrationRequest(recalibrationQuery()),
       invoke: (dependencies, request) =>
@@ -1534,6 +1584,7 @@ function serviceHarness(overrides: Partial<{
     reason: string,
     credential: { kind: "session" } | { kind: "token"; tokenId: string } | null,
   ) => Promise<BanReversal>;
+  ownerSanction: AccountModerationService["applyOwnerSanction"];
   preview: (
     actor: { id: string; role: "MEMBER" | "MODERATOR" },
     input: ReturnType<typeof cohortQuery>,
@@ -1556,6 +1607,18 @@ function serviceHarness(overrides: Partial<{
     reverseBan:
       overrides.reverse ??
       (async () => banReversalFixture()),
+    applyOwnerSanction: overrides.ownerSanction ?? (async () => ownerSanctionFixture()),
+  };
+}
+
+function ownerSanctionPayload() {
+  return { memberAccountId: targetAccountId, ownerSanctionEventId: auditId, reason: "The member acts for its sanctioned owner." };
+}
+
+function ownerSanctionFixture(): OwnerSanction {
+  return {
+    memberAccountId: targetAccountId, ownerAccountId: moderatorSession.user.id, ownerSanctionEventId: auditId,
+    priorState: "ACTIVE", targetState: "BANNED", confirmedPatternCount: 0,
   };
 }
 

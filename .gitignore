@@ -143,6 +143,9 @@ src/app/api/moderation/cohort/*
 !src/app/api/moderation/moderators/
 src/app/api/moderation/moderators/*
 !src/app/api/moderation/moderators/*.ts
+!src/app/api/moderation/owner-sanction/
+src/app/api/moderation/owner-sanction/*
+!src/app/api/moderation/owner-sanction/*.ts
 !src/app/api/moderation/unwritable-closures/
 src/app/api/moderation/unwritable-closures/*
 !src/app/api/moderation/unwritable-closures/*.ts
