@@ -584,9 +584,7 @@ export function AccountDataNotice() {
           <li>
             <strong>Access and export</strong> — download an export of the data stored about your
             account from your dashboard (see Your controls below); if you cannot sign in,{" "}
-            {identity.issuesUrl === null
-              ? "request it by contacting this copy's operator."
-              : "request it by opening an issue."}
+            {identity.issuesUrl === null ? "request it by contacting this copy's operator." : "request it by opening an issue."}
           </li>
           <li>
             <strong>Rectification</strong> — much of it self-corrects: signing in again re-reads
@@ -598,9 +596,9 @@ export function AccountDataNotice() {
             <strong>Erasure</strong> — delete your account from your dashboard (What deletion means, below, describes
             what deletion keeps as pseudonymised rows and when it is refused, an operator&apos;s deletion included); if
             you cannot sign in,{" "}
-            {identity.issuesUrl === null
-              ? "request it by contacting this copy's operator."
-              : "request it by opening an issue."}
+            {identity.issuesUrl === null ? "request it by contacting this copy's operator." : "request it by opening an issue."}{" "}
+            The operator can then complete the erasure without your signing in: it unregisters the repositories you sponsor and
+            distributes the balance of a team you lead among its current members, you included, as your request states.
           </li>
           <li>
             <strong>Restriction and objection</strong> — contact the operator. Concretely, the
@@ -758,8 +756,11 @@ export function AccountDataNotice() {
             Overflow refuses to delete a team lead&apos;s account while the team has another current member, a deleted account&apos;s
             included, or a positive balance: on your <Link href="/team">team page</Link>, remove the members and distribute the balance,
             which may go to you. Otherwise the team, its history, a negative balance and your own membership stay as they are.
-            An operator&apos;s deletion of your account is refused the same way, and only you, signed in, can clear the team:
-            a lead who cannot sign in has no route to clear it today (issue 1859).
+            An operator&apos;s deletion of your account is refused the same way until the team is cleared; if you cannot sign in, the
+            operator clears it as your request states, distributing the positive balance among the team&apos;s current members, you
+            included, and ending the other members&apos; memberships, while your own membership and the team&apos;s leadership stay.
+            Work merged while someone was a member of the team, but settled after your account&apos;s erasure, still credits the
+            released team, and nobody can then distribute it.
           </li>
           <li>
             Deletion does not revoke Overflow&apos;s authorization on GitHub. Revoke it yourself at{" "}
@@ -774,14 +775,13 @@ export function AccountDataNotice() {
         </p>
         <p>
           {identity.issuesUrl === null ? (
-            <>If you cannot sign in, request deletion by contacting this copy&apos;s operator; the refusals above apply to it too.</>
+            <>If you cannot sign in, request deletion by contacting this copy&apos;s operator; the operator clears the two cases above first.</>
           ) : (
             <>
               If you cannot sign in, request deletion by opening an issue at{" "}
               <a href={identity.issuesUrl} rel="noreferrer">
                 {displayUrl(identity.issuesUrl)}
-              </a>
-              ; the refusals above apply to it too.
+              </a>; the operator clears the two cases above first.
             </>
           )}
         </p>

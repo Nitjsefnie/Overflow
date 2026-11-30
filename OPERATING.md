@@ -372,7 +372,8 @@ Members signed in to Overflow delete their account and download its export
 themselves, from the "Your account data" section of their dashboard; no
 request to the operator is needed. The tracker route below stays for people
 who cannot sign in to Overflow; the commands below refuse a deletion or removal
-on the same grounds as the dashboard (see "Sponsors and moderators" below).
+on the same grounds as the dashboard, and "Sponsors and moderators" below gives
+the operator's route through those grounds.
 Their requests arrive as an issue on the public tracker (the
 Code of Conduct's [Reporting](CODE_OF_CONDUCT.md#reporting) section); there
 is no private channel. Act only for the account that opened the issue, and
@@ -437,10 +438,11 @@ the module constant `forgePersonRemovalDecisions` in
   `(data subject removal)` and tokens cleared; the account row is stamped
   `deleted_at` and its API token is deleted. The removal is refused while the
   person sponsors a registration that has not been unregistered
-  (`SPONSOR_BLOCKED`, naming each repository — unregister first, as with
+  (`SPONSOR_BLOCKED`, naming each repository — `unregister` each matched
+  account first, by the `github_user_id` its row in the export carries, as with
   deletion), and then while a live matched account leads a team with another
   current member or a positive balance (`TEAM_LEAD_BLOCKED`, naming each team,
-  cleared as with deletion).
+  cleared with `--release-teams` as with deletion).
 - `issues`, `pull_requests`, `settlements` — pseudonymised: rows the person
   authored lose their stored body text, and every login and numeric-id copy
   naming them is tombstoned or dropped; the attribution keys the ledger needs
@@ -527,12 +529,18 @@ with its request, confirmation-expiry, confirmation, last-notification and
 last-digest times, never the pending confirmation token's hash;
 `workMailConfirmations` carries the confirmation history, one row per
 confirmation mail with the address digest and send time. The first
-`delete` and the first `remove-forge` are dry runs; `--confirm` performs them.
-Exit codes: `0` the command succeeded (an export, or a confirmed deletion or
-removal); `1` it failed — an unknown
-account, a sponsor refusal, or a command error reported as
-`ACCOUNT_COMMAND_FAILED`; `2` the arguments violate the grammar; `3` the
-dry run completed without deleting.
+`delete`, `remove-forge` and `unregister` are dry runs; `--confirm` performs
+them. `unregister --github-user-id <github-user-id> [--confirm]` and the
+`--release-teams` and `--allocate <account-uuid>=<points>` flags of `delete` and
+`remove-forge` run through the same invocation ("Sponsors and moderators"
+below). Exit codes: `0` the command succeeded (an export, or a confirmed
+deletion, removal or unregistration); `1` it refused or failed — an unknown
+account (`UNKNOWN_ACCOUNT`, from `export`, `delete` and `unregister`), a
+refusal (`SPONSOR_BLOCKED`, `TEAM_LEAD_BLOCKED` or `ALLOCATION_REFUSED`), an
+unregistration that left a registration live (`UNREGISTER_INCOMPLETE`), a
+command error reported as `ACCOUNT_COMMAND_FAILED`, or a failure to close the
+database connection (`CLOSE_FAILED`); `2` the arguments violate the grammar;
+`3` the dry run completed without changing anything.
 
 ### What deletion scrubs
 
@@ -561,19 +569,78 @@ reconciliation keeps refreshing from GitHub after deletion.
 Deletion is refused while the account sponsors any registration that has not
 been unregistered (`SPONSOR_BLOCKED`, naming each repository). To proceed,
 the sponsor unregisters each named repository from the dashboard; a handover
-is unregister, then the new sponsor registers. After that check, deletion is
-refused while the live account leads a team that has another current member (an
-open membership other than the lead's own, a deleted account's included) or a
-positive balance (`TEAM_LEAD_BLOCKED`, naming the team). To proceed, the lead
-removes the members and distributes the balance on `/team`, where the lead
-may take it. A negative team balance does not block: no team-page control can
-raise it, and it stays with the deleted account. An allowed deletion leaves the
-team row and the lead's own membership in place, so the team returns with the
-account at a later sign-in. The operator's `delete` and `remove-forge` refuse a
-live lead the same way (an already-deleted lead's account goes through), and
-only the lead, signed in, can clear the team: a lead who cannot sign in has no
-operator route to clear it today (issue 1859). Deletion
-resets a moderator's role to member; an id in
+is unregister, then the new sponsor registers.
+
+For a sponsor who cannot sign in, the operator unregisters instead:
+`unregister --github-user-id <id>` is a dry run that lists every registration
+the account still sponsors — the set `SPONSOR_BLOCKED` names,
+moderation-deactivated ones included — and `--confirm` unregisters each with the
+dashboard's own store write, after which `delete` goes through. It makes no
+forge call and moves no credit. Before each write it queues the registration's
+webhook in the abandoned-webhook cleanup, unless the registration was made
+through the GitHub App or holds no hook id; the record is saved first, so a failed write leaves a
+record the cleanup drain only clears while the registration still holds that
+hook. Each registration commits on its own, so a run that fails midway leaves
+the earlier ones unregistered: rerun it. A registration whose write the store
+answers with anything but `UNREGISTERED` or `ALREADY_UNREGISTERED` (its sponsor
+changed after the listing, for one) makes the outcome `UNREGISTER_INCOMPLETE`,
+exit 1, with every registration's answer listed.
+
+Known limitation: the webhook may stay on the forge. The queued record is
+worked off by the cleanup drain that runs at a later registration or dashboard
+unregistration (`drainAbandonedWebhooks` in `src/lib/repositories/register.ts`),
+with that request's actor and credential. The drain clears a record without
+deleting the hook when that credential cannot see the repository, and counts a
+404 answer to its delete as the hook gone; a GitLab record stays until a drain
+runs beside a linked identity for the same instance. So when the later actor
+cannot see or administer the repository, the record is cleared with the hook
+undeleted and no trace of it remains in Overflow.
+
+After the sponsor check, deletion is refused while the live account leads a team
+that has another current member (an open membership other than the lead's own, a
+deleted account's included) or a positive balance (`TEAM_LEAD_BLOCKED`, naming
+the team). To proceed, the lead removes the members and distributes the balance
+on `/team`, where the lead may take it. A negative team balance does not block:
+no team-page control can raise it, and it stays with the deleted account. An
+allowed deletion leaves the team row and the lead's own membership in place, so
+the team returns with the account at a later sign-in. The operator's `delete` and `remove-forge` refuse a
+live lead the same way (an already-deleted lead's account goes through).
+
+For a lead who cannot sign in, the operator adds `--release-teams` to `delete`
+or `remove-forge`. In the one transaction that erases the account it releases
+every team a live matched account leads: the operator states where the balance
+goes with one `--allocate <account-uuid>=<points>` per member who receives
+points, keyed by the member's `users.id` (the lead may take points, as on
+`/team`). For a team with
+a positive balance the amounts must be whole, non-negative numbers naming
+open members of that team, each once, and sum exactly to the balance read under
+the team's lock; for a team whose balance is zero or negative no amount may be
+positive. A zero amount is accepted and writes nothing. The release writes each
+distribution as a lead's distribution on `/team` does, then ends every open
+membership but the lead's own. The lead's membership and the team's leadership
+stay, so the team returns with the account at a later sign-in. `--allocate`
+without `--release-teams` is a usage error. A sponsor is still refused first
+(`SPONSOR_BLOCKED`), with nothing written: unregister, then release.
+
+Run it with `--release-teams` and no `--allocate` first: against a positive
+balance the answer is `ALLOCATION_REFUSED` with reason `SUM_MISMATCH`, listing
+each team, its balance and its open members, which is what the allocation is
+built from. The other reasons are `INVALID_POINTS`, `DUPLICATE_ACCOUNT` and
+`NOT_AN_OPEN_MEMBER`; a refusal writes nothing, dry run or confirmed. The dry
+run with an allocation is `PLANNED` (exit 3) and carries a `teamRelease` plan
+(each team's distributions and the memberships that would end); `--confirm`
+answers `DELETED` or `REMOVED` carrying the same plan. If a credit lands on a
+team after its balance was read, so that it still blocks once released, the
+transaction rolls back whole and the command reports `ACCOUNT_COMMAND_FAILED`:
+rerun it to read the new balance. Without `--release-teams` the refusal is as
+before.
+
+Known limitation (issue 1861): work merged while someone was a member of the
+team, but settled after the lead's erasure, still credits the released team, and
+nobody can then distribute it. The fold credits the team the author belonged to
+at the merge, and an identity claim does the same.
+
+Deletion resets a moderator's role to member; an id in
 `OVERFLOW_MODERATOR_GITHUB_USER_IDS` is promoted again at its next sign-in, so
 removing a configured moderator for good also takes the id out of that entry.
 
