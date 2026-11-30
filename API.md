@@ -27,6 +27,9 @@ the security reason and the change.
 
 **Version history:**
 
+- 2.3.0: `DELETE /api/account` adds the `409` `TEAM_LEAD_BLOCKED` refusal: the
+  account leads a team that has another current member or a positive balance,
+  and `error.team` names that team (`id`, `name`).
 - 2.2.0: `POST /api/moderation` also takes a second body shape that opens an
   account audit on cited records instead of a calibration sample (see the
   moderation routes below). The account audit `POST /api/moderation` and
@@ -668,6 +671,7 @@ describes what the deletion retains and scrubs.
 | 403 | `FORBIDDEN` | `A member account is required.` | Both: the session's account no longer exists. |
 | 403 | `REAUTHENTICATION_REQUIRED` | `Confirm your GitHub sign-in to delete your account.` | DELETE: sign in with GitHub again before confirming deletion. |
 | 409 | `SPONSOR_BLOCKED` | `Unregister your sponsored repositories before deleting your account.` | DELETE: `error.repositories` lists registrations that must be unregistered first. |
+| 409 | `TEAM_LEAD_BLOCKED` | `Remove your team's other members and distribute its balance before deleting your account.` | DELETE: the account leads the team `error.team` names (`id`, `name`), which still has another current member or a positive balance; on `/team`, remove the members and distribute the balance (the lead may take it). Checked after `SPONSOR_BLOCKED`. |
 | 413 | `PAYLOAD_TOO_LARGE` | `The request body is too large.` | DELETE: body exceeds `4 KiB`. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `The request must use the application/json content type.` | Both: a declared non-JSON media type. |
 | 429 | `RATE_LIMITED` | `Too many requests of this kind. Retry after the number of seconds the Retry-After header names.` | POST: the account's hourly export bound (`OVERFLOW_RATE_LIMIT_EXPORT_PER_HOUR`, default 3) is spent. Wait out the response's `Retry-After` interval, then retry. |

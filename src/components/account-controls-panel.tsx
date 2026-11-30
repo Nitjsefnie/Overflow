@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 /** The route's refusals this panel reads a branch from. */
 const REAUTHENTICATION_REQUIRED = "REAUTHENTICATION_REQUIRED";
 const SPONSOR_BLOCKED = "SPONSOR_BLOCKED";
+const TEAM_LEAD_BLOCKED = "TEAM_LEAD_BLOCKED";
 
 /** The export route names the download in its content disposition; the browser download matches it. */
 const EXPORT_FILE_NAME = "overflow-account-export.json";
@@ -21,6 +22,7 @@ type Refusal = {
   code?: string;
   message?: string;
   repositories?: BlockedRepository[];
+  team?: { name: string };
 };
 
 type AccountControlsPanelProps = {
@@ -62,6 +64,7 @@ export function AccountControlsPanel({
   const [exportError, setExportError] = useState<string | null>(null);
   const [deletionError, setDeletionError] = useState<string | null>(null);
   const [blockedRepositories, setBlockedRepositories] = useState<BlockedRepository[] | null>(null);
+  const [blockingTeam, setBlockingTeam] = useState<string | null>(null);
   const [needsReauthentication, setNeedsReauthentication] = useState(false);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
@@ -94,6 +97,7 @@ export function AccountControlsPanel({
     setPending(true);
     setDeletionError(null);
     setBlockedRepositories(null);
+    setBlockingTeam(null);
     setNeedsReauthentication(false);
     try {
       const response = await fetch("/api/account", {
@@ -116,6 +120,11 @@ export function AccountControlsPanel({
       if (refusal?.code === SPONSOR_BLOCKED) {
         setBlockedRepositories(refusal.repositories ?? []);
         setDeletionError(refusal.message ?? "Unregister your sponsored repositories before deleting your account.");
+        return;
+      }
+      if (refusal?.code === TEAM_LEAD_BLOCKED) {
+        setBlockingTeam(refusal.team?.name ?? "Your team");
+        setDeletionError(refusal.message ?? "Remove your team's other members and distribute its balance before deleting your account.");
         return;
       }
       setDeletionError(refusal?.message ?? "Unable to delete the account. Try again.");
@@ -189,6 +198,7 @@ export function AccountControlsPanel({
           ))}
         </ul>
       ) : null}
+      {blockingTeam !== null ? <p><Link href="/team">{blockingTeam}</Link></p> : null}
       {needsReauthentication ? (
         <form id="account-delete-reauthenticate" action={reauthenticateAction}>
           <button className="action-button" type="submit">Confirm GitHub sign-in</button>

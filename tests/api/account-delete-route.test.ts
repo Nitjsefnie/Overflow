@@ -139,13 +139,16 @@ describe("DELETE /api/account", () => {
     expect(deps.deleteAccount).not.toHaveBeenCalled();
   });
 
-  it("reports sponsor blockers with the exact repository list and retains the session", async () => {
+  it.each<[AccountDeletionOutcome, Record<string, unknown>]>([
+    [{ kind: "SPONSOR_BLOCKED", githubUserId: 42, repositories: [{ ownerName: "owner/repo", provider: "github", instanceUrl: null }] },
+      { repositories: [{ ownerName: "owner/repo", provider: "github", instanceUrl: null }] }],
+    [{ kind: "TEAM_LEAD_BLOCKED", githubUserId: 42, team: { id: "team-id", name: "The Tide" } }, { team: { id: "team-id", name: "The Tide" } }],
+  ])("reports a $kind refusal with what blocks it and retains the session", async (outcome, extra) => {
     const deps = dependencies();
-    const repositories = [{ ownerName: "owner/repo", provider: "github", instanceUrl: null }];
-    deps.deleteAccount.mockResolvedValueOnce({ kind: "SPONSOR_BLOCKED", githubUserId: 42, repositories });
+    deps.deleteAccount.mockResolvedValueOnce(outcome);
     const response = await createAccountDeleteHandler(deps)(requests.json({ confirmLogin: "Alice" }, "DELETE"));
     expect(response.status).toBe(409);
-    await expect(response.json()).resolves.toEqual({ error: { code: "SPONSOR_BLOCKED", message: expect.any(String), repositories } });
+    await expect(response.json()).resolves.toEqual({ error: { code: outcome.kind, message: expect.any(String), ...extra } });
     expect(deps.endSession).not.toHaveBeenCalled();
   });
 

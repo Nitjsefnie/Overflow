@@ -153,6 +153,7 @@ export async function runAccountCli(
       write(JSON.stringify(outcome));
       switch (outcome.kind) {
         case "SPONSOR_BLOCKED":
+        case "TEAM_LEAD_BLOCKED":
           return 1;
         case "PLANNED":
           return 3;
@@ -165,6 +166,7 @@ export async function runAccountCli(
     switch (outcome.kind) {
       case "UNKNOWN_ACCOUNT":
       case "SPONSOR_BLOCKED":
+      case "TEAM_LEAD_BLOCKED":
         return 1;
       case "PLANNED":
         return 3;

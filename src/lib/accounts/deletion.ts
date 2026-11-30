@@ -25,6 +25,33 @@ export type BlockingRegistrations = {
   instanceUrl: string | null;
 }[];
 
+/** One team that blocks deletion, named by the refusal. */
+export type BlockingTeam = { id: string; name: string };
+
+/**
+ * The teams these accounts lead that still hold another current member (an
+ * open membership other than the lead's own, of a live or a deleted account)
+ * or a positive balance; a negative balance blocks nothing, since no lead
+ * action raises it, and it stays with the deleted account as a deleted
+ * account's own negative balance does. Each led team is first locked
+ * `for no key update`, the team store's lead lock, so a membership change or
+ * distribution waiting on it re-reads the lead after the deletion commits;
+ * the read is its own statement, so it sees what that lock waited out.
+ */
+export async function lockBlockingLedTeams(tx: TransactionClient, userIds: readonly string[]): Promise<BlockingTeam[]> {
+  const leads = tx.array([...userIds]);
+  await tx`select id from teams where lead_id = any(${leads}::uuid[]) order by id for no key update`;
+  const teams = await tx<BlockingTeam[]>`
+    select teams.id, teams.name from teams
+    where teams.lead_id = any(${leads}::uuid[]) and (
+      exists (select 1 from team_memberships as memberships where memberships.team_id = teams.id
+        and memberships.left_at is null and memberships.user_id <> teams.lead_id)
+      or (select coalesce(sum(amount), 0) from ledger_entries where account_id = teams.id) > 0)
+    order by teams.name
+  `;
+  return teams.map((team) => ({ id: team.id, name: team.name }));
+}
+
 /**
  * One account's standing among the instance's live moderators: whether the
  * account is one, and how many OTHER live moderators exist. A live moderator
@@ -80,6 +107,7 @@ export function isLastLiveModeratorStanding(standing: LiveModeratorStanding): bo
 export type AccountDeletionOutcome =
   | { kind: "UNKNOWN_ACCOUNT"; githubUserId: number }
   | { kind: "SPONSOR_BLOCKED"; githubUserId: number; repositories: BlockingRegistrations }
+  | { kind: "TEAM_LEAD_BLOCKED"; githubUserId: number; team: BlockingTeam }
   | {
       kind: "PLANNED";
       githubUserId: number;
@@ -134,8 +162,9 @@ export async function scrubLinkedForgeIdentities(sql: TransactionClient, userIds
  *
  * Deletion is refused while the account sponsors any registration that has
  * not been unregistered (`unregistered_at is null` — active OR
- * moderation-deactivated, since a moderation deactivation can be reversed).
- * The refusal and the dry run are read-only.
+ * moderation-deactivated, since a moderation deactivation can be reversed),
+ * and then while it leads a team lockBlockingLedTeams names. The refusals and
+ * the dry run are read-only.
  */
 export async function deleteAccount(
   sql: SqlClient,
@@ -143,6 +172,11 @@ export async function deleteAccount(
   options: { confirm: boolean },
 ): Promise<AccountDeletionOutcome> {
   return sql.begin(async (tx) => {
+    // The led team is locked before the account row: a lead's distribution to
+    // itself holds the team row, then key-shares the lead's row, so the
+    // reverse order deadlocks.
+    const leadIds = (await tx<{ id: string }[]>`select id from users where github_user_id = ${githubUserId}`).map((row) => row.id);
+    const blockingTeams = await lockBlockingLedTeams(tx, leadIds);
     const [account] = await tx<{ id: string; deleted_at: Date | null }[]>`
       select id, deleted_at from users where github_user_id = ${githubUserId} for update
     `;
@@ -166,6 +200,9 @@ export async function deleteAccount(
           instanceUrl: row.instance_url,
         })),
       };
+    }
+    if (blockingTeams.length > 0) {
+      return { kind: "TEAM_LEAD_BLOCKED", githubUserId, team: blockingTeams[0]! };
     }
 
     const alreadyDeleted = account.deleted_at !== null;

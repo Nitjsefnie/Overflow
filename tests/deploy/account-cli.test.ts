@@ -341,6 +341,18 @@ describe("account CLI with PostgreSQL", () => {
     expect((await userRow(githubUserId)).github_login).toBe("blocked-sponsor");
   });
 
+  it.each(["delete", "remove-forge"])("%s refuses a lead whose team holds another member, naming the team", async (command) => {
+    const githubUserId = await seedUser(`blocked-lead-${command}`);
+    const [team] = await sql<{ id: string; name: string }[]>`insert into teams (lead_id, name)
+      select id, ${`cli ${command}`} from users where github_user_id = ${githubUserId} returning id, name`;
+    await sql`insert into team_memberships (team_id, user_id) select ${team!.id}, id from users where github_user_id = ${await seedUser(`member-${command}`)}`;
+    const { lines, dependencies } = fixture(getSql());
+    const target = command === "delete" ? ["--github-user-id", String(githubUserId)] : ["--provider", "github", "--forge-id", String(githubUserId)];
+    expect(await runAccountCli([command, ...target, "--confirm"], dependencies)).toBe(1);
+    expect(lines.map((line) => JSON.parse(line))).toEqual([expect.objectContaining({ kind: "TEAM_LEAD_BLOCKED", ...command === "delete" ? { team } : { teams: [team] } })]);
+    expect((await userRow(githubUserId)).deleted_at).toBeNull();
+  });
+
   it("runs the documented commands in document order against a seeded account", async () => {
     const githubUserId = await seedUser("documented-run");
     const home = tempDirectories.create(join(tmpdir(), "account-cli-home-"));

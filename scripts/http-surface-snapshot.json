@@ -1,6 +1,6 @@
 {
   "snapshotFormat": 2,
-  "httpServerVersion": "2.2.0",
+  "httpServerVersion": "2.3.0",
   "errorEnvelope": {
     "error": {
       "code": "string",
@@ -1150,6 +1150,7 @@
       "403 FORBIDDEN",
       "403 REAUTHENTICATION_REQUIRED",
       "409 SPONSOR_BLOCKED +repositories",
+      "409 TEAM_LEAD_BLOCKED +team",
       "413 PAYLOAD_TOO_LARGE",
       "415 UNSUPPORTED_MEDIA_TYPE",
       "500 MISCONFIGURED",
