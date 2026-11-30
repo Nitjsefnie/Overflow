@@ -2,12 +2,14 @@ import { errorResponse } from "@/lib/http/error-response";
 import { z } from "zod";
 import type { UserRole } from "@/lib/db/types";
 import { getCurrentUserRole } from "@/lib/moderation/current-role";
+import { citedRecordSchema } from "@/lib/moderation/cited-records";
 import { PostgresModerationStore } from "@/lib/moderation/postgres-store";
 import { requiredModeratorSession, type ModerationRouteSession } from "@/lib/moderation/route-auth";
 import {
   AccountModerationService,
   ModerationServiceError,
   type OpenAccountAuditInput,
+  type OpenCitedAccountAuditInput,
   type RecalibrationClosure,
 } from "@/lib/moderation/service";
 import { logPrivilegedAction, readClientAddress } from "@/lib/security/privileged-action-log";
@@ -32,6 +34,17 @@ export const openAccountAuditSchema = z
     reason: reasonText(),
   })
   .strict();
+
+const openCitedAccountAuditSchema = z
+  .object({
+    targetAccountId: z.string().uuid(),
+    reason: reasonText(),
+    citedRecords: z.array(citedRecordSchema).min(1),
+  })
+  .strict();
+
+// Both arms are strict, so a body mixing a sample window with cited records fits neither.
+const openAuditBodySchema = z.union([openAccountAuditSchema, openCitedAccountAuditSchema]);
 
 const closeRecalibrationSchema = z
   .object({
@@ -191,13 +204,13 @@ export async function getProductionSession(): Promise<ModerationRouteSession | n
  */
 async function parseOpenAccountAuditInput(
   request: Request,
-): Promise<OpenAccountAuditInput | "tooLarge" | null> {
+): Promise<OpenAccountAuditInput | OpenCitedAccountAuditInput | "tooLarge" | null> {
   try {
     const body = await readBodyWithinLimit(request, MODERATION_BODY_LIMIT_BYTES);
     if (body === null) {
       return "tooLarge";
     }
-    const result = openAccountAuditSchema.safeParse(JSON.parse(body.toString("utf8")));
+    const result = openAuditBodySchema.safeParse(JSON.parse(body.toString("utf8")));
     return result.success ? result.data : null;
   } catch {
     return null;
