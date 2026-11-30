@@ -106,7 +106,6 @@ export type ReconciliationStore = {
   }): Promise<ReconciliationFairnessAssessment>;
   getReconciliationEvidence(repositoryId: string): Promise<ReconciliationEvidence | null>;
   getDirtyReconciliationSubjects(repositoryId: string): Promise<DirtyReconciliationSubject[]>;
-  /** Issues holding a NO_CLOSING_PULL_REQUEST closure; absent, none is re-checked. */
   getNoClosingPullRequestClosures?(repositoryId: string): Promise<GitHubSubject[]>;
   // Required: an undiscarded dirty row would re-journal the unresolvable
   // subject on every run. Production stores discard eagerly for that reason.
