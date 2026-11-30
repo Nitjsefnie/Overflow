@@ -13,6 +13,7 @@ import {
 } from "../src/app/api/moderation/moderators/route.ts";
 import { createModerationAuditPatchHandler } from "../src/app/api/moderation/[id]/route.ts";
 import { createModerationReversalPatchHandler } from "../src/app/api/moderation/reversal/route.ts";
+import { createModerationOwnerSanctionPatchHandler } from "../src/app/api/moderation/owner-sanction/route.ts";
 import { createModerationAdjustmentPostHandler } from "../src/app/api/moderation/recalibration/adjustment/route.ts";
 import { createModerationReversalPostHandler } from "../src/app/api/moderation/adjustments/reversal/route.ts";
 import {
@@ -38,6 +39,7 @@ import {
   fixtureModerationRouteDependencies,
   fixtureModerationUnwritableClosuresRouteDependencies,
   fixtureModeratorRouteDependencies,
+  fixtureOwnerSanctionInput,
   fixtureOverrideDecisionInput,
   fixtureOverrideDecisionRouteDependencies,
   fixtureOverrideInput,
@@ -159,6 +161,16 @@ export async function derivePatchModerationReversal(): Promise<DerivedAnswer> {
   );
 }
 
+export async function derivePatchModerationOwnerSanction(): Promise<DerivedAnswer> {
+  return withAppUrl(async () =>
+    derivedAnswer(
+      await createModerationOwnerSanctionPatchHandler(fixtureModerationRouteDependencies())(
+        mutationRequest("/api/moderation/owner-sanction", "PATCH", fixtureOwnerSanctionInput),
+      ),
+    ),
+  );
+}
+
 export async function derivePostModerationAdjustment(): Promise<DerivedAnswer> {
   return withAppUrl(async () =>
     derivedAnswer(
@@ -240,6 +252,7 @@ export async function moderationSurfaceAnswers(): Promise<Record<string, Derived
     "PATCH /api/moderation/<id>": await derivePatchModerationAudit(),
     "PATCH /api/moderation": await derivePatchModerationClose(),
     "PATCH /api/moderation/reversal": await derivePatchModerationReversal(),
+    "PATCH /api/moderation/owner-sanction": await derivePatchModerationOwnerSanction(),
     "POST /api/moderation/recalibration/adjustment": await derivePostModerationAdjustment(),
     "POST /api/moderation/adjustments/reversal": await derivePostModerationReversal(),
     "POST /api/moderation/rederivation": await derivePostRederivation(),
