@@ -65,6 +65,7 @@ export const TERMS_REVISION: LegalRevision = {
   effectiveDate: "2026-11-29",
 };
 
+// 1.22 covers every page edit of the operator erasure route until it deploys.
 export const ACCOUNT_DATA_REVISION: LegalRevision = {
   document: "account-data",
   version: "1.22",
