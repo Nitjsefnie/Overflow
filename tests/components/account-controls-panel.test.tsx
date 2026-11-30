@@ -288,15 +288,24 @@ describe("account controls panel", () => {
     expect(screen.getByRole("button", { name: "Delete account" })).toBeEnabled();
   });
 
-  it("links the blocking team to its page when deletion is team-lead-blocked", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: {
-      code: "TEAM_LEAD_BLOCKED", message: "route-message-sentinel", team: { id: "team-id", name: "The Tide" },
-    } }, { status: 409 })));
+  it("links the blocking team to its page when deletion is team-lead-blocked, and clears each refusal's list on the next", async () => {
+    const refusal = (code: string, message: string, extra: object) => Response.json({ error: { code, message, ...extra } }, { status: 409 });
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(refusal("SPONSOR_BLOCKED", "sponsor-sentinel", { repositories: [{ ownerName: "octo/harbour", provider: "github", instanceUrl: null }] }))
+      .mockResolvedValueOnce(refusal("TEAM_LEAD_BLOCKED", "route-message-sentinel", { team: { id: "team-id", name: "The Tide" } }))
+      .mockResolvedValueOnce(refusal("CONFLICT", "other-sentinel", {})));
     render(<AccountControlsPanel reauthenticateAction={vi.fn(async () => {})} />);
     typedConfirmation();
+    const region = screen.getByRole("region", { name: "Your account data" });
     fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("route-message-sentinel");
-    expect(within(screen.getByRole("region", { name: "Your account data" })).getByRole("link", { name: "The Tide" })).toHaveAttribute("href", "/team");
+    expect(await within(region).findByRole("list")).toHaveTextContent("octo/harbour");
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
+    expect(await screen.findByText("route-message-sentinel")).toHaveRole("alert");
+    expect(within(region).getByRole("link", { name: "The Tide" })).toHaveAttribute("href", "/team");
+    expect(within(region).queryByRole("list")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
+    await screen.findByText("other-sentinel");
+    expect(within(region).queryByRole("link", { name: "The Tide" })).toBeNull();
     expect(assign).not.toHaveBeenCalled();
   });
 
