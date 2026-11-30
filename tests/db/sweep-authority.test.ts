@@ -105,22 +105,24 @@ describe("consuming sweep authorization", () => {
   it("keeps a diff-only repository's queued webhook job incremental when its sweep slot falls due", async () => {
     const f = await fixture();
     // The sponsor's stored backlog is over the diff-only threshold, so this
-    // repository folds diff-only: the sweep offers it no slot, and its queued
-    // webhook job keeps its reason rather than being upgraded to the full sweep
-    // pass.
+    // repository folds diff-only: its sweep slot enqueues under WEBHOOK, and its
+    // queued webhook job keeps its reason rather than being upgraded to the
+    // full sweep pass.
     const sizes = new PostgresRepositorySizeStore(sql);
     await sizes.store(f.repositoryId, 1356, at);
     await reconcileRepository(f.dependencies, f.repositoryId);
     await f.enqueue("WEBHOOK");
+    const reasons: string[] = [];
     await sweepReconciliations({
       listActiveRepositorySponsors: async () => [
         { repositoryId: f.repositoryId, sponsorId: (await f.store.getRepository(f.repositoryId))!.sponsor.id },
       ],
       round: new PostgresSponsorSweepRoundStore(sql),
       sizeStore: sizes,
-      enqueue: (repositoryId) => f.store.enqueueReconciliationJob(repositoryId, "SWEEP"),
+      enqueue: (repositoryId, reason) => (reasons.push(reason), f.store.enqueueReconciliationJob(repositoryId, reason)),
       now: () => at,
     });
+    expect(reasons).toEqual(["WEBHOOK"]);
     expect(
       (await sql`select reason from repository_reconciliation_jobs where repository_id = ${f.repositoryId}`)[0]!.reason,
     ).toBe("WEBHOOK");

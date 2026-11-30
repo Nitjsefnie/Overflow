@@ -1,0 +1,1 @@
+alter table repository_reconciliation_evidence add column closure_recheck_cursor bigint;

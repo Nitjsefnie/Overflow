@@ -8,6 +8,7 @@ import {
   type RepositorySizeRow,
 } from "@/lib/fold/repository-size";
 import { sweepReconciliations } from "@/lib/fold/sweep";
+import { readSweepRequestBudget } from "@/lib/fold/sweep-request-budget";
 import { GitHubGraphqlRequestError } from "@/lib/github/errors";
 
 const pairs = (...ids: string[]) => ids.map((id) => ({ repositoryId: id, sponsorId: "sponsor" }));
@@ -217,53 +218,39 @@ describe("the sweep's diff-only rotation filter", () => {
 
   /**
    * A sponsor whose stored backlog is strictly over the diff-only threshold
-   * gets NO sweep slot — its repositories leave the rotation so a queued webhook
-   * job keeps its reason instead of being upgraded to a full sweep. An
-   * under-threshold sponsor rotates normally.
+   * gets an incremental slot: no budget limit, and a WEBHOOK reason, so a
+   * queued webhook job keeps its reason instead of being upgraded to a full
+   * sweep. A sponsor at or under the threshold rotates on its budget with
+   * SWEEP, since only a greater backlog is diff-only.
    */
-  it("offers a sponsor over the backlog threshold no slot and still rotates an under-threshold sponsor", async () => {
-    const offered: string[] = [];
-    const slots: Array<{ sponsorId: string; repositoryIds: readonly string[] }> = [];
-    const { reads, store } = recordingSizeStore(new Map([["sponsor-over", DEFAULT_DIFF_ONLY_BACKLOG + 1], ["sponsor-under", DEFAULT_DIFF_ONLY_BACKLOG - 1]]));
+  it("offers a sponsor over the backlog threshold an unlimited incremental slot and one at or under it a budgeted sweep slot", async () => {
+    const offered: Array<[string, string]> = [];
+    const slots: Array<{ sponsorId: string; repositoryIds: readonly string[]; limit: number }> = [];
+    const { reads, store } = recordingSizeStore(new Map([["sponsor-at", DEFAULT_DIFF_ONLY_BACKLOG], ["sponsor-over", DEFAULT_DIFF_ONLY_BACKLOG + 1], ["sponsor-under", DEFAULT_DIFF_ONLY_BACKLOG - 1]]));
     const summary = await sweepReconciliations({
       listActiveRepositorySponsors: async () => [
         { repositoryId: "d1", sponsorId: "sponsor-over" },
         { repositoryId: "d2", sponsorId: "sponsor-over" },
         { repositoryId: "u1", sponsorId: "sponsor-under" },
+        { repositoryId: "a1", sponsorId: "sponsor-at" },
       ],
-      round: { enqueueNext: async (sponsorId, ids, _now, _limit, enqueue) => {
-        slots.push({ sponsorId, repositoryIds: ids });
+      round: { enqueueNext: async (sponsorId, ids, _now, limit, enqueue) => {
+        slots.push({ sponsorId, repositoryIds: ids, limit });
         await enqueue(ids[0]!);
         return ids[0]!;
       } },
-      enqueue: async (id) => { offered.push(id); },
+      enqueue: async (id, reason) => { offered.push([id, reason]); },
       now: () => at,
       sizeStore: store,
     });
-    // The over-threshold sponsor's whole group is filtered, so its round is
-    // never touched: the tick spends no slot on a repository it must not queue.
-    expect(slots).toEqual([{ sponsorId: "sponsor-under", repositoryIds: ["u1"] }]);
-    expect(offered).toEqual(["u1"]);
-    expect(summary).toEqual({ attempted: 1, enqueued: 1, failed: 0 });
-    expect(Object.fromEntries(Object.entries(reads).map(([id, backlog]) => [id, backlog! - DEFAULT_DIFF_ONLY_BACKLOG]))).toEqual({ "sponsor-over": 1, "sponsor-under": -1 });
-  });
-
-  it("keeps a sponsor at exactly the threshold in the rotation, since only a greater backlog is diff-only", async () => {
-    const slots: string[] = [];
-    const { reads, store } = recordingSizeStore(new Map([["sponsor-at", DEFAULT_DIFF_ONLY_BACKLOG]]));
-    await sweepReconciliations({
-      listActiveRepositorySponsors: async () => [{ repositoryId: "r", sponsorId: "sponsor-at" }],
-      round: { enqueueNext: async (sponsorId, _ids, _now, _limit, enqueue) => {
-        slots.push(sponsorId);
-        await enqueue("r");
-        return "r";
-      } },
-      enqueue: async () => undefined,
-      now: () => at,
-      sizeStore: store,
-    });
-    expect(slots).toEqual(["sponsor-at"]);
-    expect(reads).toEqual({ "sponsor-at": DEFAULT_DIFF_ONLY_BACKLOG });
+    const budget = readSweepRequestBudget(process.env);
+    expect(slots).toEqual([{ sponsorId: "sponsor-at", repositoryIds: ["a1"], limit: budget },
+      { sponsorId: "sponsor-over", repositoryIds: ["d1", "d2"], limit: Number.POSITIVE_INFINITY },
+      { sponsorId: "sponsor-under", repositoryIds: ["u1"], limit: budget }]);
+    expect(offered).toEqual([["a1", "SWEEP"], ["d1", "WEBHOOK"], ["u1", "SWEEP"]]);
+    expect(summary).toEqual({ attempted: 3, enqueued: 3, failed: 0 });
+    expect(Object.fromEntries(Object.entries(reads).map(([id, backlog]) => [id, backlog! - DEFAULT_DIFF_ONLY_BACKLOG])))
+      .toEqual({ "sponsor-at": 0, "sponsor-over": 1, "sponsor-under": -1 });
   });
 
   it("resolves the documented OVERFLOW_-prefixed threshold variable through the production sweep", async () => {
@@ -279,32 +266,32 @@ describe("the sweep's diff-only rotation filter", () => {
           await enqueue("r");
           return "r";
         } },
-        enqueue: async (id) => { offered.push(id); },
+        enqueue: async (id, reason) => { offered.push(`${id}:${reason}`); },
         now: () => at,
         sizeStore: memorySizeStore(new Map(), new Map([["sponsor-over", 6]])),
       });
       // The prefixed knob is the documented one: a backlog of 6 is over a
-      // threshold of 5, so the sponsor is filtered from the rotation.
-      expect(offered).toEqual([]);
+      // threshold of 5, so the sponsor's slot is incremental.
+      expect(offered).toEqual(["r:WEBHOOK"]);
     } finally {
       if (originalPrefixed === undefined) delete process.env.OVERFLOW_RECONCILIATION_DIFF_ONLY_BACKLOG; else process.env.OVERFLOW_RECONCILIATION_DIFF_ONLY_BACKLOG = originalPrefixed;
       if (originalUnprefixed === undefined) delete process.env.RECONCILIATION_DIFF_ONLY_BACKLOG; else process.env.RECONCILIATION_DIFF_ONLY_BACKLOG = originalUnprefixed;
     }
   });
 
-  it("filters the unpaced sweep too, so both sweep shapes skip a diff-only sponsor", async () => {
-    const enqueued: string[] = [];
+  it("gives the unpaced sweep the same reasons, so both sweep shapes queue a diff-only sponsor incrementally", async () => {
+    const enqueued: Array<[string, string]> = [];
     const { reads, store } = recordingSizeStore(new Map([["sponsor-over", DEFAULT_DIFF_ONLY_BACKLOG + 1], ["sponsor-under", DEFAULT_DIFF_ONLY_BACKLOG - 1]]));
     await sweepReconciliations({
       listActiveRepositorySponsors: async () => [
         { repositoryId: "d", sponsorId: "sponsor-over" },
         { repositoryId: "u", sponsorId: "sponsor-under" },
       ],
-      enqueue: async (id) => { enqueued.push(id); },
+      enqueue: async (id, reason) => { enqueued.push([id, reason]); },
       now: () => at,
       sizeStore: store,
     });
-    expect(enqueued).toEqual(["u"]);
+    expect(enqueued).toEqual([["d", "WEBHOOK"], ["u", "SWEEP"]]);
     expect(Object.fromEntries(Object.entries(reads).map(([id, backlog]) => [id, backlog! - DEFAULT_DIFF_ONLY_BACKLOG]))).toEqual({ "sponsor-over": 1, "sponsor-under": -1 });
   });
 

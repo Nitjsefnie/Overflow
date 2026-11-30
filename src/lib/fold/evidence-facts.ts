@@ -254,14 +254,15 @@ export async function synchronizeReconciliationEvidence(
 
   // A full pass re-observes every issue, so it counts as an open listing; null (rows before the column) lists next.
   await transaction`insert into repository_reconciliation_evidence
-    (repository_id, version, format_version, checkpoint, last_full_pass_at, last_open_listing_at, omitted_oversized_facts)
+    (repository_id, version, format_version, checkpoint, last_full_pass_at, last_open_listing_at, omitted_oversized_facts, closure_recheck_cursor)
     values (${repositoryId}, ${(current?.version ?? 0) + 1}, ${RECONCILIATION_EVIDENCE_FORMAT},
       ${synchronization.scanStartedAt}, ${synchronization.full ? synchronization.scanStartedAt : current?.last_full_pass_at ?? null},
       ${synchronization.full || synchronization.openListed ? synchronization.scanStartedAt : current?.last_open_listing_at ?? null},
-      ${oversized.length})
+      ${oversized.length}, ${synchronization.closureRecheckCursor ?? null})
     on conflict (repository_id) do update set version = excluded.version, format_version = excluded.format_version,
       checkpoint = excluded.checkpoint, last_full_pass_at = excluded.last_full_pass_at, last_open_listing_at = excluded.last_open_listing_at,
-      omitted_oversized_facts = excluded.omitted_oversized_facts`;
+      omitted_oversized_facts = excluded.omitted_oversized_facts,
+      closure_recheck_cursor = coalesce(excluded.closure_recheck_cursor, repository_reconciliation_evidence.closure_recheck_cursor)`;
 
   // Per-fact writes with a no-op guard: a fact whose payload is jsonb-equal to
   // the stored one is not rewritten, so a pass whose document came back
@@ -319,11 +320,11 @@ export async function readReconciliationEvidence(
 ): Promise<ReconciliationEvidence | null> {
   const rows = await sql<{
     version: number; format_version: number; checkpoint: Date; last_full_pass_at: Date; last_open_listing_at: Date | null;
-    omitted_oversized_facts: number;
+    omitted_oversized_facts: number; closure_recheck_cursor: string | null;
     kind: ReconciliationFactKind | null; subject_key: string | null; payload: unknown;
   }[]>`
     select e.version, e.format_version, e.checkpoint, e.last_full_pass_at, e.last_open_listing_at, e.omitted_oversized_facts,
-      f.kind, f.subject_key, f.payload
+      e.closure_recheck_cursor, f.kind, f.subject_key, f.payload
     from repository_reconciliation_evidence e
     left join repository_reconciliation_evidence_facts f on f.repository_id = e.repository_id
     where e.repository_id = ${repositoryId}
@@ -348,6 +349,7 @@ export async function readReconciliationEvidence(
     lastFullPassAt: metadata.last_full_pass_at,
     lastOpenListingAt: metadata.last_open_listing_at,
     omittedOversizedFacts: metadata.omitted_oversized_facts,
+    closureRecheckCursor: metadata.closure_recheck_cursor === null ? null : Number(metadata.closure_recheck_cursor),
     ...mergeEvidenceFacts(factRows),
   };
 }

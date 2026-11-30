@@ -19,6 +19,7 @@ import { belongsToRegisteredRepository } from "@/lib/fold/repository-ownership";
 import { errorLogToken } from "@/lib/webhooks/log-field";
 import { FOLD_REVISION } from "@/lib/fold/fold-revision";
 import { RECONCILIATION_FULL_REPAIR_MS } from "@/lib/fold/full-repair-interval";
+import { closureRecheck } from "@/lib/fold/closure-recheck";
 import { ForgeCredentialRejectedError } from "@/lib/forge/gateway";
 import { sanitizeForgeStrings } from "@/lib/forge/sanitize-forge-strings";
 import { redactPostgresError } from "@/lib/db/redact-postgres-error";
@@ -71,18 +72,11 @@ export type ReconciliationGateway = {
   getIssue(repository: GitHubRepositoryReference, subject: GitHubSubject): Promise<GitHubIssue | null>;
   listOpenIssueIds(repository: GitHubRepositoryReference): Promise<number[]>;
   getPullRequestClosingIssues(repository: GitHubRepositoryReference, subject: GitHubSubject): Promise<GitHubIssueReference[]>;
-  getPullRequestReviews(
-    repository: GitHubRepositoryReference,
-    pullRequestNumber: number,
-  ): Promise<GitHubPullRequestReview[]>;
+  getPullRequestReviews(repository: GitHubRepositoryReference, pullRequestNumber: number): Promise<GitHubPullRequestReview[]>;
   getPullRequestDiff(repository: GitHubRepositoryReference, pullRequestNumber: number): Promise<string>;
 };
 
-export type ReconciliationDeltas = {
-  adds: number;
-  changes: number;
-  removals: number;
-};
+export type ReconciliationDeltas = { adds: number; changes: number; removals: number };
 
 export type ReconciliationHeldBy = "SWEEP_REQUEST_BUDGET" | "GRAPHQL_BUDGET";
 
@@ -112,6 +106,8 @@ export type ReconciliationStore = {
   }): Promise<ReconciliationFairnessAssessment>;
   getReconciliationEvidence(repositoryId: string): Promise<ReconciliationEvidence | null>;
   getDirtyReconciliationSubjects(repositoryId: string): Promise<DirtyReconciliationSubject[]>;
+  /** Issues holding a NO_CLOSING_PULL_REQUEST closure; absent, none is re-checked. */
+  getNoClosingPullRequestClosures?(repositoryId: string): Promise<GitHubSubject[]>;
   // Required: an undiscarded dirty row would re-journal the unresolvable
   // subject on every run. Production stores discard eagerly for that reason.
   discardDirtyReconciliationSubject(input: {
@@ -346,6 +342,8 @@ async function reconcileRepositoryAfterRepositoryRead(
         const full = allowsFull && (options?.reason === "SWEEP" || unsafeCache || rederive
           || scanStartedAt.getTime() - cached!.lastFullPassAt.getTime() >= RECONCILIATION_FULL_REPAIR_MS);
         const openListed = !full && openListingDue(cached!, scanStartedAt);
+        // A closing reference linked after the issue closed moves no updated_at and sends no delivery.
+        const recheck = openListed ? closureRecheck(await dependencies.store.getNoClosingPullRequestClosures?.(repositoryId) ?? [], cached!.closureRecheckCursor ?? null) : undefined;
 
         pass = full && budgetBound && dependencies.sweep !== undefined
           ? await dependencies.sweep.openPass({ repositoryId,
@@ -444,6 +442,7 @@ async function reconcileRepositoryAfterRepositoryRead(
                 }
               }
               for (const issue of openListed ? await unlistedOpenIssues(dependencies.github, reference, retained) : []) affected.set(issue.id, issue);
+              for (const subject of recheck?.subjects ?? []) affected.set(subject.id, subject);
               const forgetOpen = (id: number) => { if (retained.get(id)?.state === "OPEN") retained.delete(id); };
               for (const subject of affected.values()) {
                 if (changed.has(subject.id)) continue;
@@ -550,7 +549,7 @@ async function reconcileRepositoryAfterRepositoryRead(
         const expectedVersion = pass === undefined ? cached?.version ?? null
           : (await dependencies.store.getReconciliationEvidence(repositoryId))?.version ?? null;
         const deltas = await dependencies.store.materialize({ repositoryId, runId, fold, cost, synchronization: {
-          expectedVersion, scanStartedAt, full, openListed, issues: githubIssues,
+          expectedVersion, scanStartedAt, full, openListed, closureRecheckCursor: recheck?.cursor, issues: githubIssues,
           keptIssueGitHubIds: githubIssues.filter((issue) => issue.openingEvidenceUnreadable === true).map((issue) => issue.id),
           pullRequests: [...pullRequestEvidence].map(([id, evidence]) => ({ id, ...evidence })), dirtySubjects,
         } });

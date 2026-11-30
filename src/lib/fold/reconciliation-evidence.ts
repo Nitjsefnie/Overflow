@@ -115,6 +115,8 @@ export type ReconciliationEvidence = {
    * re-observes everything within the limit and clears the flag.
    */
   omittedOversizedFacts: number;
+  /** The highest issue id the last closure re-check read; null before the first. */
+  closureRecheckCursor?: number | null;
   issues: NarrowedCachedIssue[];
   pullRequests: ReconciliationPullRequestEvidence[];
 };
@@ -127,6 +129,8 @@ export type ReconciliationSynchronization = {
   /** Fresh upstream reads still carry their body; retained cached issues do not. */
   issues: Array<GitHubIssue | NarrowedCachedIssue>;
   keptIssueGitHubIds?: number[];
+  /** Absent or null keeps the stored cursor. */
+  closureRecheckCursor?: number | null;
   pullRequests: ReconciliationPullRequestEvidence[];
   dirtySubjects: DirtyReconciliationSubject[];
 };

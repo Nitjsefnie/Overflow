@@ -17,7 +17,8 @@ export type ListedRepositorySponsor = {
 
 export type ReconciliationSweepDependencies = {
   listActiveRepositorySponsors(): Promise<readonly ListedRepositorySponsor[]>;
-  enqueue(repositoryId: string): Promise<unknown>;
+  /** SWEEP is a full pass; a diff-only sponsor's slot is a WEBHOOK, an incremental fold. */
+  enqueue(repositoryId: string, reason: "SWEEP" | "WEBHOOK"): Promise<unknown>;
   round?: Pick<PostgresSponsorSweepRoundStore, "enqueueNext">;
   now?: () => Date;
   /**
@@ -188,9 +189,9 @@ export async function sweepReconciliations(
   let enqueued = 0;
   let failed = 0;
 
-  const enqueue = async (repositoryId: string) => {
+  const enqueue = async (repositoryId: string, reason: "SWEEP" | "WEBHOOK") => {
     try {
-      await dependencies.enqueue(repositoryId);
+      await dependencies.enqueue(repositoryId, reason);
       enqueued += 1;
       return true;
     } catch (error) {
@@ -241,12 +242,14 @@ export async function sweepReconciliations(
     }
   }
 
-  // A sponsor whose backlog is strictly over the diff-only threshold is
-  // offered no slot at all: its folds run incremental from their events, so a
-  // queued job keeps its reason instead of a slot upgrade turning it into a
-  // full sweep. The measure above still covers every repository — an
-  // unmeasured backlog reads as zero, so skipping an excluded sponsor's
-  // measure would quietly return it to the rotation.
+  // A sponsor whose backlog is strictly over the diff-only threshold gets
+  // WEBHOOK slots, unlimited by the sweep budget its folds never spend: they
+  // run incremental, so a queued job keeps its reason instead of a slot
+  // upgrade turning it into a full sweep, and a quiet repository still folds
+  // once a window, which re-checks its closures without a delivery. The
+  // measure above still covers every repository — an unmeasured backlog reads
+  // as zero, so skipping a diff-only sponsor's measure would quietly turn its
+  // slots into full sweeps.
   const diffOnlySponsors = new Set<string>();
   if (sizeStore?.getSponsorBacklog !== undefined) {
     const threshold = readDiffOnlyBacklogThreshold({ RECONCILIATION_DIFF_ONLY_BACKLOG: readEnv("RECONCILIATION_DIFF_ONLY_BACKLOG") });
@@ -268,14 +271,12 @@ export async function sweepReconciliations(
     const budget = readSweepRequestBudget(process.env);
     const sponsors = [...bySponsor.keys()].sort();
     for (const sponsorId of sponsors) {
-      if (diffOnlySponsors.has(sponsorId)) continue;
-      await dependencies.round.enqueueNext(sponsorId, bySponsor.get(sponsorId)!, now(), budget, enqueue);
+      const diffOnly = diffOnlySponsors.has(sponsorId);
+      await dependencies.round.enqueueNext(sponsorId, bySponsor.get(sponsorId)!, now(), diffOnly ? Number.POSITIVE_INFINITY : budget,
+        (repositoryId) => enqueue(repositoryId, diffOnly ? "WEBHOOK" : "SWEEP"));
     }
   } else {
-    for (const { repositoryId, sponsorId } of repositories) {
-      if (diffOnlySponsors.has(sponsorId)) continue;
-      await enqueue(repositoryId);
-    }
+    for (const { repositoryId, sponsorId } of repositories) await enqueue(repositoryId, diffOnlySponsors.has(sponsorId) ? "WEBHOOK" : "SWEEP");
   }
 
   const summary: ReconciliationSweepSummary = { attempted: enqueued + failed, enqueued, failed };
