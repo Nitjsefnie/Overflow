@@ -1,6 +1,6 @@
 import { getSql } from "@/lib/db/client";
 import type { EnforcementState, SqlClient } from "@/lib/db/types";
-import { liftSanctionInTransaction } from "@/lib/moderation/sanction-lift";
+import { liftOwnerDerivedSanctionsInTransaction, liftSanctionInTransaction } from "@/lib/moderation/sanction-lift";
 import type {
   FileableSanction,
   OpenContestRequestProjection,
@@ -309,7 +309,10 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         cohort: null,
         credential: null,
         contestRequestId: row.id,
+        ownerSanctionEventId: null,
       });
+      const lift = { reason: input.decidedReason, actorId: input.moderatorAccountId, credential: null, contestRequestId: row.id };
+      await liftOwnerDerivedSanctionsInTransaction(transaction, account.id, lift);
 
       return { kind: "ok", value: toRequest(row) };
     });

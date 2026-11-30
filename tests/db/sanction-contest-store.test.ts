@@ -913,6 +913,26 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
     expect(await contestEvents(requestId, "RECALIBRATING", "ACTIVE")).toHaveLength(0);
   }, 60_000);
 
+  it.each([["GRANTED", "ok"], ["GRANTED", "already_gone"], ["DENIED", "ok"]] as const)(
+    "lifts a member derived from the owner's live ban only when a %s decision answering %s lifts the owner",
+    async (decision, kind) => {
+      const { imposerId, deciderId, accountId: ownerId } = await decisionFixture("BANNED");
+      const { memberId, ownerEventId } = await derivedMember(ownerId, imposerId);
+      const requestId = await fileOpenRequest(ownerId, ownerEventId, "The owner's ban outran its evidence.");
+      if (kind === "already_gone") {
+        await sql`update users set enforcement_state = ${"ACTIVE"} where id = ${ownerId}`;
+      }
+
+      await expect(decide(requestId, deciderId, decision, "Decided on the re-review.")).resolves.toMatchObject({ kind });
+      const lifted = decision === "GRANTED" && kind === "ok";
+      expect(await enforcementState(memberId)).toBe(lifted ? "ACTIVE" : "BANNED");
+      await expect(sql`
+        select prior_state::text, actor_id, audit_id, reason, contest_request_id, owner_sanction_event_id
+        from moderation_events where target_user_id = ${memberId} and new_state = 'ACTIVE'
+      `).resolves.toEqual(lifted ? [{ prior_state: "BANNED", actor_id: deciderId, audit_id: null, reason: "Decided on the re-review.",
+        contest_request_id: requestId, owner_sanction_event_id: ownerEventId }] : []);
+    }, 60_000);
+
   it("denies a contest without touching the sanction", async () => {
     const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
     const flaggedId = await insertProbeRepository(accountId, "flagged");
@@ -1219,4 +1239,19 @@ async function sanctionEventBy(accountId: string, imposerId: string): Promise<{ 
     returning id, reason
   `;
   return row!;
+}
+
+/** A member of a team the owner leads, set by the owner-sanction action to the owner's live state on a substantiated audit's event. */
+async function derivedMember(ownerId: string, moderatorId: string): Promise<{ memberId: string; ownerEventId: string }> {
+  const [memberId, auditId] = [await insertUser("MEMBER"), await insertAudit(ownerId, "SUBSTANTIATED")];
+  const [event] = await sql<{ id: string }[]>`
+    insert into moderation_events (target_user_id, actor_id, audit_id, prior_state, new_state, reason)
+    select id, ${moderatorId}, ${auditId}, 'RECALIBRATING', enforcement_state, 'Substantiated.' from users where id = ${ownerId} returning id
+  `;
+  const [team] = await sql<{ id: string }[]>`insert into teams (lead_id, name) values (${ownerId}, ${ownerId}) returning id`;
+  await sql`insert into team_memberships (team_id, user_id) values (${team!.id}, ${ownerId}), (${team!.id}, ${memberId})`;
+  await expect(new PostgresModerationStore(sql).applyOwnerSanction({
+    actorId: moderatorId, memberAccountId: memberId, ownerSanctionEventId: event!.id, reason: "The member acts for its owner.", credential: null,
+  })).resolves.toMatchObject({ kind: "ok" });
+  return { memberId, ownerEventId: event!.id };
 }

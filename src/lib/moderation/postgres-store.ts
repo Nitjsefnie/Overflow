@@ -22,7 +22,7 @@ import {
 import { findMissingCitedRecord, type CitedRecord } from "@/lib/moderation/cited-records";
 import { applyOwnerSanction } from "@/lib/moderation/owner-sanction";
 import { normalizeModeratorGitHubUserIds } from "@/lib/moderation/roles";
-import { deactivateSanctionedRepositories, liftSanctionInTransaction } from "@/lib/moderation/sanction-lift";
+import { deactivateSanctionedRepositories, liftOwnerDerivedSanctionsInTransaction, liftSanctionInTransaction } from "@/lib/moderation/sanction-lift";
 import { deriveSubstantiatedState } from "@/lib/moderation/transitions";
 import { credentialKind, credentialTokenId } from "@/lib/moderation/writer-credential";
 import type { RouteCredentialReference } from "@/lib/security/route-credential";
@@ -365,6 +365,7 @@ export class PostgresModerationStore implements ModerationStore {
         recalibrationPlan: input.plan,
         credential: input.credential,
       });
+      await liftOwnerDerivedSanctionsInTransaction(transaction, target.id, { ...input, reason: input.plan, contestRequestId: null });
       return {
         kind: "ok",
         value: {
@@ -430,7 +431,9 @@ export class PostgresModerationStore implements ModerationStore {
         cohort: toCohortSnapshot(audit),
         credential: input.credential,
         contestRequestId: null,
+        ownerSanctionEventId: null,
       });
+      await liftOwnerDerivedSanctionsInTransaction(transaction, target.id, { ...input, contestRequestId: null });
       return {
         kind: "ok",
         value: {
