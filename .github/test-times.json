@@ -1946,7 +1946,8 @@
         0.63
       ],
       "tests/components/credit-issued.test.tsx": [
-        0.42
+        0.42,
+        1.53
       ],
       "tests/components/dashboard.test.tsx": [
         0.91
