@@ -267,11 +267,7 @@ async function seedHandScenario(): Promise<HandSeeded> {
     claimedIssue: { id: claimedIssue!.id, githubIssueId: claimedIssue!.github_issue_id },
     actorIssue: { id: actorIssue!.id, githubIssueId: actorIssue!.github_issue_id },
     memberIssue: { id: memberIssue!.id, githubIssueId: memberIssue!.github_issue_id, body: memberIssueBody },
-    personPullRequest: {
-      id: personPullRequest!.id,
-      githubPullRequestId: personPullRequest!.github_pull_request_id,
-      body: personPullRequestBody,
-    },
+    personPullRequest: { id: personPullRequest!.id, githubPullRequestId: personPullRequest!.github_pull_request_id, body: personPullRequestBody },
     memberPullRequest: { id: memberPullRequest!.id },
     personSettlement: { id: personSettlement!.id },
     memberSettlement: { id: memberSettlement!.id },
@@ -283,10 +279,7 @@ async function seedHandScenario(): Promise<HandSeeded> {
 
 /** One whole table row as jsonb, by primary key. */
 async function rowJson(table: string, id: string): Promise<Record<string, unknown>> {
-  const [row] = await sql.unsafe<Record<string, unknown>[]>(
-    `select to_jsonb(t) as row from ${table} as t where t.id = $1`,
-    [id],
-  );
+  const [row] = await sql.unsafe<Record<string, unknown>[]>(`select to_jsonb(t) as row from ${table} as t where t.id = $1`, [id]);
   return row!.row as Record<string, unknown>;
 }
 
@@ -337,9 +330,7 @@ async function doneWhenOf(issueId: string): Promise<string | null> {
 describe("data-subject export", () => {
   it("case 1: covers every row naming the person and none of the member's rows", async () => {
     const seed = await seedHandScenario();
-    const document = await exportForgePerson(sql, {
-      provider: "github", forgeId: seed.person.forgeId,
-    });
+    const document = await exportForgePerson(sql, { provider: "github", forgeId: seed.person.forgeId });
 
     expect(document.formatVersion).toBe(1);
     expect(document.requested).toEqual({ provider: "github", instanceUrl: "https://github.com", forgeId: seed.person.forgeId, login: null });
@@ -352,12 +343,8 @@ describe("data-subject export", () => {
       await rowJson("issues", seed.claimedIssue.id),
       await rowJson("issues", seed.actorIssue.id),
     ] });
-    expect(storeOf(document, "pull_requests")).toMatchObject({ count: 1, rows: [
-      await rowJson("pull_requests", seed.personPullRequest.id),
-    ] });
-    expect(storeOf(document, "settlements")).toMatchObject({ count: 1, rows: [
-      await rowJson("settlements", seed.personSettlement.id),
-    ] });
+    expect(storeOf(document, "pull_requests")).toMatchObject({ count: 1, rows: [await rowJson("pull_requests", seed.personPullRequest.id)] });
+    expect(storeOf(document, "settlements")).toMatchObject({ count: 1, rows: [await rowJson("settlements", seed.personSettlement.id)] });
     expect(storeOf(document, "repository_reconciliation_evidence_facts")).toMatchObject({
       count: 1,
       rows: [{ kind: "issue", subject_key: seed.evidenceFact.subjectKey }],
@@ -365,9 +352,7 @@ describe("data-subject export", () => {
     expect(storeOf(document, "reconciliation_changes")).toMatchObject({ count: 1, rows: [
       await rowJson("reconciliation_changes", seed.changeRecord.id),
     ] });
-    expect(storeOf(document, "moderation_events")).toMatchObject({ count: 1, rows: [
-      await rowJson("moderation_events", seed.moderationEvent.id),
-    ] });
+    expect(storeOf(document, "moderation_events")).toMatchObject({ count: 1, rows: [await rowJson("moderation_events", seed.moderationEvent.id)] });
 
     // None of the member's rows anywhere: their issue, pull request and
     // settlement name only them. The moderation note is the one section that
@@ -408,15 +393,8 @@ describe("data-subject removal", () => {
     const seed = await seedHandScenario();
     // Captured before the removal: the journal row must still equal it after.
     const changeBefore = await rowJson("reconciliation_changes", seed.changeRecord.id);
-    const outcome = await removeForgePerson(sql, {
-      provider: "github", forgeId: seed.person.forgeId,
-    }, { confirm: true });
-    expect(outcome).toMatchObject({
-      kind: "REMOVED",
-      provider: "github",
-      forgeId: seed.person.forgeId,
-      login: seed.person.login,
-    });
+    const outcome = await removeForgePerson(sql, { provider: "github", forgeId: seed.person.forgeId }, { confirm: true });
+    expect(outcome).toMatchObject({ kind: "REMOVED", provider: "github", forgeId: seed.person.forgeId, login: seed.person.login });
     if (outcome.kind !== "REMOVED") return;
 
     // users: the person never signed in, so there is no row to pseudonymise.
@@ -531,9 +509,7 @@ describe("data-subject removal", () => {
 
   it("case 4: a dry run plans without writing; --confirm records the suppression once", async () => {
     const seed = await seedHandScenario();
-    const planned = await removeForgePerson(sql, {
-      provider: "github", forgeId: seed.person.forgeId,
-    }, { confirm: false });
+    const planned = await removeForgePerson(sql, { provider: "github", forgeId: seed.person.forgeId }, { confirm: false });
     expect(planned.kind).toBe("PLANNED");
     if (planned.kind === "PLANNED") {
       expect(planned.perStore).toMatchObject({ issues: 3, pullRequests: 1, settlements: 1, evidenceFacts: 1 });
@@ -547,9 +523,7 @@ describe("data-subject removal", () => {
     `;
     expect(suppressionCount!.count).toBe(0);
 
-    const confirmed = await removeForgePerson(sql, {
-      provider: "github", forgeId: seed.person.forgeId,
-    }, { confirm: true });
+    const confirmed = await removeForgePerson(sql, { provider: "github", forgeId: seed.person.forgeId }, { confirm: true });
     expect(confirmed.kind).toBe("REMOVED");
     const personIssueConfirmed = await rowJson("issues", seed.personIssue.id);
     expect(personIssueConfirmed.owner_github_login).toBe(DATA_SUBJECT_TOMBSTONE_LOGIN);
@@ -678,9 +652,7 @@ describe("data-subject removal", () => {
       await holdClient.end();
     }
     // Released, the removal acquires every lock and completes.
-    const outcome = await removeForgePerson(sql, {
-      provider: "github", forgeId: seed.person.forgeId,
-    }, { confirm: true });
+    const outcome = await removeForgePerson(sql, { provider: "github", forgeId: seed.person.forgeId }, { confirm: true });
     expect(outcome).toMatchObject({ kind: "REMOVED", perStore: { issues: 3 } });
     const [suppression] = await sql<{ login: string | null }[]>`
       select login from data_subject_suppressions where provider = 'github' and forge_id = ${seed.person.forgeId}
@@ -775,11 +747,7 @@ describe("suppression at the reconciliation import", () => {
       ],
       run: async (options?: { rederive?: boolean }) =>
         reconcileRepository(
-          {
-            store: double.store,
-            github: gatewayDouble(double.issues, githubRepositoryId),
-            now: () => double.clock,
-          },
+          { store: double.store, github: gatewayDouble(double.issues, githubRepositoryId), now: () => double.clock },
           repositoryId,
           options,
         ),
@@ -1033,11 +1001,7 @@ describe("whole branch review regressions", () => {
       ],
       run: async (options?: { rederive?: boolean }) =>
         reconcileRepository(
-          {
-            store: double.store,
-            github: gatewayDouble(double.issues, githubRepositoryId),
-            now: () => double.clock,
-          },
+          { store: double.store, github: gatewayDouble(double.issues, githubRepositoryId), now: () => double.clock },
           repositoryId,
           options,
         ),
@@ -1128,11 +1092,7 @@ describe("whole branch review regressions", () => {
       ],
       run: async (options?: { rederive?: boolean }) =>
         reconcileRepository(
-          {
-            store: double.store,
-            github: gatewayDouble(double.issues, githubRepositoryId),
-            now: () => double.clock,
-          },
+          { store: double.store, github: gatewayDouble(double.issues, githubRepositoryId), now: () => double.clock },
           repositoryId,
           options,
         ),
@@ -1277,11 +1237,7 @@ describe("identity authority and access inventory", () => {
       ],
       run: async (options?: { rederive?: boolean }) =>
         reconcileRepository(
-          {
-            store: double.store,
-            github: gatewayDouble(double.issues, githubRepositoryId),
-            now: () => double.clock,
-          },
+          { store: double.store, github: gatewayDouble(double.issues, githubRepositoryId), now: () => double.clock },
           repositoryId,
           options,
         ),

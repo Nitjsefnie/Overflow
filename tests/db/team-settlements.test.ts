@@ -139,8 +139,7 @@ describe("a reconciled settlement of a team member's merged closing pull request
       expect.objectContaining({ status: "SETTLED", creditor_id: departed.id, team_id: null, credits: 6 }),
       expect.objectContaining({ status: "SETTLED", creditor_id: outsider.id, team_id: null, credits: 6 }),
     ]);
-    expect(await balancesOf(sql, teamId, member.id, joinedLater.id, departed.id, outsider.id, sponsor.id))
-      .toEqual([5, 0, 6, 6, 6, -23]);
+    expect(await balancesOf(sql, teamId, member.id, joinedLater.id, departed.id, outsider.id, sponsor.id)).toEqual([5, 0, 6, 6, 6, -23]);
 
     // An unchanged team settlement records no change; a team change alone is one, restored and recorded.
     const teamSettlement = (await settlementOf(prs[0]!))!;

@@ -36,21 +36,15 @@ const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:account-export
 const revokeObjectURL = vi.fn<(url: string) => void>(() => {});
 
 function stubBlobUrls(): void {
-  Object.defineProperty(URL, "createObjectURL", {
-    configurable: true, writable: true, value: createObjectURL,
-  });
-  Object.defineProperty(URL, "revokeObjectURL", {
-    configurable: true, writable: true, value: revokeObjectURL,
-  });
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, writable: true, value: createObjectURL });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, writable: true, value: revokeObjectURL });
 }
 
 const confirmLogin = "Ada";
 let click: MockInstance;
 
 function typedConfirmation(value = confirmLogin): void {
-  fireEvent.change(screen.getByLabelText("Type your GitHub login to confirm"), {
-    target: { value },
-  });
+  fireEvent.change(screen.getByLabelText("Type your GitHub login to confirm"), { target: { value } });
 }
 
 function reauthenticateForm(): HTMLFormElement | null {
@@ -115,10 +109,7 @@ describe("account controls panel", () => {
     fireEvent.change(confirmation, { target: { value: confirmLogin } });
     fireEvent.click(within(region).getByRole("button", { name: "Download export" }));
     fireEvent.click(deleteButton);
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/account/export", {
-      method: "POST",
-      credentials: "same-origin",
-    });
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/account/export", { method: "POST", credentials: "same-origin" });
 
     // The deletion explainer links the account-data notice's deletion section.
     const explainer = within(region).getByRole("link");
@@ -153,10 +144,7 @@ describe("account controls panel", () => {
     expect(revokedInClickTick).toBe(false);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(assign).not.toHaveBeenCalled();
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/account/export", {
-      method: "POST",
-      credentials: "same-origin",
-    });
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/account/export", { method: "POST", credentials: "same-origin" });
   });
 
   it.each([
@@ -164,9 +152,7 @@ describe("account controls panel", () => {
     [403, "FORBIDDEN", "A member account is required."],
     [502, "UPSTREAM_FAILURE", "Unable to export account data."],
   ])("reports a %s %s export refusal without triggering a download", async (status, code, message) => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
-      Response.json({ error: { code, message } }, { status }),
-    ));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: { code, message } }, { status })));
     render(<AccountControlsPanel reauthenticateAction={vi.fn(async () => {})} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Download export" }));

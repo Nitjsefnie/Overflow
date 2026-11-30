@@ -103,9 +103,7 @@ describe("DELETE /api/account", () => {
     });
     const response = await createAccountDeleteHandler(deps)(request);
     expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "A confirmation login is required." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "INVALID_REQUEST", message: "A confirmation login is required." } });
     expect(deps.getSql).not.toHaveBeenCalled();
   });
 
@@ -133,9 +131,7 @@ describe("DELETE /api/account", () => {
     deps.findIdentity.mockResolvedValueOnce(null);
     const response = await createAccountDeleteHandler(deps)(requests.json({ confirmLogin: "Alice" }, "DELETE"));
     expect(response.status).toBe(403);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "FORBIDDEN", message: "A member account is required." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "FORBIDDEN", message: "A member account is required." } });
     expect(deps.deleteAccount).not.toHaveBeenCalled();
   });
 
@@ -159,15 +155,11 @@ describe("DELETE /api/account", () => {
     const response = await createAccountDeleteHandler(deps)(requests.json({ confirmLogin: "Alice" }, "DELETE"));
     expect(response.status).toBe(kind === "UNKNOWN_ACCOUNT" ? 403 : 502);
     if (kind === "UNKNOWN_ACCOUNT") {
-      await expect(response.json()).resolves.toEqual({
-        error: { code: "FORBIDDEN", message: "A member account is required." },
-      });
+      await expect(response.json()).resolves.toEqual({ error: { code: "FORBIDDEN", message: "A member account is required." } });
       expect(consoleError).not.toHaveBeenCalled();
     } else {
       const body = await response.text();
-      expect(JSON.parse(body)).toEqual({
-        error: { code: "UPSTREAM_FAILURE", message: "Unable to delete account." },
-      });
+      expect(JSON.parse(body)).toEqual({ error: { code: "UPSTREAM_FAILURE", message: "Unable to delete account." } });
       expect(body).not.toContain("Unexpected planned account deletion outcome.");
       expect(consoleError).toHaveBeenCalledTimes(1);
       expect(consoleError.mock.calls[0]![0]).toBe("Account delete outcome failed.");

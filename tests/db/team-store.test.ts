@@ -184,10 +184,7 @@ describe("distributing a team's points", () => {
     if (first.kind !== "ok" || second.kind !== "ok") return;
     expect(await store.getTeamForAccount(member.id)).toMatchObject({
       balance: 2,
-      distributions: [
-        { ...second.value, memberLogin: lead.login },
-        { ...first.value, memberLogin: member.login },
-      ],
+      distributions: [{ ...second.value, memberLogin: lead.login }, { ...first.value, memberLogin: member.login }],
     });
     expect(await balancesOf(sql, teamId, member.id, lead.id)).toEqual([2, 2, 1]);
   });
