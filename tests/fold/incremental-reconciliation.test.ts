@@ -611,10 +611,11 @@ describe("incremental reconciliation", () => {
     };
     // The lowest id holds another kind of closure: a foreign closing pull request.
     const foreign = issue(1, [{ ...template.closingPullRequests[0]!, repositoryGitHubId: f.githubRepositoryId + 1 }]);
-    const [limit, last] = [CLOSURE_RECHECK_LIMIT, CLOSURE_RECHECK_LIMIT * 3 / 2 + 1];
-    const numbers = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
-    // Listed, so stored, highest id first: only the re-check's own sort orders the candidates.
-    f.issues = [foreign, ...numbers(2, last).map((number) => issue(number, [])).reverse()];
+    const limit = CLOSURE_RECHECK_LIMIT;
+    // Numbers fall as ids rise, so the candidates reach the re-check out of id order.
+    const closed = Array.from({ length: limit * 3 / 2 }, (_, index) => issue(limit * 3 / 2 + 1 - index, []));
+    const byId = closed.map(({ number }) => number);
+    f.issues = [foreign, ...closed];
     await f.run();
     expect(await closuresOf(f.id, foreign.id)).toEqual([{ kind: "CROSS_REPOSITORY_CLOSING_PULL_REQUEST" }]);
     const fold = async (clock: string, reads: number[]) => {
@@ -623,13 +624,13 @@ describe("incremental reconciliation", () => {
       expect(f.issueReads).toEqual(reads);
     };
     await fold("2026-09-08T10:02:00Z", []);
-    await fold("2026-09-08T16:00:00Z", numbers(2, limit + 1));
+    await fold("2026-09-08T16:00:00Z", byId.slice(0, limit));
     // A fold that re-checks nothing keeps the stored cursor.
     await fold("2026-09-08T16:02:00Z", []);
-    await fold("2026-09-08T22:00:00Z", [...numbers(limit + 2, last), ...numbers(2, limit / 2 + 1)]);
-    await fold("2026-09-09T04:00:00Z", numbers(limit / 2 + 2, last));
+    await fold("2026-09-08T22:00:00Z", [...byId.slice(limit), ...byId.slice(0, limit / 2)]);
+    await fold("2026-09-09T04:00:00Z", byId.slice(limit / 2));
     // The cursor now holds the highest id, so the next re-check starts again from the lowest.
-    await fold("2026-09-09T10:00:00Z", numbers(2, limit + 1));
+    await fold("2026-09-09T10:00:00Z", byId.slice(0, limit));
     expect([f.reviewReads, f.diffReads]).toEqual([[], []]);
   });
 
