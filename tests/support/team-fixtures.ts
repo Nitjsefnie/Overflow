@@ -102,6 +102,7 @@ export async function holding(sql: Sql, lock: (tx: Sql) => Promise<unknown>): Pr
   let locked!: () => void;
   const taken = new Promise<void>((resolve) => { locked = resolve; });
   const holder = sql.begin(async (tx) => { await lock(tx as unknown as Sql); locked(); await held; });
-  await taken;
+  // A lock that throws rejects the holder before `taken` resolves: fail at once rather than at the test timeout.
+  await Promise.race([taken, holder]);
   return async () => { release(); await holder; };
 }
