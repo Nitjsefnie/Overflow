@@ -632,11 +632,13 @@ a negative, fractional or unsafe amount as a usage error, exit 2, before any
 database access); a refusal writes nothing, dry run or confirmed. The dry
 run with an allocation is `PLANNED` (exit 3) and carries a `teamRelease` plan
 (each team's distributions and the memberships that would end); `--confirm`
-answers `DELETED` or `REMOVED` carrying the same plan. If a credit lands on a
-team after its balance was read, so that it still blocks once released, the
-transaction rolls back whole and the command reports `ACCOUNT_COMMAND_FAILED`:
-rerun it to read the new balance. Without `--release-teams` the refusal is as
-before.
+answers `DELETED` or `REMOVED` carrying the same plan. If a credit to a team
+commits after its balance was read but before the release's own re-read of the
+blocking check, so that the team still blocks once released, the transaction
+rolls back whole and the command reports `ACCOUNT_COMMAND_FAILED`: rerun it to
+read the new balance. A credit still uncommitted at that re-read lands after the
+erasure, the state of the limitation below. Without `--release-teams` the
+refusal is as before.
 
 Known limitation (issue 1861): work merged while someone was a member of the
 team, but settled after the lead's erasure, still credits the released team, and
