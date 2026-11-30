@@ -322,6 +322,8 @@ describe("PostgreSQL account moderation transitions", () => {
       selfWorkPairs: loaded!.selfWorkPairs,
       outsiderSettlementPairs: loaded!.outsiderSettlementPairs,
     });
+    const substantiate = (auditId: string, reason: string) => store.substantiateAccountAudit({ actorId: moderatorId, auditId, reason, credential: null });
+    const closePlan = (plan: string) => store.closeRecalibration({ actorId: moderatorId, targetAccountId: targetId, plan, credential: null });
     const settlementsBefore = await settlementFacts();
     const ledgerBefore = await ledgerFacts();
     const selfWorkBefore = await sql<{ count: number }[]>`
@@ -337,18 +339,8 @@ describe("PostgreSQL account moderation transitions", () => {
     await expect(store.openAccountAudit(openInput)).resolves.toEqual({ kind: "conflict" });
 
     const concurrentSubstantiations = await Promise.all([
-      store.substantiateAccountAudit({
-        actorId: moderatorId,
-        auditId: opened.value.id,
-        reason: "The first independently reviewed cohort confirms the pattern.",
-        credential: null,
-      }),
-      store.substantiateAccountAudit({
-        actorId: moderatorId,
-        auditId: opened.value.id,
-        reason: "The competing transition must not increment the count twice.",
-        credential: null,
-      }),
+      substantiate(opened.value.id, "The first independently reviewed cohort confirms the pattern."),
+      substantiate(opened.value.id, "The competing transition must not increment the count twice."),
     ]);
     expect(concurrentSubstantiations.map((result) => result.kind).sort()).toEqual(["conflict", "ok"]);
     expect(await targetState(targetId)).toEqual({ state: "WARNED", confirmedCount: 1 });
@@ -356,14 +348,7 @@ describe("PostgreSQL account moderation transitions", () => {
       { id: primaryRepositoryId, active: true },
       { id: secondaryRepositoryId, active: true },
     ]));
-    await expect(
-      store.closeRecalibration({
-        actorId: moderatorId,
-        targetAccountId: targetId,
-        plan: "This must not close before the account enters recalibration.",
-        credential: null,
-      }),
-    ).resolves.toEqual({ kind: "invalid_state" });
+    await expect(closePlan("This must not close before the account enters recalibration.")).resolves.toEqual({ kind: "invalid_state" });
 
     const reopenedForDismissal = await openAudit(store, openInput);
     const dismissed = await store.dismissAccountAudit({
@@ -376,12 +361,7 @@ describe("PostgreSQL account moderation transitions", () => {
     expect(await targetState(targetId)).toEqual({ state: "WARNED", confirmedCount: 1 });
 
     const reopenedForRecalibration = await openAudit(store, openInput);
-    const recalibrating = await store.substantiateAccountAudit({
-      actorId: moderatorId,
-      auditId: reopenedForRecalibration.id,
-      reason: "The second confirmed account-level pattern requires recalibration.",
-      credential: null,
-    });
+    const recalibrating = await substantiate(reopenedForRecalibration.id, "The second confirmed account-level pattern requires recalibration.");
     expect(recalibrating).toMatchObject({
       kind: "ok",
       value: { state: "SUBSTANTIATED", targetState: "RECALIBRATING", confirmedPatternCount: 2 },
@@ -392,12 +372,7 @@ describe("PostgreSQL account moderation transitions", () => {
       { id: secondaryRepositoryId, active: false },
     ]));
 
-    const closed = await store.closeRecalibration({
-      actorId: moderatorId,
-      targetAccountId: targetId,
-      plan: "Compare each opening label with ten completed contributions before new sponsorship activity.",
-      credential: null,
-    });
+    const closed = await closePlan("Compare each opening label with ten completed contributions before new sponsorship activity.");
     expect(closed).toMatchObject({
       kind: "ok",
       value: { targetState: "ACTIVE", confirmedPatternCount: 2, reactivatedRepositoryCount: 2 },

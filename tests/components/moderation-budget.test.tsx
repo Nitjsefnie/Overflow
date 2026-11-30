@@ -121,6 +121,21 @@ describe("moderation budget integration", () => {
     for (const loader of Object.values(loaders)) expect(loader).toHaveBeenCalledTimes(1);
   });
 
+  it("renders a cited audit as its record count with the records and no sample window", async () => {
+    loaders.audits.mockResolvedValueOnce([{
+      id: "audit-1", targetAccountId: "account-1", targetLogin: "target", reporterLogin: "reporter", repositoryName: null,
+      openedAt: "2026-09-07T14:00:00.000Z", settledSampleSize: null, differenceBetweenMeans: 0,
+      citedRecords: [{ id: "record-a" }, { id: "record-b" }],
+    }] as never);
+    const { default: ModerationPage } = await import("@/app/moderation/page");
+    const { container } = render(await ModerationPage());
+    const row = container.querySelector('[aria-labelledby="open-audits-heading"] li') as HTMLElement;
+    expect(row).toHaveTextContent("target · reported by reporter · 2 cited records · all repositories");
+    expect(within(row).queryByText(/Window:/)).toBeNull();
+    expect(within(row).getByText("Cited evidence")).toBeInTheDocument();
+    expect(row.querySelector("pre")).toHaveTextContent(/record-a[\s\S]*record-b/);
+  });
+
   it("expires a hold using the clock of each page render", async () => {
     const { default: ModerationPage } = await import("@/app/moderation/page");
     render(await ModerationPage());
