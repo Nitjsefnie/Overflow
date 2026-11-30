@@ -27,12 +27,15 @@ the security reason and the change.
 
 **Version history:**
 
-- 2.2.0: The account audit `POST /api/moderation` and
-  `PATCH /api/moderation/<id>` answer with adds `citedRecords`, the records an
-  audit opened on stated evidence cites (`null` on an audit opened over a
+- 2.2.0: `POST /api/moderation` also takes a second body shape that opens an
+  account audit on cited records instead of a calibration sample (see the
+  moderation routes below). The account audit `POST /api/moderation` and
+  `PATCH /api/moderation/<id>` answers add `citedRecords`, the records an
+  audit opened on cited records cites (`null` on an audit opened over a
   calibration sample); such an audit's `cohort` is `null`. On
   `GET /api/moderation/audits` such an audit's `settledSampleSize` is `null`,
-  it carries no `sampleStartedAt` or `sampleEndedAt`, and it adds
+  it carries no `sampleStartedAt` or `sampleEndedAt`, its
+  `differenceBetweenMeans` is `0` because no cohort was compared, and it adds
   `citedRecords`.
 - 2.1.0: `POST /api/account/export` adds `teamsLed` (the team the account
   leads), `teamMemberships` (the account's team membership history) and
@@ -850,14 +853,14 @@ moderation body, and a query parameter named more than once is refused.
 
 | Method and path | Request | Success |
 | --- | --- | --- |
-| `GET /api/moderation/audits` | None. | `200`: the array of open account audits the moderation queue renders. |
+| `GET /api/moderation/audits` | None. | `200`: the array of open account audits the moderation queue renders. An audit opened on cited records has no sample window, a `settledSampleSize` of `null`, a `differenceBetweenMeans` of `0`, and its `citedRecords`. |
 | `GET /api/moderation/unwritable-closures` | None; moderator credential required. | `200` `{ "queue": <open unwritable closures>, "history": <past unwritable closures> }`. Each rejected-evidence closure includes `settlementId` or `calibrationId`, `latestCorrection`, and `viewerCanRequestCorrection`. |
 | `GET /api/moderation/cohort` | Query: `targetAccountId` (required), `sampleStartedAt`, `sampleEndedAt` (required timestamps), `repositoryId` (optional). | `200` `{ "preview": <calibration cohort preview> }`. |
 | `GET /api/moderation/recalibration` | Query: `targetAccountId` (required). | `200` `{ "preview": <the recalibration figure> }` — the trigger verdict over the latest substantiated audit's stored snapshot, beside every credit adjustment already applied. |
 | `GET /api/moderation/rederivation` | None. | `200` `{ "rederivation": <per-repository derived-row status>, "startupRecoverySkipped": <boolean> }`. |
 | `GET /api/moderation/moderators` | None. | `200` `{ "moderators": <the moderator roster> }`. |
 | `POST /api/moderation/moderators` | `{ "targetAccountId": <uuid>, "moderator": <boolean> }`; `true` grants the role and `false` revokes it. | `200` `{ "change": <the recorded moderator role change> }`. |
-| `POST /api/moderation` | `{ "targetAccountId": <uuid>, "repositoryId": <uuid, optional>, "sampleStartedAt": <timestamp>, "sampleEndedAt": <timestamp>, "reason": <nonblank, ≤2000 characters> }`. The sample end must be after the sample start. | `201` `{ "audit": <the opened account audit> }`. |
+| `POST /api/moderation` | Either `{ "targetAccountId": <uuid>, "repositoryId": <uuid, optional>, "sampleStartedAt": <timestamp>, "sampleEndedAt": <timestamp>, "reason": <nonblank, ≤2000 characters> }`, with the sample end after the sample start, or, on cited records, `{ "targetAccountId": <uuid>, "reason": <nonblank, ≤2000 characters>, "citedRecords": <one or more records> }`. A record is `{ "kind": "pull_request" \| "settlement" \| "ledger_entry", "id": <uuid> }` or `{ "kind": "issue_comment", "id": <uuid of the issue>, "commentId": <GitHub comment id, digits without a leading zero, ≤19 digits> }`; a `ledger_entry` names the settlement, moderation or dispute credit adjustment or team distribution row its entry is booked from. The two shapes do not mix: a body with a sample field and `citedRecords` is `422` `INVALID_REQUEST`, as is an empty `citedRecords`. The cited shape applies no sample-size floor, and a cited record that matches no row of its kind answers `404` `NOT_FOUND` with nothing written. | `201` `{ "audit": <the opened account audit> }`. |
 | `PATCH /api/moderation/<id>` | `{ "action": "dismiss" \| "substantiate", "reason": <nonblank, ≤2000 characters> }`. | `200` `{ "audit": <the decided audit> }`. |
 | `PATCH /api/moderation` | `{ "targetAccountId": <uuid>, "plan": <nonblank, ≤2000 characters> }`. | `200` `{ "recalibration": <the closed recalibration> }`. |
 | `PATCH /api/moderation/reversal` | `{ "targetAccountId": <uuid>, "reason": <nonblank, ≤2000 characters> }`. | `200` `{ "reversal": <the reversed ban> }` — the account returns to ACTIVE and exactly the repositories the sanction flagged are reactivated with their flag cleared; the confirmed-pattern count is untouched, so a later substantiated audit re-bans on its own figures. |
