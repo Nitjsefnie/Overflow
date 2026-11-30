@@ -370,15 +370,16 @@ describe("owner sanction API", () => {
   });
 
   it.each([
-    ["a member id that is not a uuid", { memberAccountId: "member-account" }, 422, "INVALID_REQUEST", "Invalid moderation request."],
-    ["no owner sanction event", { ownerSanctionEventId: undefined }, 422, "INVALID_REQUEST", "Invalid moderation request."],
-    ["cited records beside the event", { citedRecords: [{ kind: "settlement", id: auditId }] }, 422, "INVALID_REQUEST", "Invalid moderation request."],
-  ] as const)("refuses an owner sanction with %s before calling the service", async (_label, overrides, status, code, message) => {
+    ["a member id that is not a uuid", () => jsonRequest({ ...ownerSanctionPayload(), memberAccountId: "member-account" }, "PATCH")],
+    ["no owner sanction event", () => jsonRequest({ ...ownerSanctionPayload(), ownerSanctionEventId: undefined }, "PATCH")],
+    ["cited records beside the event", () => jsonRequest({ ...ownerSanctionPayload(), citedRecords: [{ kind: "settlement", id: auditId }] }, "PATCH")],
+    ["a body that is not JSON", () => new Request(jsonRequest(ownerSanctionPayload(), "PATCH"), { body: "{" })],
+  ] as const)("refuses an owner sanction with %s before calling the service", async (_label, request) => {
     const applyOwnerSanction = vi.fn(async () => ownerSanctionFixture());
 
-    const response = await ownerSanctionHandler(applyOwnerSanction)(jsonRequest({ ...ownerSanctionPayload(), ...overrides }, "PATCH"));
+    const response = await ownerSanctionHandler(applyOwnerSanction)(request());
 
-    await expectRejection(response, status, code, message);
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
     expect(applyOwnerSanction).not.toHaveBeenCalled();
   });
 
