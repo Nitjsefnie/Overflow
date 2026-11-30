@@ -567,7 +567,7 @@ describe("a credit for work merged during a membership, settled after the operat
     let settled = 0;
     const erasing = erase("deletion", lead, true, release ? [] : undefined).finally(() => { settled += 1; });
     // The release never waits on the open settlement; the lone lead's erasure waits on its key share after the blocking read.
-    if (route === uncommitted) await lockWaiters(sql, 1, () => settled > 0);
+    if (route === uncommitted) { await lockWaiters(sql, 1, () => settled > 0); expect(settled).toBe(release ? 1 : 0); }
     await commit();
     expect(await erasing).toMatchObject({ kind: "DELETED" });
     if (route === "the fold") await reconcile(repo, [closedIssue(repo, pullRequest(repo, author))]);
