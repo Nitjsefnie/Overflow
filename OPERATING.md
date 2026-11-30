@@ -436,7 +436,9 @@ the module constant `forgePersonRemovalDecisions` in
   `deleted_at` and its API token is deleted. The removal is refused while the
   person sponsors a registration that has not been unregistered
   (`SPONSOR_BLOCKED`, naming each repository — unregister first, as with
-  deletion).
+  deletion), and then while a matched account leads a team with another
+  current member or a positive balance (`TEAM_LEAD_BLOCKED`, naming each team,
+  cleared as with deletion).
 - `issues`, `pull_requests`, `settlements` — pseudonymised: rows the person
   authored lose their stored body text, and every login and numeric-id copy
   naming them is tombstoned or dropped; the attribution keys the ledger needs
@@ -556,7 +558,15 @@ reconciliation keeps refreshing from GitHub after deletion.
 Deletion is refused while the account sponsors any registration that has not
 been unregistered (`SPONSOR_BLOCKED`, naming each repository). To proceed,
 the sponsor unregisters each named repository from the dashboard; a handover
-is unregister, then the new sponsor registers. Deletion never demotes a
+is unregister, then the new sponsor registers. After that check, deletion is
+refused while the account leads a team that has another current member (an
+open membership other than the lead's own, a deleted account's included) or a
+positive balance (`TEAM_LEAD_BLOCKED`, naming the team). To proceed, the lead
+removes the members and distributes the balance on `/team`, where the lead
+may take it. A negative team balance does not block: no team action can
+raise it, and it stays with the deleted account. An allowed deletion leaves the
+team row and the lead's own membership in place, so the team returns with the
+account at a later sign-in. Deletion never demotes a
 moderator: if removing the moderator role is intended, revoke it first.
 
 ### After deletion
