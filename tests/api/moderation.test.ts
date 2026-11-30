@@ -300,42 +300,6 @@ describe("ban reversal API", () => {
     );
   });
 
-  it("returns a structured 401 before parsing an unauthenticated reversal request", async () => {
-    const createService = vi.fn(async () => serviceHarness());
-    const handler = createModerationReversalPatchHandler({
-      getSession: async () => null,
-      findAccountByTokenHash: async () => null,
-      getCurrentRole: async () => "MODERATOR",
-      createService,
-    });
-
-    const response = await handler(jsonRequest({ targetAccountId, reason: "The pattern does not hold." }, "PATCH"));
-
-    expect(response.status).toBe(401);
-    expect(createService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
-  });
-
-  it("returns a structured 403 for a non-moderator", async () => {
-    const createService = vi.fn(async () => serviceHarness());
-    const handler = createModerationReversalPatchHandler({
-      getSession: async () => memberSession,
-      findAccountByTokenHash: async () => null,
-      getCurrentRole: async () => "MEMBER",
-      createService,
-    });
-
-    const response = await handler(jsonRequest({ targetAccountId, reason: "The pattern does not hold." }, "PATCH"));
-
-    expect(response.status).toBe(403);
-    expect(createService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "FORBIDDEN", message: "Moderator authorization is required." },
-    });
-  });
-
   it("refuses a foreign-origin reversal before any session or database work", async () => {
     const dependencies = unusedDependencies();
 
@@ -694,42 +658,6 @@ describe("recalibration credit preview API", () => {
     );
   });
 
-  it("returns a structured 401 for an unauthenticated preview read", async () => {
-    const createService = vi.fn(async () => creditServiceHarness());
-    const handler = createModerationRecalibrationGetHandler({
-      getSession: async () => null,
-      findAccountByTokenHash: async () => null,
-      getCurrentRole: async () => "MODERATOR",
-      createService,
-    });
-
-    const response = await handler(recalibrationRequest(recalibrationQuery()));
-
-    expect(response.status).toBe(401);
-    expect(createService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
-  });
-
-  it("returns a structured 403 for a non-moderator", async () => {
-    const createService = vi.fn(async () => creditServiceHarness());
-    const handler = createModerationRecalibrationGetHandler({
-      getSession: async () => memberSession,
-      findAccountByTokenHash: async () => null,
-      getCurrentRole: async () => "MEMBER",
-      createService,
-    });
-
-    const response = await handler(recalibrationRequest(recalibrationQuery()));
-
-    expect(response.status).toBe(403);
-    expect(createService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "FORBIDDEN", message: "Moderator authorization is required." },
-    });
-  });
-
   it.each([
     ["no target account", { targetAccountId: undefined }],
     ["a target account that is not a uuid", { targetAccountId: "target-account" }],
@@ -818,42 +746,6 @@ describe("recalibration adjustment apply API", () => {
       adjustmentReason,
       { kind: "session" },
     );
-  });
-
-  it("returns a structured 401 for an unauthenticated apply request", async () => {
-    const createService = vi.fn(async () => creditServiceHarness());
-    const handler = createModerationAdjustmentPostHandler({
-      getSession: async () => null,
-      findAccountByTokenHash: async () => null,
-      getCurrentRole: async () => "MODERATOR",
-      createService,
-    });
-
-    const response = await handler(jsonRequest(adjustmentPayload()));
-
-    expect(response.status).toBe(401);
-    expect(createService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
-  });
-
-  it("returns a structured 403 for a non-moderator", async () => {
-    const createService = vi.fn(async () => creditServiceHarness());
-    const handler = createModerationAdjustmentPostHandler({
-      getSession: async () => memberSession,
-      findAccountByTokenHash: async () => null,
-      getCurrentRole: async () => "MEMBER",
-      createService,
-    });
-
-    const response = await handler(jsonRequest(adjustmentPayload()));
-
-    expect(response.status).toBe(403);
-    expect(createService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "FORBIDDEN", message: "Moderator authorization is required." },
-    });
   });
 
   it("refuses a foreign-origin apply before any session or database work", async () => {
@@ -995,42 +887,6 @@ describe("recalibration adjustment reversal API", () => {
       reversalReason,
       { kind: "session" },
     );
-  });
-
-  it("returns a structured 401 for an unauthenticated reversal request", async () => {
-    const createService = vi.fn(async () => creditServiceHarness());
-    const handler = createModerationReversalPostHandler({
-      getSession: async () => null,
-      findAccountByTokenHash: async () => null,
-      getCurrentRole: async () => "MODERATOR",
-      createService,
-    });
-
-    const response = await handler(jsonRequest(reversalPayload()));
-
-    expect(response.status).toBe(401);
-    expect(createService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
-  });
-
-  it("returns a structured 403 for a non-moderator", async () => {
-    const createService = vi.fn(async () => creditServiceHarness());
-    const handler = createModerationReversalPostHandler({
-      getSession: async () => memberSession,
-      findAccountByTokenHash: async () => null,
-      getCurrentRole: async () => "MEMBER",
-      createService,
-    });
-
-    const response = await handler(jsonRequest(reversalPayload()));
-
-    expect(response.status).toBe(403);
-    expect(createService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "FORBIDDEN", message: "Moderator authorization is required." },
-    });
   });
 
   it("refuses a foreign-origin reversal before any session or database work", async () => {
@@ -1377,6 +1233,38 @@ const gateCases: ReadonlyArray<{
           dependencies as Parameters<typeof createModerationCohortGetHandler>[0],
         )(request),
     },
+    {
+      family: "PATCH /api/moderation/reversal",
+      request: () => jsonRequest({ targetAccountId, reason: "The pattern does not hold." }, "PATCH"),
+      invoke: (dependencies, request) =>
+        createModerationReversalPatchHandler(
+          dependencies as Parameters<typeof createModerationReversalPatchHandler>[0],
+        )(request),
+    },
+    {
+      family: "GET /api/moderation/recalibration",
+      request: () => recalibrationRequest(recalibrationQuery()),
+      invoke: (dependencies, request) =>
+        createModerationRecalibrationGetHandler(
+          dependencies as Parameters<typeof createModerationRecalibrationGetHandler>[0],
+        )(request),
+    },
+    {
+      family: "POST /api/moderation/recalibration/adjustment",
+      request: () => jsonRequest(adjustmentPayload()),
+      invoke: (dependencies, request) =>
+        createModerationAdjustmentPostHandler(
+          dependencies as Parameters<typeof createModerationAdjustmentPostHandler>[0],
+        )(request),
+    },
+    {
+      family: "POST /api/moderation/adjustments/reversal",
+      request: () => jsonRequest(reversalPayload()),
+      invoke: (dependencies, request) =>
+        createModerationReversalPostHandler(
+          dependencies as Parameters<typeof createModerationReversalPostHandler>[0],
+        )(request),
+    },
   ];
 
 describe("the shared moderator authorization gate", () => {
@@ -1489,10 +1377,10 @@ describe("the shared moderator gate's bearer credential", () => {
     findAccountByTokenHash: vi.fn().mockResolvedValue({ id: ownerId }),
     getCurrentRole: vi.fn().mockResolvedValue("MODERATOR"),
     // Every family's service shape at once, so the one harness serves the
-    // whole it.each: the moderation service's five methods and the moderators
-    // route's two.
+    // whole it.each: the moderation service's methods, the credit routes'
+    // three and the moderators route's two.
     createService: vi.fn(async () => ({
-      ...serviceHarness(),
+      ...serviceHarness(), ...creditServiceHarness(),
       listModerators: async () => [],
       setModeratorRole: async () => roleChange,
     })),
