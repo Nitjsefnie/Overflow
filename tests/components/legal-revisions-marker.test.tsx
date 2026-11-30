@@ -126,9 +126,7 @@ function revisionMarkers(main: Element, document: string): Element[] {
 // pattern rather than advancing the shared global's lastIndex, so the same
 // regex can be reused across every call without state leaking between them.
 function tokensIn(marker: Element, pattern: RegExp): string[] {
-  const found = [...(marker.textContent?.matchAll(pattern) ?? [])].map(
-    (match) => match[1] ?? match[0],
-  );
+  const found = [...(marker.textContent?.matchAll(pattern) ?? [])].map((match) => match[1] ?? match[0]);
   return [...new Set(found)];
 }
 
