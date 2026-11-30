@@ -161,6 +161,10 @@ export async function runAccountCli(
           return 3;
         case "REMOVED":
           return 0;
+        default: {
+          const unreachable: never = outcome;
+          return unreachable;
+        }
       }
     }
     if (parsed.command === "unregister") {
@@ -180,18 +184,26 @@ export async function runAccountCli(
         }
       }
     }
-    const outcome = await deleteAccount(sql, parsed.githubUserId, { confirm: parsed.confirm });
-    write(JSON.stringify(outcome));
-    switch (outcome.kind) {
-      case "UNKNOWN_ACCOUNT":
-      case "SPONSOR_BLOCKED":
-      case "TEAM_LEAD_BLOCKED":
-        return 1;
-      case "PLANNED":
-        return 3;
-      case "DELETED":
-        return 0;
+    if (parsed.command === "delete") {
+      const outcome = await deleteAccount(sql, parsed.githubUserId, { confirm: parsed.confirm });
+      write(JSON.stringify(outcome));
+      switch (outcome.kind) {
+        case "UNKNOWN_ACCOUNT":
+        case "SPONSOR_BLOCKED":
+        case "TEAM_LEAD_BLOCKED":
+          return 1;
+        case "PLANNED":
+          return 3;
+        case "DELETED":
+          return 0;
+        default: {
+          const unreachable: never = outcome;
+          return unreachable;
+        }
+      }
     }
+    // A branch that falls out of its switch reaches no other command: the catch answers it as a failure.
+    throw new Error("Unhandled account command outcome.");
   } catch {
     write(JSON.stringify({ failure: "ACCOUNT_COMMAND_FAILED" }));
     return 1;
