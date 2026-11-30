@@ -4,20 +4,24 @@ import { deleteAccount } from "../src/lib/accounts/deletion.ts";
 import { exportAccount, formatAccountExport } from "../src/lib/accounts/export.ts";
 import { operatorUnregister } from "../src/lib/accounts/operator-unregister.ts";
 import { exportForgePerson, forgePersonInstance, removeForgePerson } from "../src/lib/accounts/forge-person.ts";
+import type { TeamAllocationEntry, TeamRelease } from "../src/lib/accounts/led-teams.ts";
 import type { SqlClient } from "../src/lib/db/types.ts";
 
 export type AccountCliDependencies = { sql: SqlClient; write(line: string): void };
 
-const usageLine = "Usage: account.ts export --github-user-id <id> | delete --github-user-id <id> [--confirm]"
+const usageLine = "Usage: account.ts export --github-user-id <id>"
+  + " | delete --github-user-id <id> [--confirm] [--release-teams [--allocate <account-uuid>=<points>]...]"
   + " | export-forge --provider github|gitlab --forge-id <id> [--instance-url <https-origin>] [--login <login>]"
   + " | remove-forge --provider github|gitlab --forge-id <id> [--instance-url <https-origin>] [--login <login>] [--confirm]"
+  + " [--release-teams [--allocate <account-uuid>=<points>]...]"
   + " | unregister --github-user-id <id> [--confirm]";
 
 type ParsedCommand =
   | { command: "export"; githubUserId: number }
-  | { command: "delete" | "unregister"; githubUserId: number; confirm: boolean }
+  | { command: "delete"; githubUserId: number; confirm: boolean; releaseTeams?: TeamRelease }
+  | { command: "unregister"; githubUserId: number; confirm: boolean }
   | { command: "export-forge"; provider: string; forgeId: number; instanceUrl: string; login: string | null }
-  | { command: "remove-forge"; provider: string; forgeId: number; instanceUrl: string; login: string | null; confirm: boolean };
+  | { command: "remove-forge"; provider: string; forgeId: number; instanceUrl: string; login: string | null; confirm: boolean; releaseTeams?: TeamRelease };
 
 /**
  * The argument grammar, parsed whole before anything touches the database:
@@ -25,7 +29,9 @@ type ParsedCommand =
  * `--confirm` on `delete` and `unregister` alone; `export-forge|remove-forge --provider github|gitlab
  * --forge-id <positive safe integer>`, plus `--instance-url <https-origin>`
  * (required for GitLab), `--login <nonblank>` and, on
- * `remove-forge` alone, `--confirm`. Anything else — a missing or unknown
+ * `remove-forge` alone, `--confirm`. `delete` and `remove-forge` also take
+ * `--release-teams` once and, with it, repeatable `--allocate
+ * <account-uuid>=<points>`. Anything else — a missing or unknown
  * subcommand, a missing, duplicated or malformed id, provider or login,
  * `--confirm` on `export` or `export-forge`, an account flag on a forge
  * command or a forge flag on an account command, any extra argument — is a
@@ -43,6 +49,8 @@ function parseAccountCommand(argumentsList: readonly string[]): ParsedCommand | 
   let instanceUrl: string | undefined;
   let login: string | null = null;
   let confirm = false;
+  let releaseTeams = false;
+  const allocation: TeamAllocationEntry[] = [];
   for (let index = 0; index < rest.length; index++) {
     const argument = rest[index]!;
     if (argument === "--github-user-id") {
@@ -91,10 +99,20 @@ function parseAccountCommand(argumentsList: readonly string[]): ParsedCommand | 
         return null;
       }
       confirm = true;
+    } else if (argument === "--release-teams") {
+      if ((command !== "delete" && command !== "remove-forge") || releaseTeams) return null;
+      releaseTeams = true;
+    } else if (argument === "--allocate") {
+      const entry = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})=(0|[1-9][0-9]*)$/i.exec(rest[++index] ?? "");
+      if (entry === null || !Number.isSafeInteger(Number(entry[2]))) return null;
+      allocation.push({ accountId: entry[1]!.toLowerCase(), points: Number(entry[2]) });
     } else {
       return null;
     }
   }
+  // --release-teams is delete and remove-forge only, so this bars --allocate elsewhere.
+  if (allocation.length > 0 && !releaseTeams) return null;
+  const release = releaseTeams ? { releaseTeams: { allocation } } : {};
   if (forgeCommand) {
     if (provider === undefined || forgeId === undefined) {
       return null;
@@ -106,12 +124,12 @@ function parseAccountCommand(argumentsList: readonly string[]): ParsedCommand | 
     }
     return command === "export-forge"
       ? { command, provider, forgeId, instanceUrl, login }
-      : { command, provider, forgeId, instanceUrl, login, confirm };
+      : { command, provider, forgeId, instanceUrl, login, confirm, ...release };
   }
   if (githubUserId === undefined) {
     return null;
   }
-  return { command, githubUserId, confirm };
+  return command === "delete" ? { command, githubUserId, confirm, ...release } : { command, githubUserId, confirm };
 }
 
 /**
@@ -151,11 +169,12 @@ export async function runAccountCli(
     if (parsed.command === "remove-forge") {
       const outcome = await removeForgePerson(sql, {
         provider: parsed.provider, instanceUrl: parsed.instanceUrl, forgeId: parsed.forgeId, login: parsed.login,
-      }, { confirm: parsed.confirm });
+      }, { confirm: parsed.confirm, releaseTeams: parsed.releaseTeams });
       write(JSON.stringify(outcome));
       switch (outcome.kind) {
         case "SPONSOR_BLOCKED":
         case "TEAM_LEAD_BLOCKED":
+        case "ALLOCATION_REFUSED":
           return 1;
         case "PLANNED":
           return 3;
@@ -185,12 +204,13 @@ export async function runAccountCli(
       }
     }
     if (parsed.command === "delete") {
-      const outcome = await deleteAccount(sql, parsed.githubUserId, { confirm: parsed.confirm });
+      const outcome = await deleteAccount(sql, parsed.githubUserId, { confirm: parsed.confirm, releaseTeams: parsed.releaseTeams });
       write(JSON.stringify(outcome));
       switch (outcome.kind) {
         case "UNKNOWN_ACCOUNT":
         case "SPONSOR_BLOCKED":
         case "TEAM_LEAD_BLOCKED":
+        case "ALLOCATION_REFUSED":
           return 1;
         case "PLANNED":
           return 3;
@@ -202,7 +222,7 @@ export async function runAccountCli(
         }
       }
     }
-    // A branch that falls out of its switch reaches no other command: the catch answers it as a failure.
+    // A branch falling out of its switch fails here, never reaching another command.
     throw new Error("Unhandled account command outcome.");
   } catch {
     write(JSON.stringify({ failure: "ACCOUNT_COMMAND_FAILED" }));

@@ -160,7 +160,7 @@ describe("DELETE /api/account", () => {
     } else {
       const body = await response.text();
       expect(JSON.parse(body)).toEqual({ error: { code: "UPSTREAM_FAILURE", message: "Unable to delete account." } });
-      expect(body).not.toContain("Unexpected planned account deletion outcome.");
+      expect(body).not.toContain("Unexpected PLANNED account deletion outcome.");
       expect(consoleError).toHaveBeenCalledTimes(1);
       expect(consoleError.mock.calls[0]![0]).toBe("Account delete outcome failed.");
       expect(consoleError.mock.calls[0]![1]).toBeInstanceOf(Error);

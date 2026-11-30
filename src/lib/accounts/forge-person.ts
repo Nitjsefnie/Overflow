@@ -1,7 +1,8 @@
 import type { ParameterOrJSON } from "postgres";
 import type { SqlClient, TransactionClient } from "@/lib/db/types";
 import { normalizeInstanceUrl } from "@/lib/forge/identities";
-import { DELETED_ACCOUNT_LOGIN, lockBlockingLedTeams, scrubLinkedForgeIdentities, type BlockingTeam } from "@/lib/accounts/deletion";
+import { DELETED_ACCOUNT_LOGIN, lockBlockingLedTeams, releaseLedTeams, scrubLinkedForgeIdentities, type BlockingTeam } from "@/lib/accounts/deletion";
+import type { AllocationRefusal, TeamRelease, TeamReleaseReport } from "@/lib/accounts/led-teams";
 import { countAllWorkMailData, deleteAllWorkMailData } from "@/lib/accounts/work-mail-store";
 import { repositoryLockNamespace } from "@/lib/fold/postgres-store";
 import { waitForRepositoryLockRetry } from "@/lib/fold/repository-lock-retry";
@@ -453,8 +454,9 @@ export type ForgePersonBlockedRegistration = {
 export type ForgePersonRemovalOutcome =
   | { kind: "SPONSOR_BLOCKED"; provider: string; instanceUrl: string; forgeId: number; repositories: ForgePersonBlockedRegistration[] }
   | { kind: "TEAM_LEAD_BLOCKED"; provider: string; instanceUrl: string; forgeId: number; teams: BlockingTeam[] }
-  | { kind: "PLANNED"; provider: string; instanceUrl: string; forgeId: number; login: string | null; perStore: ForgePersonRemovalPerStore }
-  | {
+  | ({ provider: string; instanceUrl: string; forgeId: number } & AllocationRefusal)
+  | (TeamReleaseReport & { kind: "PLANNED"; provider: string; instanceUrl: string; forgeId: number; login: string | null; perStore: ForgePersonRemovalPerStore })
+  | (TeamReleaseReport & {
       kind: "REMOVED";
       provider: string;
       instanceUrl: string;
@@ -462,7 +464,7 @@ export type ForgePersonRemovalOutcome =
       login: string | null;
       suppressedAt: string;
       perStore: ForgePersonRemovalPerStore;
-    };
+    });
 
 /**
  * The per-person removal: one documented decision per store,
@@ -479,7 +481,7 @@ export type ForgePersonRemovalOutcome =
 export async function removeForgePerson(
   sql: SqlClient,
   request: ForgePersonRequest,
-  options: { confirm: boolean; lockWaitMs?: number },
+  options: { confirm: boolean; lockWaitMs?: number; releaseTeams?: TeamRelease },
 ): Promise<ForgePersonRemovalOutcome> {
   const instanceUrl = forgePersonInstance(request);
   return sql.begin(async (tx) => {
@@ -534,7 +536,9 @@ export async function removeForgePerson(
     }
     // Every matched account is locked, then read for liveness: a pre-filter would let one sign in and add a member.
     const teams = await lockBlockingLedTeams(tx, userIds);
-    if (teams.length > 0) return { kind: "TEAM_LEAD_BLOCKED", provider: request.provider, instanceUrl, forgeId: request.forgeId, teams };
+    const release = options.releaseTeams && await releaseLedTeams(tx, userIds, options.releaseTeams, options.confirm);
+    if (release?.kind === "ALLOCATION_REFUSED") return { kind: release.kind, provider: request.provider, instanceUrl, forgeId: request.forgeId, reason: release.reason, teams: release.teams };
+    if (release === undefined && teams.length > 0) return { kind: "TEAM_LEAD_BLOCKED", provider: request.provider, instanceUrl, forgeId: request.forgeId, teams };
 
     const logins = await resolveForgePersonLogins(tx, request.forgeId, request.provider, instanceUrl);
     if (request.login !== null && request.login !== undefined && request.login.trim().length > 0 &&
@@ -763,16 +767,8 @@ export async function removeForgePerson(
     }
     perStore.evidenceFacts = scrubbedFacts;
 
-    if (!options.confirm) {
-      return {
-        kind: "PLANNED",
-        provider: request.provider,
-        instanceUrl,
-        forgeId: request.forgeId,
-        login: recordedLogin,
-        perStore,
-      };
-    }
+    const report = release && { teamRelease: release.teams };
+    if (!options.confirm) return { kind: "PLANNED", provider: request.provider, instanceUrl, forgeId: request.forgeId, login: recordedLogin, perStore, ...report };
 
     await tx`
       insert into data_subject_suppressions (provider, instance_url, forge_id, login, logins)
@@ -790,6 +786,7 @@ export async function removeForgePerson(
       login: recordedLogin,
       suppressedAt: new Date().toISOString(),
       perStore,
+      ...report,
     };
   });
 }

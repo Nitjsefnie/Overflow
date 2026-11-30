@@ -20,10 +20,13 @@ const tempDirectories = createOwnedTempDirectoryRegistry([join(tmpdir(), "accoun
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const operating = readFileSync(new URL("../../OPERATING.md", import.meta.url), "utf8");
 
-const usageLine = "Usage: account.ts export --github-user-id <id> | delete --github-user-id <id> [--confirm]"
+const usageLine = "Usage: account.ts export --github-user-id <id>"
+  + " | delete --github-user-id <id> [--confirm] [--release-teams [--allocate <account-uuid>=<points>]...]"
   + " | export-forge --provider github|gitlab --forge-id <id> [--instance-url <https-origin>] [--login <login>]"
   + " | remove-forge --provider github|gitlab --forge-id <id> [--instance-url <https-origin>] [--login <login>] [--confirm]"
+  + " [--release-teams [--allocate <account-uuid>=<points>]...]"
   + " | unregister --github-user-id <id> [--confirm]";
+const someone = "6f1b9a52-0d2e-4c1e-9b77-3f2a8c5d7e10";
 
 /**
  * An sql client that fails the case the moment anything reaches for the
@@ -115,6 +118,18 @@ describe("account CLI grammar", () => {
     { args: ["unregister", "--github-user-id", "1", "--forge-id", "1"] },
     { args: ["unregister", "--github-user-id", "1", "--login", "a"] },
     { args: ["unregister", "--github-user-id", "1", "--instance-url", "https://gitlab.example"] },
+    { args: ["delete", "--github-user-id", "1", "--allocate", `${someone}=1`] },
+    { args: ["remove-forge", "--provider", "github", "--forge-id", "1", "--allocate", `${someone}=1`] },
+    { args: ["delete", "--github-user-id", "1", "--release-teams", "--release-teams"] },
+    { args: ["delete", "--github-user-id", "1", "--release-teams", "--allocate"] },
+    { args: ["delete", "--github-user-id", "1", "--release-teams", "--allocate", someone] },
+    { args: ["delete", "--github-user-id", "1", "--release-teams", "--allocate", "someone=1"] },
+    { args: ["delete", "--github-user-id", "1", "--release-teams", "--allocate", `${someone}=-1`] },
+    { args: ["delete", "--github-user-id", "1", "--release-teams", "--allocate", `${someone}=1.5`] },
+    { args: ["delete", "--github-user-id", "1", "--release-teams", "--allocate", `${someone}=9007199254740993`] },
+    { args: ["export", "--github-user-id", "1", "--release-teams"] },
+    { args: ["export-forge", "--provider", "github", "--forge-id", "1", "--release-teams"] },
+    { args: ["unregister", "--github-user-id", "1", "--release-teams"] },
   ])("rejects $args before touching the database", async ({ args }) => {
     const { lines, dependencies } = fixture(refusingSql);
     expect(await runAccountCli(args, dependencies)).toBe(2);
@@ -155,6 +170,8 @@ describe("account CLI grammar", () => {
     { command: "export-forge", arguments: ["export-forge", "--provider", "github", "--forge-id", "1"] },
     { command: "remove-forge", arguments: ["remove-forge", "--provider", "gitlab", "--instance-url", "https://gitlab.example", "--forge-id", "1", "--confirm"] },
     { command: "unregister", arguments: ["unregister", "--github-user-id", "1", "--confirm"] },
+    { command: "delete --release-teams", arguments: ["delete", "--github-user-id", "1", "--release-teams", "--allocate", `${someone}=1`] },
+    { command: "remove-forge --release-teams", arguments: ["remove-forge", "--provider", "github", "--forge-id", "1", "--release-teams", "--allocate", `${someone}=0`, "--confirm"] },
   ])("sanitizes a failing $command instead of printing the connection string", async ({ arguments: argumentsList }) => {
     const { lines, dependencies } = fixture(leakingSql());
     expect(await runAccountCli(argumentsList, dependencies)).toBe(1);
@@ -328,25 +345,14 @@ describe("account CLI with PostgreSQL", () => {
     expect(JSON.parse(repeat.lines[0]!).alreadyDeleted).toBe(true);
   });
 
-  it.each([["delete", "SPONSOR_BLOCKED"], ["delete", "TEAM_LEAD_BLOCKED"], ["remove-forge", "TEAM_LEAD_BLOCKED"]])("%s refuses with %s, naming what blocks it", async (command, kind) => {
-    const login = `blocked-${command}-${kind}`;
-    const githubUserId = await seedUser(login);
+  it("delete refuses a sponsor with SPONSOR_BLOCKED, naming the registration", async () => {
+    const githubUserId = await seedUser("blocked-delete-SPONSOR_BLOCKED");
     const [account] = await sql<{ id: string }[]>`select id from users where github_user_id = ${githubUserId}`;
-    let blocker: Record<string, unknown>;
-    if (kind === "SPONSOR_BLOCKED") {
-      await seedRegistration(account!.id, "octocat/hello-world");
-      blocker = { repositories: [{ ownerName: "octocat/hello-world", provider: "github", instanceUrl: null }] };
-    } else {
-      const [team] = await sql<{ id: string; name: string }[]>`insert into teams (lead_id, name) values (${account!.id}, ${login}) returning id, name`;
-      await sql`insert into team_memberships (team_id, user_id) select ${team!.id}, id from users where github_user_id = ${await seedUser(`member-${command}`)}`;
-      blocker = command === "delete" ? { team: { ...team } } : { teams: [{ ...team }] };
-    }
+    await seedRegistration(account!.id, "octocat/hello-world");
     const { lines, dependencies } = fixture(getSql());
-    const target = command === "delete" ? ["--github-user-id", String(githubUserId)] : ["--provider", "github", "--forge-id", String(githubUserId)];
-    expect(await runAccountCli([command, ...target, "--confirm"], dependencies)).toBe(1);
-    expect(lines.map((line) => JSON.parse(line))).toEqual([{ kind, ...blocker,
-      ...command === "delete" ? { githubUserId } : { provider: "github", instanceUrl: "https://github.com", forgeId: githubUserId } }]);
-    expect(await userRow(githubUserId)).toMatchObject({ github_login: login, deleted_at: null });
+    expect(await runAccountCli(["delete", "--github-user-id", String(githubUserId), "--confirm"], dependencies)).toBe(1);
+    expect(lines.map((line) => JSON.parse(line))).toEqual([{ kind: "SPONSOR_BLOCKED", repositories: [{ ownerName: "octocat/hello-world", provider: "github", instanceUrl: null }], githubUserId }]);
+    expect(await userRow(githubUserId)).toMatchObject({ github_login: "blocked-delete-SPONSOR_BLOCKED", deleted_at: null });
   });
 
   it("unregister plans, then releases the sponsor's registrations on --confirm so the delete completes", async () => {
@@ -360,6 +366,25 @@ describe("account CLI with PostgreSQL", () => {
     expect(await run("unregister")).toMatchObject({ status: 3, outcome: { kind: "PLANNED", repositories: [{ ownerName: "octocat/unregister-me", queuesWebhookCleanup: true }] } });
     expect(await run("unregister", "--confirm")).toMatchObject({ status: 0, outcome: { kind: "UNREGISTERED", repositories: [{ outcome: "UNREGISTERED" }] } });
     expect(await run("delete", "--confirm")).toMatchObject({ status: 0, outcome: { kind: "DELETED" } });
+  });
+
+  it.each(["delete", "remove-forge"])("%s refuses a lead with TEAM_LEAD_BLOCKED, and with --release-teams plans the release, refuses a positive entry for an empty team and erases on --confirm", async (command) => {
+    const githubUserId = await seedUser(`release-${command}`);
+    const [lead, member] = await sql<{ id: string }[]>`select id from users where github_user_id in (${githubUserId}, ${await seedUser(`released-${command}`)}) order by github_user_id`;
+    const [team] = await sql<{ id: string; name: string }[]>`insert into teams (lead_id, name) values (${lead!.id}, ${`release ${command}`}) returning id, name`;
+    await sql`insert into team_memberships (team_id, user_id) values (${team!.id}, ${lead!.id}), (${team!.id}, ${member!.id})`;
+    const target = command === "delete" ? ["--github-user-id", String(githubUserId)] : ["--provider", "github", "--forge-id", String(githubUserId)];
+    const run = async (...args: string[]) => {
+      const { lines, dependencies } = fixture(getSql());
+      return { status: await runAccountCli([command, ...target, ...args], dependencies), outcome: lines.map((line) => JSON.parse(line)) };
+    };
+    expect(await run("--confirm")).toEqual({ status: 1, outcome: [{ kind: "TEAM_LEAD_BLOCKED", ...command === "delete" ? { githubUserId, team: { ...team } }
+      : { provider: "github", instanceUrl: "https://github.com", forgeId: githubUserId, teams: [{ ...team }] } }] });
+    expect(await run("--release-teams")).toMatchObject({ status: 3, outcome: [{ kind: "PLANNED", teamRelease: [{ id: team!.id, balance: 0, distributions: [], endedMemberships: [member!.id] }] }] });
+    // The account id is accepted in either case, so the refusal names the sum, not the membership.
+    expect(await run("--release-teams", "--allocate", `${member!.id.toUpperCase()}=1`)).toMatchObject({ status: 1, outcome: [{ kind: "ALLOCATION_REFUSED", reason: "SUM_MISMATCH" }] });
+    expect(await userRow(githubUserId)).toMatchObject({ github_login: `release-${command}`, deleted_at: null });
+    expect(await run("--release-teams", "--confirm")).toMatchObject({ status: 0, outcome: [{ kind: command === "delete" ? "DELETED" : "REMOVED", teamRelease: [{ endedMemberships: [member!.id] }] }] });
   });
 
   it("unregister exits 1 for an unknown account, and naming the row when the store refuses it", async () => {

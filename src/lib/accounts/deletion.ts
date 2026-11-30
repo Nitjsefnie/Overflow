@@ -1,5 +1,6 @@
 import type { SqlClient, TransactionClient } from "@/lib/db/types";
 import { deleteAllWorkMailData } from "@/lib/accounts/work-mail-store";
+import { releaseLockedTeams, type AllocationRefusal, type TeamRelease, type TeamReleaseReport } from "@/lib/accounts/led-teams";
 
 /**
  * The tombstone login a deleted account carries: display text only, never a
@@ -62,6 +63,19 @@ export async function lockBlockingLedTeams(tx: TransactionClient, userIds: reado
 }
 
 /**
+ * releaseLockedTeams, then on confirm the blocking read again: a team still
+ * blocking (a credit that landed after the balance read) throws, so the
+ * release and the erasure roll back together.
+ */
+export async function releaseLedTeams(tx: TransactionClient, userIds: readonly string[], release: TeamRelease, confirm: boolean) {
+  const released = await releaseLockedTeams(tx, userIds, release, confirm);
+  if (confirm && released.kind === "RELEASE" && (await lockBlockingLedTeams(tx, userIds)).length > 0) {
+    throw new Error("A released team still blocks the erasure.");
+  }
+  return released;
+}
+
+/**
  * One account's standing among the instance's live moderators: whether the
  * account is one, and how many OTHER live moderators exist. A live moderator
  * is `role = 'MODERATOR' and deleted_at is null` — the same reading the
@@ -117,7 +131,8 @@ export type AccountDeletionOutcome =
   | { kind: "UNKNOWN_ACCOUNT"; githubUserId: number }
   | { kind: "SPONSOR_BLOCKED"; githubUserId: number; repositories: BlockingRegistrations }
   | { kind: "TEAM_LEAD_BLOCKED"; githubUserId: number; team: BlockingTeam }
-  | {
+  | ({ githubUserId: number } & AllocationRefusal)
+  | (TeamReleaseReport & {
       kind: "PLANNED";
       githubUserId: number;
       accountId: string;
@@ -125,8 +140,8 @@ export type AccountDeletionOutcome =
       wouldRemoveApiToken: boolean;
       wouldScrubForgeIdentities: number;
       wouldClear: typeof clearedFields;
-    }
-  | {
+    })
+  | (TeamReleaseReport & {
       kind: "DELETED";
       githubUserId: number;
       accountId: string;
@@ -140,7 +155,7 @@ export type AccountDeletionOutcome =
        * the route's operator journal line and nothing else.
        */
       leftNoLiveModerator: boolean;
-    };
+    });
 
 /** Shared credential cleanup for account deletion and forge-person removal. */
 export async function scrubLinkedForgeIdentities(sql: TransactionClient, userIds: readonly string[], login: string): Promise<number> {
@@ -172,13 +187,14 @@ export async function scrubLinkedForgeIdentities(sql: TransactionClient, userIds
  * Deletion is refused while the account sponsors any registration that has
  * not been unregistered (`unregistered_at is null` — active OR
  * moderation-deactivated, since a moderation deactivation can be reversed),
- * and then while it leads a team lockBlockingLedTeams names. The refusals and
- * the dry run are read-only.
+ * and then while it leads a team lockBlockingLedTeams names, unless
+ * `releaseTeams` releases those teams in this transaction (releaseLedTeams)
+ * after the sponsor refusal. The refusals and the dry run are read-only.
  */
 export async function deleteAccount(
   sql: SqlClient,
   githubUserId: number,
-  options: { confirm: boolean },
+  options: { confirm: boolean; releaseTeams?: TeamRelease },
 ): Promise<AccountDeletionOutcome> {
   return sql.begin(async (tx) => {
     // Every matched account is locked, then read for liveness (see lockBlockingLedTeams): a pre-filter would let
@@ -209,7 +225,9 @@ export async function deleteAccount(
         })),
       };
     }
-    if (blockingTeams.length > 0) {
+    const release = options.releaseTeams && await releaseLedTeams(tx, leadIds, options.releaseTeams, options.confirm);
+    if (release?.kind === "ALLOCATION_REFUSED") return { kind: release.kind, githubUserId, reason: release.reason, teams: release.teams };
+    if (release === undefined && blockingTeams.length > 0) {
       return { kind: "TEAM_LEAD_BLOCKED", githubUserId, team: blockingTeams[0]! };
     }
 
@@ -230,6 +248,7 @@ export async function deleteAccount(
         wouldRemoveApiToken: apiTokenCount!.count > 0,
         wouldScrubForgeIdentities: forgeIdentityCount!.count,
         wouldClear: clearedFields,
+        ...release && { teamRelease: release.teams },
       };
     }
 
@@ -275,6 +294,7 @@ export async function deleteAccount(
       removedApiTokens: removedApiTokens.length,
       scrubbedForgeIdentities,
       leftNoLiveModerator: isLastLiveModeratorStanding(standing),
+      ...release && { teamRelease: release.teams },
     };
   });
 }
