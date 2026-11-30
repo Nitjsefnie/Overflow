@@ -346,17 +346,6 @@ describe("a team lead's account deletion", () => {
     expect(await balancesOf(sql, teamId, member.id)).toEqual([0, 12]);
   });
 
-  it("lets an already-deleted lead's deletion and data-subject removal proceed though a late merge credits the team", async () => {
-    const [sponsor, lead, member] = await Promise.all(Array.from({ length: 3 }, account));
-    const teamId = await team(lead, [member, "2026-08-01T00:00:00Z", "2026-09-02T00:00:00Z"]);
-    expect(await deleteAccount(sql, lead.githubId, { confirm: true })).toMatchObject({ kind: "DELETED" });
-    const repo = await repository(sponsor);
-    await reconcile(repo, [closedIssue(repo, pullRequest(repo, member))]);
-    expect(await balancesOf(sql, teamId)).toEqual([6]);
-    expect(await deleteAccount(sql, lead.githubId, { confirm: true })).toMatchObject({ kind: "DELETED", alreadyDeleted: true });
-    expect(await removeForgePerson(sql, { provider: "github", forgeId: lead.githubId }, { confirm: true })).toMatchObject({ kind: "REMOVED" });
-  });
-
   it.each([["deletion", "createTeam"], ["data-subject removal", "createTeam"], ["deletion", "sign-in"], ["data-subject removal", "sign-in"]])(
     "%s waits out a %s holding the lead's row and locks the team, so a member added meanwhile is refused", async (path, race) => {
     const [lead, member] = await Promise.all([account(), account()]);
@@ -388,20 +377,24 @@ describe("a team lead's account deletion", () => {
     expect(await add).toEqual({ kind: "not_lead" });
   });
 
-  it.each(["deletion", "data-subject removal"])("%s of a deleted lead waits out its sign-in, then refuses the lead it made live", async (path) => {
+  it.each([["deletion", false], ["data-subject removal", false], ["deletion", true], ["data-subject removal", true]] as const)(
+    "%s of a deleted lead whose team a late merge credited, signing in meanwhile: %s", async (path, signsIn) => {
     const [sponsor, lead, member] = await Promise.all(Array.from({ length: 3 }, account));
-    await team(lead, [member, "2026-08-01T00:00:00Z", "2026-09-02T00:00:00Z"]);
+    const teamId = await team(lead, [member, "2026-08-01T00:00:00Z", "2026-09-02T00:00:00Z"]);
     expect(await deleteAccount(sql, lead.githubId, { confirm: true })).toMatchObject({ kind: "DELETED" });
     const repo = await repository(sponsor);
     await reconcile(repo, [closedIssue(repo, pullRequest(repo, member))]);
+    expect(await balancesOf(sql, teamId)).toEqual([6]);
     // Stands in for the sign-in's upsert; a key-share account lock would read the lead still deleted and let it through.
-    const releaseSignIn = await holding(sql, (tx) => tx`update users set deleted_at = null where id = ${lead.id}`);
+    const releaseSignIn = signsIn ? await holding(sql, (tx) => tx`update users set deleted_at = null where id = ${lead.id}`) : async () => undefined;
     let settled = 0;
     const deletion = (path === "deletion" ? deleteAccount(sql, lead.githubId, { confirm: true })
       : removeForgePerson(sql, { provider: "github", forgeId: lead.githubId }, { confirm: true })).finally(() => { settled += 1; });
-    await lockWaiters(sql, 1, () => settled > 0);
+    if (signsIn) await lockWaiters(sql, 1, () => settled > 0);
     await releaseSignIn();
-    expect(await deletion).toMatchObject({ kind: "TEAM_LEAD_BLOCKED" });
+    // A deleted lead's account is erased as before; one the sign-in made live is refused.
+    expect(await deletion).toMatchObject(signsIn ? { kind: "TEAM_LEAD_BLOCKED" }
+      : path === "deletion" ? { kind: "DELETED", alreadyDeleted: true } : { kind: "REMOVED" });
   });
 
   it("locks the led team before the account row, so the lead's distribution to itself cannot deadlock it", async () => {
