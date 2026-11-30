@@ -291,10 +291,6 @@
     1464,
     3826
   ],
-  "scripts/account.ts": [
-    862,
-    5683
-  ],
   "scripts/await-pr-suite.ts": [
     4134,
     13438
@@ -864,8 +860,8 @@
     1436
   ],
   "src/lib/legal-revisions.ts": [
-    2790,
-    3214
+    2784,
+    3208
   ],
   "src/lib/logging/journal-levels.ts": [
     464,
