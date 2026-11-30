@@ -109,15 +109,16 @@ a granted sanction contest, also return to ACTIVE every member account whose
 last state change was a derived sanction citing one of the account's events,
 each through its own state's scope and with one moderation event of its own
 (`liftOwnerDerivedSanctionsInTransaction` in
-`src/lib/moderation/sanction-lift.ts`). The ban route is `src/app/api/moderation/reversal/route.ts`, which journals the
-action as `ban.reverse` in the privileged-action log. The recalibration
-closure is reached through the moderation route's POST action
-(`src/app/api/moderation/route.ts`, which dispatches `closeRecalibration`
-around line 137 and journals `recalibration.close`). The route is
-disclosed in the `/account-data` notice's "Scoring and sanctions" section,
-with the sanction's effects on the account's repositories. (Route recorded
-2026-10-06, with the change that shipped it; the three routes above stand
-as screened on 2026-09-30.)
+`src/lib/moderation/sanction-lift.ts`). The ban route is
+`src/app/api/moderation/reversal/route.ts`, which journals the action as
+`ban.reverse` in the privileged-action log. The recalibration closure is
+reached through the moderation route's `PATCH` action
+(`src/app/api/moderation/route.ts`, whose `createModerationClosePatchHandler`
+dispatches `closeRecalibration` and journals `recalibration.close`). The
+route is disclosed in the `/account-data` notice's "Scoring and sanctions"
+section, with the sanction's effects on the account's repositories. (Route
+recorded 2026-10-06, with the change that shipped it; the three routes above
+stand as screened on 2026-09-30.)
 
 **Correction and override requests.** A member may request a correction to a
 priced settlement or calibration, and a moderator grants or declines it
