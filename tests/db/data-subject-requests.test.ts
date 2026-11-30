@@ -560,34 +560,7 @@ describe("data-subject removal", () => {
     expect(suppressionAfter!.count).toBe(1);
   });
 
-  it("case 5: a person who sponsors a registration is refused with nothing written", async () => {
-    const seed = await seedHandScenario();
-    const [memberAsSponsor] = await sql<{ id: string }[]>`
-      update users set github_user_id = ${seed.person.forgeId} where id = ${seed.member.id} returning id
-    `;
-    await sql`
-      update registered_repositories set sponsor_id = ${memberAsSponsor!.id}
-      where id = ${seed.repositoryId}
-    `;
-    const outcome = await removeForgePerson(sql, {
-      provider: "github", forgeId: seed.person.forgeId,
-    }, { confirm: true });
-    expect(outcome).toMatchObject({
-      kind: "SPONSOR_BLOCKED",
-      provider: "github",
-      forgeId: seed.person.forgeId,
-      repositories: [{ ownerName: `ds-owner/repo-${seedCounter}`, provider: "github", instanceUrl: null }],
-    });
-    const personIssueBlocked = await rowJson("issues", seed.personIssue.id);
-    expect(personIssueBlocked.owner_github_login).toBe(seed.person.login);
-    const [suppressionCount] = await sql<{ count: number }[]>`
-      select count(*)::int as count from data_subject_suppressions
-      where provider = 'github' and forge_id = ${seed.person.forgeId}
-    `;
-    expect(suppressionCount!.count).toBe(0);
-  });
-
-  it.each([false, true])("refuses a person leading a team with another member after any sponsor refusal, writing nothing (sponsor=%s)", async (sponsors) => {
+  it.each([false, true])("case 5: refuses a person leading a team with another member after any sponsor refusal, writing nothing (sponsor=%s)", async (sponsors) => {
     const seed = await seedHandScenario();
     const [lead] = await sql<{ id: string }[]>`update users set github_user_id = ${seed.person.forgeId} where id = ${seed.member.id} returning id`;
     const [team] = await sql<{ id: string; name: string }[]>`insert into teams (lead_id, name) values (${lead!.id}, ${`led ${seedCounter}`}) returning id, name`;
@@ -595,8 +568,9 @@ describe("data-subject removal", () => {
     if (sponsors) await sql`update registered_repositories set sponsor_id = ${lead!.id} where id = ${seed.repositoryId}`;
     const before = await rowJson("users", lead!.id);
     const outcome = await removeForgePerson(sql, { provider: "github", forgeId: seed.person.forgeId }, { confirm: true });
-    expect(outcome).toMatchObject(sponsors ? { kind: "SPONSOR_BLOCKED" }
-      : { kind: "TEAM_LEAD_BLOCKED", provider: "github", forgeId: seed.person.forgeId, teams: [{ ...team }] });
+    expect(outcome).toMatchObject({ provider: "github", forgeId: seed.person.forgeId, ...sponsors
+      ? { kind: "SPONSOR_BLOCKED", repositories: [{ ownerName: `ds-owner/repo-${seedCounter}`, provider: "github", instanceUrl: null }] }
+      : { kind: "TEAM_LEAD_BLOCKED", teams: [{ ...team }] } });
     expect(await rowJson("users", lead!.id)).toEqual(before);
     expect((await rowJson("issues", seed.personIssue.id)).owner_github_login).toBe(seed.person.login);
     expect(await sql`select 1 from data_subject_suppressions where forge_id = ${seed.person.forgeId}`).toHaveLength(0);
