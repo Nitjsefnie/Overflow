@@ -20,6 +20,8 @@ import {
   type ModerationStoreResult,
   type OpenAccountAuditStoreInput,
   type OpenCitedAccountAuditStoreInput,
+  type OwnerSanction,
+  type OwnerSanctionStoreInput,
 } from "@/lib/moderation/service";
 import type { RouteCredentialReference } from "@/lib/security/route-credential";
 
@@ -365,6 +367,31 @@ describe("account moderation service", () => {
     await expect(
       service.reverseBan(moderator(), "target-account", "The pattern does not hold.", null),
     ).rejects.toMatchObject<Partial<ModerationServiceError>>({ code: "CONFLICT" });
+  });
+
+  it("hands the owner sanction to the store with both ids and the reason normalized and the actor's credential", async () => {
+    const acting = { kind: "token" as const, tokenId: "issuance-4" };
+    const sanction = { memberAccountId: "member", ownerAccountId: "owner", ownerSanctionEventId: "event", priorState: "ACTIVE", targetState: "BANNED", confirmedPatternCount: 0 } as const;
+    const store = new TestModerationStore({ selfWorkPairs: [], outsiderSettlementPairs: [], ownerSanctionResult: { kind: "ok", value: sanction } });
+
+    await expect(new AccountModerationService(store).applyOwnerSanction(moderator(), { memberAccountId: " member ", ownerSanctionEventId: " event ", reason: " Acts for its owner. " }, acting))
+      .resolves.toEqual(sanction);
+    expect(store.lastOwnerSanctionInput).toEqual({ actorId: "moderator", memberAccountId: "member", ownerSanctionEventId: "event", reason: "Acts for its owner.", credential: acting });
+  });
+
+  it.each([
+    ["a member actor", { id: "member", role: "MEMBER" as const }, {}, undefined, "FORBIDDEN"],
+    ["a blank reason", moderator(), { reason: "   " }, undefined, "INVALID_INPUT"],
+    ["a blank member id", moderator(), { memberAccountId: " " }, undefined, "INVALID_INPUT"],
+    ["a blank event id", moderator(), { ownerSanctionEventId: "" }, undefined, "INVALID_INPUT"],
+    ["an unknown record", moderator(), {}, { kind: "not_found" as const }, "NOT_FOUND"],
+    ["a refused transition", moderator(), {}, { kind: "invalid_state" as const }, "CONFLICT"],
+  ])("answers an owner sanction with %s by its error code", async (_label, actor, overrides, ownerSanctionResult, code) => {
+    const store = new TestModerationStore({ selfWorkPairs: [], outsiderSettlementPairs: [], ownerSanctionResult });
+    const input = { memberAccountId: "member", ownerSanctionEventId: "event", reason: "Acts for its owner.", ...overrides };
+
+    await expect(new AccountModerationService(store).applyOwnerSanction(actor, input, null)).rejects.toMatchObject({ code });
+    expect(store.lastOwnerSanctionInput === undefined).toBe(ownerSanctionResult === undefined);
   });
 
   it("hands the acting credential to both credit store writes", async () => {
@@ -1186,6 +1213,7 @@ class TestModerationStore implements ModerationStore {
   public lastSubstantiateInput: { actorId: string; auditId: string; reason: string; credential: RouteCredentialReference | null } | undefined;
   public lastCloseInput: { actorId: string; targetAccountId: string; plan: string; credential: RouteCredentialReference | null } | undefined;
   public lastReverseInput: { actorId: string; targetAccountId: string; reason: string; credential: RouteCredentialReference | null } | undefined;
+  public lastOwnerSanctionInput: OwnerSanctionStoreInput | undefined;
   public lastModeratorRoleInput: { actorId: string; targetAccountId: string; moderator: boolean; credential: RouteCredentialReference | null } | undefined;
   public lastCohortInput: LoadedCohortRequest | undefined;
 
@@ -1211,6 +1239,7 @@ class TestModerationStore implements ModerationStore {
         confirmedPatternCount: number;
         reactivatedRepositories: readonly string[];
       }>;
+      ownerSanctionResult?: ModerationStoreResult<OwnerSanction>;
     },
   ) {}
 
@@ -1289,6 +1318,11 @@ class TestModerationStore implements ModerationStore {
   }>> {
     this.lastReverseInput = input;
     return this.options.reverseResult ?? { kind: "not_found" };
+  }
+
+  public async applyOwnerSanction(input: OwnerSanctionStoreInput): Promise<ModerationStoreResult<OwnerSanction>> {
+    this.lastOwnerSanctionInput = input;
+    return this.options.ownerSanctionResult ?? { kind: "not_found" };
   }
 
   public async listModerators() {

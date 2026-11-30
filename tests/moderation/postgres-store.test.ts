@@ -163,6 +163,77 @@ describe("PostgreSQL account moderation transitions", () => {
     })).resolves.toEqual({ kind: "not_found" });
   });
 
+  it.each((["WARNED", "RECALIBRATING", "BANNED"] as const).flatMap((ownerState) => (
+    ["ACTIVE", "UNDER_AUDIT", "WARNED", "RECALIBRATING", "BANNED"] as const).map((memberState) => [ownerState, memberState] as const),
+  ))("sets a member to its owner's live %s only when that raises its %s, as one event that leaves its count alone", async (ownerState, memberState) => {
+    const owner = await ownerSanctionFixture(ownerState);
+    await sql`update users set enforcement_state = ${memberState} where id = ${owner.memberId}`;
+    const raised = rank(ownerState) > rank(memberState);
+    const deactivated = raised && ownerState !== "WARNED";
+
+    await expect(owner.apply()).resolves.toEqual(raised ? { kind: "ok", value: {
+      memberAccountId: owner.memberId, ownerAccountId: owner.ownerId, ownerSanctionEventId: owner.eventId,
+      priorState: memberState, targetState: ownerState, confirmedPatternCount: 0,
+    } } : { kind: "invalid_state" });
+    expect(await targetState(owner.memberId)).toEqual({ state: raised ? ownerState : memberState, confirmedCount: 0 });
+    await expect(sql`
+      select actor_id, audit_id, prior_state, new_state, reason, owner_sanction_event_id, credential_kind, credential_token_id
+      from moderation_events where target_user_id = ${owner.memberId}
+    `).resolves.toEqual(raised ? [{
+      actor_id: owner.moderatorId, audit_id: null, prior_state: memberState, new_state: ownerState, reason: owner.reason,
+      owner_sanction_event_id: owner.eventId, credential_kind: "token", credential_token_id: owner.tokenId,
+    }] : []);
+    expect(await sanctionDeactivationFlags(owner.memberId))
+      .toEqual([{ id: owner.repositoryId, active: !deactivated, sanctionDeactivated: deactivated }]);
+    await expect(sql`select participation_eligible_at(${owner.memberId}, now()) as eligible`)
+      .resolves.toEqual([{ eligible: raised ? ownerState === "WARNED" : isParticipationEligible(memberState) }]);
+  });
+
+  it.each([
+    ["an event id naming no event", "not_found", async () => ({ ownerSanctionEventId: randomUUID() })],
+    ["a member id naming no account", "not_found", async () => ({ memberAccountId: randomUUID() })],
+    ["a deleted member", "not_found", async (owner: OwnerSanctionFixture) => {
+      await sql`update users set deleted_at = now() where id = ${owner.memberId}`;
+      return {};
+    }],
+    ["the owner as its own member", "invalid_state", async (owner: OwnerSanctionFixture) => ({ memberAccountId: owner.ownerId })],
+    ["a member of no team", "invalid_state", async () => ({ memberAccountId: await insertUser("MEMBER") })],
+    ["a member who left the team", "invalid_state", async (owner: OwnerSanctionFixture) => {
+      await sql`update team_memberships set left_at = now() where user_id = ${owner.memberId}`;
+      return {};
+    }],
+    ["a member of another lead's team", "invalid_state", async () => ({ memberAccountId: (await ownerSanctionFixture("RECALIBRATING")).memberId })],
+    ["an event on an audit still open", "invalid_state", async (owner: OwnerSanctionFixture) => ({ ownerSanctionEventId: await openEventOf(await owner.openAudit()) })],
+    ["an event on a dismissed audit", "invalid_state", async (owner: OwnerSanctionFixture) => {
+      const auditId = await owner.openAudit();
+      await owner.store.dismissAccountAudit({ actorId: owner.moderatorId, auditId, reason: "Not substantiated.", credential: null });
+      return { ownerSanctionEventId: await openEventOf(auditId) };
+    }],
+    ["an event with no audit, as a contest filing writes", "invalid_state", async (owner: OwnerSanctionFixture) => ({
+      ownerSanctionEventId: await ownerEvent(owner, null),
+    })],
+    ["an event on another account's substantiated audit", "invalid_state", async (owner: OwnerSanctionFixture) => ({
+      ownerSanctionEventId: await ownerEvent(owner, (await ownerSanctionFixture("RECALIBRATING")).auditId),
+    })],
+    ["an event the owner's state has moved past", "invalid_state", async (owner: OwnerSanctionFixture) => {
+      await owner.store.closeRecalibration({ actorId: owner.moderatorId, targetAccountId: owner.ownerId, plan: "Plan.", credential: null });
+      return {};
+    }],
+    ["an event whose state is no sanction", "invalid_state", async (owner: OwnerSanctionFixture) => {
+      await sql`update users set enforcement_state = 'UNDER_AUDIT' where id = ${owner.ownerId}`;
+      return { ownerSanctionEventId: await openEventOf(owner.auditId) };
+    }],
+  ] as const)("refuses to set a member's owner sanction on %s and writes nothing", async (_label, kind, arrange) => {
+    const owner = await ownerSanctionFixture("RECALIBRATING");
+    const overrides = await arrange(owner);
+    const before = await sql`select count(*)::integer as events, (select array_agg(enforcement_state order by id) from users) as states from moderation_events`;
+
+    await expect(owner.apply(overrides)).resolves.toEqual({ kind });
+    await expect(sql`select count(*)::integer as events, (select array_agg(enforcement_state order by id) from users) as states from moderation_events`)
+      .resolves.toEqual(before);
+    expect(await sanctionDeactivationFlags(owner.memberId)).toEqual([{ id: owner.repositoryId, active: true, sanctionDeactivated: false }]);
+  });
+
   it("locks account and audit transitions, preserves evidence, and applies the account-level enforcement ladder", async () => {
     const moderatorId = await insertUser("MODERATOR");
     const targetId = await insertUser("MEMBER");
@@ -1203,6 +1274,45 @@ async function auditOpener(store: PostgresModerationStore, evidence: "cohort" | 
   const pairs = await insertCalibrationPairs({ targetId, repositoryId, count: 10 });
   const input = auditInput({ actorId, targetAccountId: targetId, repositoryId, sampleStartedAt: "2020-01-01T00:00:00.000Z", sampleEndedAt: "2030-01-01T00:00:00.000Z", ...pairs });
   return { citedRecords: null, open: () => openAudit(store, input) };
+}
+
+type OwnerSanctionFixture = Awaited<ReturnType<typeof ownerSanctionFixture>>;
+
+/** A team lead substantiated to `ownerState` on a cited audit, and an ACTIVE member of its team sponsoring one repository. */
+async function ownerSanctionFixture(ownerState: "WARNED" | "RECALIBRATING" | "BANNED") {
+  const [moderatorId, ownerId, memberId] = [await insertUser("MODERATOR"), await insertUser("MEMBER"), await insertUser("MEMBER")];
+  const store = new PostgresModerationStore(sql);
+  const [team] = await sql<{ id: string }[]>`insert into teams (lead_id, name) values (${ownerId}, ${ownerId}) returning id`;
+  await sql`insert into team_memberships (team_id, user_id) values (${team.id}, ${ownerId}), (${team.id}, ${memberId})`;
+  await sql`update users set confirmed_miscalibration_count = ${rank(ownerState)} where id = ${ownerId}`;
+  const openAudit = async () => (await (await auditOpener(store, "cited", moderatorId, ownerId)).open()).id;
+  const auditId = await openAudit();
+  await store.substantiateAccountAudit({ actorId: moderatorId, auditId, reason: "The cited records hold.", credential: null });
+  const [event] = await sql<{ id: string }[]>`select id from moderation_events where audit_id = ${auditId} and new_state = ${ownerState}`;
+  const [repositoryId, tokenId, reason] = [await insertRepository(memberId), randomUUID(), "The member acts for its sanctioned owner."];
+  const apply = (overrides: { memberAccountId?: string; ownerSanctionEventId?: string } = {}) => store.applyOwnerSanction({
+    actorId: moderatorId, memberAccountId: memberId, ownerSanctionEventId: event.id, reason, credential: { kind: "token", tokenId }, ...overrides,
+  });
+  return { store, moderatorId, ownerId, memberId, auditId, eventId: event.id, repositoryId, tokenId, reason, openAudit, apply };
+}
+
+/** The ladder's rank, which is also the count a substantiation to it follows; ACTIVE and UNDER_AUDIT rank below it. */
+function rank(state: string): number {
+  return ["WARNED", "RECALIBRATING", "BANNED"].indexOf(state);
+}
+
+async function openEventOf(auditId: string): Promise<string> {
+  const [event] = await sql<{ id: string }[]>`select id from moderation_events where audit_id = ${auditId} order by created_at, id limit 1`;
+  return event.id;
+}
+
+/** An event on the owner in its current state, anchored on `auditId`, as no store path writes it. */
+async function ownerEvent(owner: OwnerSanctionFixture, auditId: string | null): Promise<string> {
+  const [event] = await sql<{ id: string }[]>`
+    insert into moderation_events (target_user_id, actor_id, audit_id, prior_state, new_state, reason)
+    values (${owner.ownerId}, ${owner.moderatorId}, ${auditId}, 'RECALIBRATING', 'RECALIBRATING', 'Seed.') returning id
+  `;
+  return event.id;
 }
 
 /** One row of every table a cited record resolves against, outside any account the caller audits. */

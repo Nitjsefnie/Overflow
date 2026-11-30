@@ -104,4 +104,5 @@ export const appliedMigrationNames: readonly string[] = [
   "097_team_accounts.sql",
   "098_reconciliation_open_listing.sql",
   "099_cited_evidence_audits.sql",
+  "100_owner_sanction_events.sql",
 ];
