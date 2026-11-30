@@ -760,6 +760,16 @@
         "targetState": "string"
       }
     },
+    "PATCH /api/moderation/owner-sanction": {
+      "sanction": {
+        "confirmedPatternCount": "number",
+        "memberAccountId": "string",
+        "ownerAccountId": "string",
+        "ownerSanctionEventId": "string",
+        "priorState": "string",
+        "targetState": "string"
+      }
+    },
     "POST /api/moderation/recalibration/adjustment": {
       "adjustment": {
         "calibrationAuditId": "string",
@@ -993,6 +1003,7 @@
     "PATCH /api/moderation/<id>": 200,
     "PATCH /api/moderation": 200,
     "PATCH /api/moderation/reversal": 200,
+    "PATCH /api/moderation/owner-sanction": 200,
     "POST /api/moderation/recalibration/adjustment": 201,
     "POST /api/moderation/adjustments/reversal": 201,
     "POST /api/moderation/rederivation": 200,
@@ -1375,6 +1386,20 @@
       "502 UPSTREAM_FAILURE"
     ],
     "PATCH /api/moderation/reversal": [
+      "401 UNAUTHENTICATED",
+      "403 FORBIDDEN",
+      "404 NOT_FOUND",
+      "409 CONFLICT",
+      "413 PAYLOAD_TOO_LARGE",
+      "415 UNSUPPORTED_MEDIA_TYPE",
+      "422 INSUFFICIENT_SAMPLES",
+      "422 INVALID_INPUT",
+      "422 INVALID_REQUEST",
+      "500 INTERNAL_ERROR",
+      "500 MISCONFIGURED",
+      "502 UPSTREAM_FAILURE"
+    ],
+    "PATCH /api/moderation/owner-sanction": [
       "401 UNAUTHENTICATED",
       "403 FORBIDDEN",
       "404 NOT_FOUND",

@@ -649,6 +649,11 @@ export const fixtureBanReversalInput = {
   reason: "The flagged pattern was re-reviewed and does not hold.",
 };
 
+/** The PATCH /api/moderation/owner-sanction body. */
+export const fixtureOwnerSanctionInput = {
+  memberAccountId: fixtureTargetId, ownerSanctionEventId: fixtureAuditId, reason: "The member acts for its banned owner.",
+};
+
 /** The POST /api/moderation/recalibration/adjustment body. */
 export const fixtureAdjustmentInput = {
   targetAccountId: fixtureTargetId,
