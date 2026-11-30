@@ -1,4 +1,4 @@
-import type { TransactionClient } from "@/lib/db/types";
+import type { SqlClient, TransactionClient } from "@/lib/db/types";
 import { endTeamMembership, insertTeamDistribution, teamBalance } from "@/lib/teams/store";
 
 /** Whole points for one account, keyed by users.id. */
@@ -69,4 +69,74 @@ export async function releaseLockedTeams(
     }
   }
   return { kind: "RELEASE", teams: plans };
+}
+
+/** A team whose lead account is deleted, with every account ever its member (the lead is one from creation). */
+export type DeletedLeadTeam = {
+  id: string; name: string; leadId: string; balance: number; recipients: { accountId: string; login: string; deleted: boolean }[];
+};
+
+type DeletedLeadRefusal = { kind: "ALLOCATION_REFUSED"; reason: "INVALID_POINTS" | "DUPLICATE_ACCOUNT" | "NOT_A_MEMBER" | "SUM_MISMATCH"; team: DeletedLeadTeam };
+
+export type DeletedLeadTeamDistribution =
+  | { kind: "UNKNOWN_TEAM" | "LEAD_NOT_DELETED"; teamId: string }
+  | DeletedLeadRefusal
+  | { kind: "PLANNED" | "DISTRIBUTED"; team: DeletedLeadTeam; distributions: TeamAllocationEntry[] };
+
+type TeamRow = { id: string; name: string; lead_id: string };
+
+async function deletedLeadTeam(tx: TransactionClient, row: TeamRow): Promise<DeletedLeadTeam> {
+  const recipients = await tx<{ id: string; github_login: string; deleted: boolean }[]>`
+    select users.id, users.github_login, users.deleted_at is not null as deleted
+    from team_memberships join users on users.id = team_memberships.user_id
+    where team_memberships.team_id = ${row.id}
+    group by users.id order by min(team_memberships.joined_at), users.id
+  `;
+  return {
+    id: row.id, name: row.name, leadId: row.lead_id, balance: await teamBalance(tx, row.id),
+    recipients: recipients.map((recipient) => ({ accountId: recipient.id, login: recipient.github_login, deleted: recipient.deleted })),
+  };
+}
+
+/** Every team whose lead account is deleted and whose balance is positive, by name. */
+export async function listDeletedLeadTeams(sql: SqlClient): Promise<DeletedLeadTeam[]> {
+  return sql.begin(async (tx) => {
+    const rows = await tx<TeamRow[]>`
+      select teams.id, teams.name, teams.lead_id from teams join users on users.id = teams.lead_id
+      where users.deleted_at is not null and (select coalesce(sum(amount), 0) from ledger_entries where account_id = teams.id) > 0
+      order by teams.name
+    `;
+    const teams: DeletedLeadTeam[] = [];
+    for (const row of rows) teams.push(await deletedLeadTeam(tx, row));
+    return teams;
+  });
+}
+
+/**
+ * Distributes the balance of a team whose lead account is deleted, as releaseLockedTeams does, to accounts ever its
+ * members, deleted ones included. The team takes the store's lead lock, the lead's row the mode that waits out the
+ * sign-in upsert; the liveness read is its own statement, so a lead live again is refused.
+ */
+export async function distributeDeletedLeadTeam(
+  sql: SqlClient,
+  teamId: string,
+  { allocation }: TeamRelease,
+  confirm: boolean,
+): Promise<DeletedLeadTeamDistribution> {
+  return sql.begin(async (tx): Promise<DeletedLeadTeamDistribution> => {
+    const [row] = await tx<TeamRow[]>`select id, name, lead_id from teams where id = ${teamId} for no key update`;
+    if (row === undefined) return { kind: "UNKNOWN_TEAM", teamId };
+    await tx`select id from users where id = ${row.lead_id} for no key update`;
+    const [live] = await tx`select 1 from users where id = ${row.lead_id} and deleted_at is null`;
+    if (live !== undefined) return { kind: "LEAD_NOT_DELETED", teamId };
+    const team = await deletedLeadTeam(tx, row);
+    const refuse = (reason: DeletedLeadRefusal["reason"]): DeletedLeadRefusal => ({ kind: "ALLOCATION_REFUSED", reason, team });
+    if (allocation.some(({ points }) => !Number.isSafeInteger(points) || points < 0)) return refuse("INVALID_POINTS");
+    if (new Set(allocation.map(({ accountId }) => accountId)).size !== allocation.length) return refuse("DUPLICATE_ACCOUNT");
+    if (allocation.some(({ accountId }) => !team.recipients.some((recipient) => recipient.accountId === accountId))) return refuse("NOT_A_MEMBER");
+    if (allocation.reduce((sum, { points }) => sum + points, 0) !== Math.max(team.balance, 0)) return refuse("SUM_MISMATCH");
+    const distributions = allocation.filter(({ points }) => points > 0);
+    if (confirm) for (const { accountId, points } of distributions) await insertTeamDistribution(tx, row.id, accountId, points);
+    return { kind: confirm ? "DISTRIBUTED" : "PLANNED", team, distributions };
+  });
 }
