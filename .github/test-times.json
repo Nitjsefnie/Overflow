@@ -2424,7 +2424,8 @@
         0.57
       ],
       "tests/db/team-settlements.test.ts": [
-        1.39
+        1.39,
+        2.83
       ],
       "tests/db/team-store.test.ts": [
         0.51,
