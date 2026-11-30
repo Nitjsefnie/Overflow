@@ -598,7 +598,7 @@ export function AccountDataNotice() {
             you cannot sign in,{" "}
             {identity.issuesUrl === null ? "request it by contacting this copy's operator." : "request it by opening an issue."}{" "}
             The operator can then complete the erasure without your signing in: it unregisters the repositories you sponsor and
-            distributes the balance of a team you lead among its current members, you included, as your request states.
+            distributes the balance of a team you lead among its current members, who may include you, as your request states.
           </li>
           <li>
             <strong>Restriction and objection</strong> — contact the operator. Concretely, the
@@ -757,10 +757,10 @@ export function AccountDataNotice() {
             included, or a positive balance: on your <Link href="/team">team page</Link>, remove the members and distribute the balance,
             which may go to you. Otherwise the team, its history, a negative balance and your own membership stay as they are.
             An operator&apos;s deletion of your account is refused the same way until the team is cleared; if you cannot sign in, the
-            operator clears it as your request states, distributing the positive balance among the team&apos;s current members, you
-            included, and ending the other members&apos; memberships, while your own membership and the team&apos;s leadership stay.
-            Work merged while someone was a member of the team, but settled after your account&apos;s erasure, still credits the
-            released team, and nobody can then distribute it.
+            operator clears it as your request states, distributing the positive balance among the team&apos;s current members, who
+            may include you, and ending the other members&apos; memberships, while your own membership and the team&apos;s leadership
+            stay. Work merged while someone was a member of the team, but settled after your account&apos;s erasure, still credits the
+            released team, and nobody can distribute it unless you sign in again.
           </li>
           <li>
             Deletion does not revoke Overflow&apos;s authorization on GitHub. Revoke it yourself at{" "}

@@ -529,11 +529,11 @@ with its request, confirmation-expiry, confirmation, last-notification and
 last-digest times, never the pending confirmation token's hash;
 `workMailConfirmations` carries the confirmation history, one row per
 confirmation mail with the address digest and send time. The first
-`delete`, `remove-forge` and `unregister` are dry runs; `--confirm` performs
-them. `unregister --github-user-id <github-user-id> [--confirm]` and the
+`delete` and the first `remove-forge` are dry runs; `--confirm` performs them.
+`unregister --github-user-id <github-user-id> [--confirm]` and the
 `--release-teams` and `--allocate <account-uuid>=<points>` flags of `delete` and
-`remove-forge` run through the same invocation ("Sponsors and moderators"
-below). Exit codes: `0` the command succeeded (an export, or a confirmed
+`remove-forge` run through the same invocation, dry run first ("Sponsors and
+moderators" below). Exit codes: `0` the command succeeded (an export, or a confirmed
 deletion, removal or unregistration); `1` it refused or failed — an unknown
 account (`UNKNOWN_ACCOUNT`, from `export`, `delete` and `unregister`), a
 refusal (`SPONSOR_BLOCKED`, `TEAM_LEAD_BLOCKED` or `ALLOCATION_REFUSED`), an
@@ -575,12 +575,13 @@ For a sponsor who cannot sign in, the operator unregisters instead:
 `unregister --github-user-id <id>` is a dry run that lists every registration
 the account still sponsors — the set `SPONSOR_BLOCKED` names,
 moderation-deactivated ones included — and `--confirm` unregisters each with the
-dashboard's own store write, after which `delete` goes through. It makes no
-forge call and moves no credit. Before each write it queues the registration's
-webhook in the abandoned-webhook cleanup, unless the registration was made
-through the GitHub App or holds no hook id; the record is saved first, so a failed write leaves a
-record the cleanup drain only clears while the registration still holds that
-hook. Each registration commits on its own, so a run that fails midway leaves
+dashboard's own store write, after which `delete` passes the sponsor check (a
+team the account leads is cleared as below). It makes no forge call and moves no
+credit. Before each write it queues the registration's webhook in the
+abandoned-webhook cleanup, unless the registration was made through the GitHub
+App or holds no hook id; the record is saved first, so a failed write leaves a
+record behind. The drain can clear a record without deleting the hook, and does
+so while the registration still holds that hook. Each registration commits on its own, so a run that fails midway leaves
 the earlier ones unregistered: rerun it. A registration whose write the store
 answers with anything but `UNREGISTERED` or `ALREADY_UNREGISTERED` (its sponsor
 changed after the listing, for one) makes the outcome `UNREGISTER_INCOMPLETE`,
@@ -625,8 +626,10 @@ without `--release-teams` is a usage error. A sponsor is still refused first
 Run it with `--release-teams` and no `--allocate` first: against a positive
 balance the answer is `ALLOCATION_REFUSED` with reason `SUM_MISMATCH`, listing
 each team, its balance and its open members, which is what the allocation is
-built from. The other reasons are `INVALID_POINTS`, `DUPLICATE_ACCOUNT` and
-`NOT_AN_OPEN_MEMBER`; a refusal writes nothing, dry run or confirmed. The dry
+built from. The other reasons are `DUPLICATE_ACCOUNT` and `NOT_AN_OPEN_MEMBER`
+(`INVALID_POINTS` also exists, but the command line never reaches it: it rejects
+a negative, fractional or unsafe amount as a usage error, exit 2, before any
+database access); a refusal writes nothing, dry run or confirmed. The dry
 run with an allocation is `PLANNED` (exit 3) and carries a `teamRelease` plan
 (each team's distributions and the memberships that would end); `--confirm`
 answers `DELETED` or `REMOVED` carrying the same plan. If a credit lands on a
@@ -637,7 +640,7 @@ before.
 
 Known limitation (issue 1861): work merged while someone was a member of the
 team, but settled after the lead's erasure, still credits the released team, and
-nobody can then distribute it. The fold credits the team the author belonged to
+nobody can distribute it unless the lead signs in again. The fold credits the team the author belonged to
 at the merge, and an identity claim does the same.
 
 Deletion resets a moderator's role to member; an id in
