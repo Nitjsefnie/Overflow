@@ -2145,7 +2145,8 @@
       ],
       "tests/db/api-token-delivery-window.test.ts": [
         3.54,
-        2.24
+        2.24,
+        5.04
       ],
       "tests/db/api-token-expiry.test.ts": [
         0.54
@@ -2191,7 +2192,8 @@
       ],
       "tests/db/closed-pr-dispute-url.test.ts": [
         4.02,
-        2.56
+        2.56,
+        5.51
       ],
       "tests/db/closed-pr-disputes-schema.test.ts": [
         3.78,
@@ -2320,7 +2322,8 @@
         2.0
       ],
       "tests/db/reconciliation-evidence.test.ts": [
-        1.49
+        1.49,
+        2.73
       ],
       "tests/db/reconciliation-failure-cost.test.ts": [
         0.3
@@ -2379,7 +2382,8 @@
       ],
       "tests/db/schema.test.ts": [
         13.04,
-        7.95
+        7.95,
+        17.58
       ],
       "tests/db/shutdown-backlog-drain.test.ts": [
         3.1
@@ -3051,7 +3055,8 @@
         3.01,
         4.03,
         6.4,
-        1.59
+        1.59,
+        8.99
       ],
       "tests/moderation/current-role.test.ts": [
         0.06
