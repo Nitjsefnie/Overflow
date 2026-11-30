@@ -1035,7 +1035,7 @@ const BASE_SCRIPT = /^(?:\$GITHUB_WORKSPACE|\$\{GITHUB_WORKSPACE\})\/scripts\/[\
 
 /** The actions a workflow_run step may use: none of them executes
  *  anything from the tree they operate on. */
-const PRT_ACTIONS = ["actions/checkout@", "actions/setup-node@", "Nitjsefnie-Actions/test-ratchet/report@"];
+const PRT_ACTIONS = ["actions/checkout@", "actions/setup-node@", "Nitjsefnie-Actions/test-ratchet/report@", "Nitjsefnie-Actions/commit-scopes@"];
 
 function unquoted(word: string): string { return word.replaceAll("'", "").replaceAll('"', ""); }
 
@@ -1220,13 +1220,16 @@ for (const scenario of PRT_SCENARIOS) {
         { gate: "conflict markers", needle: "git grep -nI" },
         { gate: "migration immutability", needle: "/scripts/check-migration-edits.ts" },
         { gate: "legal revision currency", needle: "/scripts/check-legal-revisions.ts" },
-        { gate: "commit scopes", needle: "/scripts/commit_scopes.py" },
         { gate: "the pull request suite's outcome", needle: "/scripts/await-pr-suite.ts" },
         { gate: "base freshness", needle: "/scripts/ci-base-freshness.sh" },
       ];
       for (const { gate, needle } of gates) {
         expect(runsContaining(steps, needle).map(label), `${gate} must be judged by exactly one step under workflow_run`).toHaveLength(1);
       }
+      expect(
+        steps.filter((step) => (step.uses ?? "").startsWith("Nitjsefnie-Actions/commit-scopes@")).map(label),
+        "commit scopes must be judged by exactly one step under workflow_run",
+      ).toHaveLength(1);
       expect(
         label(steps.at(-1)!),
         "base freshness must be the LAST step: its certificate is issued as late as the run can " +

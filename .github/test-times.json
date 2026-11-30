@@ -221,9 +221,6 @@
       "tests/ci/comment-share.test.ts": [
         0.0
       ],
-      "tests/ci/commit-scopes.test.ts": [
-        2.71
-      ],
       "tests/ci/concurrency.test.ts": [
         0.01
       ],
@@ -1857,10 +1854,6 @@
       ],
       "tests/ci/comment-share.test.ts": [
         0.0
-      ],
-      "tests/ci/commit-scopes.test.ts": [
-        3.56,
-        2.27
       ],
       "tests/ci/concurrency.test.ts": [
         0.01

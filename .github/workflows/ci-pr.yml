@@ -236,13 +236,13 @@ jobs:
 
       # CONTRIBUTING.md allows a workflow's name as a scope only with type
       # ci. In the required verify job, as a new job is a new required
-      # context. Not Nitjsefnie-Actions/commit-scopes: its --root is the base
-      # checkout, so it would judge main; this takes the merge tree's range.
+      # context. `root` is the merge tree: the workspace is the base
+      # checkout, whose outgoing range is empty.
       - name: Refuse a commit whose scope names a workflow outside the ci type
         if: ${{ steps.pr.outputs.superseded != 'true' }}
-        env:
-          OVERFLOW_PR_TREE: ${{ steps.pr-tree.outputs.path }}
-        run: python3 "${GITHUB_WORKSPACE}/scripts/commit_scopes.py" --root "${OVERFLOW_PR_TREE:?}"
+        uses: Nitjsefnie-Actions/commit-scopes@8de5cf8631e2cbb0069ebf840918c07ff5f05f74 # v1.1.0
+        with:
+          root: ${{ steps.pr-tree.outputs.path }}
 
       # Issue 1099. pr-suite.yml's pin check runs under `pull_request` — the pull
       # request's own definition — so a pull request can delete the one step its

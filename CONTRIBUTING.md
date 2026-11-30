@@ -233,8 +233,9 @@ typecheck, build and page-geometry checks. `ci-pr.yml` is the pull-request leg: 
 Its `verify` checks out `main`, API-validates the exact triggering run, and
 resolves the open PR by head repository, branch and SHA (forks included),
 failing on a missing, ambiguous or moved head. It runs main's copies of the
-integrity gates — conflict markers, migration immutability, legal revisions,
-commit scopes and base freshness — over the pull request's merge tree as data,
+integrity gates — conflict markers, migration immutability, legal revisions
+and base freshness — and the pinned `Nitjsefnie-Actions/commit-scopes` action
+over the pull request's merge tree as data,
 gates the coverage of the suite run's test-ratchet artifacts with the action's
 `report`, and requires the
 exact triggering `pr suite` run for the resolved head to have succeeded,
@@ -474,15 +475,17 @@ inside it.
 This narrows the [commit-message format](#pull-requests): a commit subject may
 use a workflow's name — the top-level `name:` under `.github/workflows/` — as
 its scope only with type `ci`.
-The gate arms only on `type(scope):`-shaped subjects with a lowercase type and
-a whitespace-free scope. It checks this scope rule alone: the gate lists a
-subject outside that grammar and passes it, though the format still binds that
-subject. A workflow name containing spaces, such as `code scanning`, cannot
-appear as a scope the gate reads.
+The gate arms only on `type(scope): summary`-shaped subjects with a lowercase
+type, and reads a `!` after the type or the scope. It checks this scope rule
+alone: the gate lists a subject outside that grammar and passes it, though the
+format still binds that subject. A workflow name containing spaces, such as
+`code scanning`, is a scope judged like any other: `fix(code scanning): x` is
+refused.
 The top-level `name:` must be a plain scalar; the gate refuses other spellings
 rather than guessing. Adding or renaming a workflow requires updating the
-real-name pin in `tests/ci/commit-scopes.test.ts` in the same change.
-`scripts/commit_scopes.py` enforces the rule in the verify job.
+real-name pin in `tests/ci/verify-workflow.test.ts` in the same change.
+The verify job enforces the rule with `Nitjsefnie-Actions/commit-scopes` over
+the pull request's merge tree.
 
 ### File size is ratcheted
 
