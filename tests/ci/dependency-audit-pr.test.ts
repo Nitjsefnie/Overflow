@@ -323,7 +323,7 @@ describe.skipIf(!LINUX_ONLY)("the audit step, run over git fixtures", () => {
     invocations: string[];
   }
 
-  async function runStep(fx: Fixture, calls: Calls): Promise<CaseResult> {
+  async function runStep(fx: Fixture, calls: Calls, stubEnv: "prefixed" | "legacy" | "both" = "prefixed"): Promise<CaseResult> {
     const home = join(root, `run-${(cases += 1)}`);
     mkdirSync(join(home, "bin"), { recursive: true });
     const stubDir = join(home, "stub");
@@ -336,7 +336,7 @@ describe.skipIf(!LINUX_ONLY)("the audit step, run over git fixtures", () => {
       [
         "#!/usr/bin/env node",
         'const fs = require("node:fs");',
-        'const dir = process.env.AUDIT_STUB_DIR;',
+        'const dir = process.env.OVERFLOW_AUDIT_STUB_DIR ?? process.env.AUDIT_STUB_DIR;',
         'const temp = process.env.RUNNER_TEMP;',
         'const where = { [temp + "/audit-manifests"]: "head", [temp + "/audit-manifests-base"]: "base" }[process.cwd()] ?? process.cwd();',
         'const call = where + " " + process.argv.slice(2).join(" ");',
@@ -349,7 +349,7 @@ describe.skipIf(!LINUX_ONLY)("the audit step, run over git fixtures", () => {
         "",
       ].join("\n"),
     );
-    writeFileSync(join(home, "bin", "sleep"), ["#!/usr/bin/env node", 'require("node:fs").appendFileSync(process.env.AUDIT_STUB_DIR + "/sleeps", process.argv.slice(2).join(" ") + "\\n");', ""].join("\n"));
+    writeFileSync(join(home, "bin", "sleep"), ["#!/usr/bin/env node", 'require("node:fs").appendFileSync((process.env.OVERFLOW_AUDIT_STUB_DIR ?? process.env.AUDIT_STUB_DIR) + "/sleeps", process.argv.slice(2).join(" ") + "\\n");', ""].join("\n"));
     for (const stub of ["pnpm", "sleep"]) chmodSync(join(home, "bin", stub), 0o755);
 
     const runnerTemp = join(home, "runner-temp");
@@ -362,7 +362,7 @@ describe.skipIf(!LINUX_ONLY)("the audit step, run over git fixtures", () => {
       encoding: "utf8",
       env: {
         ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", OVERFLOW_HEAD_SHA: fx.headSha, OVERFLOW_BASE_SHA: fx.baseSha,
-        RUNNER_TEMP: runnerTemp, AUDIT_STUB_DIR: stubDir, DEPENDENCY_AUDIT_RETRY_DELAY_SECONDS: "7",
+        RUNNER_TEMP: runnerTemp, OVERFLOW_AUDIT_STUB_DIR: stubEnv === "legacy" ? undefined : stubDir, AUDIT_STUB_DIR: stubEnv === "legacy" ? stubDir : stubEnv === "both" ? join(home, "unused") : undefined, DEPENDENCY_AUDIT_RETRY_DELAY_SECONDS: "7",
         PATH: `${join(home, "bin")}:${dirname(process.execPath)}:${process.env.PATH ?? ""}`,
       },
     });
@@ -597,8 +597,8 @@ describe.skipIf(!LINUX_ONLY)("the audit step, run over git fixtures", () => {
     expect(outcome.invocations).toEqual([]);
   });
 
-  it("spends exactly its retry budget on a registry outage and then fails closed", async () => {
-    const outcome = await runStep(shared, { [H]: [SERVER_5XX, SERVER_5XX, SERVER_5XX] });
+  it.each(["prefixed", "legacy", "both"] as const)("spends exactly its retry budget on a registry outage and then fails closed (%s)", async (stubEnv) => {
+    const outcome = await runStep(shared, { [H]: [SERVER_5XX, SERVER_5XX, SERVER_5XX] }, stubEnv);
     expect(outcome.status).toBe(1);
     expect(outcome.invocations).toEqual([H, H, H]);
     expect(outcome.sleeps).toEqual(["7", "7"]);
