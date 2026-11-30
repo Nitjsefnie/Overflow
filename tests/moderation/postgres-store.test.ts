@@ -282,11 +282,11 @@ describe("PostgreSQL account moderation transitions", () => {
     await owner.apply({ memberAccountId: r, ownerSanctionEventId: recalibrating });
     const plan = "The owner's recalibration plan.";
 
-    await expect(owner.store.closeRecalibration({ actorId: owner.moderatorId, targetAccountId: owner.ownerId, plan, credential: null }))
+    await expect(owner.store.closeRecalibration({ actorId: owner.moderatorId, targetAccountId: owner.ownerId, plan, credential: { kind: "token", tokenId: owner.tokenId } }))
       .resolves.toMatchObject({ kind: "ok" });
     expect([await targetState(w), await targetState(r)]).toEqual([{ state: "ACTIVE", confirmedCount: 0 }, { state: "ACTIVE", confirmedCount: 0 }]);
     const lift = (target: string, prior: string, cited: string) => ({ target_user_id: target, actor_id: owner.moderatorId, audit_id: null, prior_state: prior,
-      reason: plan, owner_sanction_event_id: cited, contest_request_id: null, credential_kind: null, credential_token_id: null });
+      reason: plan, owner_sanction_event_id: cited, contest_request_id: null, credential_kind: "token", credential_token_id: owner.tokenId });
     await expect(liftsOf([w, r])).resolves.toEqual([lift(r, "RECALIBRATING", recalibrating), lift(w, "WARNED", owner.eventId)]);
     expect([await repositoryStates(w), await repositoryStates(r)]).toEqual([[{ id: owner.repositoryId, active: false }], [{ id: rRepository, active: true }]]);
   });
