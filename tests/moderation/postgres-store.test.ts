@@ -882,18 +882,10 @@ describe("PostgreSQL account moderation transitions", () => {
     });
 
     const reversalReason = "The flagged pattern was re-reviewed and does not hold.";
-    await expect(store.reverseBan({
-      actorId: moderatorId,
-      targetAccountId: targetId,
-      reason: reversalReason,
-      credential: null,
-    })).resolves.toEqual({ kind: "invalid_state" });
-    await expect(store.reverseBan({
-      actorId: moderatorId,
-      targetAccountId: crypto.randomUUID(),
-      reason: reversalReason,
-      credential: null,
-    })).resolves.toEqual({ kind: "not_found" });
+    await expect(store.reverseBan({ actorId: moderatorId, targetAccountId: targetId, reason: reversalReason, credential: null }))
+      .resolves.toEqual({ kind: "invalid_state" });
+    await expect(store.reverseBan({ actorId: moderatorId, targetAccountId: crypto.randomUUID(), reason: reversalReason, credential: null }))
+      .resolves.toEqual({ kind: "not_found" });
 
     // The ladder runs through the real transitions: the second substantiation
     // deactivates and flags the registered rows, the third bans the account.
