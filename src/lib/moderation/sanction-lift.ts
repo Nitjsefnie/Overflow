@@ -1,5 +1,5 @@
 import type { JSONValue } from "postgres";
-import type { TransactionClient } from "@/lib/db/types";
+import type { EnforcementState, TransactionClient } from "@/lib/db/types";
 import type { CalibrationCohortSnapshot } from "@/lib/moderation/service";
 import { credentialKind, credentialTokenId } from "@/lib/moderation/writer-credential";
 import type { RouteCredentialReference } from "@/lib/security/route-credential";
@@ -9,15 +9,16 @@ import type { RouteCredentialReference } from "@/lib/security/route-credential";
  * flips to ACTIVE, the repositories the sanction took down come back within
  * the scope the prior state owns, and one moderation event records the lift.
  *
- * reverseBan (the ban reversal) and the grant path of a sanction contest both
- * run these three writes, the grant inside its own decision transaction, so
- * the SQL lives here once — a second copy of the reactivation scope would
- * drift from this one the way a second copy of any invariant does. The caller
- * owns the preconditions: the account row is already locked FOR UPDATE in the
- * caller's transaction, and the caller has checked that the account's
- * enforcement state is the sanction being lifted. What this function adds is
- * the transaction, so both paths compose it into larger transactions — the
- * reversal into its own, the grant into the decision's.
+ * reverseBan (the ban reversal), the grant path of a sanction contest and the
+ * derived-member lift below run these three writes, the grant inside its own
+ * decision transaction, so the SQL lives here once — a second copy of the
+ * reactivation scope would drift from this one the way a second copy of any
+ * invariant does. The caller owns the preconditions: the account row is
+ * already locked FOR UPDATE in the caller's transaction, and the caller has
+ * checked that the account's enforcement state is the sanction being lifted.
+ * What this function adds is the transaction, so each path composes it into
+ * larger transactions — the reversal into its own, the grant into the
+ * decision's.
  *
  * The reactivation scope is the prior state's, not one shared scope:
  *
@@ -29,6 +30,7 @@ import type { RouteCredentialReference } from "@/lib/security/route-credential";
  *     unregistered — closeRecalibration's scope, which the recalibration
  *     closure and a granted contest over a live recalibration apply
  *     identically.
+ *   - WARNED reactivates nothing: a warning takes nothing down.
  *
  * Both scopes clear the flag on what they reactivate, keeping the migration
  * 060 invariant — the flag is non-null exactly while the row is
@@ -48,7 +50,7 @@ export type SanctionLiftInput = {
   /** The account whose sanction lifts; locked FOR UPDATE by the caller. */
   targetAccountId: string;
   /** The sanction being lifted; selects the reactivation scope. */
-  priorState: "BANNED" | "RECALIBRATING";
+  priorState: "WARNED" | "RECALIBRATING" | "BANNED";
   /** The reversal event's stated reason. */
   reason: string;
   /** The actor the reversal event names. */
@@ -63,6 +65,8 @@ export type SanctionLiftInput = {
    * contest_request_id column; null for a plain reversal.
    */
   contestRequestId: string | null;
+  /** The owner's sanction event a member's derived sanction cites; null for the owner's own lift. */
+  ownerSanctionEventId: string | null;
 };
 
 /**
@@ -85,7 +89,9 @@ export async function liftSanctionInTransaction(
   // only rows actually deactivated are stamped, and the flag clears on
   // exactly the rows that come back.
   const reactivatedRepositories =
-    input.priorState === "BANNED"
+    input.priorState === "WARNED"
+      ? []
+      : input.priorState === "BANNED"
       ? await transaction<{ id: string }[]>`
           update registered_repositories
           set active = true, sanction_deactivated_at = null, updated_at = now()
@@ -118,7 +124,8 @@ export async function liftSanctionInTransaction(
       recalibration_plan,
       credential_kind,
       credential_token_id,
-      contest_request_id
+      contest_request_id,
+      owner_sanction_event_id
     )
     values (
       ${input.targetAccountId},
@@ -133,7 +140,8 @@ export async function liftSanctionInTransaction(
       ${null},
       ${credentialKind(input.credential)},
       ${credentialTokenId(input.credential)},
-      ${input.contestRequestId}
+      ${input.contestRequestId},
+      ${input.ownerSanctionEventId}
     )
   `;
 
@@ -152,4 +160,56 @@ export async function deactivateSanctionedRepositories(transaction: TransactionC
     set active = false, sanction_deactivated_at = now(), updated_at = now()
     where sponsor_id = ${accountId} and active = true
   `;
+}
+
+/**
+ * Lifts, after the owner's own lift and in its transaction, every member whose
+ * latest state change cites one of the owner's sanction events and who still
+ * holds a sanction, each with one event of its own citing that event, its count
+ * untouched. The owner's row is already locked, so the members lock after it.
+ */
+export async function liftOwnerDerivedSanctionsInTransaction(
+  transaction: TransactionClient,
+  ownerAccountId: string,
+  input: Pick<SanctionLiftInput, "reason" | "actorId" | "credential" | "contestRequestId">,
+): Promise<string[]> {
+  const candidates = await transaction<{ id: string }[]>`
+    select id from users where id in (
+      select derived.target_user_id from moderation_events as derived
+      join moderation_events as cited on cited.id = derived.owner_sanction_event_id
+      where cited.target_user_id = ${ownerAccountId}
+    )
+    order by id
+    for update
+  `;
+  // Re-read under the locks: a state change committed while this waited is the member's own.
+  const members = await transaction<{ id: string; enforcement_state: EnforcementState; owner_sanction_event_id: string }[]>`
+    select users.id, users.enforcement_state, latest.owner_sanction_event_id
+    from users
+    cross join lateral (
+      select owner_sanction_event_id from moderation_events
+      where target_user_id = users.id and prior_state <> new_state
+      order by created_at desc, id desc
+      limit 1
+    ) as latest
+    join moderation_events as cited on cited.id = latest.owner_sanction_event_id
+    where users.id = any(${transaction.array(candidates.map((row) => row.id))}::uuid[])
+      and cited.target_user_id = ${ownerAccountId}
+      and users.enforcement_state in ('WARNED', 'RECALIBRATING', 'BANNED')
+    order by users.id
+  `;
+  for (const member of members) {
+    await liftSanctionInTransaction(transaction, {
+      targetAccountId: member.id,
+      priorState: member.enforcement_state as SanctionLiftInput["priorState"],
+      reason: input.reason,
+      actorId: input.actorId,
+      auditId: null,
+      cohort: null,
+      credential: input.credential,
+      contestRequestId: input.contestRequestId,
+      ownerSanctionEventId: member.owner_sanction_event_id,
+    });
+  }
+  return members.map((member) => member.id);
 }

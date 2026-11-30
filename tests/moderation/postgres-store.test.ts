@@ -234,6 +234,63 @@ describe("PostgreSQL account moderation transitions", () => {
     expect(await sanctionDeactivationFlags(owner.memberId)).toEqual([{ id: owner.repositoryId, active: true, sanctionDeactivated: false }]);
   });
 
+  it("lifts with a reversed ban every member whose latest state change cites the owner, each through its own state's scope", async () => {
+    // A and B derive from the owner; C's latest change cites another owner, D's is its own; E holds its own ban; F a state no event records.
+    const [owner, other] = [await ownerSanctionFixture("RECALIBRATING"), await ownerSanctionFixture("BANNED")];
+    const [a, b, c, d, e, f] = [owner.memberId, ...await Promise.all([1, 2, 3, 4, 5].map(() => joinOwnerTeam(owner)))];
+    const [aIdle, bIdle] = [await insertRepository(a), await insertRepository(b)];
+    await sql`update registered_repositories set active = false where id in (${aIdle}, ${bIdle})`;
+    for (const member of [b, c]) {
+      await owner.apply({ memberAccountId: member });
+    }
+    // B's own open audit is a same-state event after its derived one; it keeps the link.
+    await (await auditOpener(owner.store, "cited", owner.moderatorId, b)).open();
+    const banned = await escalate(owner);
+    expect(await targetState(b)).toEqual({ state: "RECALIBRATING", confirmedCount: 0 });
+    for (const member of [a, d, f]) {
+      await owner.apply({ memberAccountId: member, ownerSanctionEventId: banned });
+    }
+    await sql`update team_memberships set left_at = now() where user_id = ${c}`;
+    await sql`insert into team_memberships (team_id, user_id) select id, ${c} from teams where lead_id = ${other.ownerId}`;
+    await other.apply({ memberAccountId: c });
+    const dAudit = await (await auditOpener(owner.store, "cited", owner.moderatorId, d)).open();
+    await owner.store.substantiateAccountAudit({ actorId: owner.moderatorId, auditId: dAudit.id, reason: "D's own pattern.", credential: null });
+    await sql`update users set enforcement_state = 'ACTIVE' where id = ${f}`;
+    await sql`insert into moderation_events (target_user_id, actor_id, prior_state, new_state, reason) values (${e}, ${owner.moderatorId}, 'ACTIVE', 'BANNED', 'Its own ban.')`;
+    await sql`update users set enforcement_state = 'BANNED' where id = ${e}`;
+    const [members, reason] = [[a, b, c, d, e, f], "The owner's ban is reversed."];
+
+    await expect(owner.store.reverseBan({ actorId: owner.moderatorId, targetAccountId: owner.ownerId, reason, credential: { kind: "token", tokenId: owner.tokenId } }))
+      .resolves.toMatchObject({ kind: "ok" });
+    expect(await Promise.all(members.map(targetState))).toEqual(["ACTIVE", "ACTIVE", "BANNED", "WARNED", "BANNED", "ACTIVE"]
+      .map((state, index) => ({ state, confirmedCount: index === 3 ? 1 : 0 })));
+    const lift = (target: string, prior: string, cited: string) => ({ target_user_id: target, actor_id: owner.moderatorId, audit_id: null, prior_state: prior, reason,
+      owner_sanction_event_id: cited, contest_request_id: null, credential_kind: "token", credential_token_id: owner.tokenId });
+    await expect(liftsOf(members)).resolves.toEqual([lift(a, "BANNED", banned), lift(b, "RECALIBRATING", owner.eventId)]);
+    expect(await repositoryStates(a)).toEqual(expectedRepositoryStates([{ id: owner.repositoryId, active: true }, { id: aIdle, active: false }]));
+    expect(await repositoryStates(b)).toEqual([{ id: bIdle, active: true }]);
+  });
+
+  it("lifts with a closed recalibration its derived members, bringing back no repository for a warned one", async () => {
+    const owner = await ownerSanctionFixture("WARNED");
+    const [w, r] = [owner.memberId, await joinOwnerTeam(owner)];
+    const rRepository = await insertRepository(r);
+    await sql`update registered_repositories set active = false where id = ${owner.repositoryId}`;
+    await owner.apply();
+    const recalibrating = await escalate(owner);
+    expect(await targetState(w)).toEqual({ state: "WARNED", confirmedCount: 0 });
+    await owner.apply({ memberAccountId: r, ownerSanctionEventId: recalibrating });
+    const plan = "The owner's recalibration plan.";
+
+    await expect(owner.store.closeRecalibration({ actorId: owner.moderatorId, targetAccountId: owner.ownerId, plan, credential: null }))
+      .resolves.toMatchObject({ kind: "ok" });
+    expect([await targetState(w), await targetState(r)]).toEqual([{ state: "ACTIVE", confirmedCount: 0 }, { state: "ACTIVE", confirmedCount: 0 }]);
+    const lift = (target: string, prior: string, cited: string) => ({ target_user_id: target, actor_id: owner.moderatorId, audit_id: null, prior_state: prior,
+      reason: plan, owner_sanction_event_id: cited, contest_request_id: null, credential_kind: null, credential_token_id: null });
+    await expect(liftsOf([w, r])).resolves.toEqual([lift(r, "RECALIBRATING", recalibrating), lift(w, "WARNED", owner.eventId)]);
+    expect([await repositoryStates(w), await repositoryStates(r)]).toEqual([[{ id: owner.repositoryId, active: false }], [{ id: rRepository, active: true }]]);
+  });
+
   it("locks account and audit transitions, preserves evidence, and applies the account-level enforcement ladder", async () => {
     const moderatorId = await insertUser("MODERATOR");
     const targetId = await insertUser("MEMBER");
@@ -1313,6 +1370,31 @@ async function ownerEvent(owner: OwnerSanctionFixture, auditId: string | null): 
     values (${owner.ownerId}, ${owner.moderatorId}, ${auditId}, 'RECALIBRATING', 'RECALIBRATING', 'Seed.') returning id
   `;
   return event.id;
+}
+
+/** A fresh account joined to the team the owner leads. */
+async function joinOwnerTeam(owner: OwnerSanctionFixture): Promise<string> {
+  const memberId = await insertUser("MEMBER");
+  await sql`insert into team_memberships (team_id, user_id) select id, ${memberId} from teams where lead_id = ${owner.ownerId}`;
+  return memberId;
+}
+
+/** Substantiates one more cited audit on the owner and returns the sanction event that raised it. */
+async function escalate(owner: OwnerSanctionFixture): Promise<string> {
+  const auditId = await owner.openAudit();
+  await owner.store.substantiateAccountAudit({ actorId: owner.moderatorId, auditId, reason: "The cited records hold again.", credential: null });
+  const [event] = await sql<{ id: string }[]>`
+    select id from moderation_events where audit_id = ${auditId} and new_state = (select enforcement_state from users where id = ${owner.ownerId})
+  `;
+  return event.id;
+}
+
+/** Every event that set one of `members` ACTIVE, ordered by the state it lifted. */
+async function liftsOf(members: string[]) {
+  return sql`
+    select target_user_id, actor_id, audit_id, prior_state, reason, owner_sanction_event_id, contest_request_id, credential_kind, credential_token_id
+    from moderation_events where target_user_id = any(${sql.array(members)}::uuid[]) and new_state = 'ACTIVE' order by prior_state::text
+  `;
 }
 
 /** One row of every table a cited record resolves against, outside any account the caller audits. */

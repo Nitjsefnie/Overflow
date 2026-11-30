@@ -104,8 +104,12 @@ or a ban inside the product: `closeRecalibration` and `reverseBan` in
 write the moderation event, and both lift the deactivation the sanction
 applied — the closure reactivates the account's whole still-registered
 inactive set, the ban reversal only the rows migration 060's
-`sanction_deactivated_at` flag records as sanction-deactivated. The ban
-route is `src/app/api/moderation/reversal/route.ts`, which journals the
+`sanction_deactivated_at` flag records as sanction-deactivated. Both, and
+a granted sanction contest, also return to ACTIVE every member account whose
+last state change was a derived sanction citing one of the account's events,
+each through its own state's scope and with one moderation event of its own
+(`liftOwnerDerivedSanctionsInTransaction` in
+`src/lib/moderation/sanction-lift.ts`). The ban route is `src/app/api/moderation/reversal/route.ts`, which journals the
 action as `ban.reverse` in the privileged-action log. The recalibration
 closure is reached through the moderation route's POST action
 (`src/app/api/moderation/route.ts`, which dispatches `closeRecalibration`
