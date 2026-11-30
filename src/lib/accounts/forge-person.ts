@@ -532,6 +532,7 @@ export async function removeForgePerson(
         })),
       };
     }
+    // Every matched account is locked, then read for liveness: a pre-filter would let one sign in and add a member.
     const teams = await lockBlockingLedTeams(tx, userIds);
     if (teams.length > 0) return { kind: "TEAM_LEAD_BLOCKED", provider: request.provider, instanceUrl, forgeId: request.forgeId, teams };
 

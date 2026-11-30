@@ -34,14 +34,21 @@ export type BlockingTeam = { id: string; name: string };
  * or a positive balance; a negative balance blocks nothing, since no lead
  * action raises it, and it stays with the deleted account as a deleted
  * account's own negative balance does. An already-deleted lead blocks
- * nothing: no member can join its team any more. Each led team is first locked
+ * nothing: no member can join its team any more. The led teams are locked
  * `for no key update`, the team store's lead lock, so a membership change or
- * distribution waiting on it re-reads the lead after the deletion commits;
- * the read is its own statement, so it sees what that lock waited out.
+ * distribution waiting on them re-reads the lead after the deletion commits;
+ * then the account rows; then the teams again, since createTeam holds its
+ * lead's row while it creates a team the first lock could not see. Teams come
+ * first: a lead's self-distribution holds the team row, then key-shares the
+ * lead's row. The read is its own statement, so it sees what those locks
+ * waited out.
  */
 export async function lockBlockingLedTeams(tx: TransactionClient, userIds: readonly string[]): Promise<BlockingTeam[]> {
   const leads = tx.array([...userIds]);
-  await tx`select id from teams where lead_id = any(${leads}::uuid[]) order by id for no key update`;
+  const lockTeams = () => tx`select id from teams where lead_id = any(${leads}::uuid[]) order by id for no key update`;
+  await lockTeams();
+  await tx`select id from users where id = any(${leads}::uuid[]) order by id for update`;
+  await lockTeams();
   const teams = await tx<BlockingTeam[]>`
     select teams.id, teams.name from teams
     where teams.lead_id = any(${leads}::uuid[])
@@ -174,11 +181,10 @@ export async function deleteAccount(
   options: { confirm: boolean },
 ): Promise<AccountDeletionOutcome> {
   return sql.begin(async (tx) => {
-    // The led team is locked before the account row: a lead's distribution to
-    // itself holds the team row, then key-shares the lead's row, so the
-    // reverse order deadlocks.
+    // Every matched account is locked, then read for liveness (see lockBlockingLedTeams): a pre-filter would let
+    // one sign in and add a member.
     const leadIds = (await tx<{ id: string }[]>`select id from users where github_user_id = ${githubUserId}`).map((row) => row.id);
-    await lockBlockingLedTeams(tx, leadIds);
+    const blockingTeams = await lockBlockingLedTeams(tx, leadIds);
     const [account] = await tx<{ id: string; deleted_at: Date | null }[]>`
       select id, deleted_at from users where github_user_id = ${githubUserId} for update
     `;
@@ -203,8 +209,6 @@ export async function deleteAccount(
         })),
       };
     }
-    // Again under the account row: createTeam holds that row while it creates a team the first lock missed.
-    const blockingTeams = await lockBlockingLedTeams(tx, leadIds);
     if (blockingTeams.length > 0) {
       return { kind: "TEAM_LEAD_BLOCKED", githubUserId, team: blockingTeams[0]! };
     }
