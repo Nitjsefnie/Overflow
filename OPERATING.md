@@ -371,7 +371,9 @@ lets anyone act as the person survives with it.
 Members signed in to Overflow delete their account and download its export
 themselves, from the "Your account data" section of their dashboard; no
 request to the operator is needed. The tracker route below stays for people
-who cannot sign in to Overflow. Their requests arrive as an issue on the public tracker (the
+who cannot sign in to Overflow; the commands below refuse a deletion or removal
+on the same grounds as the dashboard (see "Sponsors and moderators" below).
+Their requests arrive as an issue on the public tracker (the
 Code of Conduct's [Reporting](CODE_OF_CONDUCT.md#reporting) section); there
 is no private channel. Act only for the account that opened the issue, and
 resolve that account's numeric id before touching anything with
@@ -566,7 +568,9 @@ removes the members and distributes the balance on `/team`, where the lead
 may take it. A negative team balance does not block: no team action can
 raise it, and it stays with the deleted account. An allowed deletion leaves the
 team row and the lead's own membership in place, so the team returns with the
-account at a later sign-in. Deletion never demotes a
+account at a later sign-in. The operator's `delete` and `remove-forge` refuse a
+lead the same way, and only the lead, signed in, can clear the team: a lead who
+cannot sign in has no operator route to clear it today (issue 1859). Deletion never demotes a
 moderator: if removing the moderator role is intended, revoke it first.
 
 ### After deletion
