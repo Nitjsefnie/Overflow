@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +15,7 @@ import { DATA_SUBJECT_TOMBSTONE_LOGIN } from "@/lib/accounts/forge-person";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
 import { startPostgresContainer, type StartedPostgres } from "../support/postgres-container";
 import { createOwnedTempDirectoryRegistry } from "../support/owned-temp-directory";
+import { balancesOf, insertAccount, insertSettlement } from "../support/team-fixtures";
 
 const tempDirectories = createOwnedTempDirectoryRegistry([join(tmpdir(), "account-cli-home-")]);
 
@@ -25,7 +27,8 @@ const usageLine = "Usage: account.ts export --github-user-id <id>"
   + " | export-forge --provider github|gitlab --forge-id <id> [--instance-url <https-origin>] [--login <login>]"
   + " | remove-forge --provider github|gitlab --forge-id <id> [--instance-url <https-origin>] [--login <login>] [--confirm]"
   + " [--release-teams [--allocate <account-uuid>=<points>]...]"
-  + " | unregister --github-user-id <id> [--confirm]";
+  + " | unregister --github-user-id <id> [--confirm]"
+  + " | distribute-team [--team <uuid> [--allocate <account-uuid>=<points>]... [--confirm]]";
 const someone = "6f1b9a52-0d2e-4c1e-9b77-3f2a8c5d7e10";
 
 /**
@@ -130,6 +133,20 @@ describe("account CLI grammar", () => {
     { args: ["export", "--github-user-id", "1", "--release-teams"] },
     { args: ["export-forge", "--provider", "github", "--forge-id", "1", "--release-teams"] },
     { args: ["unregister", "--github-user-id", "1", "--release-teams"] },
+    { args: ["distribute-team", "--confirm"] },
+    { args: ["distribute-team", "--allocate", `${someone}=1`] },
+    { args: ["distribute-team", "--team"] },
+    { args: ["distribute-team", "--team", "not-a-uuid"] },
+    { args: ["distribute-team", "--team", `${someone}0`] },
+    { args: ["distribute-team", "--team", `0${someone}`] },
+    { args: ["distribute-team", "--team", someone, "--team", someone] },
+    { args: ["distribute-team", "--team", someone, "--confirm", "--confirm"] },
+    { args: ["distribute-team", "--team", someone, "--allocate", `${someone}=-1`] },
+    { args: ["distribute-team", "--team", someone, "--release-teams"] },
+    { args: ["distribute-team", "--team", someone, "--github-user-id", "1"] },
+    { args: ["distribute-team", "--team", someone, "--provider", "github"] },
+    { args: ["distribute-team", "extra"] },
+    { args: ["delete", "--github-user-id", "1", "--team", someone] },
   ])("rejects $args before touching the database", async ({ args }) => {
     const { lines, dependencies } = fixture(refusingSql);
     expect(await runAccountCli(args, dependencies)).toBe(2);
@@ -172,6 +189,8 @@ describe("account CLI grammar", () => {
     { command: "unregister", arguments: ["unregister", "--github-user-id", "1", "--confirm"] },
     { command: "delete --release-teams", arguments: ["delete", "--github-user-id", "1", "--release-teams", "--allocate", `${someone}=1`] },
     { command: "remove-forge --release-teams", arguments: ["remove-forge", "--provider", "github", "--forge-id", "1", "--release-teams", "--allocate", `${someone}=0`, "--confirm"] },
+    { command: "distribute-team listing", arguments: ["distribute-team"] },
+    { command: "distribute-team", arguments: ["distribute-team", "--team", someone, "--allocate", `${someone}=1`, "--confirm"] },
   ])("sanitizes a failing $command instead of printing the connection string", async ({ arguments: argumentsList }) => {
     const { lines, dependencies } = fixture(leakingSql());
     expect(await runAccountCli(argumentsList, dependencies)).toBe(1);
@@ -385,6 +404,30 @@ describe("account CLI with PostgreSQL", () => {
     expect(await run("--release-teams", "--allocate", `${member!.id.toUpperCase()}=1`)).toMatchObject({ status: 1, outcome: [{ kind: "ALLOCATION_REFUSED", reason: "SUM_MISMATCH" }] });
     expect(await userRow(githubUserId)).toMatchObject({ github_login: `release-${command}`, deleted_at: null });
     expect(await run("--release-teams", "--confirm")).toMatchObject({ status: 0, outcome: [{ kind: command === "delete" ? "DELETED" : "REMOVED", teamRelease: [{ endedMemberships: [member!.id] }] }] });
+  });
+
+  it("distribute-team lists a deleted lead's credited team, refuses or plans writing nothing, and distributes on --confirm", async () => {
+    const [lead, member, debtor] = [await insertAccount(sql), await insertAccount(sql), await insertAccount(sql)];
+    const [team, liveTeam] = await sql<{ id: string }[]>`insert into teams (lead_id, name) values (${lead.id}, 'deleted lead'), (${debtor.id}, 'live lead') returning id`;
+    await sql`insert into team_memberships (team_id, user_id, joined_at) values (${team!.id}, ${lead.id}, '2026-01-01'), (${team!.id}, ${member.id}, '2026-02-01')`;
+    await insertSettlement(sql, { author: member, debtor, credits: 6, teamId: team!.id });
+    await sql`update users set deleted_at = now() where id = ${lead.id}`;
+    const run = async (...args: string[]) => {
+      const { lines, dependencies } = fixture(getSql());
+      return { status: await runAccountCli(["distribute-team", ...args], dependencies), outcome: lines.map((line) => JSON.parse(line)) };
+    };
+    const view = { id: team!.id, name: "deleted lead", leadId: lead.id, balance: 6, recipients: [lead, member].map(({ id, login }) => ({ accountId: id, login, deleted: id === lead.id })) };
+    const unknown = randomUUID();
+    const planned = { team: view, distributions: [{ accountId: member.id, points: 6 }] };
+    expect(await run()).toEqual({ status: 0, outcome: [{ teams: [view] }] });
+    expect(await run("--team", unknown.toUpperCase())).toEqual({ status: 1, outcome: [{ kind: "UNKNOWN_TEAM", teamId: unknown }] });
+    expect(await run("--team", liveTeam!.id)).toEqual({ status: 1, outcome: [{ kind: "LEAD_NOT_DELETED", teamId: liveTeam!.id }] });
+    expect(await run("--team", team!.id, "--confirm")).toEqual({ status: 1, outcome: [{ kind: "ALLOCATION_REFUSED", reason: "SUM_MISMATCH", team: view }] });
+    expect(await run("--team", team!.id, "--allocate", `${member.id}=6`)).toEqual({ status: 3, outcome: [{ kind: "PLANNED", ...planned }] });
+    expect(await balancesOf(sql, team!.id, member.id)).toEqual([6, 0]);
+    expect(await run("--team", team!.id, "--allocate", `${member.id}=6`, "--confirm")).toEqual({ status: 0, outcome: [{ kind: "DISTRIBUTED", ...planned }] });
+    expect(await balancesOf(sql, team!.id, member.id)).toEqual([0, 6]);
+    expect(await run()).toEqual({ status: 0, outcome: [{ teams: [] }] });
   });
 
   it("unregister exits 1 for an unknown account, and naming the row when the store refuses it", async () => {
