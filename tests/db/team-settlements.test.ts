@@ -356,6 +356,21 @@ describe("a team lead's account deletion", () => {
     expect(await removeForgePerson(sql, { provider: "github", forgeId: lead.githubId }, { confirm: true })).toMatchObject({ kind: "REMOVED" });
   });
 
+  it("re-reads the led team after the account row, so a team created and joined while it waited still blocks", async () => {
+    const [lead, member] = await Promise.all([account(), account()]);
+    // Stands in for createTeam holding the lead's row, then an add, both committing while the deletion waits on that row.
+    const release = await holding(sql, async (tx) => {
+      await tx`select 1 from users where id = ${lead.id} for update`;
+      const [created] = await tx<{ id: string }[]>`insert into teams (lead_id, name) values (${lead.id}, ${`late ${lead.githubId}`}) returning id`;
+      await tx`insert into team_memberships (team_id, user_id) values (${created!.id}, ${lead.id}), (${created!.id}, ${member.id})`;
+    });
+    let settled = 0;
+    const deletion = deleteAccount(sql, lead.githubId, { confirm: true }).finally(() => { settled += 1; });
+    await lockWaiters(sql, 1, () => settled > 0);
+    await release();
+    expect(await deletion).toMatchObject({ kind: "TEAM_LEAD_BLOCKED" });
+  });
+
   it("locks the led team before the account row, so the lead's distribution to itself cannot deadlock it", async () => {
     const [sponsor, lead] = await Promise.all(Array.from({ length: 2 }, account));
     const teamId = await team(lead);
