@@ -163,8 +163,7 @@ const accountScriptPrefix = "node --experimental-transform-types --import ./scri
 
 function extractAccountCommands(markdown: string): string[] {
   const section = markdown.split(/^## Account deletion and export\r?$/m)[1]?.split(/^## /m)[0] ?? "";
-  return [...section.matchAll(/^```bash\r?\n([\s\S]*?)^```\s*$/gm)]
-    .flatMap((block) => block[1]!.split(/\r?\n/))
+  return [...section.matchAll(/^```bash\r?\n([\s\S]*?)^```\s*$/gm)].flatMap((block) => block[1]!.split(/\r?\n/))
     .filter((line) => line.startsWith(accountScriptPrefix));
 }
 
@@ -176,9 +175,7 @@ const documentedCommands = extractAccountCommands(operating);
  * being silently passed through.
  */
 function documentedArgumentWords(command: string, githubUserId: number): string[] {
-  const words = command
-    .replaceAll("<github-user-id>", String(githubUserId))
-    .replaceAll("<forge-id>", String(githubUserId))
+  const words = command.replaceAll("<github-user-id>", String(githubUserId)).replaceAll("<forge-id>", String(githubUserId))
     .replaceAll("<provider>", "github")
     .replaceAll("<forge-origin>", "https://github.com")
     .trim()
@@ -228,12 +225,7 @@ describe("documented account commands", () => {
       const result = spawnDocumented(words, { PATH: process.env.PATH!, HOME: home });
       expect(result.status).toBe(1);
       expect(result.stdout.trim()).toBe('{"failure":"ACCOUNT_COMMAND_FAILED"}');
-      for (const loadingError of [
-        "ERR_MODULE_NOT_FOUND",
-        "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
-        "Cannot find package",
-        "SyntaxError",
-      ]) {
+      for (const loadingError of ["ERR_MODULE_NOT_FOUND", "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX", "Cannot find package", "SyntaxError"]) {
         expect(result.stderr).not.toContain(loadingError);
       }
     } finally {
@@ -272,11 +264,7 @@ describe("account CLI with PostgreSQL", () => {
   }
 
   beforeAll(async () => {
-    started = await startPostgresContainer({
-      database: "account_cli_test",
-      user: "account_cli_test",
-      password: "account_cli_test",
-    });
+    started = await startPostgresContainer({ database: "account_cli_test", user: "account_cli_test", password: "account_cli_test" });
     process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
     sql = getSql();
     await runMigrations();
@@ -366,8 +354,7 @@ describe("account CLI with PostgreSQL", () => {
       // their numeric forge id — for provider github that is the account's
       // own numeric id — and run after the account deletion, which the
       // pseudonymised row survives.
-      expect(statuses, "The documented commands must export (0), dry-run (3), delete (0) in both grammars")
-        .toEqual([0, 3, 0, 0, 3, 0]);
+      expect(statuses, "The documented commands must export (0), dry-run (3), delete (0) in both grammars").toEqual([0, 3, 0, 0, 3, 0]);
       const exported = JSON.parse(results[0]!.stdout);
       expect(exported.account.githubUserId).toBe(githubUserId);
       const forgeExport = JSON.parse(results[3]!.stdout);
