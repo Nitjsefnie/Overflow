@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 import {
   expectNoDependencyCall,
   foreignOrigin,
@@ -212,30 +212,6 @@ describe("account moderation API", () => {
     await expectRejection(response, status, code, "Unable to process moderation request.");
   });
 
-  it("returns a sanitized 500 without database or upstream details", async () => {
-    const handler = createModerationPostHandler({
-      getSession: async () => moderatorSession,
-      findAccountByTokenHash: async () => null,
-      getCurrentRole: async () => "MODERATOR",
-      createService: async () =>
-        serviceHarness({
-          open: async () => {
-            throw new Error("postgresql://moderator:password@db.example/overflow");
-          },
-        }),
-    });
-
-    const response = await handler(jsonRequest(openPayload()));
-    const body = await response.json();
-
-    expect(response.status).toBe(500);
-    expect(body).toEqual({
-      error: { code: "INTERNAL_ERROR", message: "Unable to process moderation request." },
-    });
-    expect(JSON.stringify(body)).not.toContain("postgresql");
-    expect(JSON.stringify(body)).not.toContain("password");
-  });
-
   it("allows only dismissal or substantiation for a specific audit id", async () => {
     const handler = createModerationAuditPatchHandler({
       getSession: async () => moderatorSession,
@@ -373,31 +349,6 @@ describe("ban reversal API", () => {
     await expectRejection(response, status, code, "Unable to process moderation request.");
   });
 
-  it("returns a sanitized 500 without database or upstream details", async () => {
-    const handler = createModerationReversalPatchHandler({
-      getSession: async () => moderatorSession,
-      findAccountByTokenHash: async () => null,
-      getCurrentRole: async () => "MODERATOR",
-      createService: async () =>
-        serviceHarness({
-          reverse: async () => {
-            throw new Error("postgresql://moderator:password@db.example/overflow");
-          },
-        }),
-    });
-
-    const response = await handler(
-      jsonRequest({ targetAccountId, reason: "The pattern does not hold." }, "PATCH"),
-    );
-    const body = await response.json();
-
-    expect(response.status).toBe(500);
-    expect(body).toEqual({
-      error: { code: "INTERNAL_ERROR", message: "Unable to process moderation request." },
-    });
-    expect(JSON.stringify(body)).not.toContain("postgresql");
-    expect(JSON.stringify(body)).not.toContain("password");
-  });
 });
 
 describe("owner sanction API", () => {
@@ -625,29 +576,6 @@ describe("calibration cohort preview API", () => {
     await expectRejection(response, status, code, "Unable to process moderation request.");
   });
 
-  it("returns a sanitized 500 without database or upstream details", async () => {
-    const handler = createModerationCohortGetHandler({
-      getSession: async () => moderatorSession,
-      findAccountByTokenHash: async () => null,
-      getCurrentRole: async () => "MODERATOR",
-      createService: async () =>
-        serviceHarness({
-          preview: async () => {
-            throw new Error("postgresql://moderator:password@db.example/overflow");
-          },
-        }),
-    });
-
-    const response = await handler(cohortRequest(cohortQuery()));
-    const body = await response.json();
-
-    expect(response.status).toBe(500);
-    expect(body).toEqual({
-      error: { code: "INTERNAL_ERROR", message: "Unable to process moderation request." },
-    });
-    expect(JSON.stringify(body)).not.toContain("password");
-  });
-
   it("uses the real production cohort resolver for direct 401 and 403 responses", async () => {
     productionAuth.mockResolvedValueOnce(null);
     const unauthenticated = await productionCohortGet(cohortRequest(cohortQuery()));
@@ -807,30 +735,6 @@ describe("recalibration adjustment apply API", () => {
     await expectRejection(response, status, code, "Unable to process moderation request.");
   });
 
-  it("returns a sanitized 500 without database or upstream details", async () => {
-    const handler = createModerationAdjustmentPostHandler({
-      getSession: async () => moderatorSession,
-      findAccountByTokenHash: async () => null,
-      getCurrentRole: async () => "MODERATOR",
-      createService: async () =>
-        creditServiceHarness({
-          apply: async () => {
-            throw new Error("postgresql://moderator:password@db.example/overflow");
-          },
-        }),
-    });
-
-    const response = await handler(jsonRequest(adjustmentPayload()));
-    const body = await response.json();
-
-    expect(response.status).toBe(500);
-    expect(body).toEqual({
-      error: { code: "INTERNAL_ERROR", message: "Unable to process moderation request." },
-    });
-    expect(JSON.stringify(body)).not.toContain("postgresql");
-    expect(JSON.stringify(body)).not.toContain("password");
-  });
-
   // The route schema takes any string so the service's own normalization stays the
   // single blank-reason authority, exactly as the audit-opening route does for its
   // ambiguous sample bounds. Both stores are constructed, as the production route
@@ -940,162 +844,43 @@ describe("reason length caps", () => {
     };
   }
 
-  it("accepts an open-audit reason of exactly the cap", async () => {
-    const open = vi.fn().mockResolvedValue(auditFixture());
-    const handler = createModerationPostHandler(moderatorDependencies(serviceHarness({ open })));
+  // Each route under its cap: send drives the handler with the service method stubbed by
+  // `spy`, and args are the arguments between the actor and the credential it must receive.
+  const capCases: ReadonlyArray<{
+    what: string; status: number; result: () => unknown; args: (reason: string) => unknown[];
+    send: (spy: Mock, reason: string) => Promise<Response>;
+  }> = [
+    { what: "an open-audit reason", status: 201, result: () => auditFixture(), args: (reason) => [{ ...openPayload(), reason }],
+      send: (open, reason) => createModerationPostHandler(moderatorDependencies(serviceHarness({ open })))(jsonRequest({ ...openPayload(), reason })) },
+    { what: "a recalibration plan", status: 200, args: (plan) => [targetAccountId, plan],
+      result: () => ({ targetAccountId, priorState: "RECALIBRATING", targetState: "ACTIVE", confirmedPatternCount: 2, reactivatedRepositoryCount: 2 }),
+      send: (close, plan) => createModerationClosePatchHandler(moderatorDependencies(serviceHarness({ close })))(jsonRequest({ targetAccountId, plan }, "PATCH")) },
+    ...(["dismiss", "substantiate"] as const).map((action) => ({
+      what: `a ${action} reason`, status: 200, args: (reason: string) => [auditId, reason],
+      result: () => auditFixture({ state: action === "dismiss" ? "DISMISSED" : "SUBSTANTIATED" }),
+      send: (decide: Mock, reason: string) => createModerationAuditPatchHandler(moderatorDependencies(serviceHarness({ [action]: decide })))(
+        jsonRequest({ action, reason }, "PATCH"), { params: Promise.resolve({ id: auditId }) }),
+    })),
+    { what: "a ban reversal reason", status: 200, result: () => banReversalFixture(), args: (reason) => [targetAccountId, reason],
+      send: (reverse, reason) => createModerationReversalPatchHandler(moderatorDependencies(serviceHarness({ reverse })))(jsonRequest({ targetAccountId, reason }, "PATCH")) },
+    { what: "an owner sanction reason", status: 200, result: () => ownerSanctionFixture(), args: (reason) => [{ ...ownerSanctionPayload(), reason }],
+      send: (ownerSanction, reason) => createModerationOwnerSanctionPatchHandler(moderatorDependencies(serviceHarness({ ownerSanction })))(
+        jsonRequest({ ...ownerSanctionPayload(), reason }, "PATCH")) },
+    { what: "an adjustment reason", status: 201, result: () => adjustmentFixture(), args: (reason) => [targetAccountId, reason],
+      send: (apply, reason) => createModerationAdjustmentPostHandler(moderatorDependencies(creditServiceHarness({ apply })))(jsonRequest({ targetAccountId, reason })) },
+    { what: "a reversal reason", status: 201, args: (reason) => [appliedAdjustmentId, reason],
+      result: () => adjustmentFixture({ id: reversalRecordId, reversalOf: appliedAdjustmentId }),
+      send: (reverse, reason) => createModerationReversalPostHandler(moderatorDependencies(creditServiceHarness({ reverse })))(jsonRequest({ ...reversalPayload(), reason })) },
+  ];
 
-    const response = await handler(jsonRequest({ ...openPayload(), reason: maxReason }));
+  it.each(capCases)("accepts $what of exactly the cap and rejects one past it before calling the service", async ({ status, result, args, send }) => {
+    const accepted = vi.fn().mockResolvedValue(result());
+    expect((await send(accepted, maxReason)).status).toBe(status);
+    expect(accepted).toHaveBeenCalledExactlyOnceWith({ id: moderatorSession.user.id, role: "MODERATOR" }, ...args(maxReason), { kind: "session" });
 
-    expect(response.status).toBe(201);
-    expect(open).toHaveBeenCalledExactlyOnceWith(
-      { id: moderatorSession.user.id, role: "MODERATOR" },
-      { ...openPayload(), reason: maxReason },
-      { kind: "session" },
-    );
-  });
-
-  it("rejects an open-audit reason past the cap before calling the service", async () => {
-    const open = vi.fn();
-    const handler = createModerationPostHandler(moderatorDependencies(serviceHarness({ open })));
-
-    const response = await handler(jsonRequest({ ...openPayload(), reason: overReason }));
-
-    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
-    expect(open).not.toHaveBeenCalled();
-  });
-
-  it("accepts a recalibration plan of exactly the cap", async () => {
-    const close = vi.fn().mockResolvedValue({
-      targetAccountId,
-      priorState: "RECALIBRATING",
-      targetState: "ACTIVE",
-      confirmedPatternCount: 2,
-      reactivatedRepositoryCount: 2,
-    });
-    const handler = createModerationClosePatchHandler(moderatorDependencies(serviceHarness({ close })));
-
-    const response = await handler(jsonRequest({ targetAccountId, plan: maxReason }, "PATCH"));
-
-    expect(response.status).toBe(200);
-    expect(close).toHaveBeenCalledExactlyOnceWith(
-      { id: moderatorSession.user.id, role: "MODERATOR" },
-      targetAccountId,
-      maxReason,
-      { kind: "session" },
-    );
-  });
-
-  it("rejects a recalibration plan past the cap before calling the service", async () => {
-    const close = vi.fn();
-    const handler = createModerationClosePatchHandler(moderatorDependencies(serviceHarness({ close })));
-
-    const response = await handler(jsonRequest({ targetAccountId, plan: overReason }, "PATCH"));
-
-    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
-    expect(close).not.toHaveBeenCalled();
-  });
-
-  it.each(["dismiss", "substantiate"] as const)(
-    "accepts a %s reason of exactly the cap",
-    async (action) => {
-      const decide = vi.fn().mockResolvedValue(
-        auditFixture({ state: action === "dismiss" ? "DISMISSED" : "SUBSTANTIATED" }),
-      );
-      const handler = createModerationAuditPatchHandler(
-        moderatorDependencies(serviceHarness({ [action]: decide })),
-      );
-
-      const response = await handler(
-        jsonRequest({ action, reason: maxReason }, "PATCH"),
-        { params: Promise.resolve({ id: auditId }) },
-      );
-
-      expect(response.status).toBe(200);
-      expect(decide).toHaveBeenCalledExactlyOnceWith(
-        { id: moderatorSession.user.id, role: "MODERATOR" },
-        auditId,
-        maxReason,
-        { kind: "session" },
-      );
-    },
-  );
-
-  it.each(["dismiss", "substantiate"] as const)(
-    "rejects a %s reason past the cap before calling the service",
-    async (action) => {
-      const decide = vi.fn();
-      const handler = createModerationAuditPatchHandler(
-        moderatorDependencies(serviceHarness({ [action]: decide })),
-      );
-
-      const response = await handler(
-        jsonRequest({ action, reason: overReason }, "PATCH"),
-        { params: Promise.resolve({ id: auditId }) },
-      );
-
-      await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
-      expect(decide).not.toHaveBeenCalled();
-    },
-  );
-
-  it("accepts an adjustment reason of exactly the cap", async () => {
-    const apply = vi.fn().mockResolvedValue(adjustmentFixture());
-    const handler = createModerationAdjustmentPostHandler(
-      moderatorDependencies(creditServiceHarness({ apply })),
-    );
-
-    const response = await handler(jsonRequest({ targetAccountId, reason: maxReason }));
-
-    expect(response.status).toBe(201);
-    expect(apply).toHaveBeenCalledExactlyOnceWith(
-      { id: moderatorSession.user.id, role: "MODERATOR" },
-      targetAccountId,
-      maxReason,
-      { kind: "session" },
-    );
-  });
-
-  it("rejects an adjustment reason past the cap before calling the service", async () => {
-    const apply = vi.fn();
-    const handler = createModerationAdjustmentPostHandler(
-      moderatorDependencies(creditServiceHarness({ apply })),
-    );
-
-    const response = await handler(jsonRequest({ targetAccountId, reason: overReason }));
-
-    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
-    expect(apply).not.toHaveBeenCalled();
-  });
-
-  it("accepts a reversal reason of exactly the cap", async () => {
-    const reverse = vi.fn().mockResolvedValue(
-      adjustmentFixture({ id: reversalRecordId, reversalOf: appliedAdjustmentId }),
-    );
-    const handler = createModerationReversalPostHandler(
-      moderatorDependencies(creditServiceHarness({ reverse })),
-    );
-
-    const response = await handler(jsonRequest({ ...reversalPayload(), reason: maxReason }));
-
-    expect(response.status).toBe(201);
-    expect(reverse).toHaveBeenCalledExactlyOnceWith(
-      { id: moderatorSession.user.id, role: "MODERATOR" },
-      appliedAdjustmentId,
-      maxReason,
-      { kind: "session" },
-    );
-  });
-
-  it("rejects a reversal reason past the cap before calling the service", async () => {
-    const reverse = vi.fn();
-    const handler = createModerationReversalPostHandler(
-      moderatorDependencies(creditServiceHarness({ reverse })),
-    );
-
-    const response = await handler(jsonRequest({ ...reversalPayload(), reason: overReason }));
-
-    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
-    expect(reverse).not.toHaveBeenCalled();
+    const refused = vi.fn();
+    await expectRejection(await send(refused, overReason), 422, "INVALID_REQUEST", "Invalid moderation request.");
+    expect(refused).not.toHaveBeenCalled();
   });
 });
 
@@ -1300,6 +1085,21 @@ describe("the shared moderator authorization gate", () => {
 
     await expectRejection(response, 403, "FORBIDDEN", "Moderator authorization is required.");
     expect(createService).not.toHaveBeenCalled();
+  });
+
+  // Every method of this service fails with what a database error carries ("then" stays unset so it is no thenable).
+  const leakyService = new Proxy({}, { get: (_service, name) => (name === "then" ? undefined : async () => {
+    throw new Error("postgresql://moderator:password@db.example/overflow");
+  }) });
+  it.each(gateCases.filter(({ family }) => !family.includes("/moderators")))("$family answers a failed service call with a sanitized 500", async ({ invoke, request }) => {
+    const response = await invoke({
+      getSession: async () => moderatorSession, findAccountByTokenHash: async () => null, getCurrentRole: async () => "MODERATOR", createService: async () => leakyService,
+    }, request());
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body).toEqual({ error: { code: "INTERNAL_ERROR", message: "Unable to process moderation request." } });
+    expect(JSON.stringify(body)).not.toMatch(/postgresql|password/);
   });
 });
 
