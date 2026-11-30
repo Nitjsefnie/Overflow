@@ -223,6 +223,12 @@ describe("PostgreSQL account moderation transitions", () => {
       await sql`update users set enforcement_state = 'UNDER_AUDIT' where id = ${owner.ownerId}`;
       return { ownerSanctionEventId: await openEventOf(owner.auditId) };
     }],
+    ["a ban a reversal lifted, though a new audit banned the owner again", "invalid_state", async (owner: OwnerSanctionFixture) => {
+      const lifted = await escalate(owner);
+      await owner.store.reverseBan({ actorId: owner.moderatorId, targetAccountId: owner.ownerId, reason: "Reversed.", credential: null });
+      await escalate(owner);
+      return { ownerSanctionEventId: lifted };
+    }],
   ] as const)("refuses to set a member's owner sanction on %s and writes nothing", async (_label, kind, arrange) => {
     const owner = await ownerSanctionFixture("RECALIBRATING");
     const overrides = await arrange(owner);
@@ -269,6 +275,10 @@ describe("PostgreSQL account moderation transitions", () => {
     await expect(liftsOf(members)).resolves.toEqual([lift(a, "BANNED", banned), lift(b, "RECALIBRATING", owner.eventId)]);
     expect(await repositoryStates(a)).toEqual(expectedRepositoryStates([{ id: owner.repositoryId, active: true }, { id: aIdle, active: false }]));
     expect(await repositoryStates(b)).toEqual([{ id: bIdle, active: true }]);
+    // A ban after the reversal is citable, and the owner's same-state audit opened after it keeps it so.
+    const rebanned = await escalate(owner);
+    await owner.openAudit();
+    await expect(owner.apply({ memberAccountId: a, ownerSanctionEventId: rebanned })).resolves.toMatchObject({ kind: "ok" });
   });
 
   it("lifts with a closed recalibration its derived members, bringing back no repository for a warned one", async () => {
