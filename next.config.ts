@@ -87,8 +87,8 @@ const hardeningHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  // Both stay off: next dev would write AGENTS.md and CLAUDE.md at the root, and
-  // a build with an agent environment variable set would post the installed
+  // Both stay off: next dev would write a stray AGENTS.md at the root, and a
+  // build with an agent environment variable set would post the installed
   // version to the npm registry (agentUpgrade defaults to 'security').
   agentRules: false,
   experimental: { agentUpgrade: false },
