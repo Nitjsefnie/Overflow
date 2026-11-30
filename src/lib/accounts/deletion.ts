@@ -33,7 +33,8 @@ export type BlockingTeam = { id: string; name: string };
  * open membership other than the lead's own, of a live or a deleted account)
  * or a positive balance; a negative balance blocks nothing, since no lead
  * action raises it, and it stays with the deleted account as a deleted
- * account's own negative balance does. Each led team is first locked
+ * account's own negative balance does. An already-deleted lead blocks
+ * nothing: no member can join its team any more. Each led team is first locked
  * `for no key update`, the team store's lead lock, so a membership change or
  * distribution waiting on it re-reads the lead after the deletion commits;
  * the read is its own statement, so it sees what that lock waited out.
@@ -43,7 +44,8 @@ export async function lockBlockingLedTeams(tx: TransactionClient, userIds: reado
   await tx`select id from teams where lead_id = any(${leads}::uuid[]) order by id for no key update`;
   const teams = await tx<BlockingTeam[]>`
     select teams.id, teams.name from teams
-    where teams.lead_id = any(${leads}::uuid[]) and (
+    where teams.lead_id = any(${leads}::uuid[])
+      and exists (select 1 from users where users.id = teams.lead_id and users.deleted_at is null) and (
       exists (select 1 from team_memberships as memberships where memberships.team_id = teams.id
         and memberships.left_at is null and memberships.user_id <> teams.lead_id)
       or (select coalesce(sum(amount), 0) from ledger_entries where account_id = teams.id) > 0)
