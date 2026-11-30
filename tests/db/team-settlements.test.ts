@@ -618,6 +618,9 @@ describe("distribute-team", () => {
     expect(await distributeDeletedLeadTeam(sql, liveTeamId, allot([f.departed, 6]), true)).toEqual({ kind: "LEAD_NOT_DELETED", teamId: liveTeamId });
     expect(await balancesOf(sql, liveTeamId, f.departed.id)).toEqual([6, 0]);
     expect((await listDeletedLeadTeams(sql)).map(({ id }) => id).filter((id) => [f.teamId, liveTeamId].includes(id))).toEqual([f.teamId]);
+    // A negative balance (an over-distribution stands in for a granted dispute) wants no entry.
+    await sql`insert into team_distributions (team_id, member_id, points) values (${f.teamId}, ${f.lead.id}, 7)`;
+    expect(await distributeDeletedLeadTeam(sql, f.teamId, allot(), false)).toMatchObject({ kind: "PLANNED", distributions: [] });
   });
 
   it.each<[string, (tx: Sql, f: Fixture) => Promise<unknown>, object]>([
