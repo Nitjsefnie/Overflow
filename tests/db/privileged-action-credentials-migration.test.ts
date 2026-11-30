@@ -116,11 +116,11 @@ describe("privileged action credential migration", () => {
   });
 
   it("preserves existing history and event immutability across 054", async () => {
-    // The request references from 061 and 071 are nullable on moderation
-    // events; moderator_role_changes has neither column.
+    // The request references from 061 and 071 and the owner-sanction reference
+    // from 100 are nullable on moderation events; moderator_role_changes has none.
     expect(await historyRows()).toEqual(previousRows.map((row) =>
       "new_state" in row
-        ? { ...row, credential_kind: null, credential_token_id: null, contest_request_id: null, dispute_request_id: null }
+        ? { ...row, credential_kind: null, credential_token_id: null, contest_request_id: null, dispute_request_id: null, owner_sanction_event_id: null }
         : { ...row, credential_kind: null, credential_token_id: null },
     ));
     const sql = getSql();
