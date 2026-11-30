@@ -49,7 +49,7 @@
  * revision: the two must be free to move on their own schedules.
  */
 
-// Comment-only touches satisfy the per-commit legal-revision gate.
+// Comment-only touches satisfy the per-commit revision gate.
 export interface LegalRevision {
   /** Stable identity of the document; matches the marker on its page. */
   readonly document: string;
@@ -65,7 +65,6 @@ export const TERMS_REVISION: LegalRevision = {
   effectiveDate: "2026-11-29",
 };
 
-// 1.22 covers every page edit of the operator erasure route until it deploys.
 export const ACCOUNT_DATA_REVISION: LegalRevision = {
   document: "account-data",
   version: "1.22",
