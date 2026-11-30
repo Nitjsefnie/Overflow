@@ -113,8 +113,7 @@ describe("account-data notice page", () => {
     await renderAccountDataPage();
 
     const routes = new Set(
-      readdirSync(resolve(process.cwd(), "src/app"), { recursive: true })
-        .map(String)
+      readdirSync(resolve(process.cwd(), "src/app"), { recursive: true }).map(String)
         .filter((path) => path.endsWith("page.tsx"))
         .map((path) => {
           const directory = path.slice(0, -"page.tsx".length).replace(/\/+$/, "");
@@ -520,10 +519,7 @@ describe("account-data notice page", () => {
     expect(items, "the retention list holds eleven items, the privileged-action export among them tenth").toHaveLength(11);
     const [backupsItem, exportItem, nightlyCopyItem] = items.slice(8, 11);
     expect(follows(backupsItem!, exportItem!), "the export item follows the daily-backups item").toBe(true);
-    expect(
-      follows(exportItem!, nightlyCopyItem!),
-      "the nightly-copy item follows the export item",
-    ).toBe(true);
+    expect(follows(exportItem!, nightlyCopyItem!), "the nightly-copy item follows the export item").toBe(true);
   });
 
   it("pins the change log's retention horizon to the constant, from the kept list's third item", async () => {
@@ -537,10 +533,7 @@ describe("account-data notice page", () => {
     ).toHaveLength(6);
     const changeLogItem = items[2]!;
     const receiptsItem = items[3]!;
-    expect(
-      follows(changeLogItem, receiptsItem),
-      "the receipts item follows the change-log item",
-    ).toBe(true);
+    expect(follows(changeLogItem, receiptsItem), "the receipts item follows the change-log item").toBe(true);
 
     const text = changeLogItem.textContent ?? "";
     expect(
@@ -559,10 +552,7 @@ describe("account-data notice page", () => {
       "the kept list holds six items: re-reads, an unreadable repository, the change log, webhook receipts, unregistering, and the backups pointer",
     ).toHaveLength(6);
     const receiptsItem = items[3]!;
-    expect(
-      follows(items[2]!, receiptsItem),
-      "the receipts item follows the change-log item",
-    ).toBe(true);
+    expect(follows(items[2]!, receiptsItem), "the receipts item follows the change-log item").toBe(true);
 
     const text = receiptsItem.textContent ?? "";
     expect(text, "a processed receipt's 30-day window is the constant's value").toMatch(
@@ -648,10 +638,7 @@ describe("controller identity renders from the instance's configuration (issue 1
       controller.querySelector('a[href="https://github.com/Nitjsefnie/Overflow/security/advisories/new"]'),
       "the hosted instance publishes the project's private reporting form",
     ).not.toBeNull();
-    expect(
-      document.querySelector(".self-hosted-statement"),
-      "the hosted instance states no self-hosted disclosure",
-    ).toBeNull();
+    expect(document.querySelector(".self-hosted-statement"), "the hosted instance states no self-hosted disclosure").toBeNull();
   });
 
   it("renders the plain self-hosted statement on another origin, and publishes no channel the operator never configured", async () => {
@@ -667,10 +654,7 @@ describe("controller identity renders from the instance's configuration (issue 1
     ).toContain("https://overflow.nitjsefni.eu");
 
     const controller = document.getElementById("account-data-controller-heading")!.closest("section")!;
-    expect(
-      controller.querySelectorAll("a[href]"),
-      "no contact detail is invented for an operator who configured none",
-    ).toHaveLength(0);
+    expect(controller.querySelectorAll("a[href]"), "no contact detail is invented for an operator who configured none").toHaveLength(0);
     // Scoped before document-wide on purpose: the deletion description is the
     // mention a regression is likeliest to leave behind, so its own guard runs
     // first and a deletion-section regression fails HERE, naming the location,
