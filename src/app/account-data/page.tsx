@@ -722,9 +722,9 @@ export function AccountDataNotice() {
             each identity
           </li>
           <li>
-            your role and standing: the enforcement state and confirmed-miscalibration count moderation
-            uses, the row&apos;s creation timestamp, and the stamp deletion writes. A moderator stays a moderator
-            unless the role is revoked
+            your standing: the enforcement state and confirmed-miscalibration count moderation uses, the row&apos;s
+            creation timestamp, and the stamp deletion writes. Not a moderator&apos;s role: deletion resets it to member,
+            and an account the operator configures as a moderator is promoted again at its next sign-in
           </li>
           <li>
             every ledger record, including their copies of your public GitHub login, which later
