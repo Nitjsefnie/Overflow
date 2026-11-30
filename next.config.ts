@@ -87,10 +87,11 @@ const hardeningHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  // next dev generates AGENTS.md and CLAUDE.md at the project root by default
-  // (gated on agentRules !== false in next's start-server); this repository's
-  // agent documentation is not generated, so a dev run must write nothing.
+  // Both stay off: next dev would write AGENTS.md and CLAUDE.md at the root, and
+  // a build with an agent environment variable set would post the installed
+  // version to the npm registry (agentUpgrade defaults to 'security').
   agentRules: false,
+  experimental: { agentUpgrade: false },
   // Next sets X-Powered-By: Next.js <version> on responses by default; that
   // advertises the framework to attackers, so the header stays off.
   poweredByHeader: false,
