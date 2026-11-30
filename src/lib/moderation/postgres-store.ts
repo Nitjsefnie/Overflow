@@ -13,13 +13,16 @@ import {
   type ModerationStoreResult,
   type OpenAccountAuditStoreInput,
   type OpenCitedAccountAuditStoreInput,
+  type OwnerSanction,
+  type OwnerSanctionStoreInput,
   type RecalibrationClosure,
   type ModeratorRoleChange,
   type ModeratorSummary,
 } from "@/lib/moderation/service";
 import { findMissingCitedRecord, type CitedRecord } from "@/lib/moderation/cited-records";
+import { applyOwnerSanction } from "@/lib/moderation/owner-sanction";
 import { normalizeModeratorGitHubUserIds } from "@/lib/moderation/roles";
-import { liftSanctionInTransaction } from "@/lib/moderation/sanction-lift";
+import { deactivateSanctionedRepositories, liftSanctionInTransaction } from "@/lib/moderation/sanction-lift";
 import { deriveSubstantiatedState } from "@/lib/moderation/transitions";
 import { credentialKind, credentialTokenId } from "@/lib/moderation/writer-credential";
 import type { RouteCredentialReference } from "@/lib/security/route-credential";
@@ -279,18 +282,7 @@ export class PostgresModerationStore implements ModerationStore {
         where id = ${audit.id}
       `;
       if (newState === "RECALIBRATING" || newState === "BANNED") {
-        // active = true is the flip guard: only rows actually deactivated are
-        // stamped, so already-inactive rows (sponsor-unregistered, or
-        // deactivated before migration 060 existed) keep whatever their
-        // history gives them and do not get re-stamped. active and the flag
-        // move in one statement so the invariant — the flag is non-null
-        // exactly while the row is sanction-deactivated — holds in every
-        // committed state.
-        await transaction`
-          update registered_repositories
-          set active = false, sanction_deactivated_at = now(), updated_at = now()
-          where sponsor_id = ${target.id} and active = true
-        `;
+        await deactivateSanctionedRepositories(transaction, target.id);
       }
       const cohort = toCohortSnapshot(audit);
       await insertModerationEvent(transaction, {
@@ -450,6 +442,10 @@ export class PostgresModerationStore implements ModerationStore {
         },
       };
     }) as Promise<ModerationStoreResult<BanReversal>>;
+  }
+
+  public async applyOwnerSanction(input: OwnerSanctionStoreInput): Promise<ModerationStoreResult<OwnerSanction>> {
+    return applyOwnerSanction(this.sql, input);
   }
 
   public async listModerators(): Promise<ModeratorSummary[]> {

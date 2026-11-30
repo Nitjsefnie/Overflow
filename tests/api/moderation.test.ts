@@ -1516,6 +1516,7 @@ function unreachableCohortStore() {
     substantiateAccountAudit: unreachable("substantiateAccountAudit"),
     closeRecalibration: unreachable("closeRecalibration"),
     reverseBan: unreachable("reverseBan"),
+    applyOwnerSanction: unreachable("applyOwnerSanction"),
     listModerators: unreachable("listModerators"),
     setModeratorRole: unreachable("setModeratorRole"),
   };

@@ -83,6 +83,28 @@ export type BanReversal = {
   reactivatedRepositories: readonly string[];
 };
 
+/** A team member set to its owner's live sanction; the count is the member's own, untouched. */
+export type OwnerSanction = {
+  memberAccountId: string;
+  ownerAccountId: string;
+  ownerSanctionEventId: string;
+  priorState: EnforcementState;
+  targetState: EnforcementState;
+  confirmedPatternCount: number;
+};
+
+/** The moderator names the member and the owner's substantiated sanction event. */
+export type OwnerSanctionInput = {
+  memberAccountId: string;
+  ownerSanctionEventId: string;
+  reason: string;
+};
+
+export type OwnerSanctionStoreInput = OwnerSanctionInput & {
+  actorId: string;
+  credential: RouteCredentialReference | null;
+};
+
 export type OpenAccountAuditInput = {
   targetAccountId: string;
   repositoryId?: string;
@@ -201,6 +223,7 @@ export type ModerationStore = {
     reason: string;
     credential: RouteCredentialReference | null;
   }): Promise<ModerationStoreResult<BanReversal>>;
+  applyOwnerSanction(input: OwnerSanctionStoreInput): Promise<ModerationStoreResult<OwnerSanction>>;
   listModerators(): Promise<ModeratorSummary[]>;
   setModeratorRole(input: {
     actorId: string;
@@ -428,6 +451,28 @@ export class AccountModerationService {
         actorId: actor.id,
         targetAccountId: normalizeIdentifier(targetAccountId, "Target account identifier"),
         reason: normalizeReason(reason),
+        credential,
+      }),
+    );
+  }
+
+  /**
+   * Sets a member of a team the owner leads to the owner's current sanction, on
+   * the moderator's request naming the owner's substantiated sanction event.
+   * Nothing propagates without that request.
+   */
+  public async applyOwnerSanction(
+    actor: ModerationActor,
+    input: OwnerSanctionInput,
+    credential: RouteCredentialReference | null,
+  ): Promise<OwnerSanction> {
+    requireModerator(actor);
+    return unwrapStoreResult(
+      await this.store.applyOwnerSanction({
+        actorId: actor.id,
+        memberAccountId: normalizeIdentifier(input.memberAccountId, "Member account identifier"),
+        ownerSanctionEventId: normalizeIdentifier(input.ownerSanctionEventId, "Owner sanction event identifier"),
+        reason: normalizeReason(input.reason),
         credential,
       }),
     );

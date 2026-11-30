@@ -139,3 +139,17 @@ export async function liftSanctionInTransaction(
 
   return reactivatedRepositories.map((row) => row.id);
 }
+
+/**
+ * Takes down what a RECALIBRATING or BANNED account sponsors. active = true is
+ * the flip guard, so only rows this deactivates are stamped (an already
+ * inactive row keeps its history), and active moves with the flag in one
+ * statement: the flag is non-null exactly while a row is sanction-deactivated.
+ */
+export async function deactivateSanctionedRepositories(transaction: TransactionClient, accountId: string): Promise<void> {
+  await transaction`
+    update registered_repositories
+    set active = false, sanction_deactivated_at = now(), updated_at = now()
+    where sponsor_id = ${accountId} and active = true
+  `;
+}
