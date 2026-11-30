@@ -759,8 +759,8 @@ export function AccountDataNotice() {
             An operator&apos;s deletion of your account is refused the same way until the team is cleared; if you cannot sign in, the
             operator clears it as your request states, distributing the positive balance among the team&apos;s current members, who
             may include you, and ending the other members&apos; memberships, while your own membership and the team&apos;s leadership
-            stay. Work merged while someone was a member of the team, but settled after your account&apos;s erasure, still credits the
-            released team, and nobody can distribute it unless you sign in again.
+            stay. Work merged while someone was a member of the team, but settled after your account&apos;s erasure, still credits the team; the
+            operator can distribute it among everyone ever a member, you included; a share to you stays on your account and returns if you sign in again.
           </li>
           <li>
             Deletion does not revoke Overflow&apos;s authorization on GitHub. Revoke it yourself at{" "}
