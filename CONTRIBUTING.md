@@ -482,8 +482,7 @@ format still binds that subject. A workflow name containing spaces, such as
 `code scanning`, is a scope judged like any other: `fix(code scanning): x` is
 refused.
 The top-level `name:` must be a plain scalar; the gate refuses other spellings
-rather than guessing. Adding or renaming a workflow requires updating the
-real-name pin in `tests/ci/verify-workflow.test.ts` in the same change.
+rather than guessing.
 The verify job enforces the rule with `Nitjsefnie-Actions/commit-scopes` over
 the pull request's merge tree.
 
