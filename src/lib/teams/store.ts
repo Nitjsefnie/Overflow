@@ -170,7 +170,9 @@ function toTeam(row: TeamRow): Team {
 
 async function lockLeadTeam(tx: TransactionClient, leadId: string): Promise<{ id: string } | undefined> {
   const [team] = await tx<{ id: string }[]>`select id from teams where lead_id = ${leadId} for no key update`;
-  return team;
+  // Its own statement, so it sees a deletion the lock waited out; a join in the locking select would not.
+  const [live] = team === undefined ? [] : await tx`select 1 from users where id = ${leadId} and deleted_at is null`;
+  return live === undefined ? undefined : team;
 }
 
 async function hasOpenMembership(tx: TransactionClient, userId: string): Promise<boolean> {
