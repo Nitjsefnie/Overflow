@@ -49,7 +49,7 @@
  * revision: the two must be free to move on their own schedules.
  */
 
-// A comment-only touch satisfies the file-level legal-revision gate.
+// Comment-only touches satisfy the per-commit legal-revision gate.
 export interface LegalRevision {
   /** Stable identity of the document; matches the marker on its page. */
   readonly document: string;
