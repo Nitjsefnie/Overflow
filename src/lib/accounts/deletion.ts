@@ -38,9 +38,10 @@ export type BlockingTeam = { id: string; name: string };
  * lock, so a lead action waiting on them re-reads the lead after the deletion
  * commits; then the account rows, in the mode that waits out createTeam and
  * the sign-in upsert but no key-share insert; then the teams again, as
- * createTeam may have made one meanwhile. Teams come first: a lead's
- * self-distribution holds the team row, then key-shares the lead's row. The
- * read is its own statement, so it sees what those locks waited out.
+ * createTeam may have made one meanwhile. It runs before deleteAccount's own
+ * `for update`, which blocks the key-share a lead's self-distribution takes
+ * while holding the team row. The read is its own statement, so it sees what
+ * those locks waited out.
  */
 export async function lockBlockingLedTeams(tx: TransactionClient, userIds: readonly string[]): Promise<BlockingTeam[]> {
   const leads = tx.array([...userIds]);

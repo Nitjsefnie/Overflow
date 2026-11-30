@@ -438,7 +438,7 @@ the module constant `forgePersonRemovalDecisions` in
   `deleted_at` and its API token is deleted. The removal is refused while the
   person sponsors a registration that has not been unregistered
   (`SPONSOR_BLOCKED`, naming each repository — unregister first, as with
-  deletion), and then while a matched account leads a team with another
+  deletion), and then while a live matched account leads a team with another
   current member or a positive balance (`TEAM_LEAD_BLOCKED`, naming each team,
   cleared as with deletion).
 - `issues`, `pull_requests`, `settlements` — pseudonymised: rows the person
@@ -562,16 +562,17 @@ Deletion is refused while the account sponsors any registration that has not
 been unregistered (`SPONSOR_BLOCKED`, naming each repository). To proceed,
 the sponsor unregisters each named repository from the dashboard; a handover
 is unregister, then the new sponsor registers. After that check, deletion is
-refused while the account leads a team that has another current member (an
+refused while the live account leads a team that has another current member (an
 open membership other than the lead's own, a deleted account's included) or a
 positive balance (`TEAM_LEAD_BLOCKED`, naming the team). To proceed, the lead
 removes the members and distributes the balance on `/team`, where the lead
-may take it. A negative team balance does not block: no team action can
+may take it. A negative team balance does not block: no team-page control can
 raise it, and it stays with the deleted account. An allowed deletion leaves the
 team row and the lead's own membership in place, so the team returns with the
 account at a later sign-in. The operator's `delete` and `remove-forge` refuse a
-lead the same way, and only the lead, signed in, can clear the team: a lead who
-cannot sign in has no operator route to clear it today (issue 1859). Deletion
+live lead the same way (an already-deleted lead's account goes through), and
+only the lead, signed in, can clear the team: a lead who cannot sign in has no
+operator route to clear it today (issue 1859). Deletion
 resets a moderator's role to member; an id in
 `OVERFLOW_MODERATOR_GITHUB_USER_IDS` is promoted again at its next sign-in, so
 removing a configured moderator for good also takes the id out of that entry.
