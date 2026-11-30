@@ -200,7 +200,7 @@ describe("sanction contest store", () => {
 
   it("refuses an event whose state is not a sanction at all", async () => {
     const accountId = await insertUser("MEMBER");
-    const auditId = await openAudit(accountId);
+    const auditId = await insertAudit(accountId, "OPEN");
     await sql`
       insert into moderation_events (target_user_id, actor_id, audit_id, prior_state, new_state, reason)
       values (${accountId}, ${accountId}, ${auditId}, ${"ACTIVE"}, ${"UNDER_AUDIT"}, ${"Audit opened."})
@@ -968,7 +968,7 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
     const accountId = await insertUser("MEMBER");
     await sanctionAccount(accountId, "BANNED");
     await insertProbeRepository(accountId, "flagged");
-    await insertSubstantiatedAudit(accountId);
+    await insertAudit(accountId, "SUBSTANTIATED");
     const sanctionEvent = await sanctionEventBy(accountId, imposerId);
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "Filed before the reversal landed.");
 
@@ -998,7 +998,7 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
     const accountId = await insertUser("MEMBER");
     await sanctionAccount(accountId, "BANNED");
     await insertProbeRepository(accountId, "flagged");
-    await insertSubstantiatedAudit(accountId);
+    await insertAudit(accountId, "SUBSTANTIATED");
     const sanctionEvent = await sanctionEventBy(accountId, imposerId);
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "The grant won the race.");
 
@@ -1162,11 +1162,11 @@ function probeDifficultyScheme() {
 }
 
 /**
- * Seeds the SUBSTANTIATED audit a 1072 reversal anchors on: the concurrency
- * pins drive the real reverseBan, which refuses a banned account with no
- * audit to anchor its event.
+ * Seeds an audit in `state`: a SUBSTANTIATED one is what a 1072 reversal anchors
+ * on (the concurrency pins drive the real reverseBan, which refuses a banned
+ * account with no audit to anchor its event), an OPEN one an audit event.
  */
-async function insertSubstantiatedAudit(accountId: string): Promise<string> {
+async function insertAudit(accountId: string, state: "OPEN" | "SUBSTANTIATED"): Promise<string> {
   const [row] = await sql<{ id: string }[]>`
     insert into calibration_audits (
       account_id, repository_id, reporter_id, moderator_id, state, rationale,
@@ -1174,8 +1174,8 @@ async function insertSubstantiatedAudit(accountId: string): Promise<string> {
       cohort_definition, cohort_statistics
     )
     values (
-      ${accountId}, null, ${accountId}, ${accountId}, ${"SUBSTANTIATED"},
-      ${"The audit behind the live ban."},
+      ${accountId}, null, ${accountId}, ${accountId}, ${state},
+      ${"The audit behind the sanction."},
       ${new Date("2020-01-01T00:00:00.000Z")}, ${new Date("2030-01-01T00:00:00.000Z")}, 10, ${"ACTIVE"},
       ${sql.json({ sampleStartedAt: "2020-01-01T00:00:00.000Z", sampleEndedAt: "2030-01-01T00:00:00.000Z", selfWorkPairs: [], outsiderSettlementPairs: [] })},
       ${sql.json({ selfWork: { count: 0, meanDelta: 0, medianDelta: 0 }, outsider: { count: 0, meanDelta: 0, medianDelta: 0 }, differenceBetweenMeans: 0 })}
@@ -1217,31 +1217,10 @@ async function sanctionAccount(accountId: string, state: "RECALIBRATING" | "BANN
   await sql`update users set enforcement_state = ${state} where id = ${accountId}`;
 }
 
-/**
- * Writes the sanction's own moderation event, the way a substantiation would,
- * anchored on the account's stamped enforcement state. The event's actor is a
- * fresh moderator — the imposer a decision path resolves.
- */
+/** The sanction's own moderation event, the way a substantiation would write it, imposed by a fresh moderator. */
 async function liveSanctionEvent(accountId: string): Promise<{ id: string; reason: string; imposerId: string }> {
-  const [current] = await sql<{ enforcement_state: string }[]>`
-    select enforcement_state::text from users where id = ${accountId}
-  `;
-  if (current === undefined) {
-    throw new Error("Expected the sanctioned account to exist.");
-  }
-  const [row] = await sql<{ id: string; reason: string; actor_id: string }[]>`
-    insert into moderation_events (target_user_id, actor_id, prior_state, new_state, reason)
-    values (
-      ${accountId},
-      ${await insertModerator()},
-      ${"WARNED"},
-      ${current.enforcement_state},
-      ${`Sanction event ${externalId++} — the third confirmed pattern.`}
-    )
-    returning id, reason, actor_id
-  `;
-  const rowValue = row!;
-  return { id: rowValue.id, reason: rowValue.reason, imposerId: rowValue.actor_id };
+  const imposerId = await insertModerator();
+  return { ...(await sanctionEventBy(accountId, imposerId)), imposerId };
 }
 
 /**
@@ -1277,20 +1256,4 @@ async function sanctionEventBy(accountId: string, imposerId: string): Promise<{ 
     returning id, reason
   `;
   return row!;
-}
-
-async function openAudit(accountId: string): Promise<string> {
-  const [row] = await sql<{ id: string }[]>`
-    insert into calibration_audits (
-      account_id, repository_id, reporter_id, moderator_id, state, rationale,
-      sample_started_at, sample_ended_at, settled_sample_size, prior_enforcement_state
-    )
-    values (
-      ${accountId}, null, ${accountId}, ${accountId}, ${"OPEN"},
-      ${"Audit for the non-sanction event refusal."},
-      ${new Date("2020-01-01T00:00:00.000Z")}, ${new Date("2030-01-01T00:00:00.000Z")}, 10, ${"ACTIVE"}
-    )
-    returning id
-  `;
-  return row!.id;
 }
