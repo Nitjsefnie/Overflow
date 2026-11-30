@@ -530,13 +530,16 @@ last-digest times, never the pending confirmation token's hash;
 `workMailConfirmations` carries the confirmation history, one row per
 confirmation mail with the address digest and send time. The first
 `delete` and the first `remove-forge` are dry runs; `--confirm` performs them.
-`unregister --github-user-id <github-user-id> [--confirm]` and the
+`unregister --github-user-id <github-user-id> [--confirm]`, `distribute-team
+[--team <uuid> [--allocate <account-uuid>=<points>]... [--confirm]]` and the
 `--release-teams` and `--allocate <account-uuid>=<points>` flags of `delete` and
 `remove-forge` run through the same invocation, dry run first ("Sponsors and
-moderators" below). Exit codes: `0` the command succeeded (an export, or a confirmed
-deletion, removal or unregistration); `1` it refused or failed — an unknown
+moderators" below). Exit codes: `0` the command succeeded (an export, a
+deleted-lead team listing, or a confirmed deletion, removal, unregistration or
+distribution); `1` it refused or failed — an unknown
 account (`UNKNOWN_ACCOUNT`, from `export`, `delete` and `unregister`), a
-refusal (`SPONSOR_BLOCKED`, `TEAM_LEAD_BLOCKED` or `ALLOCATION_REFUSED`), an
+refusal (`SPONSOR_BLOCKED`, `TEAM_LEAD_BLOCKED`, `ALLOCATION_REFUSED`,
+`UNKNOWN_TEAM` or `LEAD_NOT_DELETED`), an
 unregistration that left a registration live (`UNREGISTER_INCOMPLETE`), a
 command error reported as `ACCOUNT_COMMAND_FAILED`, or a failure to close the
 database connection (`CLOSE_FAILED`); `2` the arguments violate the grammar;
@@ -636,14 +639,43 @@ answers `DELETED` or `REMOVED` carrying the same plan. If a credit to a team
 commits after its balance was read but before the release's own re-read of the
 blocking check, so that the team still blocks once released, the transaction
 rolls back whole and the command reports `ACCOUNT_COMMAND_FAILED`: rerun it to
-read the new balance. A credit still uncommitted at that re-read lands after the
-erasure, the state of the limitation below. Without `--release-teams` the
-refusal is as before.
+read the new balance. A credit still uncommitted at that re-read lands on the
+team after the erasure, for `distribute-team` below. Without `--release-teams`
+the refusal is as before.
 
-Known limitation (issue 1861): work merged while someone was a member of the
-team, but settled after the lead's erasure, still credits the released team, and
-nobody can distribute it unless the lead signs in again. The fold credits the team the author belonged to
-at the merge, and an identity claim does the same.
+Work merged while someone was a member of a team, but settled after its lead's
+erasure (by the fold, by an identity claim, or by a settlement still uncommitted
+while the release ran), still credits the team: the fold credits the team the
+author belonged to at the merge, and an identity claim does the same. The same
+holds after a lone lead's erasure without `--release-teams`. `distribute-team`, for a team
+whose lead account is deleted, is the operator's route to that balance. With no
+flag it lists, by name, every such team whose balance is positive, with its id,
+name, lead, balance and recipients (`{"teams": [...]}`, exit 0). The recipients
+are every account ever a member of the team, live or deleted (each marked
+`deleted`), the deleted lead included; a share to a deleted account sits on its
+personal balance, like any erased person's credit, and returns with the account
+at a later sign-in. `distribute-team --team <uuid>` takes one `--allocate
+<account-uuid>=<points>` per recipient who receives points: whole,
+non-negative amounts naming recipients of that team, each once, summing
+exactly to the team's balance, or to zero when the balance is zero or negative.
+A zero amount is accepted and writes nothing. The command locks the team row,
+as a lead's distribution on `/team` does, and the lead's account row, so a
+distribution or a sign-in in progress is waited out; it then re-reads the lead's
+deletion and the balance in the same transaction that writes. Without
+`--confirm` the answer is `PLANNED` (exit 3), carrying the team and its
+distributions; with it, `DISTRIBUTED` (exit 0) writes each positive amount as
+a lead's distribution on `/team` does. A team that does not exist is
+`UNKNOWN_TEAM`, a team whose lead account is live is `LEAD_NOT_DELETED`,
+and an allocation that breaks the rules is `ALLOCATION_REFUSED` with reason
+`SUM_MISMATCH`, `DUPLICATE_ACCOUNT` or `NOT_A_MEMBER`, carrying the team as
+read; all exit 1 and write nothing, dry run or confirmed (`INVALID_POINTS`
+also exists, but the command line rejects such an amount first, as above).
+Run it with `--team` and no `--allocate` first: against a positive balance
+the answer is `ALLOCATION_REFUSED` with reason `SUM_MISMATCH`, carrying the balance and recipients the
+allocation is built from. `--allocate` or `--confirm` without `--team`, or a
+`--team` that is not a UUID, is a usage error (exit 2) before any database
+access. It ends no membership and hands over no leadership: the team keeps the
+deleted account as its lead.
 
 Deletion resets a moderator's role to member; an id in
 `OVERFLOW_MODERATOR_GITHUB_USER_IDS` is promoted again at its next sign-in, so
