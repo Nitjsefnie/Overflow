@@ -152,15 +152,16 @@ describe("PostgreSQL account moderation transitions", () => {
       .toMatchObject({ settledSampleSize: null, citedRecords: [cite(sources[source])] });
   });
 
-  it("resolves a cited record against its own kind's tables, not against any table holding the id", async () => {
+  it("resolves a cited record against its own kind's tables whatever its id's case, not against any table holding the id", async () => {
     const moderatorId = await insertUser("MODERATOR");
     const targetId = await insertUser("MEMBER");
     const { pullRequest } = await seedCitableSources(moderatorId);
+    const open = (citedRecords: CitedRecord[]) => new PostgresModerationStore(sql).openCitedAccountAudit({
+      actorId: moderatorId, targetAccountId: targetId, reason: "The cited records support a review.", credential: null, citedRecords,
+    });
 
-    await expect(new PostgresModerationStore(sql).openCitedAccountAudit({
-      actorId: moderatorId, targetAccountId: targetId, reason: "The cited records support a review.", credential: null,
-      citedRecords: [{ kind: "pull_request", id: pullRequest }, { kind: "settlement", id: pullRequest }],
-    })).resolves.toEqual({ kind: "not_found" });
+    await expect(open([{ kind: "pull_request", id: pullRequest }, { kind: "settlement", id: pullRequest }])).resolves.toEqual({ kind: "not_found" });
+    await expect(open([{ kind: "pull_request", id: pullRequest.toUpperCase() }])).resolves.toMatchObject({ kind: "ok" });
   });
 
   it.each((["WARNED", "RECALIBRATING", "BANNED"] as const).flatMap((ownerState) => (
