@@ -151,13 +151,19 @@ export default async function ModerationPage() {
             {audits.map((audit) => (
               <li key={audit.id}>
                 <p>
-                  <strong>{audit.targetLogin}</strong> · reported by {audit.reporterLogin} · {audit.settledSampleSize} settled {plural(audit.settledSampleSize, "pair")}
+                  <strong>{audit.targetLogin}</strong> · reported by {audit.reporterLogin} · {Array.isArray(audit.citedRecords)
+                    ? `${audit.citedRecords.length} cited ${plural(audit.citedRecords.length, "record")}`
+                    : `${audit.settledSampleSize} settled ${plural(audit.settledSampleSize ?? 0, "pair")}`}
                   {audit.repositoryName === null ? " · all repositories" : ` · ${audit.repositoryName}`}
                 </p>
-                <p>Window: {audit.sampleStartedAt ?? "unknown"} to {audit.sampleEndedAt ?? "unknown"}</p>
+                {Array.isArray(audit.citedRecords) ? null : (
+                  <p>Window: {audit.sampleStartedAt ?? "unknown"} to {audit.sampleEndedAt ?? "unknown"}</p>
+                )}
                 <details>
-                  <summary>Reproducible cohort evidence and statistics</summary>
-                  <pre>{JSON.stringify({ definition: audit.cohortDefinition, statistics: audit.cohortStatistics }, null, 2)}</pre>
+                  <summary>{Array.isArray(audit.citedRecords) ? "Cited evidence" : "Reproducible cohort evidence and statistics"}</summary>
+                  <pre>{JSON.stringify(Array.isArray(audit.citedRecords)
+                    ? audit.citedRecords
+                    : { definition: audit.cohortDefinition, statistics: audit.cohortStatistics }, null, 2)}</pre>
                 </details>
                 <ModerationControls auditId={audit.id} targetLogin={audit.targetLogin} />
               </li>

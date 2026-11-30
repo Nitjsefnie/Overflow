@@ -412,6 +412,7 @@ const fixtureAccountAudit: AccountAudit = {
   targetState: "UNDER_AUDIT",
   confirmedPatternCount: 12,
   cohort: fixtureCohortSnapshot,
+  citedRecords: null,
 };
 
 const fixtureCohortPreview: CalibrationCohortPreview = {

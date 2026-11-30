@@ -106,7 +106,7 @@ export type OpenAuditProjection = {
   reporterLogin: string;
   repositoryName: string | null;
   openedAt: string;
-  settledSampleSize: number;
+  settledSampleSize: number | null;
   differenceBetweenMeans: number;
   state?: string;
   priorEnforcementState?: string;
@@ -114,6 +114,7 @@ export type OpenAuditProjection = {
   sampleEndedAt?: string;
   cohortDefinition?: unknown;
   cohortStatistics?: unknown;
+  citedRecords?: unknown;
 };
 
 /**
@@ -226,13 +227,14 @@ type OpenAuditRow = {
   reporter_login: string;
   repository_name: string | null;
   opened_at: string | Date;
-  settled_sample_size: number | string;
+  settled_sample_size: number | string | null;
   cohort_statistics: unknown;
   state?: string;
   prior_enforcement_state?: string;
-  sample_started_at?: string | Date;
-  sample_ended_at?: string | Date;
+  sample_started_at?: string | Date | null;
+  sample_ended_at?: string | Date | null;
   cohort_definition?: unknown;
+  cited_records?: unknown;
 };
 
 type AuditCandidateRow = {
@@ -657,7 +659,8 @@ export async function listOpenAudits(
       calibration_audits.sample_ended_at,
       calibration_audits.settled_sample_size,
       calibration_audits.cohort_definition,
-      calibration_audits.cohort_statistics
+      calibration_audits.cohort_statistics,
+      calibration_audits.cited_records
     from calibration_audits
     join users as targets on targets.id = calibration_audits.account_id
     join users as reporters on reporters.id = calibration_audits.reporter_id
@@ -674,21 +677,22 @@ export async function listOpenAudits(
       reporterLogin: readText(row.reporter_login, "Reporter login"),
       repositoryName: row.repository_name === null ? null : readText(row.repository_name, "Repository name"),
       openedAt: readTimestamp(row.opened_at, "Audit opening time"),
-      settledSampleSize: readNumber(row.settled_sample_size, "Settled sample size"),
+      settledSampleSize: row.settled_sample_size === null ? null : readNumber(row.settled_sample_size, "Settled sample size"),
       differenceBetweenMeans: readDifferenceBetweenMeans(row.cohort_statistics),
     };
     if (row.state !== undefined) projection.state = readText(row.state, "Audit state");
     if (row.prior_enforcement_state !== undefined) {
       projection.priorEnforcementState = readText(row.prior_enforcement_state, "Prior enforcement state");
     }
-    if (row.sample_started_at !== undefined) {
+    if (row.sample_started_at !== undefined && row.sample_started_at !== null) {
       projection.sampleStartedAt = readTimestamp(row.sample_started_at, "Sample start");
     }
-    if (row.sample_ended_at !== undefined) {
+    if (row.sample_ended_at !== undefined && row.sample_ended_at !== null) {
       projection.sampleEndedAt = readTimestamp(row.sample_ended_at, "Sample end");
     }
     if (row.cohort_definition !== undefined) projection.cohortDefinition = row.cohort_definition;
     if (row.cohort_statistics !== undefined) projection.cohortStatistics = row.cohort_statistics;
+    if (row.cited_records !== undefined && row.cited_records !== null) projection.citedRecords = row.cited_records;
     return projection;
   });
 }

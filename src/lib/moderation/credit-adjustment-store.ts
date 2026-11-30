@@ -127,7 +127,7 @@ export class PostgresRecalibrationCreditStore implements RecalibrationCreditStor
     const [audit] = await this.sql<SubstantiatedAuditRow[]>`
       select id, account_id, repository_id, decided_at, cohort_definition, cohort_statistics
       from calibration_audits
-      where account_id = ${targetAccountId} and state = ${"SUBSTANTIATED"}
+      where account_id = ${targetAccountId} and state = ${"SUBSTANTIATED"} and cited_records is null
       order by decided_at desc nulls last, id desc
       limit 1
     `;
@@ -207,7 +207,7 @@ export class PostgresRecalibrationCreditStore implements RecalibrationCreditStor
       const [audit] = await transaction<SubstantiatedAuditRow[]>`
         select id, account_id, repository_id, decided_at, cohort_definition, cohort_statistics
         from calibration_audits
-        where account_id = ${target.id} and state = ${"SUBSTANTIATED"}
+        where account_id = ${target.id} and state = ${"SUBSTANTIATED"} and cited_records is null
         order by decided_at desc nulls last, id desc
         limit 1
         for update

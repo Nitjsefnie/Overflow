@@ -1787,6 +1787,7 @@ function unreachableCohortStore() {
   const store: ModerationStore = {
     loadCalibrationCohort,
     openAccountAudit: unreachable("openAccountAudit"),
+    openCitedAccountAudit: unreachable("openCitedAccountAudit"),
     dismissAccountAudit: unreachable("dismissAccountAudit"),
     substantiateAccountAudit: unreachable("substantiateAccountAudit"),
     closeRecalibration: unreachable("closeRecalibration"),
@@ -1866,6 +1867,7 @@ function auditFixture(overrides: Partial<AccountAudit> = {}): AccountAudit {
         differenceBetweenMeans: null,
       },
     },
+    citedRecords: null,
     ...overrides,
   };
 }

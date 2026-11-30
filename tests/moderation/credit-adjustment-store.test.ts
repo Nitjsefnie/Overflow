@@ -66,6 +66,13 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     await expect(store.loadRecalibrationPreview(targetId)).resolves.toEqual({ kind: "not_found" });
     await expect(store.loadRecalibrationPreview(randomUUID())).resolves.toEqual({ kind: "not_found" });
     await expect(store.listCreditAdjustments(targetId)).resolves.toEqual([]);
+    // An audit substantiated on cited records carries no cohort to compute a figure from.
+    const cited = await seedActionableCohort();
+    await substantiateCitedAudit(cited);
+    await expect(store.loadRecalibrationPreview(cited.targetId)).resolves.toEqual({ kind: "not_found" });
+    await expect(store.applyRecalibrationCreditAdjustment({
+      actorId: cited.moderatorId, targetAccountId: cited.targetId, reason: "No cohort stands behind it.", credential: null,
+    })).resolves.toEqual({ kind: "not_found" });
   });
 
   it("previews the stored-snapshot figure with per-creditor lines from resolved pairs", async () => {
@@ -663,6 +670,8 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     });
     const newerAuditId = await openSubstantiatedAudit(newerCohort);
     expect(newerAuditId).not.toBe(olderAuditId);
+    // A later cited substantiation leaves the figure on the newest calibration audit.
+    await substantiateCitedAudit(newerCohort);
 
     const preview = await store.loadRecalibrationPreview(targetId);
     expect(preview.kind).toBe("ok");
@@ -903,6 +912,16 @@ async function openSubstantiatedAudit(fixture: CohortFixture): Promise<string> {
     throw new Error("Expected the audit to substantiate.");
   }
   return opened.value.id;
+}
+
+async function substantiateCitedAudit(fixture: CohortFixture): Promise<void> {
+  const store = new PostgresModerationStore(sql);
+  const opened = await store.openCitedAccountAudit({ actorId: fixture.moderatorId, targetAccountId: fixture.targetId, reason: "Cited evidence.",
+    citedRecords: [{ kind: "settlement", id: fixture.outsiderPairs[0]!.settlementId }], credential: null });
+  expect(opened.kind).toBe("ok");
+  await expect(store.substantiateAccountAudit({
+    actorId: fixture.moderatorId, auditId: opened.kind === "ok" ? opened.value.id : "", reason: "Confirmed.", credential: null,
+  })).resolves.toMatchObject({ kind: "ok" });
 }
 
 /**
