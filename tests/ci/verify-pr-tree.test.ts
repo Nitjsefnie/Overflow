@@ -6,12 +6,14 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { renderExpressions } from "../support/github-expression";
+import { checkoutPinnedAction, runCompositeAction } from "../support/pinned-action";
 import { commitFiles, git, hasCommit, scratchGitEnv } from "../support/scratch-git";
 import { createOwnedTempDirectoryRegistry } from "../support/owned-temp-directory";
 
 const tempDirectories = createOwnedTempDirectoryRegistry([join(tmpdir(), "verify-pr-tree-")]);
 
-type Step = { name?: string; id?: string; run?: string; env?: Record<string, string> };
+type Step = { name?: string; id?: string; run?: string; uses?: string; with?: Record<string, string>; env?: Record<string, string> };
 
 const ZIZMOR_PIN_STEP_NAME = "Verify the zizmor pin's hashes match its version";
 
@@ -25,6 +27,7 @@ function assertNotZizmorPinStep(step: Step): void {
 let steps: Step[] = [];
 let root = "";
 let counter = 0;
+let commitScopesAction = "";
 
 beforeAll(async () => {
 
@@ -33,6 +36,9 @@ beforeAll(async () => {
   };
   steps = workflow.jobs.verify.steps;
   root = await tempDirectories.createAsync(join(tmpdir(), "verify-pr-tree-"));
+  commitScopesAction = join(root, "commit-scopes-action");
+  await mkdir(commitScopesAction);
+  checkoutPinnedAction(commitScopesStep().uses!, commitScopesAction);
 });
 
 afterAll(async () => {
@@ -45,7 +51,26 @@ function stepRunning(needle: string): Step {
   return matching[0]!;
 }
 
-const GATE_SCRIPTS = ["scripts/check-migration-edits.ts", "scripts/commit_scopes.py"];
+function commitScopesStep(): Step {
+  const matching = steps.filter((step) => step.uses?.startsWith("Nitjsefnie-Actions/commit-scopes@"));
+  expect(matching.map((step) => step.name), "exactly one verify step uses Nitjsefnie-Actions/commit-scopes").toHaveLength(1);
+  return matching[0]!;
+}
+
+/** Runs the pinned commit-scopes action with the step's `with:`, its expressions resolved from the pr-tree outputs. */
+async function runCommitScopes(fx: Fixture, outputs: Record<string, string>): Promise<StepResult> {
+  counter += 1;
+  const context = { steps: { "pr-tree": { outputs } }, github: { event: { repository: { default_branch: "main" } } } };
+  const inputs = Object.fromEntries(
+    Object.entries(commitScopesStep().with ?? {}).map(([name, value]) => [name, renderExpressions(String(value), context)]),
+  );
+  const result = await runCompositeAction(commitScopesAction, inputs, {
+    context, cwd: fx.workspace, env: { GITHUB_WORKSPACE: fx.workspace }, scratch: join(root, `action-${counter}`),
+  });
+  return { ...result, output: "" };
+}
+
+const GATE_SCRIPTS = ["scripts/check-migration-edits.ts"];
 
 const NEUTERED = "process.exit(0);\n";
 
@@ -577,14 +602,14 @@ describe("a pull request that replaces the gate script guarding what it changed"
     expect(result.stdout).toContain("db/migrations is append-only");
   });
 
-  it("is still refused by the commit scope rule", async () => {
+  it("is still refused by the commit scope rule, because the pinned action runs", async () => {
     const fx = await fixture(
-      { "scripts/commit_scopes.py": "import sys\nsys.exit(0)\n" },
+      { "scripts/ci/commit_scopes.py": "import sys\nsys.exit(0)\n" },
       "fix(lint): neuter the scope check",
     );
     const { outputs } = await materialise(fx);
 
-    const result = await runStep(stepRunning("/scripts/commit_scopes.py"), fx, {}, outputs);
+    const result = await runCommitScopes(fx, outputs);
     expect(result.status, result.stderr).toBe(1);
     expect(result.stdout).toContain("scope `lint` is the name of a workflow");
   });
@@ -605,11 +630,13 @@ describe("a pull request that replaces the gate script guarding what it changed"
     for (const needle of [
       "git grep -nI",
       "/scripts/check-migration-edits.ts",
-      "/scripts/commit_scopes.py",
     ]) {
       const result = await runStep(stepRunning(needle), fx, {}, outputs);
       expect(result.status, `${needle}: ${result.stdout}${result.stderr}`).toBe(0);
     }
+    const scopes = await runCommitScopes(fx, outputs);
+    expect(scopes.status, `commit scopes: ${scopes.stdout}${scopes.stderr}`).toBe(0);
+    expect(scopes.stdout, "the merge tree's range lists the head, where the base checkout's is empty").toContain(fx.head);
   });
 });
 

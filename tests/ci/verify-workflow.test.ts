@@ -1,8 +1,12 @@
+import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { parse } from "yaml";
+import { createOwnedTempDirectoryRegistry } from "../support/owned-temp-directory";
+import { checkoutPinnedAction } from "../support/pinned-action";
 
 /**
  * The parsed shape of a verify-job step this suite reads. Steps this suite does
@@ -14,6 +18,7 @@ import { parse } from "yaml";
  */
 type WorkflowStep = {
   name?: string;
+  id?: string;
   run?: string;
   uses?: string;
   with?: Record<string, unknown>;
@@ -709,10 +714,11 @@ describe("the verify workflows' untrusted-code boundary", () => {
 /** Both gates run in the existing required verify context. */
 describe("the verify workflow's conflict-marker and commit-scope gates", () => {
   // The marker gate lives in BOTH files — over the pull request's tree in one
-  // and the checked-out commit in the other — but the commit-scope gate judges
-  // only the pull request's merge tree, so it is asserted here against
-  // ci-pr.yml alone. Reading ci.yml for it finds none, and every assertion
-  // below would be a vacuous "the step I could not find is absent".
+  // and the checked-out commit in the other — but the commit-scope gate, the
+  // Nitjsefnie-Actions/commit-scopes step, judges only the pull request's
+  // merge tree, so it is asserted here against ci-pr.yml alone. Reading ci.yml
+  // for it finds none, and every assertion below would be a vacuous "the step
+  // I could not find is absent".
   let steps: WorkflowStep[] = [];
   let pushSteps: WorkflowStep[] = [];
   const markerName = "Check no tracked file carries a merge-conflict marker";
@@ -791,19 +797,73 @@ describe("the verify workflow's conflict-marker and commit-scope gates", () => {
     expect(freshnessIndex).toBe(steps.length - 1);
   });
 
-  it("runs the Python gate with no event gate, its file's trigger set being the gate", () => {
+  it("runs the commit-scopes action with no event gate, its file's trigger set being the gate", () => {
     const step = steps.find((step) => step.name === scopeName);
     expect(step).toBeDefined();
-    expect(
-      step?.run,
-      "the base checkout's copy judges the merge tree's outgoing range",
-    ).toBe('python3 "${GITHUB_WORKSPACE}/scripts/commit_scopes.py" --root "${OVERFLOW_PR_TREE:?}"');
-    expect(step?.env).toEqual({ OVERFLOW_PR_TREE: "${{ steps.pr-tree.outputs.path }}" });
+    expect(step?.uses?.startsWith("Nitjsefnie-Actions/commit-scopes@")).toBe(true);
+    expect(Object.keys(step?.with ?? {}), "root is the only input").toEqual(["root"]);
     expect(
       step?.if,
       "the step skips only API-proven superseded cancellations",
     ).toBe("${{ steps.pr.outputs.superseded != 'true' }}");
     expect(Boolean(step?.["continue-on-error"])).toBe(false);
+  });
+
+  it("judges the materialised merge tree: root is an output the materialise step writes before the gate runs", () => {
+    // An empty or unwired root judges the base checkout, whose outgoing range is empty and passes.
+    const scopeIndex = steps.findIndex((step) => step.name === scopeName);
+    const wired = /^\$\{\{ steps\.([\w-]+)\.outputs\.([\w-]+) \}\}$/.exec(String(steps[scopeIndex]?.with?.root ?? ""));
+    expect(wired, "root is one step output").not.toBeNull();
+    const [, id, output] = wired!;
+    const sourceIndex = steps.findIndex((step) => step.id === id);
+    expect(sourceIndex, `a step with id ${id} exists`).toBeGreaterThan(-1);
+    expect(sourceIndex).toBeLessThan(scopeIndex);
+    const source = steps[sourceIndex]!.run ?? "";
+    const tree = /git worktree add --detach "\$\{(\w+)\}"/.exec(source);
+    expect(tree, "the step builds the merge tree as a worktree").not.toBeNull();
+    expect(source, `the step writes the worktree's path as its ${output} output`).toContain(`echo "${output}=\${${tree![1]}}"`);
+  });
+});
+
+/** A workflow added or renamed without this list failing would leave its name's scope rule unreviewed. */
+describe("the workflow names the commit-scope gate derives", () => {
+  const tempDirectories = createOwnedTempDirectoryRegistry([join(tmpdir(), "verify-workflow-commit-scopes-")]);
+  let action = "";
+
+  beforeAll(async () => {
+    const workflow = parse(await readFile(resolve(".github/workflows/ci-pr.yml"), "utf8")) as {
+      jobs?: { verify?: { steps?: WorkflowStep[] } };
+    };
+    const uses = (workflow.jobs?.verify?.steps ?? []).flatMap((step) =>
+      step.uses?.startsWith("Nitjsefnie-Actions/commit-scopes@") ? [step.uses] : []);
+    expect(uses).toHaveLength(1);
+    action = await tempDirectories.createAsync(join(tmpdir(), "verify-workflow-commit-scopes-"));
+    checkoutPinnedAction(uses[0]!, action);
+  });
+
+  afterAll(async () => {
+    await tempDirectories.disposeAsync(action);
+  });
+
+  it("reads every real workflow at HEAD with the pinned action and derives the complete name set", () => {
+    const result = spawnSync("python3", ["-c", [
+      "import importlib.util, json, pathlib, sys",
+      "spec = importlib.util.spec_from_file_location('commit_scopes', sys.argv[1])",
+      "gate = importlib.util.module_from_spec(spec)",
+      "spec.loader.exec_module(gate)",
+      "print(json.dumps(sorted(gate.workflow_name_set(pathlib.Path(sys.argv[2])))))",
+    ].join("\n"), join(action, "scripts/ci/commit_scopes.py"), resolve(".")], { encoding: "utf8" });
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual([
+      "Actions event policy",
+      "actionlint", "advisory tracking",
+      "ci", "ci pull request",
+      "claim", "code scanning", "comment share",
+      "dependency audit",
+      "ledger relay", "pin test screen", "pr gate", "pr gates", "pr suite",
+      "ratchet guard", "scorecard",
+      "secret scan", "size baseline",
+    ]);
   });
 });
 
