@@ -14,6 +14,7 @@ import {
 } from "@/app/api/moderation/route";
 import { createModerationAuditPatchHandler } from "@/app/api/moderation/[id]/route";
 import { createModerationReversalPatchHandler } from "@/app/api/moderation/reversal/route";
+import { createModerationOwnerSanctionPatchHandler } from "@/app/api/moderation/owner-sanction/route";
 import { createModerationAdjustmentPostHandler } from "@/app/api/moderation/recalibration/adjustment/route";
 import { createModerationReversalPostHandler } from "@/app/api/moderation/adjustments/reversal/route";
 import { createRederivationPostHandler } from "@/app/api/moderation/rederivation/route";
@@ -163,6 +164,17 @@ const routeCases: RouteCase[] = [
     failure: new ModerationServiceError("CONFLICT", "Not banned."),
     subject: { targetAccountId },
     handler: createModerationReversalPatchHandler,
+  },
+  {
+    action: "owner-sanction.apply",
+    method: "PATCH",
+    path: "/api/moderation/owner-sanction",
+    body: { memberAccountId: targetAccountId, ownerSanctionEventId: auditId, reason: "The member acts for its banned owner." },
+    serviceMethod: "applyOwnerSanction",
+    result: { memberAccountId: targetAccountId, ownerAccountId: moderatorId, ownerSanctionEventId: auditId, targetState: "BANNED" },
+    failure: new ModerationServiceError("CONFLICT", "Not a raise."),
+    subject: { memberAccountId: targetAccountId, ownerSanctionEventId: auditId },
+    handler: createModerationOwnerSanctionPatchHandler,
   },
   {
     action: "credit-adjustment.create",

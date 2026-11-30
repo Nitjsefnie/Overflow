@@ -61,6 +61,7 @@ export type ModerationRouteService = Pick<
   | "substantiateAccountAudit"
   | "closeRecalibration"
   | "reverseBan"
+  | "applyOwnerSanction"
 >;
 
 export type ModerationRouteDependencies = {

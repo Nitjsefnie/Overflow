@@ -36,7 +36,8 @@ the security reason and the change.
   `GET /api/moderation/audits` such an audit's `settledSampleSize` is `null`,
   it carries no `sampleStartedAt` or `sampleEndedAt`, its
   `differenceBetweenMeans` is `0` because no cohort was compared, and it adds
-  `citedRecords`.
+  `citedRecords`. Adds `PATCH /api/moderation/owner-sanction`, which sets a
+  team member to its owner's substantiated sanction.
 - 2.1.0: `POST /api/account/export` adds `teamsLed` (the team the account
   leads), `teamMemberships` (the account's team membership history) and
   `teamDistributions` (the team points distributed to the account). Each
@@ -864,6 +865,7 @@ moderation body, and a query parameter named more than once is refused.
 | `PATCH /api/moderation/<id>` | `{ "action": "dismiss" \| "substantiate", "reason": <nonblank, ≤2000 characters> }`. | `200` `{ "audit": <the decided audit> }`. |
 | `PATCH /api/moderation` | `{ "targetAccountId": <uuid>, "plan": <nonblank, ≤2000 characters> }`. | `200` `{ "recalibration": <the closed recalibration> }`. |
 | `PATCH /api/moderation/reversal` | `{ "targetAccountId": <uuid>, "reason": <nonblank, ≤2000 characters> }`. | `200` `{ "reversal": <the reversed ban> }` — the account returns to ACTIVE and exactly the repositories the sanction flagged are reactivated with their flag cleared; the confirmed-pattern count is untouched, so a later substantiated audit re-bans on its own figures. |
+| `PATCH /api/moderation/owner-sanction` | `{ "memberAccountId": <uuid>, "ownerSanctionEventId": <uuid>, "reason": <nonblank, ≤2000 characters> }`. The event must be a WARNED, RECALIBRATING or BANNED event on one of the owner's substantiated audits, naming the owner's current state; the member must hold an open membership of the team the owner leads, and the owner's state must rank above the member's (ACTIVE and UNDER_AUDIT lowest, then WARNED, RECALIBRATING, BANNED). Otherwise `409` `CONFLICT`; an unknown event or member is `404` `NOT_FOUND`. | `200` `{ "sanction": <the member's move> }` — the member takes the owner's state as one moderation event citing the owner's event, its own confirmed-pattern count untouched; RECALIBRATING and BANNED take down the repositories it sponsors, as substantiation does, and WARNED takes down none. Nothing propagates without this request. |
 | `POST /api/moderation/recalibration/adjustment` | `{ "targetAccountId": <uuid>, "reason": <trimmed, may be blank, ≤2000 characters> }`. | `201` `{ "adjustment": <the applied credit adjustment> }` — the compensating adjustment the latest substantiated audit's snapshot supports. |
 | `POST /api/moderation/adjustments/reversal` | `{ "adjustmentId": <uuid>, "reason": <nonblank, ≤2000 characters> }`. | `201` `{ "reversal": <the mirroring adjustment> }` — negative lines and its own moderation event; the original adjustment row is untouched. |
 | `POST /api/moderation/rederivation` | `{ "repositoryId": <uuid> }`. | `200` `{ "request": <the queued re-derivation request> }`. |
@@ -871,8 +873,9 @@ moderation body, and a query parameter named more than once is refused.
 | `POST /api/moderation/contests` | `{ "requestId": <uuid>, "decision": "GRANTED" \| "DENIED", "reason": <nonblank, ≤2000 characters> }`. | `200` `{ "request": <the decided contest request>, "sanctionLifted": <boolean>, "sanctionAlreadyGone": <boolean> }`. The deciding-moderator rule is enforced server-side: where the deciding moderator imposed the sanction and another live moderator exists, `403` `FORBIDDEN` carries the rule in the message; a sole-moderator decision is recorded on the request's `decidedBySoleModerator`. A granted contest lifts the contested sanction in the decision's transaction — `sanctionLifted` says so; where the sanction had already gone, the grant is recorded without a lift and `sanctionAlreadyGone` says so, with the journal line `sanction.contest.decide.already_gone` recording the same distinction. A denial moves nothing. |
 
 Body limits: `32 KiB` on every moderation route except
-`PATCH /api/moderation/<id>` and `PATCH /api/moderation/reversal`, whose
-single-reason bodies are read under `8 KiB`.
+`PATCH /api/moderation/<id>`, `PATCH /api/moderation/reversal` and
+`PATCH /api/moderation/owner-sanction`, whose single-reason bodies are read
+under `8 KiB`.
 The moderator role POST uses the `32 KiB` limit and the shared moderator
 credential guard above: a live moderator session or its Overflow API token is
 required. Its two body fields are required and extra fields are rejected.
