@@ -174,6 +174,10 @@ export async function runAccountCli(
           return 3;
         case "UNREGISTERED":
           return 0;
+        default: {
+          const unreachable: never = outcome;
+          return unreachable;
+        }
       }
     }
     const outcome = await deleteAccount(sql, parsed.githubUserId, { confirm: parsed.confirm });
