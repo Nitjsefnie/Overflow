@@ -104,11 +104,7 @@ const auditOpenArguments = {
 
 // The minimal audit the service stub resolves to; the wrapped route wraps it
 // in `{ audit }` verbatim, so the text assertion below pins the whole body.
-const openedAudit = {
-  id: "00000000-0000-4000-8000-00000000000b",
-  targetAccountId,
-  state: "OPEN",
-};
+const openedAudit = { id: "00000000-0000-4000-8000-00000000000b", targetAccountId, state: "OPEN" };
 
 /**
  * The full composition against one real wrapped route: the endpoint's
@@ -146,9 +142,7 @@ function auditOpenComposition(
 
 describe("POST /api/mcp", () => {
   it("surfaces the member gate's 401 refusal as HTTP before any JSON-RPC work", async () => {
-    const dependencies = endpointDependencies({
-      getSession: vi.fn().mockResolvedValue(null),
-    });
+    const dependencies = endpointDependencies({ getSession: vi.fn().mockResolvedValue(null) });
 
     const response = await createMcpPostHandler(dependencies)(mcpRequest(rpc(1, "ping")));
 
@@ -177,9 +171,7 @@ describe("POST /api/mcp", () => {
   it("answers initialize with the pinned protocol version and server info", async () => {
     const dependencies = endpointDependencies();
 
-    const response = await createMcpPostHandler(dependencies)(
-      mcpRequest(rpc(1, "initialize")),
-    );
+    const response = await createMcpPostHandler(dependencies)(mcpRequest(rpc(1, "initialize")));
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -199,34 +191,24 @@ describe("POST /api/mcp", () => {
   it("answers tools/list with the twelve pinned tools and their schemas", async () => {
     const dependencies = endpointDependencies();
 
-    const response = await createMcpPostHandler(dependencies)(
-      mcpRequest(rpc(7, "tools/list")),
-    );
+    const response = await createMcpPostHandler(dependencies)(mcpRequest(rpc(7, "tools/list")));
     const body = await response.json();
 
     expect(response.status).toBe(200);
     expect(body.result.tools).toHaveLength(12);
-    expect(body.result.tools.map((tool: { name: string }) => tool.name)).toEqual([
-      ...TOOL_NAMES,
-    ]);
+    expect(body.result.tools.map((tool: { name: string }) => tool.name)).toEqual([...TOOL_NAMES]);
     for (const tool of body.result.tools) {
       expect(typeof tool.description).toBe("string");
       expect(tool.inputSchema).toBeTypeOf("object");
     }
     for (const name of ["unwritable_closures", "correction_list"]) {
       const tool = body.result.tools.find((candidate: { name: string }) => candidate.name === name);
-      expect(tool.inputSchema).toMatchObject({
-        type: "object",
-        properties: {},
-        additionalProperties: false,
-      });
+      expect(tool.inputSchema).toMatchObject({ type: "object", properties: {}, additionalProperties: false });
     }
   });
 
   it("answers tools/call by forwarding the arguments through the real registry to a stubbed backend", async () => {
-    const envelope = {
-      error: { code: "UPSTREAM_FAILURE", message: "Unable to load the moderation queue." },
-    };
+    const envelope = { error: { code: "UPSTREAM_FAILURE", message: "Unable to load the moderation queue." } };
     const moderationQueue = vi.fn(async () => Response.json(envelope, { status: 502 }));
     const dependencies = endpointDependencies({
       findAccountByTokenHash: vi.fn().mockResolvedValue({ id: memberId }),

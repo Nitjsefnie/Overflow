@@ -41,11 +41,7 @@ function drainToExhaustion(
 
 describe("createTokenBucket", () => {
   it("admits a burst up to capacity and declines the next admit in the same instant", () => {
-    const bucket = createTokenBucket({
-      capacity: 60,
-      refillPerMinute: 60,
-      nowMs: clockFrozenAt(1_000_000),
-    });
+    const bucket = createTokenBucket({ capacity: 60, refillPerMinute: 60, nowMs: clockFrozenAt(1_000_000) });
 
     const burst: boolean[] = [];
     for (let i = 0; i < 60; i += 1) burst.push(bucket.admit(1_000_000));
@@ -54,11 +50,7 @@ describe("createTokenBucket", () => {
   });
 
   it("grants exactly capacity tokens even after a long idle gap", () => {
-    const bucket = createTokenBucket({
-      capacity: 60,
-      refillPerMinute: 60,
-      nowMs: clockFrozenAt(1_000_000),
-    });
+    const bucket = createTokenBucket({ capacity: 60, refillPerMinute: 60, nowMs: clockFrozenAt(1_000_000) });
 
     // Nine hours pass before the first delivery: 540 tokens would accrue if
     // the bucket could hold more than capacity.
@@ -66,11 +58,7 @@ describe("createTokenBucket", () => {
   });
 
   it("refills tokens over elapsed time at refillPerMinute per minute", () => {
-    const bucket = createTokenBucket({
-      capacity: 3,
-      refillPerMinute: 60,
-      nowMs: clockFrozenAt(0),
-    });
+    const bucket = createTokenBucket({ capacity: 3, refillPerMinute: 60, nowMs: clockFrozenAt(0) });
 
     expect(drainToExhaustion(bucket, 0)).toBe(3);
     // One second later exactly one token has accrued: the next delivery is
@@ -84,11 +72,7 @@ describe("createTokenBucket", () => {
   });
 
   it("caps the refill at capacity — idle time never overfills", () => {
-    const bucket = createTokenBucket({
-      capacity: 3,
-      refillPerMinute: 60,
-      nowMs: clockFrozenAt(0),
-    });
+    const bucket = createTokenBucket({ capacity: 3, refillPerMinute: 60, nowMs: clockFrozenAt(0) });
 
     expect(drainToExhaustion(bucket, 0)).toBe(3);
     // Twenty minutes of idle would refill 20 tokens without the cap; the
@@ -98,11 +82,7 @@ describe("createTokenBucket", () => {
 
   it("reads the injected clock when admit is called without a timestamp", () => {
     const clock = controllableClock(0);
-    const bucket = createTokenBucket({
-      capacity: 2,
-      refillPerMinute: 60,
-      nowMs: clock.read,
-    });
+    const bucket = createTokenBucket({ capacity: 2, refillPerMinute: 60, nowMs: clock.read });
 
     expect(bucket.admit()).toBe(true);
     expect(bucket.admit()).toBe(true);
@@ -113,11 +93,7 @@ describe("createTokenBucket", () => {
   });
 
   it("lets an explicit admit(nowMs) win over the injected clock", () => {
-    const bucket = createTokenBucket({
-      capacity: 2,
-      refillPerMinute: 60,
-      nowMs: clockFrozenAt(0),
-    });
+    const bucket = createTokenBucket({ capacity: 2, refillPerMinute: 60, nowMs: clockFrozenAt(0) });
 
     expect(bucket.admit(500)).toBe(true);
     expect(bucket.admit(500)).toBe(true);
@@ -129,11 +105,7 @@ describe("createTokenBucket", () => {
   });
 
   it("grants nothing across a backwards step in time and stays consistent", () => {
-    const bucket = createTokenBucket({
-      capacity: 2,
-      refillPerMinute: 60,
-      nowMs: clockFrozenAt(0),
-    });
+    const bucket = createTokenBucket({ capacity: 2, refillPerMinute: 60, nowMs: clockFrozenAt(0) });
 
     expect(bucket.admit(1000)).toBe(true);
     expect(bucket.admit(1000)).toBe(true);
@@ -207,9 +179,7 @@ describe("createRateLimiter", () => {
     ).toMatchObject({ allowed: true, retryAfterSeconds: 0 });
     // A slower class shows the math is not hardwired to 1 s: 30/min = one
     // token per 2 s, so an empty bucket reports 2.
-    expect(limiter.admit("slow", { capacity: 1, refillPerMinute: 30, nowMs: 0 }).allowed).toBe(
-      true,
-    );
+    expect(limiter.admit("slow", { capacity: 1, refillPerMinute: 30, nowMs: 0 }).allowed).toBe(true);
     expect(limiter.admit("slow", { capacity: 1, refillPerMinute: 30, nowMs: 0 })).toMatchObject({
       allowed: false,
       retryAfterSeconds: 2,
@@ -259,22 +229,12 @@ describe("createRateLimiter", () => {
     // No pre-registration: the first admit for a key is served from a full
     // bucket sized by the parameters carried on that very call.
     expect(limiter.admit("one", { capacity: 1, refillPerMinute: 60, nowMs: 0 }).allowed).toBe(true);
-    expect(limiter.admit("one", { capacity: 1, refillPerMinute: 60, nowMs: 0 }).allowed).toBe(
-      false,
-    );
+    expect(limiter.admit("one", { capacity: 1, refillPerMinute: 60, nowMs: 0 }).allowed).toBe(false);
     // A different key can carry a different class at the same instant.
-    expect(limiter.admit("three", { capacity: 3, refillPerMinute: 60, nowMs: 0 }).allowed).toBe(
-      true,
-    );
-    expect(limiter.admit("three", { capacity: 3, refillPerMinute: 60, nowMs: 0 }).allowed).toBe(
-      true,
-    );
-    expect(limiter.admit("three", { capacity: 3, refillPerMinute: 60, nowMs: 0 }).allowed).toBe(
-      true,
-    );
-    expect(limiter.admit("three", { capacity: 3, refillPerMinute: 60, nowMs: 0 }).allowed).toBe(
-      false,
-    );
+    expect(limiter.admit("three", { capacity: 3, refillPerMinute: 60, nowMs: 0 }).allowed).toBe(true);
+    expect(limiter.admit("three", { capacity: 3, refillPerMinute: 60, nowMs: 0 }).allowed).toBe(true);
+    expect(limiter.admit("three", { capacity: 3, refillPerMinute: 60, nowMs: 0 }).allowed).toBe(true);
+    expect(limiter.admit("three", { capacity: 3, refillPerMinute: 60, nowMs: 0 }).allowed).toBe(false);
   });
 
   it("fixes a key's bucket parameters at first sight — later calls reuse the existing bucket", () => {
@@ -327,9 +287,7 @@ describe("createReceiverRateLimiter", () => {
     // Exactly one line for the whole burst: the first decline's, not one per
     // declined request. The count is the running total at the
     // burst's start, so successive bursts' lines keep growing.
-    expect(lines).toEqual([[
-      "Webhook rate limit engaged for the gitlab receiver (declines so far: 1).",
-    ]]);
+    expect(lines).toEqual([["Webhook rate limit engaged for the gitlab receiver (declines so far: 1)."]]);
   });
 
   it("keeps counting declines across bursts and logs each new burst's start with the updated count", () => {
@@ -349,9 +307,7 @@ describe("createReceiverRateLimiter", () => {
     expect(gate.admit()).toBe(true);  // recovery: the burst is over
     expect(gate.admit()).toBe(false); // burst 2 starts: declines = 2
 
-    expect(lines).toEqual([[
-      "Webhook rate limit engaged for the github receiver (declines so far: 1).",
-    ], [
+    expect(lines).toEqual([["Webhook rate limit engaged for the github receiver (declines so far: 1)."], [
       "Webhook rate limit engaged for the github receiver (declines so far: 3).",
     ]]);
   });
