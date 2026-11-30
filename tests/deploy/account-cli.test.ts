@@ -22,7 +22,8 @@ const operating = readFileSync(new URL("../../OPERATING.md", import.meta.url), "
 
 const usageLine = "Usage: account.ts export --github-user-id <id> | delete --github-user-id <id> [--confirm]"
   + " | export-forge --provider github|gitlab --forge-id <id> [--instance-url <https-origin>] [--login <login>]"
-  + " | remove-forge --provider github|gitlab --forge-id <id> [--instance-url <https-origin>] [--login <login>] [--confirm]";
+  + " | remove-forge --provider github|gitlab --forge-id <id> [--instance-url <https-origin>] [--login <login>] [--confirm]"
+  + " | unregister --github-user-id <id> [--confirm]";
 
 /**
  * An sql client that fails the case the moment anything reaches for the
@@ -107,6 +108,13 @@ describe("account CLI grammar", () => {
     { args: ["export-forge", "--provider", "gitlab", "--instance-url", "http://gitlab.example", "--forge-id", "1"] },
     { args: ["export-forge", "--provider", "github", "--instance-url", "https://other.example", "--forge-id", "1"] },
     { args: ["export-forge", "--provider", "gitlab", "--instance-url", "https://gitlab.example", "--instance-url", "https://other.example", "--forge-id", "1"] },
+    { args: ["unregister"] },
+    { args: ["unregister", "--github-user-id", "1", "extra"] },
+    { args: ["unregister", "--github-user-id", "1", "--confirm", "--confirm"] },
+    { args: ["unregister", "--github-user-id", "1", "--provider", "github"] },
+    { args: ["unregister", "--github-user-id", "1", "--forge-id", "1"] },
+    { args: ["unregister", "--github-user-id", "1", "--login", "a"] },
+    { args: ["unregister", "--github-user-id", "1", "--instance-url", "https://gitlab.example"] },
   ])("rejects $args before touching the database", async ({ args }) => {
     const { lines, dependencies } = fixture(refusingSql);
     expect(await runAccountCli(args, dependencies)).toBe(2);
@@ -146,6 +154,7 @@ describe("account CLI grammar", () => {
     { command: "delete", arguments: ["delete", "--github-user-id", "1", "--confirm"] },
     { command: "export-forge", arguments: ["export-forge", "--provider", "github", "--forge-id", "1"] },
     { command: "remove-forge", arguments: ["remove-forge", "--provider", "gitlab", "--instance-url", "https://gitlab.example", "--forge-id", "1", "--confirm"] },
+    { command: "unregister", arguments: ["unregister", "--github-user-id", "1", "--confirm"] },
   ])("sanitizes a failing $command instead of printing the connection string", async ({ arguments: argumentsList }) => {
     const { lines, dependencies } = fixture(leakingSql());
     expect(await runAccountCli(argumentsList, dependencies)).toBe(1);
@@ -263,6 +272,16 @@ describe("account CLI with PostgreSQL", () => {
     return row!;
   }
 
+  async function seedRegistration(sponsorId: string, ownerName: string) {
+    await sql`
+      insert into registered_repositories
+        (github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id,
+         difficulty_scheme, reconciliation_not_before)
+      values (${nextGithubUserId() + 10_000}, ${ownerName}, ${sponsorId}, 'PUBLIC',
+        ${nextGithubUserId() + 10_000}, ${sql.json(validDifficultyScheme())}, now() + interval '1 day')
+    `;
+  }
+
   beforeAll(async () => {
     started = await startPostgresContainer({ database: "account_cli_test", user: "account_cli_test", password: "account_cli_test" });
     process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
@@ -315,13 +334,7 @@ describe("account CLI with PostgreSQL", () => {
     const [account] = await sql<{ id: string }[]>`select id from users where github_user_id = ${githubUserId}`;
     let blocker: Record<string, unknown>;
     if (kind === "SPONSOR_BLOCKED") {
-      await sql`
-        insert into registered_repositories
-          (github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id,
-           difficulty_scheme, reconciliation_not_before)
-        values (${nextGithubUserId() + 10_000}, 'octocat/hello-world', ${account!.id}, 'PUBLIC',
-          ${nextGithubUserId() + 10_000}, ${sql.json(validDifficultyScheme())}, now() + interval '1 day')
-      `;
+      await seedRegistration(account!.id, "octocat/hello-world");
       blocker = { repositories: [{ ownerName: "octocat/hello-world", provider: "github", instanceUrl: null }] };
     } else {
       const [team] = await sql<{ id: string; name: string }[]>`insert into teams (lead_id, name) values (${account!.id}, ${login}) returning id, name`;
@@ -334,6 +347,40 @@ describe("account CLI with PostgreSQL", () => {
     expect(lines.map((line) => JSON.parse(line))).toEqual([{ kind, ...blocker,
       ...command === "delete" ? { githubUserId } : { provider: "github", instanceUrl: "https://github.com", forgeId: githubUserId } }]);
     expect(await userRow(githubUserId)).toMatchObject({ github_login: login, deleted_at: null });
+  });
+
+  it("unregister plans, then releases the sponsor's registrations on --confirm so the delete completes", async () => {
+    const githubUserId = await seedUser("operator-unregister");
+    const [account] = await sql<{ id: string }[]>`select id from users where github_user_id = ${githubUserId}`;
+    await seedRegistration(account!.id, "octocat/unregister-me");
+    const run = async (...args: string[]) => {
+      const { lines, dependencies } = fixture(getSql());
+      return { status: await runAccountCli([...args, "--github-user-id", String(githubUserId)], dependencies), outcome: JSON.parse(lines[0]!) };
+    };
+    expect(await run("unregister")).toMatchObject({ status: 3, outcome: { kind: "PLANNED", repositories: [{ ownerName: "octocat/unregister-me", queuesWebhookCleanup: true }] } });
+    expect(await run("unregister", "--confirm")).toMatchObject({ status: 0, outcome: { kind: "UNREGISTERED", repositories: [{ outcome: "UNREGISTERED" }] } });
+    expect(await run("delete", "--confirm")).toMatchObject({ status: 0, outcome: { kind: "DELETED" } });
+  });
+
+  it("unregister exits 1 for an unknown account, and naming the row when the store refuses it", async () => {
+    const unknown = fixture(getSql());
+    expect(await runAccountCli(["unregister", "--github-user-id", "9999999", "--confirm"], unknown.dependencies)).toBe(1);
+    expect(JSON.parse(unknown.lines[0]!)).toEqual({ kind: "UNKNOWN_ACCOUNT", githubUserId: 9999999 });
+    const githubUserId = await seedUser("operator-unregister-raced");
+    const [account, taker] = await sql<{ id: string }[]>`select id from users where github_user_id in (${githubUserId}, ${await seedUser("raced-taker")}) order by github_user_id`;
+    await seedRegistration(account!.id, "octocat/raced-away");
+    // The sponsor changes right after the command lists its rows, so the store's own sponsor check refuses the write.
+    const racing = new Proxy(getSql(), {
+      apply(target, thisArg, args: [TemplateStringsArray, ...unknown[]]) {
+        const pending = Reflect.apply(target, thisArg, args);
+        return args[0].join("?").includes("unregistered_at is null")
+          ? pending.then(async (rows: unknown) => { await target`update registered_repositories set sponsor_id = ${taker!.id} where owner_name = 'octocat/raced-away'`; return rows; })
+          : pending;
+      },
+    });
+    const { lines, dependencies } = fixture(racing);
+    expect(await runAccountCli(["unregister", "--github-user-id", String(githubUserId), "--confirm"], dependencies)).toBe(1);
+    expect(JSON.parse(lines[0]!)).toMatchObject({ kind: "UNREGISTER_INCOMPLETE", repositories: [{ ownerName: "octocat/raced-away", outcome: "FORBIDDEN" }] });
   });
 
   it("runs the documented commands in document order against a seeded account", async () => {

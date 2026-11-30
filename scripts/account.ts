@@ -2,6 +2,7 @@ import { pathToFileURL } from "node:url";
 import { closeSql, getSql } from "../src/lib/db/client.ts";
 import { deleteAccount } from "../src/lib/accounts/deletion.ts";
 import { exportAccount, formatAccountExport } from "../src/lib/accounts/export.ts";
+import { operatorUnregister } from "../src/lib/accounts/operator-unregister.ts";
 import { exportForgePerson, forgePersonInstance, removeForgePerson } from "../src/lib/accounts/forge-person.ts";
 import type { SqlClient } from "../src/lib/db/types.ts";
 
@@ -9,18 +10,19 @@ export type AccountCliDependencies = { sql: SqlClient; write(line: string): void
 
 const usageLine = "Usage: account.ts export --github-user-id <id> | delete --github-user-id <id> [--confirm]"
   + " | export-forge --provider github|gitlab --forge-id <id> [--instance-url <https-origin>] [--login <login>]"
-  + " | remove-forge --provider github|gitlab --forge-id <id> [--instance-url <https-origin>] [--login <login>] [--confirm]";
+  + " | remove-forge --provider github|gitlab --forge-id <id> [--instance-url <https-origin>] [--login <login>] [--confirm]"
+  + " | unregister --github-user-id <id> [--confirm]";
 
 type ParsedCommand =
   | { command: "export"; githubUserId: number }
-  | { command: "delete"; githubUserId: number; confirm: boolean }
+  | { command: "delete" | "unregister"; githubUserId: number; confirm: boolean }
   | { command: "export-forge"; provider: string; forgeId: number; instanceUrl: string; login: string | null }
   | { command: "remove-forge"; provider: string; forgeId: number; instanceUrl: string; login: string | null; confirm: boolean };
 
 /**
  * The argument grammar, parsed whole before anything touches the database:
- * `export|delete --github-user-id <positive safe integer>`, plus `--confirm`
- * on `delete` alone; `export-forge|remove-forge --provider github|gitlab
+ * `export|delete|unregister --github-user-id <positive safe integer>`, plus
+ * `--confirm` on `delete` and `unregister` alone; `export-forge|remove-forge --provider github|gitlab
  * --forge-id <positive safe integer>`, plus `--instance-url <https-origin>`
  * (required for GitLab), `--login <nonblank>` and, on
  * `remove-forge` alone, `--confirm`. Anything else — a missing or unknown
@@ -31,7 +33,7 @@ type ParsedCommand =
  */
 function parseAccountCommand(argumentsList: readonly string[]): ParsedCommand | null {
   const [command, ...rest] = argumentsList;
-  if (command !== "export" && command !== "delete" && command !== "export-forge" && command !== "remove-forge") {
+  if (command !== "export" && command !== "delete" && command !== "export-forge" && command !== "remove-forge" && command !== "unregister") {
     return null;
   }
   const forgeCommand = command === "export-forge" || command === "remove-forge";
@@ -85,7 +87,7 @@ function parseAccountCommand(argumentsList: readonly string[]): ParsedCommand | 
       }
       login = value.trim();
     } else if (argument === "--confirm") {
-      if ((command !== "delete" && command !== "remove-forge") || confirm) {
+      if ((command !== "delete" && command !== "remove-forge" && command !== "unregister") || confirm) {
         return null;
       }
       confirm = true;
@@ -113,7 +115,7 @@ function parseAccountCommand(argumentsList: readonly string[]): ParsedCommand | 
 }
 
 /**
- * The operator's account-deletion, account-export, and forge-keyed
+ * The operator's account-deletion, account-export, sponsor-unregistration and forge-keyed
  * data-subject entry point. Grammar violations are answered with
  * the usage line and exit 2 before any dependency, pooled client or database
  * access; every command failure is reported sanitized as
@@ -158,6 +160,19 @@ export async function runAccountCli(
         case "PLANNED":
           return 3;
         case "REMOVED":
+          return 0;
+      }
+    }
+    if (parsed.command === "unregister") {
+      const outcome = await operatorUnregister(sql, parsed.githubUserId, { confirm: parsed.confirm });
+      write(JSON.stringify(outcome));
+      switch (outcome.kind) {
+        case "UNKNOWN_ACCOUNT":
+        case "UNREGISTER_INCOMPLETE":
+          return 1;
+        case "PLANNED":
+          return 3;
+        case "UNREGISTERED":
           return 0;
       }
     }
