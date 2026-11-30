@@ -2323,7 +2323,8 @@
         0.24
       ],
       "tests/db/reconciliation-cost.test.ts": [
-        2.0
+        2.0,
+        0.84
       ],
       "tests/db/reconciliation-evidence.test.ts": [
         1.49,
