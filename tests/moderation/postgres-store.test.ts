@@ -152,6 +152,17 @@ describe("PostgreSQL account moderation transitions", () => {
       .toMatchObject({ settledSampleSize: null, citedRecords: [cite(sources[source])] });
   });
 
+  it("resolves a cited record against its own kind's tables, not against any table holding the id", async () => {
+    const moderatorId = await insertUser("MODERATOR");
+    const targetId = await insertUser("MEMBER");
+    const { pullRequest } = await seedCitableSources(moderatorId);
+
+    await expect(new PostgresModerationStore(sql).openCitedAccountAudit({
+      actorId: moderatorId, targetAccountId: targetId, reason: "The cited records support a review.", credential: null,
+      citedRecords: [{ kind: "pull_request", id: pullRequest }, { kind: "settlement", id: pullRequest }],
+    })).resolves.toEqual({ kind: "not_found" });
+  });
+
   it("locks account and audit transitions, preserves evidence, and applies the account-level enforcement ladder", async () => {
     const moderatorId = await insertUser("MODERATOR");
     const targetId = await insertUser("MEMBER");
