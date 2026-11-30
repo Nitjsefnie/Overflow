@@ -6,6 +6,7 @@ import { runMigrations } from "../../scripts/migrate";
 import { DELETED_ACCOUNT_LOGIN, deleteAccount } from "@/lib/accounts/deletion";
 import { distributeDeletedLeadTeam, listDeletedLeadTeams } from "@/lib/accounts/led-teams";
 import { removeForgePerson } from "@/lib/accounts/forge-person";
+import { upsertGitHubAccount } from "@/lib/auth/account-store";
 import { closeSql, getSql } from "@/lib/db/client";
 import { getSettlementProof, listSettlementHistory } from "@/lib/dashboard/settlement-calibration";
 import { claimForgeIdentity, claimGitHubIdentity, reResolveIdentityClaims } from "@/lib/fold/identity-claims";
@@ -553,7 +554,7 @@ async function deletedLeadTeam() {
 describe("a credit for work merged during a membership, settled after the operator erased the lead", () => {
   const uncommitted = "a team settlement still uncommitted while the erasure runs";
   it.each(["--release-teams", "lone-lead"].flatMap((erasure) => ["the fold", "an identity claim", uncommitted].map((route) => [erasure, route])))(
-    "after a %s erasure, through %s, lands on the team, which distribute-team lists and distributes to an ever-member", async (erasure, route) => {
+    "after a %s erasure, through %s, lands on the team, which distribute-team, or a lead the claim's sign-in revived, distributes", async (erasure, route) => {
     const [sponsor, lead, member] = await Promise.all(Array.from({ length: 3 }, account));
     // The release ends the member's membership and keeps the lead's; the lone lead's own work is the credit.
     const release = erasure === "--release-teams";
@@ -571,16 +572,26 @@ describe("a credit for work merged during a membership, settled after the operat
     await commit();
     expect(await erasing).toMatchObject({ kind: "DELETED" });
     if (route === "the fold") await reconcile(repo, [closedIssue(repo, pullRequest(repo, author))]);
+    // A claim runs after the sign-in upsert (src/auth.ts), which makes an erased lone lead live again.
+    const revived = !release && route === "an identity claim";
     if (route === "an identity claim") {
       await sql`update users set github_user_id = ${unbound.githubId} where id = ${author.id}`;
+      if (revived) await upsertGitHubAccount({ githubUserId: unbound.githubId, login: lead.login, role: "MEMBER", encryptedAccessToken: Buffer.from(lead.login) }, sql);
       await claimGitHubIdentity(sql, author.id, unbound.githubId);
     }
 
-    const view = await deletedLeadView(teamId, lead, 6, ...release ? [member] : []);
     const listed = async () => (await listDeletedLeadTeams(sql)).filter(({ id }) => id === teamId);
-    expect(await listed()).toEqual([view]);
     const { allocation } = allot([author, 6]);
-    expect(await distributeDeletedLeadTeam(sql, teamId, { allocation }, true)).toEqual({ kind: "DISTRIBUTED", team: view, distributions: allocation });
+    if (revived) {
+      expect(await balancesOf(sql, teamId)).toEqual([6]);
+      expect(await listed()).toEqual([]);
+      expect(await distributeDeletedLeadTeam(sql, teamId, { allocation }, true)).toEqual({ kind: "LEAD_NOT_DELETED", teamId });
+      expect(await new PostgresTeamStore(sql).distributeTeamPoints(lead.id, lead.id, 6)).toMatchObject({ kind: "ok" });
+    } else {
+      const view = await deletedLeadView(teamId, lead, 6, ...release ? [member] : []);
+      expect(await listed()).toEqual([view]);
+      expect(await distributeDeletedLeadTeam(sql, teamId, { allocation }, true)).toEqual({ kind: "DISTRIBUTED", team: view, distributions: allocation });
+    }
     expect(await balancesOf(sql, teamId, author.id)).toEqual([0, 6]);
     expect(await listed()).toEqual([]);
   });
@@ -617,7 +628,14 @@ describe("distribute-team", () => {
     await insertSettlement(sql, { author: holderOf(f.departed, f.repo), debtor: holderOf(f.sponsor, f.repo), credits: 6, teamId: liveTeamId });
     expect(await distributeDeletedLeadTeam(sql, liveTeamId, allot([f.departed, 6]), true)).toEqual({ kind: "LEAD_NOT_DELETED", teamId: liveTeamId });
     expect(await balancesOf(sql, liveTeamId, f.departed.id)).toEqual([6, 0]);
-    expect((await listDeletedLeadTeams(sql)).map(({ id }) => id).filter((id) => [f.teamId, liveTeamId].includes(id))).toEqual([f.teamId]);
+    const listedIds = async () => (await listDeletedLeadTeams(sql)).map(({ id }) => id).filter((id) => [f.teamId, liveTeamId].includes(id));
+    expect(await listedIds()).toEqual([f.teamId]);
+    // Cleared, erased and credited again, the later team lists first: its name sorts before the earlier team's.
+    expect(await new PostgresTeamStore(sql).distributeTeamPoints(f.departed.id, f.departed.id, 6)).toMatchObject({ kind: "ok" });
+    expect(await deleteAccount(sql, f.departed.githubId, { confirm: true })).toMatchObject({ kind: "DELETED" });
+    await sql`update teams set name = ${`!${f.departed.login}`} where id = ${liveTeamId}`;
+    await insertSettlement(sql, { author: holderOf(f.departed, f.repo), debtor: holderOf(f.sponsor, f.repo), credits: 6, teamId: liveTeamId });
+    expect(await listedIds()).toEqual([liveTeamId, f.teamId]);
     // A negative balance (an over-distribution stands in for a granted dispute) wants no entry.
     await sql`insert into team_distributions (team_id, member_id, points) values (${f.teamId}, ${f.lead.id}, 7)`;
     expect(await distributeDeletedLeadTeam(sql, f.teamId, allot(), false)).toMatchObject({ kind: "PLANNED", distributions: [] });
