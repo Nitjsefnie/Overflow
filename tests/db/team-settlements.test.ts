@@ -388,6 +388,22 @@ describe("a team lead's account deletion", () => {
     expect(await add).toEqual({ kind: "not_lead" });
   });
 
+  it.each(["deletion", "data-subject removal"])("%s of a deleted lead waits out its sign-in, then refuses the lead it made live", async (path) => {
+    const [sponsor, lead, member] = await Promise.all(Array.from({ length: 3 }, account));
+    await team(lead, [member, "2026-08-01T00:00:00Z", "2026-09-02T00:00:00Z"]);
+    expect(await deleteAccount(sql, lead.githubId, { confirm: true })).toMatchObject({ kind: "DELETED" });
+    const repo = await repository(sponsor);
+    await reconcile(repo, [closedIssue(repo, pullRequest(repo, member))]);
+    // Stands in for the sign-in's upsert; a key-share account lock would read the lead still deleted and let it through.
+    const releaseSignIn = await holding(sql, (tx) => tx`update users set deleted_at = null where id = ${lead.id}`);
+    let settled = 0;
+    const deletion = (path === "deletion" ? deleteAccount(sql, lead.githubId, { confirm: true })
+      : removeForgePerson(sql, { provider: "github", forgeId: lead.githubId }, { confirm: true })).finally(() => { settled += 1; });
+    await lockWaiters(sql, 1, () => settled > 0);
+    await releaseSignIn();
+    expect(await deletion).toMatchObject({ kind: "TEAM_LEAD_BLOCKED" });
+  });
+
   it("locks the led team before the account row, so the lead's distribution to itself cannot deadlock it", async () => {
     const [sponsor, lead] = await Promise.all(Array.from({ length: 2 }, account));
     const teamId = await team(lead);
