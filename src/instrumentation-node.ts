@@ -169,7 +169,7 @@ export async function registerNodejs(): Promise<void> {
         sizeStore: repositorySizes,
         measureSize: measureRepositorySize(sizeLookup, createSizeGateway),
         goneRepositories,
-        enqueue: (repositoryId) => store.enqueueReconciliationJob(repositoryId, "SWEEP"),
+        enqueue: (repositoryId, reason) => store.enqueueReconciliationJob(repositoryId, reason),
         onFailure: (repositoryId, error) => {
           // Report the failure while retaining the durable slot: the next poll
           // retries this repository. Encode the error for the same reason as

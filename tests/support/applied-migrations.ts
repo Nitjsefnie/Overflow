@@ -105,4 +105,5 @@ export const appliedMigrationNames: readonly string[] = [
   "098_reconciliation_open_listing.sql",
   "099_cited_evidence_audits.sql",
   "100_owner_sanction_events.sql",
+  "101_reconciliation_closure_recheck.sql",
 ];

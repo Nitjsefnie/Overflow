@@ -4,6 +4,7 @@ import type { SqlClient } from "@/lib/db/types";
 import type { FoldForgeIdentity, FoldResult, FoldUser } from "@/lib/fold/repository-fold";
 import type { ReconciliationCostCharge, ReconciliationFairnessAssessment } from "@/lib/fold/reconciliation-fairness";
 import type { GitHubGraphqlBudgetAssessment } from "@/lib/github/rate-limit-budget";
+import type { GitHubSubject } from "@/lib/github/types";
 import type { DirtyReconciliationSubject, ReconciliationEvidence, ReconciliationSynchronization } from "@/lib/fold/reconciliation-evidence";
 import { PostgresReconciliationJobStore } from "@/lib/fold/reconciliation-job-store";
 import { PostgresReconciliationPacingStore } from "@/lib/fold/reconciliation-pacing-store";
@@ -176,6 +177,10 @@ export class PostgresFoldStore implements ReconciliationStore, WebhookDeliverySt
 
   public async getDirtyReconciliationSubjects(repositoryId: string): Promise<DirtyReconciliationSubject[]> {
     return this.reconciliationPacing.getDirtyReconciliationSubjects(repositoryId);
+  }
+
+  public async getNoClosingPullRequestClosures(repositoryId: string): Promise<GitHubSubject[]> {
+    return this.reconciliationPacing.getNoClosingPullRequestClosures(repositoryId);
   }
 
   public async discardDirtyReconciliationSubject(input: {

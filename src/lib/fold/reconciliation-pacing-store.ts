@@ -10,6 +10,7 @@ import {
 } from "@/lib/fold/reconciliation-fairness";
 import type { RepositoryCoordinator } from "@/lib/fold/repository-coordination";
 import type { GitHubGraphqlBudgetAssessment } from "@/lib/github/rate-limit-budget";
+import type { GitHubSubject } from "@/lib/github/types";
 
 export class PostgresReconciliationPacingStore {
   public constructor(
@@ -33,6 +34,14 @@ export class PostgresReconciliationPacingStore {
     // The generation stays text: a number rounds past 2 ** 53, and the maximum bigint out of bigint range.
     return rows.map((row) => ({ kind: row.kind, id: Number(row.github_subject_id),
       number: row.subject_number, generation: row.generation }));
+  }
+
+  public async getNoClosingPullRequestClosures(repositoryId: string): Promise<GitHubSubject[]> {
+    const rows = await this.sql<{ github_issue_id: string; issue_number: number }[]>`
+      select issues.github_issue_id, issues.issue_number from unwritable_closures
+      join issues on issues.id = unwritable_closures.issue_id
+      where issues.repository_id = ${repositoryId} and unwritable_closures.kind = 'NO_CLOSING_PULL_REQUEST'`;
+    return rows.map((row) => ({ id: Number(row.github_issue_id), number: row.issue_number }));
   }
 
   public async discardDirtyReconciliationSubject(input: {
