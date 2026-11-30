@@ -321,9 +321,7 @@ describe("scheduled reconciliation sweep", () => {
     let sweeps = 0;
 
     startReconciliationSweep({
-      runSweep: async () => {
-        sweeps += 1;
-      },
+      runSweep: async () => { sweeps += 1; },
       schedule: timer.schedule,
     });
     await timer.settle();
@@ -781,9 +779,7 @@ describe("scheduled reconciliation sweep", () => {
       await expect(
         sweepReconciliations({
           listActiveRepositorySponsors: async () => pairs("repo-a"),
-          enqueue: async () => {
-            throw unqueued;
-          },
+          enqueue: async () => { throw unqueued; },
           // The ordinary shape of a reporter that ships the failure somewhere:
           // async, and able to reject. A `try` around the call cannot see that
           // rejection, and the returned promise is not the sweep's to discard.
@@ -827,9 +823,7 @@ describe("scheduled reconciliation sweep", () => {
             }
             enqueued.push(repositoryId);
           },
-          onFailure: () => {
-            throw new Error("The failure hook itself failed");
-          },
+          onFailure: () => { throw new Error("The failure hook itself failed"); },
         }),
       ).resolves.toEqual({ attempted: 4, enqueued: 3, failed: 1 });
 
@@ -1003,9 +997,7 @@ describe("scheduled reconciliation sweep", () => {
     } as unknown as ReconciliationSweepDependencies;
 
     try {
-      await expect(sweepReconciliations(dependencies)).resolves.toEqual({
-        attempted: 1, enqueued: 0, failed: 1,
-      });
+      await expect(sweepReconciliations(dependencies)).resolves.toEqual({ attempted: 1, enqueued: 0, failed: 1 });
       expect(logged.mock.calls).toEqual([
         ["Reconciliation failed for repository", "repo-a", errorLogToken(unqueued)],
       ]);
