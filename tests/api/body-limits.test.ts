@@ -469,9 +469,7 @@ describe("never-ending streamed bodies are cancelled, not drained", () => {
     const CHUNK_BYTES = 32 * 1024;
     const deps = repositoryDependencies();
     const { stream, record } = neverEndingStream(CHUNK_BYTES);
-    const response = await createRepositoryPostHandler(deps)(
-      streamRequest("/api/repositories", stream),
-    );
+    const response = await createRepositoryPostHandler(deps)(streamRequest("/api/repositories", stream));
     await expectPayloadTooLarge(response);
     expect(record.cancelled).toBe(true);
     expect(record.handedOutBytes).toBeLessThanOrEqual(REPOSITORIES_LIMIT_BYTES + CHUNK_BYTES);

@@ -178,10 +178,7 @@ describe("forge identities API", () => {
 
   it("refuses a link for a deleted account with the exact member-gate envelope, before the body or the store", async () => {
     const f = fixture({ liveRole: null });
-    const request = mutationRequest({
-      instanceUrl: "https://gitlab.example.com",
-      token: "glpat-x",
-    });
+    const request = mutationRequest({ instanceUrl: "https://gitlab.example.com", token: "glpat-x" });
     const parseBody = vi.spyOn(request, "json");
 
     const response = await createForgeIdentitiesPostHandler(f.dependencies)(request);

@@ -35,9 +35,7 @@ afterAll(() => { vi.resetModules(); });
 // MEMBER role row. The container suite below passes its own sql to
 // getCurrentUserRole explicitly, so the stub never stands in for a real
 // lookup there, and runMigrations keeps the real module's transaction client.
-const { sqlStub } = vi.hoisted(() => ({
-  sqlStub: vi.fn(async () => [{ role: "MEMBER" }]),
-}));
+const { sqlStub } = vi.hoisted(() => ({ sqlStub: vi.fn(async () => [{ role: "MEMBER" }]) }));
 
 vi.mock("@/lib/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/db/client")>();
@@ -129,9 +127,7 @@ describe("POST /api/tokens", () => {
     const text = await response.text();
 
     expect(response.status).toBe(502);
-    expect(JSON.parse(text)).toEqual({
-      error: { code: "UPSTREAM_FAILURE", message: "Unable to issue an API token." },
-    });
+    expect(JSON.parse(text)).toEqual({ error: { code: "UPSTREAM_FAILURE", message: "Unable to issue an API token." } });
 
     // A token was minted before the failure; neither it nor its hash may appear.
     expect(text).not.toContain(apiTokenPrefix);
@@ -213,9 +209,7 @@ describe("POST /api/tokens", () => {
     const createTokenStore = vi.fn();
     const handler = createApiTokenPostHandler({ getSession, getCurrentRole, createTokenStore });
 
-    const response = await handler(
-      mintRequest({ origin: foreignOrigin, "content-type": "text/plain" }),
-    );
+    const response = await handler(mintRequest({ origin: foreignOrigin, "content-type": "text/plain" }));
 
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual({
@@ -365,11 +359,7 @@ function recordingStore(options: { failure?: boolean; confirmedAt?: Date | null 
 }
 
 function signedOut(store: ApiTokenIssuer): ApiTokenRouteDependencies {
-  return {
-    getSession: async () => null,
-    getCurrentRole: async () => "MEMBER",
-    createTokenStore: async () => store,
-  };
+  return { getSession: async () => null, getCurrentRole: async () => "MEMBER", createTokenStore: async () => store };
 }
 
 /**
@@ -394,10 +384,7 @@ function signedInAs(
 }
 
 function mintRequest(headers: Record<string, string> = {}): Request {
-  return new Request(`${requestHost}/api/tokens`, {
-    method: "POST",
-    headers: { origin: trustedOrigin, ...headers },
-  });
+  return new Request(`${requestHost}/api/tokens`, { method: "POST", headers: { origin: trustedOrigin, ...headers } });
 }
 
 /**
@@ -504,10 +491,7 @@ describe("POST /api/tokens live-account gate (issue 733)", () => {
   it("refuses with the exact member-gate envelope when the role read returns null", async () => {
     const store = recordingStore();
     const getCurrentRole = vi.fn(async () => null);
-    const handler = createApiTokenPostHandler({
-      ...signedInAs("member-id", store),
-      getCurrentRole,
-    });
+    const handler = createApiTokenPostHandler({ ...signedInAs("member-id", store), getCurrentRole });
 
     const response = await handler(mintRequest());
 
@@ -522,10 +506,7 @@ describe("POST /api/tokens live-account gate (issue 733)", () => {
   it("mints when the role read confirms a live account", async () => {
     const store = recordingStore();
     const getCurrentRole = vi.fn(async () => "MODERATOR" as const);
-    const handler = createApiTokenPostHandler({
-      ...signedInAs("moderator-id", store),
-      getCurrentRole,
-    });
+    const handler = createApiTokenPostHandler({ ...signedInAs("moderator-id", store), getCurrentRole });
 
     const response = await handler(mintRequest());
 
@@ -557,10 +538,7 @@ describe("POST /api/tokens live-account gate (issue 733)", () => {
     // reauthentication refusal, so the two 403s stay distinguishable.
     const store = recordingStore();
     const getCurrentRole = vi.fn(async () => "MEMBER" as const);
-    const handler = createApiTokenPostHandler({
-      ...signedInAs("member-id", store, 1),
-      getCurrentRole,
-    });
+    const handler = createApiTokenPostHandler({ ...signedInAs("member-id", store, 1), getCurrentRole });
 
     const response = await handler(mintRequest());
 

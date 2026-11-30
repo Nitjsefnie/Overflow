@@ -24,11 +24,7 @@ const TEST_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64url");
 const start = new Date("2026-09-08T10:00:00Z");
 
 beforeAll(async () => {
-  const started = await startPostgresContainer({
-    database: "data_subject_requests",
-    user: "data_subject_requests",
-    password: "data_subject_requests",
-  });
+  const started = await startPostgresContainer({ database: "data_subject_requests", user: "data_subject_requests", password: "data_subject_requests" });
   container = started.container;
   databaseUrl = started.databaseUrl;
   process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
@@ -348,9 +344,7 @@ describe("data-subject export", () => {
       count: 1,
       rows: [{ kind: "issue", subject_key: seed.evidenceFact.subjectKey }],
     });
-    expect(storeOf(document, "reconciliation_changes")).toMatchObject({ count: 1, rows: [
-      await rowJson("reconciliation_changes", seed.changeRecord.id),
-    ] });
+    expect(storeOf(document, "reconciliation_changes")).toMatchObject({ count: 1, rows: [await rowJson("reconciliation_changes", seed.changeRecord.id)] });
     expect(storeOf(document, "moderation_events")).toMatchObject({ count: 1, rows: [await rowJson("moderation_events", seed.moderationEvent.id)] });
 
     // None of the member's rows anywhere: their issue, pull request and

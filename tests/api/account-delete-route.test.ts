@@ -96,11 +96,7 @@ describe("DELETE /api/account", () => {
 
   it("rejects unparseable JSON with INVALID_REQUEST", async () => {
     const deps = dependencies();
-    const request = new Request(requests.url, {
-      method: "DELETE",
-      headers: { origin: trustedOrigin, "content-type": "application/json" },
-      body: "{",
-    });
+    const request = new Request(requests.url, { method: "DELETE", headers: { origin: trustedOrigin, "content-type": "application/json" }, body: "{" });
     const response = await createAccountDeleteHandler(deps)(request);
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({ error: { code: "INVALID_REQUEST", message: "A confirmation login is required." } });
@@ -245,9 +241,7 @@ describe("production DELETE /api/account", () => {
     ["missing", undefined],
     ["non-numeric", "yesterday"],
   ])("uses the %s GitHub sign-in instant from auth()", async (_label, authenticatedAt) => {
-    productionAuth.mockResolvedValueOnce({
-      user: { id: "internal-id", role: "MEMBER", ...(authenticatedAt === undefined ? {} : { authenticatedAt }) },
-    });
+    productionAuth.mockResolvedValueOnce({ user: { id: "internal-id", role: "MEMBER", ...(authenticatedAt === undefined ? {} : { authenticatedAt }) } });
     productionGetSql.mockReturnValueOnce(sql);
     productionFindIdentity.mockResolvedValueOnce({ githubUserId: 42, githubLogin: "Alice" });
     productionDeleteAccount.mockResolvedValueOnce(deleted);

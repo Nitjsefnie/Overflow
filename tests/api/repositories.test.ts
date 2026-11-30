@@ -62,9 +62,7 @@ vi.mock("@/auth", () => ({ auth: readSession }));
 // row. The container suite below passes its own sql to
 // getCurrentUserRole explicitly, so the stub never stands in for a real
 // lookup there, and runMigrations keeps the real module's transaction client.
-const { sqlStub } = vi.hoisted(() => ({
-  sqlStub: vi.fn(async () => [{ role: "MEMBER" }]),
-}));
+const { sqlStub } = vi.hoisted(() => ({ sqlStub: vi.fn(async () => [{ role: "MEMBER" }]) }));
 vi.mock("@/lib/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/db/client")>();
   return { ...actual, getSql: () => sqlStub };
@@ -144,9 +142,7 @@ describe("POST /api/repositories", () => {
     const response = await handler(jsonRequest(validInput()));
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
   });
 
   it("requires a session before validating a submitted repository payload", async () => {
@@ -160,9 +156,7 @@ describe("POST /api/repositories", () => {
     const response = await handler(jsonRequest({ repositories: ["octo/overflow"] }));
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
   });
 
   it("returns a structured 403 for a signed-in user without GitHub administrator permission", async () => {
@@ -680,18 +674,14 @@ const tokenAccount: ApiTokenAccount = {
   role: "MEMBER",
   enforcementState: "ACTIVE",
 };
-const tokenRejection = {
-  error: { code: "UNAUTHENTICATED", message: "The supplied API token was not accepted." },
-};
+const tokenRejection = { error: { code: "UNAUTHENTICATED", message: "The supplied API token was not accepted." } };
 
 function tokenFixture(
   account: ApiTokenAccount | null = tokenAccount,
   options: SuccessfulDependenciesOptions = {},
   method: "POST" | "DELETE" = "POST",
 ) {
-  const getSession = vi.fn(async () => ({
-    user: { id: "cookie-account-id", role: "MODERATOR" as const },
-  }));
+  const getSession = vi.fn(async () => ({ user: { id: "cookie-account-id", role: "MODERATOR" as const } }));
   const findAccountByTokenHash = vi.fn<(hash: Buffer) => Promise<ApiTokenAccount | null>>(async () => account);
   const getCurrentRole = vi.fn(async () => "MEMBER" as const);
   const createRegistrationDependencies = vi.fn(async (session: RepositoryRouteSession) =>
@@ -757,11 +747,7 @@ function validUnregisterInput() {
 }
 
 function validGitlabUnregisterInput() {
-  return {
-    provider: "gitlab",
-    instanceUrl: "https://gitlab.example.com",
-    project: "group/subgroup/project",
-  };
+  return { provider: "gitlab", instanceUrl: "https://gitlab.example.com", project: "group/subgroup/project" };
 }
 
 const gitlabWebhookUrl = "https://overflow.example/api/gitlab/webhooks";
@@ -844,15 +830,11 @@ describe("Overflow token registration", () => {
   ])("registers with a valid token for $account.id using the resolved account and never reads the cookie", async ({ account, credential }) => {
     const fixture = tokenFixture(account);
     const expectedHash = createHash("sha256").update(credential).digest();
-    fixture.findAccountByTokenHash.mockImplementation(async (hash) =>
-      hash.equals(expectedHash) ? account : null,
-    );
+    fixture.findAccountByTokenHash.mockImplementation(async (hash) => hash.equals(expectedHash) ? account : null);
     const response = await fixture.handler(authorizedRequest(validInput(), credential));
     expect(response.status).toBe(201);
     expect(fixture.getSession).toHaveBeenCalledTimes(0);
-    expect(fixture.findAccountByTokenHash).toHaveBeenCalledExactlyOnceWith(
-      expectedHash,
-    );
+    expect(fixture.findAccountByTokenHash).toHaveBeenCalledExactlyOnceWith(expectedHash);
     expect(fixture.createRegistrationDependencies).toHaveBeenCalledExactlyOnceWith(
       { user: { id: account.id, role: account.role } },
       validInput(),
@@ -929,9 +911,7 @@ describe("Overflow token registration", () => {
     const response = await fixture.handler(authorizedRequest());
     expect(response.status).toBe(500);
     const body = await response.json();
-    expect(body).toEqual({ error: {
-      code: "INTERNAL_ERROR", message: "Unable to initialize repository registration.",
-    } });
+    expect(body).toEqual({ error: { code: "INTERNAL_ERROR", message: "Unable to initialize repository registration." } });
     expect(JSON.stringify(body)).not.toContain(apiToken);
     expect(console.error).toHaveBeenCalledExactlyOnceWith(
       "Repository authorization failed: Error: token lookup unavailable: ovf_***",
@@ -966,9 +946,7 @@ describe("Overflow token registration", () => {
       });
       if (failure === "private repository") {
         const repository = await dependencies.github.getRepository({ owner: "octo", name: "overflow" });
-        dependencies.github.getRepository = async () => ({
-          ...repository, visibility: "PRIVATE", fullName: apiToken,
-        });
+        dependencies.github.getRepository = async () => ({ ...repository, visibility: "PRIVATE", fullName: apiToken });
       }
       if (failure === "repository lookup") {
         // The registration flow consults the by-id registration state, so the
@@ -1014,10 +992,8 @@ describe("Overflow token registration", () => {
       vi.spyOn(PostgresApiTokenStore.prototype, "findAccountByTokenHash")
         .mockResolvedValue({ ...tokenAccount, enforcementState: "BANNED" });
       if (path === "cookie") readSession.mockResolvedValue({ user: tokenAccount });
-      vi.spyOn(PostgresRepositoryStore.prototype, "getGitHubAccessToken")
-        .mockResolvedValue("stored-github-oauth-token");
-      const enforcement = vi.spyOn(PostgresRepositoryStore.prototype, "getEnforcementState")
-        .mockResolvedValue("BANNED");
+      vi.spyOn(PostgresRepositoryStore.prototype, "getGitHubAccessToken").mockResolvedValue("stored-github-oauth-token");
+      const enforcement = vi.spyOn(PostgresRepositoryStore.prototype, "getEnforcementState").mockResolvedValue("BANNED");
       vi.stubEnv("OVERFLOW_GITHUB_WEBHOOK_URL", "https://overflow.example/api/github/webhooks");
       const fetchGitHub = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 }));
       vi.stubGlobal("fetch", fetchGitHub);
@@ -1160,8 +1136,7 @@ describe("Overflow token registration", () => {
       .mockImplementation(async (userId) =>
         identities.find(({ account }) => account.id === userId)?.oauth ?? null,
       );
-    const enforcement = vi.spyOn(PostgresRepositoryStore.prototype, "getEnforcementState")
-      .mockResolvedValue("ACTIVE");
+    const enforcement = vi.spyOn(PostgresRepositoryStore.prototype, "getEnforcementState").mockResolvedValue("ACTIVE");
     vi.stubEnv("OVERFLOW_GITHUB_WEBHOOK_URL", "https://overflow.example/api/github/webhooks");
     // The granted-scope probe precedes the repository read: /user
     // answers with webhook administration so the flow proceeds, and the
@@ -1191,8 +1166,7 @@ describe("Overflow token registration", () => {
       const body = await response.json() as { token: string };
       expect(body.token).toMatch(/^ovf_[A-Za-z0-9_-]{43}$/);
       credentials.push(body.token);
-      expect(issueToken).toHaveBeenNthCalledWith(index + 1, account.id,
-        createHash("sha256").update(body.token).digest());
+      expect(issueToken).toHaveBeenNthCalledWith(index + 1, account.id, createHash("sha256").update(body.token).digest());
     }
     vi.useRealTimers();
     expect(credentials[1]).not.toBe(credentials[0]);
@@ -1202,8 +1176,7 @@ describe("Overflow token registration", () => {
     for (const [index, { account, oauth }] of identities.entries()) {
       const credential = credentials[index];
       const response = await POST(authorizedRequest(validInput(), credential));
-      expect(bearerLookup).toHaveBeenNthCalledWith(index + 1,
-        createHash("sha256").update(credential).digest());
+      expect(bearerLookup).toHaveBeenNthCalledWith(index + 1, createHash("sha256").update(credential).digest());
       expect(storedToken).toHaveBeenNthCalledWith(index + 1, account.id);
       expect(enforcement).toHaveBeenNthCalledWith(index + 1, account.id);
       // Two GitHub calls per identity, both on that identity's own token: the
@@ -1239,9 +1212,7 @@ describe("Overflow token registration", () => {
 
     expect(response.status).toBe(201);
     expect(fixture.getSession).toHaveBeenCalledTimes(0);
-    expect(fixture.findAccountByTokenHash).toHaveBeenCalledExactlyOnceWith(
-      hashApiToken(apiToken),
-    );
+    expect(fixture.findAccountByTokenHash).toHaveBeenCalledExactlyOnceWith(hashApiToken(apiToken));
   });
 
   // The origin check is the only half a token request skips, and it is the only
@@ -1264,9 +1235,7 @@ describe("Overflow token registration", () => {
   ])("refuses a text/plain bearer request carrying $label", async ({ credential }) => {
     const fixture = tokenFixture();
 
-    const response = await fixture.handler(
-      authorizedRequest(validInput(), credential, { "content-type": "text/plain" }),
-    );
+    const response = await fixture.handler(authorizedRequest(validInput(), credential, { "content-type": "text/plain" }));
 
     expect(response.status).toBe(415);
     await expect(response.json()).resolves.toEqual({
@@ -1528,9 +1497,7 @@ describe("PATCH /api/repositories", () => {
     const response = await handler(jsonRequest(validInput()));
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
   });
 
   it("returns a structured 400 when the request is not one repository catalog submission", async () => {
@@ -1808,9 +1775,7 @@ describe("DELETE /api/repositories", () => {
 
     // A registration-shaped body is the plausible accident here: the extra
     // key must refuse the whole submission, not be trimmed off silently.
-    const response = await handler(
-      jsonRequest({ ...validUnregisterInput(), openingName: "Scope" }, "DELETE"),
-    );
+    const response = await handler(jsonRequest({ ...validUnregisterInput(), openingName: "Scope" }, "DELETE"));
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({
@@ -2094,9 +2059,7 @@ describe("DELETE /api/repositories", () => {
       alreadyUnregistered: false,
     });
     expect(fixture.getSession).toHaveBeenCalledTimes(0);
-    expect(fixture.findAccountByTokenHash).toHaveBeenCalledExactlyOnceWith(
-      hashApiToken(apiToken),
-    );
+    expect(fixture.findAccountByTokenHash).toHaveBeenCalledExactlyOnceWith(hashApiToken(apiToken));
     expect(fixture.createRegistrationDependencies).toHaveBeenCalledExactlyOnceWith(
       { user: { id: tokenAccount.id, role: tokenAccount.role } },
       { repositoryUrl: "https://github.com/octo/overflow.git" },
@@ -2120,9 +2083,7 @@ describe("DELETE /api/repositories", () => {
       unregisterOutcome: { kind: "UNREGISTERED", repository: registeredTarget("token-account-id") },
     }, "DELETE");
 
-    const response = await fixture.handler(deleteRequest(validUnregisterInput(), apiToken, {
-      origin: foreignOrigin,
-    }));
+    const response = await fixture.handler(deleteRequest(validUnregisterInput(), apiToken, { origin: foreignOrigin }));
 
     expect(response.status).toBe(200);
     expect(fixture.getSession).toHaveBeenCalledTimes(0);
@@ -2346,10 +2307,7 @@ function failingGitHubGateway(
       const pathname = new URL(String(input)).pathname;
       const requestedStep = pathname.endsWith("/hooks") ? "webhook" : pathname.endsWith("/labels") ? "labels" : "lookup";
       if (requestedStep === step) {
-        return new Response(body, {
-          status,
-          headers: { ...headers, "x-private": "private-header" },
-        });
+        return new Response(body, { status, headers: { ...headers, "x-private": "private-header" } });
       }
       if (requestedStep === "labels") {
         return Response.json([...validInput().openingLabels, ...validInput().actualLabels].map(({ label }) => ({ name: label })));

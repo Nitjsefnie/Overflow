@@ -23,11 +23,7 @@ let container: StartedTestContainer;
 const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 
 beforeAll(async () => {
-  const started = await startPostgresContainer({
-    database: "account_deletion_test",
-    user: "account_deletion_test",
-    password: "account_deletion_test",
-  });
+  const started = await startPostgresContainer({ database: "account_deletion_test", user: "account_deletion_test", password: "account_deletion_test" });
   container = started.container;
   process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
   sql = getSql();
@@ -842,12 +838,7 @@ describe("account deletion as pseudonymisation", () => {
     await store.issueToken(user.id, hash);
 
     // Sanity, live case: the token resolves its account before deletion.
-    await expect(store.findAccountByTokenHash(hash)).resolves.toEqual({
-      id: user.id,
-      tokenId: expect.any(String),
-      role: "MEMBER",
-      enforcementState: "ACTIVE",
-    });
+    await expect(store.findAccountByTokenHash(hash)).resolves.toEqual({ id: user.id, tokenId: expect.any(String), role: "MEMBER", enforcementState: "ACTIVE" });
 
     await deleteAccount(sql, user.githubUserId, { confirm: true });
 
