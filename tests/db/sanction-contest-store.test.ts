@@ -570,12 +570,7 @@ describe("sanction contest decision path", () => {
   }, 60_000);
 
   it("lets a non-imposing moderator decide freely with the flag false", async () => {
-    await retireLiveModerators();
-    const imposerId = await insertModerator();
-    const deciderId = await insertModerator();
-    const accountId = await insertUser("MEMBER");
-    await sanctionAccount(accountId, "BANNED");
-    const sanctionEvent = await sanctionEventBy(accountId, imposerId);
+    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
 
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "A second moderator can review it.");
     const result = await decide(requestId, deciderId, "DENIED", "The confirmed patterns persist.");
@@ -772,16 +767,11 @@ describe("sanction contest decision path", () => {
 
 describe("sanction contest grant lifts the sanction (issue 1134)", () => {
   it("grants a contest on a live BANNED sanction: lifts to ACTIVE, reactivates the flagged scope, and journals both events", async () => {
-    await retireLiveModerators();
-    const imposerId = await insertModerator();
-    const deciderId = await insertModerator();
-    const accountId = await insertUser("MEMBER");
-    await sanctionAccount(accountId, "BANNED");
+    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
     const flaggedId = await insertProbeRepository(accountId, "flagged");
     const activeId = await insertProbeRepository(accountId, "active");
     const otherReasonId = await insertProbeRepository(accountId, "inactive");
     const unregisteredId = await insertProbeRepository(accountId, "unregistered");
-    const sanctionEvent = await sanctionEventBy(accountId, imposerId);
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "The ban outran its evidence.");
 
     const result = await decide(requestId, deciderId, "GRANTED", "The re-review cleared the pattern.");
@@ -840,16 +830,11 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
   }, 60_000);
 
   it("grants a contest on a live RECALIBRATING sanction through closeRecalibration's reactivation scope", async () => {
-    await retireLiveModerators();
-    const imposerId = await insertModerator();
-    const deciderId = await insertModerator();
-    const accountId = await insertUser("MEMBER");
-    await sanctionAccount(accountId, "RECALIBRATING");
+    const { deciderId, accountId, sanctionEvent } = await decisionFixture("RECALIBRATING");
     const flaggedId = await insertProbeRepository(accountId, "flagged");
     const activeId = await insertProbeRepository(accountId, "active");
     const plainInactiveId = await insertProbeRepository(accountId, "inactive");
     const unregisteredId = await insertProbeRepository(accountId, "unregistered");
-    const sanctionEvent = await sanctionEventBy(accountId, imposerId);
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "The recalibration was miscounted.");
 
     const result = await decide(requestId, deciderId, "GRANTED", "The cohort was not representative.");
@@ -877,13 +862,8 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
   }, 60_000);
 
   it("records an already-gone grant: the grant lands, the lift is skipped, no lift event is written", async () => {
-    await retireLiveModerators();
-    const imposerId = await insertModerator();
-    const deciderId = await insertModerator();
-    const accountId = await insertUser("MEMBER");
-    await sanctionAccount(accountId, "BANNED");
+    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
     const flaggedId = await insertProbeRepository(accountId, "flagged");
-    const sanctionEvent = await sanctionEventBy(accountId, imposerId);
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "Too late — the reversal got there first.");
 
     // A reversal commits between the filing and the decision, leaving the
@@ -907,13 +887,8 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
   }, 60_000);
 
   it("takes the already-gone path when the account moved into a different sanction while the request sat open", async () => {
-    await retireLiveModerators();
-    const imposerId = await insertModerator();
-    const deciderId = await insertModerator();
-    const accountId = await insertUser("MEMBER");
-    await sanctionAccount(accountId, "BANNED");
+    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
     const flaggedId = await insertProbeRepository(accountId, "flagged");
-    const sanctionEvent = await sanctionEventBy(accountId, imposerId);
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "The ban was not the sanction that stayed.");
 
     // A second sanction moves the account from the contested BANNED into
@@ -939,13 +914,8 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
   }, 60_000);
 
   it("denies a contest without touching the sanction", async () => {
-    await retireLiveModerators();
-    const imposerId = await insertModerator();
-    const deciderId = await insertModerator();
-    const accountId = await insertUser("MEMBER");
-    await sanctionAccount(accountId, "BANNED");
+    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
     const flaggedId = await insertProbeRepository(accountId, "flagged");
-    const sanctionEvent = await sanctionEventBy(accountId, imposerId);
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "Please lift it anyway.");
 
     const result = await decide(requestId, deciderId, "DENIED", "The confirmed patterns persist.");
@@ -961,15 +931,10 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
   }, 60_000);
 
   it("takes the already-gone path when a ban reversal commits before the grant", async () => {
-    await retireLiveModerators();
-    const imposerId = await insertModerator();
-    const deciderId = await insertModerator();
+    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
     const moderatorId = await insertModerator();
-    const accountId = await insertUser("MEMBER");
-    await sanctionAccount(accountId, "BANNED");
     await insertProbeRepository(accountId, "flagged");
     await insertAudit(accountId, "SUBSTANTIATED");
-    const sanctionEvent = await sanctionEventBy(accountId, imposerId);
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "Filed before the reversal landed.");
 
     // The 1072 reversal commits first, in its own transaction.
@@ -991,15 +956,10 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
   }, 60_000);
 
   it("refuses a subsequent ban reversal once a grant has lifted the sanction", async () => {
-    await retireLiveModerators();
-    const imposerId = await insertModerator();
-    const deciderId = await insertModerator();
+    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
     const moderatorId = await insertModerator();
-    const accountId = await insertUser("MEMBER");
-    await sanctionAccount(accountId, "BANNED");
     await insertProbeRepository(accountId, "flagged");
     await insertAudit(accountId, "SUBSTANTIATED");
-    const sanctionEvent = await sanctionEventBy(accountId, imposerId);
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "The grant won the race.");
 
     const result = await decide(requestId, deciderId, "GRANTED", "The grant lifted it first.");
@@ -1018,13 +978,8 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
   }, 60_000);
 
   it("leaves no granted-but-still-sanctioned account: the decision and the lift commit together", async () => {
-    await retireLiveModerators();
-    const imposerId = await insertModerator();
-    const deciderId = await insertModerator();
-    const accountId = await insertUser("MEMBER");
-    await sanctionAccount(accountId, "BANNED");
+    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
     await insertProbeRepository(accountId, "flagged");
-    const sanctionEvent = await sanctionEventBy(accountId, imposerId);
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "One transaction or none.");
 
     // The store's result and the post-state are pinned together: an ok on a
@@ -1084,6 +1039,14 @@ async function enforcementState(accountId: string): Promise<string> {
     throw new Error("Expected the account to exist.");
   }
   return row.enforcement_state;
+}
+
+/** Retires the live roster, then seeds a fresh imposer and decider and an account in `state` under the imposer's sanction event. */
+async function decisionFixture(state: "RECALIBRATING" | "BANNED") {
+  await retireLiveModerators();
+  const [imposerId, deciderId, accountId] = [await insertModerator(), await insertModerator(), await insertUser("MEMBER")];
+  await sanctionAccount(accountId, state);
+  return { imposerId, deciderId, accountId, sanctionEvent: await sanctionEventBy(accountId, imposerId) };
 }
 
 /** Reads the contest-cited events between the two named states by the named actor. */
