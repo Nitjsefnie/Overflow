@@ -1,4 +1,3 @@
-import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
@@ -6,7 +5,7 @@ import { runMigrations } from "../../scripts/migrate";
 import { closeSql, getSql } from "@/lib/db/client";
 import { PostgresTeamStore } from "@/lib/teams/store";
 import { startPostgresContainer } from "../support/postgres-container";
-import { balancesOf, insertAccount, insertSettlement, type FixtureAccount } from "../support/team-fixtures";
+import { balancesOf, holding, insertAccount, insertSettlement, lockWaiters, type FixtureAccount } from "../support/team-fixtures";
 
 let container: StartedTestContainer | undefined;
 let sql: Sql;
@@ -121,24 +120,11 @@ describe("changing a team's membership", () => {
   it("refuses the second of two concurrent adds of one account to two teams", async () => {
     const [firstLead, secondLead, target] = [await insertAccount(sql), await insertAccount(sql), await insertAccount(sql)];
     const [firstTeam] = [await team(firstLead), await team(secondLead)];
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => { release = resolve; });
     // An uncommitted membership the second add cannot see, so only the open-membership index stops it.
-    const holder = sql.begin(async (tx) => {
-      await tx`insert into team_memberships (team_id, user_id) values (${firstTeam}, ${target.id})`;
-      await held;
-    });
+    const release = await holding(sql, (tx) => tx`insert into team_memberships (team_id, user_id) values (${firstTeam}, ${target.id})`);
     const second = store.addTeamMember(secondLead.id, target.login);
-    for (;;) {
-      const [blocked] = await sql<{ count: number }[]>`
-        select count(*)::int as count from pg_stat_activity
-        where wait_event_type = 'Lock' and query like '%insert into team_memberships%'
-      `;
-      if (blocked.count > 0) break;
-      await delay(20);
-    }
-    release();
-    await holder;
+    await lockWaiters(sql, 1, () => false);
+    await release();
     expect(await second).toEqual({ kind: "already_in_team" });
     expect([...await membershipRows(target.id)]).toEqual([{ team_id: firstTeam, left: false }]);
   });
@@ -218,31 +204,17 @@ describe("distributing a team's points", () => {
   it("refuses a distribution that a concurrent one, committed while it waited, left unaffordable", async () => {
     const member = await insertAccount(sql);
     const { lead, teamId } = await fundedTeam(5, member);
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    let locked!: () => void;
-    const holding = new Promise<void>((resolve) => { locked = resolve; });
     // A second distributor holding the weakest lock that still excludes the store's `for no key update`
     // (`for share`), so a store that weakens its lock to `for share` or drops it does not wait.
-    const holder = sql.begin(async (tx) => {
+    const release = await holding(sql, async (tx) => {
       await tx`select id from teams where id = ${teamId} for share`;
       await tx`insert into team_distributions (team_id, member_id, points) values (${teamId}, ${lead.id}, 3)`;
-      locked();
-      await held;
     });
-    await holding;
     let settled = false;
     const pending = store.distributeTeamPoints(lead.id, member.id, 3).finally(() => { settled = true; });
     // An unlocked store never waits, so settling ends the wait as well as blocking does.
-    for (;;) {
-      const [blocked] = await sql<{ count: number }[]>`
-        select count(*)::int as count from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()
-      `;
-      if (blocked.count > 0 || settled) break;
-      await delay(20);
-    }
-    release();
-    await holder;
+    await lockWaiters(sql, 1, () => settled);
+    await release();
     expect(await pending).toEqual({ kind: "insufficient_balance" });
     expect(await balancesOf(sql, teamId)).toEqual([2]);
   });

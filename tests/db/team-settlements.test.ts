@@ -1,4 +1,3 @@
-import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
@@ -15,7 +14,7 @@ import { PostgresSettlementOverrideStore } from "@/lib/overrides/postgres-store"
 import { PostgresTeamStore } from "@/lib/teams/store";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
 import { startPostgresContainer } from "../support/postgres-container";
-import { balancesOf } from "../support/team-fixtures";
+import { balancesOf, holding, lockWaiters } from "../support/team-fixtures";
 import { verifiedRepositoryAt } from "../support/verified-repository";
 
 let container: StartedTestContainer | undefined;
@@ -305,27 +304,6 @@ describe("an identity claim of a team member's UNCLAIMED settlement", () => {
   });
 });
 
-/** Resolves once `count` statements of this database wait on a lock, or once `settled()` says the work it waits for ended. */
-async function lockWaiters(count: number, settled: () => boolean): Promise<void> {
-  for (;;) {
-    const [row] = await sql<{ waiting: number }[]>`select count(*)::int as waiting from pg_stat_activity
-      where wait_event_type = 'Lock' and datname = current_database()`;
-    if (row!.waiting >= count || settled()) return;
-    await delay(20);
-  }
-}
-
-/** Takes `lock` in a transaction that holds it until the returned release is called. */
-async function holding(lock: (tx: Sql) => Promise<unknown>): Promise<() => Promise<void>> {
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  let locked!: () => void;
-  const taken = new Promise<void>((resolve) => { locked = resolve; });
-  const holder = sql.begin(async (tx) => { await lock(tx as unknown as Sql); locked(); await held; });
-  await taken;
-  return async () => { release(); await holder; };
-}
-
 describe("a team lead's account deletion", () => {
   it("is refused while the team holds another member or credit, and once cleared leaves the member's later work its own", async () => {
     const [sponsor, lead, member] = await Promise.all(Array.from({ length: 3 }, account));
@@ -347,12 +325,12 @@ describe("a team lead's account deletion", () => {
     expect(await store.removeTeamMember(lead.id, member.id)).toMatchObject({ kind: "ok" });
 
     // An add that waits on the deletion's team lock reads the lead deleted once it gets the lock.
-    const release = await holding((tx) => tx`select 1 from users where id = ${lead.id} for key share`);
+    const release = await holding(sql, (tx) => tx`select 1 from users where id = ${lead.id} for key share`);
     let settled = 0;
     const deletion = deleteAccount(sql, lead.githubId, { confirm: true }).finally(() => { settled += 1; });
-    await lockWaiters(1, () => settled > 0);
+    await lockWaiters(sql, 1, () => settled > 0);
     const add = store.addTeamMember(lead.id, member.login).finally(() => { settled += 1; });
-    await lockWaiters(2, () => settled > 0);
+    await lockWaiters(sql, 2, () => settled > 0);
     await release();
     expect(await deletion).toMatchObject({ kind: "DELETED" });
     expect(await add).toEqual({ kind: "not_lead" });
@@ -373,12 +351,12 @@ describe("a team lead's account deletion", () => {
     const repo = await repository(sponsor);
     await reconcile(repo, [closedIssue(repo, pullRequest(repo, lead))]);
     // Both queue on a held team lock, the distribution first: it takes the team row, then key-shares the lead's row.
-    const release = await holding((tx) => tx`select 1 from teams where id = ${teamId} for no key update`);
+    const release = await holding(sql, (tx) => tx`select 1 from teams where id = ${teamId} for no key update`);
     let settled = 0;
     const distribution = new PostgresTeamStore(sql).distributeTeamPoints(lead.id, lead.id, 6).finally(() => { settled += 1; });
-    await lockWaiters(1, () => settled > 0);
+    await lockWaiters(sql, 1, () => settled > 0);
     const deletion = deleteAccount(sql, lead.githubId, { confirm: true }).finally(() => { settled += 1; });
-    await lockWaiters(2, () => settled > 0);
+    await lockWaiters(sql, 2, () => settled > 0);
     await release();
     expect(await distribution).toMatchObject({ kind: "ok" });
     expect(await deletion).toMatchObject({ kind: "DELETED" });

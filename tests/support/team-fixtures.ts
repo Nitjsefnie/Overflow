@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Sql } from "postgres";
 import { validDifficultyScheme } from "./difficulty-scheme";
 
@@ -82,4 +83,25 @@ export async function creditLimitOf(sql: Sql, accountId: string): Promise<{ repa
     select repaid_debt::integer, credit_limit::integer from account_credit_limits where account_id = ${accountId}
   `;
   return row === undefined ? null : { repaidDebt: row.repaid_debt, creditLimit: row.credit_limit };
+}
+
+/** Resolves once `count` statements of this database wait on a lock, or once `settled()` says the work it waits for ended. */
+export async function lockWaiters(sql: Sql, count: number, settled: () => boolean): Promise<void> {
+  for (;;) {
+    const [row] = await sql<{ waiting: number }[]>`select count(*)::int as waiting from pg_stat_activity
+      where wait_event_type = 'Lock' and datname = current_database()`;
+    if (row!.waiting >= count || settled()) return;
+    await delay(20);
+  }
+}
+
+/** Takes `lock` in a transaction that holds it until the returned release is called. */
+export async function holding(sql: Sql, lock: (tx: Sql) => Promise<unknown>): Promise<() => Promise<void>> {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let locked!: () => void;
+  const taken = new Promise<void>((resolve) => { locked = resolve; });
+  const holder = sql.begin(async (tx) => { await lock(tx as unknown as Sql); locked(); await held; });
+  await taken;
+  return async () => { release(); await holder; };
 }
