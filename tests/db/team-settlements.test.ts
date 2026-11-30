@@ -357,13 +357,20 @@ describe("a team lead's account deletion", () => {
     expect(await removeForgePerson(sql, { provider: "github", forgeId: lead.githubId }, { confirm: true })).toMatchObject({ kind: "REMOVED" });
   });
 
-  it.each(["deletion", "data-subject removal"])("%s locks a team created while it waited on the lead's row, so a member added meanwhile is refused", async (path) => {
+  it.each([["deletion", "createTeam"], ["data-subject removal", "createTeam"], ["deletion", "sign-in"], ["data-subject removal", "sign-in"]])(
+    "%s waits out a %s holding the lead's row and locks the team, so a member added meanwhile is refused", async (path, race) => {
     const [lead, member] = await Promise.all([account(), account()]);
+    // A deleted lead re-deleted while it signs in again: only a lock over every matched account, live or not, sees the team.
+    if (race === "sign-in") {
+      await team(lead);
+      expect(await deleteAccount(sql, lead.githubId, { confirm: true })).toMatchObject({ kind: "DELETED" });
+    }
     await sql`insert into api_tokens (user_id, token_hash) values (${lead.id}, ${createHash("sha256").update(lead.login).digest()})`;
     // Parks the deletion at its token write, after its blocking read, so the add can only run while it is open.
     const releaseToken = await holding(sql, (tx) => tx`select 1 from api_tokens where user_id = ${lead.id} for update`);
-    // Stands in for createTeam: it holds the lead's row while it creates a team the deletion's first team lock cannot see.
+    // Stands in for the sign-in's upsert, or for createTeam creating a team the deletion's first team lock cannot see.
     const releaseTeam = await holding(sql, async (tx) => {
+      if (race === "sign-in") return tx`update users set deleted_at = null where id = ${lead.id}`;
       await tx`select 1 from users where id = ${lead.id} for update`;
       const [created] = await tx<{ id: string }[]>`insert into teams (lead_id, name) values (${lead.id}, ${`late ${lead.githubId}`}) returning id`;
       await tx`insert into team_memberships (team_id, user_id) values (${created!.id}, ${lead.id})`;
