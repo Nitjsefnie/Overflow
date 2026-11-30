@@ -85,11 +85,11 @@ export async function creditLimitOf(sql: Sql, accountId: string): Promise<{ repa
   return row === undefined ? null : { repaidDebt: row.repaid_debt, creditLimit: row.credit_limit };
 }
 
-/** Resolves once `count` statements of this database wait on a lock, or once `settled()` says the work it waits for ended. */
-export async function lockWaiters(sql: Sql, count: number, settled: () => boolean): Promise<void> {
+/** Resolves once `count` statements of this database matching `query` wait on a lock, or once `settled()` says the work ended. */
+export async function lockWaiters(sql: Sql, count: number, settled: () => boolean, query = "%"): Promise<void> {
   for (;;) {
     const [row] = await sql<{ waiting: number }[]>`select count(*)::int as waiting from pg_stat_activity
-      where wait_event_type = 'Lock' and datname = current_database()`;
+      where wait_event_type = 'Lock' and datname = current_database() and query like ${query}`;
     if (row!.waiting >= count || settled()) return;
     await delay(20);
   }

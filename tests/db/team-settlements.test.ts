@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
@@ -356,20 +357,28 @@ describe("a team lead's account deletion", () => {
     expect(await removeForgePerson(sql, { provider: "github", forgeId: lead.githubId }, { confirm: true })).toMatchObject({ kind: "REMOVED" });
   });
 
-  it.each(["deletion", "data-subject removal"])("%s re-reads the led team under the account row, so a team created and joined while it waited still blocks", async (path) => {
+  it.each(["deletion", "data-subject removal"])("%s locks a team created while it waited on the lead's row, so a member added meanwhile is refused", async (path) => {
     const [lead, member] = await Promise.all([account(), account()]);
-    // Stands in for createTeam holding the lead's row, then an add, both committing while the deletion waits on that row.
-    const release = await holding(sql, async (tx) => {
+    await sql`insert into api_tokens (user_id, token_hash) values (${lead.id}, ${createHash("sha256").update(lead.login).digest()})`;
+    // Parks the deletion at its token write, after its blocking read, so the add can only run while it is open.
+    const releaseToken = await holding(sql, (tx) => tx`select 1 from api_tokens where user_id = ${lead.id} for update`);
+    // Stands in for createTeam: it holds the lead's row while it creates a team the deletion's first team lock cannot see.
+    const releaseTeam = await holding(sql, async (tx) => {
       await tx`select 1 from users where id = ${lead.id} for update`;
       const [created] = await tx<{ id: string }[]>`insert into teams (lead_id, name) values (${lead.id}, ${`late ${lead.githubId}`}) returning id`;
-      await tx`insert into team_memberships (team_id, user_id) values (${created!.id}, ${lead.id}), (${created!.id}, ${member.id})`;
+      await tx`insert into team_memberships (team_id, user_id) values (${created!.id}, ${lead.id})`;
     });
     let settled = 0;
     const deletion = (path === "deletion" ? deleteAccount(sql, lead.githubId, { confirm: true })
       : removeForgePerson(sql, { provider: "github", forgeId: lead.githubId }, { confirm: true })).finally(() => { settled += 1; });
     await lockWaiters(sql, 1, () => settled > 0);
-    await release();
-    expect(await deletion).toMatchObject({ kind: "TEAM_LEAD_BLOCKED" });
+    await releaseTeam();
+    await lockWaiters(sql, 1, () => settled > 0, "%delete from api_tokens%");
+    const add = new PostgresTeamStore(sql).addTeamMember(lead.id, member.login).finally(() => { settled += 1; });
+    await lockWaiters(sql, 2, () => settled > 0);
+    await releaseToken();
+    expect(await deletion).toMatchObject({ kind: path === "deletion" ? "DELETED" : "REMOVED" });
+    expect(await add).toEqual({ kind: "not_lead" });
   });
 
   it("locks the led team before the account row, so the lead's distribution to itself cannot deadlock it", async () => {
