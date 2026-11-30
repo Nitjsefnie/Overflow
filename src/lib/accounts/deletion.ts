@@ -178,7 +178,7 @@ export async function deleteAccount(
     // itself holds the team row, then key-shares the lead's row, so the
     // reverse order deadlocks.
     const leadIds = (await tx<{ id: string }[]>`select id from users where github_user_id = ${githubUserId}`).map((row) => row.id);
-    const blockingTeams = await lockBlockingLedTeams(tx, leadIds);
+    await lockBlockingLedTeams(tx, leadIds);
     const [account] = await tx<{ id: string; deleted_at: Date | null }[]>`
       select id, deleted_at from users where github_user_id = ${githubUserId} for update
     `;
@@ -203,6 +203,8 @@ export async function deleteAccount(
         })),
       };
     }
+    // Again under the account row: createTeam holds that row while it creates a team the first lock missed.
+    const blockingTeams = await lockBlockingLedTeams(tx, leadIds);
     if (blockingTeams.length > 0) {
       return { kind: "TEAM_LEAD_BLOCKED", githubUserId, team: blockingTeams[0]! };
     }
