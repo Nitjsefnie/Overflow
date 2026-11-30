@@ -140,12 +140,8 @@ describe("server instrumentation", () => {
     vi.stubEnv("NEXT_PHASE", "");
     vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "");
     const events: { sink: "info" | "error"; args: unknown[] }[] = [];
-    vi.spyOn(console, "info").mockImplementation((...args: unknown[]) => {
-      events.push({ sink: "info", args });
-    });
-    vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      events.push({ sink: "error", args });
-    });
+    vi.spyOn(console, "info").mockImplementation((...args: unknown[]) => { events.push({ sink: "info", args }); });
+    vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { events.push({ sink: "error", args }); });
     const { register } = await import("@/instrumentation");
     await register();
     const worker = startWorker.mock.calls[0]![0] as ReconciliationWorkerSchedule;
@@ -202,9 +198,7 @@ describe("server instrumentation", () => {
     expect(info).not.toHaveBeenCalled();
     drain.mockResolvedValueOnce(["FAILED", "RETRY_SCHEDULED", "DEFERRED"]);
     await schedule.drain();
-    expect(info.mock.calls).toEqual([
-      [expect.any(String), { DEFERRED: 3, IDLE: 1, FAILED: 1, RETRY_SCHEDULED: 1 }],
-    ]);
+    expect(info.mock.calls).toEqual([[expect.any(String), { DEFERRED: 3, IDLE: 1, FAILED: 1, RETRY_SCHEDULED: 1 }]]);
     expect(error).not.toHaveBeenCalled();
   });
 
@@ -234,10 +228,7 @@ describe("server instrumentation", () => {
     vi.stubEnv("JOURNAL_STREAM", `${dev}:${ino}`);
     vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "1");
     vi.stubGlobal("console", new Console({ stdout: process.stdout, stderr: process.stderr, colorMode: false }));
-    const methods = {
-      error: Object.getOwnPropertyDescriptor(console, "error")!,
-      warn: Object.getOwnPropertyDescriptor(console, "warn")!,
-    };
+    const methods = { error: Object.getOwnPropertyDescriptor(console, "error")!, warn: Object.getOwnPropertyDescriptor(console, "warn")! };
     const chunks: string[] = [];
     vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
       chunks.push(String(chunk));
@@ -316,9 +307,7 @@ describe("server instrumentation", () => {
     // own transaction under the sweep's reason — the atomic claim the tracker
     // depends on.
     expect(catchups).toHaveBeenCalledTimes(1);
-    const catchupDependencies = catchups.mock.calls[0]![0] as {
-      enqueue(repositoryId: string, transaction: unknown): Promise<unknown>;
-    };
+    const catchupDependencies = catchups.mock.calls[0]![0] as { enqueue(repositoryId: string, transaction: unknown): Promise<unknown>; };
     const markerTransaction = { marker: true };
     await catchupDependencies.enqueue("repository-1", markerTransaction);
     expect(jobs).toEqual([{ repositoryId: "repository-1", reason: "SWEEP", sql: markerTransaction }]);
@@ -328,10 +317,7 @@ describe("server instrumentation", () => {
     // repository's sponsor credential and reads the count from the forge — so
     // deleting either wiring line fails here instead of leaving the sweep
     // unmeasured.
-    const sweepDependencies = sweep.mock.calls[0]![0] as {
-      sizeStore: unknown;
-      measureSize(repositoryId: string): Promise<number | null>;
-    };
+    const sweepDependencies = sweep.mock.calls[0]![0] as { sizeStore: unknown; measureSize(repositoryId: string): Promise<number | null>; };
     expect(sweepDependencies.sizeStore).toBeDefined();
     expect(sweepDependencies.measureSize).toBeTypeOf("function");
     const countRequests: Request[] = [];

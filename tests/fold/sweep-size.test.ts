@@ -28,9 +28,7 @@ function memorySizeStore(
 ): Pick<PostgresRepositorySizeStore, "get" | "store" | "getSponsorBacklog"> {
   return {
     get: async (repositoryId) => rows.get(repositoryId) ?? null,
-    store: async (repositoryId, totalCount, measuredAt) => {
-      rows.set(repositoryId, { totalCount, measuredAt });
-    },
+    store: async (repositoryId, totalCount, measuredAt) => { rows.set(repositoryId, { totalCount, measuredAt }); },
     getSponsorBacklog: async (sponsorId) => backlogs?.get(sponsorId) ?? null,
   };
 }
@@ -56,10 +54,7 @@ describe("the sweep's repository size measure", () => {
       enqueue: async () => undefined,
       now: () => at,
       sizeStore: memorySizeStore(rows),
-      measureSize: async (repositoryId) => {
-        measured.push(repositoryId);
-        return count();
-      },
+      measureSize: async (repositoryId) => { measured.push(repositoryId); return count(); },
     });
     // The fresh row is skipped; only the stale one is measured, once.
     expect(measured).toEqual(["stale"]);
@@ -76,10 +71,7 @@ describe("the sweep's repository size measure", () => {
       enqueue: async () => undefined,
       now: () => at,
       sizeStore: memorySizeStore(rows),
-      measureSize: async (repositoryId) => {
-        measured.push(repositoryId);
-        return 1356;
-      },
+      measureSize: async (repositoryId) => { measured.push(repositoryId); return 1356; },
     });
     expect(measured).toEqual(["new"]);
     expect(rows.get("new")?.totalCount).toBe(1356);
@@ -98,10 +90,7 @@ describe("the sweep's repository size measure", () => {
       enqueue: async () => undefined,
       now: () => at,
       sizeStore: memorySizeStore(rows),
-      measureSize: async (repositoryId) => {
-        measured.push(repositoryId);
-        return 1356;
-      },
+      measureSize: async (repositoryId) => { measured.push(repositoryId); return 1356; },
     });
     expect(measured).toEqual(["boundary"]);
     expect(rows.get("within")?.totalCount).toBe(10);
@@ -262,10 +251,7 @@ describe("the sweep's diff-only rotation filter", () => {
       const offered: string[] = [];
       await sweepReconciliations({
         listActiveRepositorySponsors: async () => [{ repositoryId: "r", sponsorId: "sponsor-over" }],
-        round: { enqueueNext: async (_sponsorId, _ids, _now, _limit, enqueue) => {
-          await enqueue("r");
-          return "r";
-        } },
+        round: { enqueueNext: async (_sponsorId, _ids, _now, _limit, enqueue) => { await enqueue("r"); return "r"; } },
         enqueue: async (id, reason) => { offered.push(`${id}:${reason}`); },
         now: () => at,
         sizeStore: memorySizeStore(new Map(), new Map([["sponsor-over", 6]])),
@@ -306,10 +292,7 @@ describe("the sweep's diff-only rotation filter", () => {
       enqueue: async () => undefined,
       now: () => at,
       sizeStore: memorySizeStore(rows, new Map([["sponsor-over", 1356], ["sponsor-under", 500]])),
-      measureSize: async (repositoryId) => {
-        measured.push(repositoryId);
-        return 1356;
-      },
+      measureSize: async (repositoryId) => { measured.push(repositoryId); return 1356; },
     });
     // An unmeasured backlog reads as zero, so skipping the excluded sponsor's
     // measure would silently return it to the rotation.
@@ -429,10 +412,7 @@ describe("a repository the forge no longer returns", () => {
   it("forgets a remembered repository whose re-measure succeeds, and warns again if it goes again", async () => {
     const lines = consoleLines();
     let count: number | null = null;
-    const subject = forge({
-      count: async () => { if (count === null) throw notFoundByName(); return count; },
-      byId: async () => null,
-    });
+    const subject = forge({ count: async () => { if (count === null) throw notFoundByName(); return count; }, byId: async () => null });
     const foundAt = new Map<string, number>();
     const rows = new Map<string, RepositorySizeRow>();
     await tick(subject, foundAt, at, rows);
@@ -452,10 +432,7 @@ describe("a repository the forge no longer returns", () => {
   it("forgets a remembered repository whose re-measure succeeds even when the size write fails", async () => {
     const lines = consoleLines();
     let count: number | null = null;
-    const subject = forge({
-      count: async () => { if (count === null) throw notFoundByName(); return count; },
-      byId: async () => null,
-    });
+    const subject = forge({ count: async () => { if (count === null) throw notFoundByName(); return count; }, byId: async () => null });
     const foundAt = new Map<string, number>();
     await tick(subject, foundAt, at);
     count = 1356;
