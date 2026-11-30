@@ -268,4 +268,13 @@ describe("distributing a team's points", () => {
     expect(await store.distributeTeamPoints(lead.id, member.id, 1)).toEqual({ kind: "not_member" });
     expect(await balancesOf(sql, member.id, outsider.id)).toEqual([0, 0]);
   });
+
+  it("refuses every lead action of a lead whose account is deleted", async () => {
+    const [member, outsider] = [await insertAccount(sql), await insertAccount(sql)];
+    const { lead } = await fundedTeam(5, member);
+    await sql`update users set deleted_at = now(), github_login = '(deleted account)' where id = ${lead.id}`;
+    expect(await store.addTeamMember(lead.id, outsider.login)).toEqual({ kind: "not_lead" });
+    expect(await store.removeTeamMember(lead.id, member.id)).toEqual({ kind: "not_lead" });
+    expect(await store.distributeTeamPoints(lead.id, member.id, 1)).toEqual({ kind: "not_lead" });
+  });
 });
