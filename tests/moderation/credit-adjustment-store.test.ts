@@ -90,10 +90,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     expect(preview.value.snapshot.targetAccountId).toBe(fixture.targetId);
     expect(preview.value.snapshot.selfWorkPairs).toHaveLength(10);
     expect(preview.value.snapshot.outsiderSettlementPairs).toHaveLength(10);
-    expect(preview.value.actionability).toEqual({
-      actionable: true,
-      reason: "SELF_WORK_UNDERCREDITED_OUTSIDERS",
-    });
+    expect(preview.value.actionability).toEqual({ actionable: true, reason: "SELF_WORK_UNDERCREDITED_OUTSIDERS" });
     expect(preview.value.totals).toEqual({ selfSum: 10, selfCount: 10, outSum: 0, outCount: 10 });
     expect(preview.value.figure).toEqual({ gapPerPair: 1, pairCount: 10, totalAmount: 10 });
     expect(preview.value.lines).toHaveLength(10);
@@ -433,14 +430,8 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     const store = new PostgresRecalibrationCreditStore(sql);
     // self 10 pairs: one +1 delta and nine 0 deltas; outsider 13 pairs: one +1
     // and twelve 0. The gap is real and positive, but its figure rounds to zero.
-    const selfWorkDeltas: Array<readonly [number, number]> = [
-      [4, 5],
-      ...Array.from({ length: 9 }, () => [4, 4] as const),
-    ];
-    const outsiderDeltas: Array<readonly [number, number]> = [
-      [4, 5],
-      ...Array.from({ length: 12 }, () => [4, 4] as const),
-    ];
+    const selfWorkDeltas: Array<readonly [number, number]> = [[4, 5], ...Array.from({ length: 9 }, () => [4, 4] as const)];
+    const outsiderDeltas: Array<readonly [number, number]> = [[4, 5], ...Array.from({ length: 12 }, () => [4, 4] as const)];
     const fixture = await seedCohort({ selfWorkDeltas, outsiderDeltas });
     await openSubstantiatedAudit(fixture);
 
@@ -449,10 +440,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     if (preview.kind !== "ok") {
       throw new Error("Expected the preview to load.");
     }
-    expect(preview.value.actionability).toEqual({
-      actionable: true,
-      reason: "SELF_WORK_UNDERCREDITED_OUTSIDERS",
-    });
+    expect(preview.value.actionability).toEqual({ actionable: true, reason: "SELF_WORK_UNDERCREDITED_OUTSIDERS" });
     expect(preview.value.figure).toEqual({ gapPerPair: 3 / 130, pairCount: 13, totalAmount: 0 });
     expect(preview.value.lines).toEqual([]);
 

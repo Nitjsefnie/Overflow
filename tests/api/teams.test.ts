@@ -6,10 +6,7 @@ import {
   useTrustedOrigin,
 } from "../support/trusted-origin";
 
-const { productionAuth, productionRole } = vi.hoisted(() => ({
-  productionAuth: vi.fn(),
-  productionRole: vi.fn(),
-}));
+const { productionAuth, productionRole } = vi.hoisted(() => ({ productionAuth: vi.fn(), productionRole: vi.fn() }));
 
 vi.mock("@/auth", () => ({ auth: productionAuth }));
 vi.mock("@/lib/moderation/current-role", () => ({ getCurrentUserRole: productionRole }));
@@ -119,8 +116,7 @@ const refusals: [TeamRefusal["kind"], number, string][] = [
 
 describe.each(cases)("$label", (route) => {
   const { json, foreignJson, trustedText } = guardedRequests(route.path);
-  const send = (deps: Dependencies, body: unknown = route.valid) =>
-    route.call(deps)(json(body, route.method));
+  const send = (deps: Dependencies, body: unknown = route.valid) => route.call(deps)(json(body, route.method));
 
   it("acts for the credential's account and answers its success shape", async () => {
     const deps = dependencies();

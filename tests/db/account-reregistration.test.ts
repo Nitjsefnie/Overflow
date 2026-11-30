@@ -131,10 +131,7 @@ describe("account re-registration after deletion", () => {
     }, sql);
 
     expect((await settlementCreditor(fixture.repositoryId)).creditorId).toBe(creditorId);
-    expect(await findSessionAccountState(creditorId, sql)).toEqual({
-      state: "LIVE",
-      githubLogin: "octocat",
-    });
+    expect(await findSessionAccountState(creditorId, sql)).toEqual({ state: "LIVE", githubLogin: "octocat" });
     // The settlement row itself is untouched by both writes.
     const [settlement] = await sql<{ creditor_id: string }[]>`
       select creditor_id from settlements where id = ${settlementId}
