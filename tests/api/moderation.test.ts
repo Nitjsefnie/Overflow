@@ -76,12 +76,9 @@ describe("account moderation API", () => {
 
     const response = await handler(jsonRequest(openPayload()));
 
-    expect(response.status).toBe(403);
     expect(getCurrentRole).toHaveBeenCalledWith(moderatorSession.user.id);
     expect(createService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "FORBIDDEN", message: "Moderator authorization is required." },
-    });
+    await expectRejection(response, 403, "FORBIDDEN", "Moderator authorization is required.");
   });
 
   it("returns a structured 401 before parsing an unauthenticated audit request", async () => {
@@ -94,10 +91,7 @@ describe("account moderation API", () => {
 
     const response = await handler(jsonRequest({ correctedCredits: 99 }));
 
-    expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
+    await expectRejection(response, 401, "UNAUTHENTICATED", "Sign in is required.");
   });
 
   it("returns a structured 403 for a non-moderator", async () => {
@@ -110,10 +104,7 @@ describe("account moderation API", () => {
 
     const response = await handler(jsonRequest(openPayload()));
 
-    expect(response.status).toBe(403);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "FORBIDDEN", message: "Moderator authorization is required." },
-    });
+    await expectRejection(response, 403, "FORBIDDEN", "Moderator authorization is required.");
   });
 
   it("returns a structured 422 for an invalid payload instead of accepting settlement corrections", async () => {
@@ -126,10 +117,7 @@ describe("account moderation API", () => {
 
     const response = await handler(jsonRequest({ ...openPayload(), correctedCredits: 99 }));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
   });
 
   // The payload schema takes both bounds as bare strings, so an offset-less bound is a
@@ -147,10 +135,7 @@ describe("account moderation API", () => {
 
     const response = await handler(jsonRequest({ ...openPayload(), sampleStartedAt: "2026-01-01T00:00" }));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_INPUT", message: "Unable to process moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_INPUT", "Unable to process moderation request.");
     expect(loadCalibrationCohort).not.toHaveBeenCalled();
   });
 
@@ -173,10 +158,7 @@ describe("account moderation API", () => {
 
     const response = await handler(jsonRequest(openPayload()));
 
-    expect(response.status).toBe(status);
-    await expect(response.json()).resolves.toEqual({
-      error: { code, message: "Unable to process moderation request." },
-    });
+    await expectRejection(response, status, code, "Unable to process moderation request.");
   });
 
   it("returns a sanitized 500 without database or upstream details", async () => {
@@ -226,10 +208,7 @@ describe("account moderation API", () => {
       jsonRequest({ action: "dismiss", reason: "No session may decide an audit." }, "PATCH"),
       { params: Promise.resolve({ id: auditId }) },
     );
-    expect(unauthenticated.status).toBe(401);
-    await expect(unauthenticated.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
+    await expectRejection(unauthenticated, 401, "UNAUTHENTICATED", "Sign in is required.");
 
     productionAuth.mockResolvedValueOnce(memberSession);
     productionRole.mockResolvedValueOnce("MEMBER");
@@ -237,10 +216,7 @@ describe("account moderation API", () => {
       jsonRequest({ action: "dismiss", reason: "A member cannot decide an audit." }, "PATCH"),
       { params: Promise.resolve({ id: auditId }) },
     );
-    expect(memberResponse.status).toBe(403);
-    await expect(memberResponse.json()).resolves.toEqual({
-      error: { code: "FORBIDDEN", message: "Moderator authorization is required." },
-    });
+    await expectRejection(memberResponse, 403, "FORBIDDEN", "Moderator authorization is required.");
   });
 
   it("requires a plan and moderator session before closing recalibration", async () => {
@@ -330,10 +306,7 @@ describe("ban reversal API", () => {
       jsonRequest({ targetAccountId, reason: "The pattern does not hold.", ...overrides }, "PATCH"),
     );
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
     expect(reverseBan).not.toHaveBeenCalled();
   });
 
@@ -357,10 +330,7 @@ describe("ban reversal API", () => {
       jsonRequest({ targetAccountId, reason: "The pattern does not hold." }, "PATCH"),
     );
 
-    expect(response.status).toBe(status);
-    await expect(response.json()).resolves.toEqual({
-      error: { code, message: "Unable to process moderation request." },
-    });
+    await expectRejection(response, status, code, "Unable to process moderation request.");
   });
 
   it("returns a sanitized 500 without database or upstream details", async () => {
@@ -472,12 +442,9 @@ describe("calibration cohort preview API", () => {
 
     const response = await handler(cohortRequest(cohortQuery()));
 
-    expect(response.status).toBe(403);
     expect(getCurrentRole).toHaveBeenCalledWith(moderatorSession.user.id);
     expect(createService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "FORBIDDEN", message: "Moderator authorization is required." },
-    });
+    await expectRejection(response, 403, "FORBIDDEN", "Moderator authorization is required.");
   });
 
   it("returns a structured 401 for an unauthenticated cohort read", async () => {
@@ -491,11 +458,8 @@ describe("calibration cohort preview API", () => {
 
     const response = await handler(cohortRequest(cohortQuery()));
 
-    expect(response.status).toBe(401);
     expect(createService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
+    await expectRejection(response, 401, "UNAUTHENTICATED", "Sign in is required.");
   });
 
   it.each([
@@ -516,10 +480,7 @@ describe("calibration cohort preview API", () => {
 
     const response = await handler(cohortRequest({ ...cohortQuery(), ...overrides }));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
     expect(previewCalibrationCohort).not.toHaveBeenCalled();
   });
 
@@ -541,10 +502,7 @@ describe("calibration cohort preview API", () => {
 
     const response = await handler(new Request(url));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
     expect(previewCalibrationCohort).not.toHaveBeenCalled();
   });
 
@@ -562,10 +520,7 @@ describe("calibration cohort preview API", () => {
 
     const response = await handler(cohortRequest({ ...cohortQuery(), sampleStartedAt: "2026-01-01T00:00" }));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_INPUT", message: "Unable to process moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_INPUT", "Unable to process moderation request.");
     expect(loadCalibrationCohort).not.toHaveBeenCalled();
   });
 
@@ -587,10 +542,7 @@ describe("calibration cohort preview API", () => {
 
     const response = await handler(cohortRequest(cohortQuery()));
 
-    expect(response.status).toBe(status);
-    await expect(response.json()).resolves.toEqual({
-      error: { code, message: "Unable to process moderation request." },
-    });
+    await expectRejection(response, status, code, "Unable to process moderation request.");
   });
 
   it("returns a sanitized 500 without database or upstream details", async () => {
@@ -619,18 +571,12 @@ describe("calibration cohort preview API", () => {
   it("uses the real production cohort resolver for direct 401 and 403 responses", async () => {
     productionAuth.mockResolvedValueOnce(null);
     const unauthenticated = await productionCohortGet(cohortRequest(cohortQuery()));
-    expect(unauthenticated.status).toBe(401);
-    await expect(unauthenticated.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
+    await expectRejection(unauthenticated, 401, "UNAUTHENTICATED", "Sign in is required.");
 
     productionAuth.mockResolvedValueOnce(memberSession);
     productionRole.mockResolvedValueOnce("MEMBER");
     const memberResponse = await productionCohortGet(cohortRequest(cohortQuery()));
-    expect(memberResponse.status).toBe(403);
-    await expect(memberResponse.json()).resolves.toEqual({
-      error: { code: "FORBIDDEN", message: "Moderator authorization is required." },
-    });
+    await expectRejection(memberResponse, 403, "FORBIDDEN", "Moderator authorization is required.");
   });
 });
 
@@ -673,10 +619,7 @@ describe("recalibration credit preview API", () => {
 
     const response = await handler(recalibrationRequest({ ...recalibrationQuery(), ...overrides }));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
     expect(previewRecalibration).not.toHaveBeenCalled();
   });
 
@@ -693,10 +636,7 @@ describe("recalibration credit preview API", () => {
 
     const response = await handler(new Request(url));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
     expect(previewRecalibration).not.toHaveBeenCalled();
   });
 
@@ -718,10 +658,7 @@ describe("recalibration credit preview API", () => {
 
     const response = await handler(recalibrationRequest(recalibrationQuery()));
 
-    expect(response.status).toBe(status);
-    await expect(response.json()).resolves.toEqual({
-      error: { code, message: "Unable to process moderation request." },
-    });
+    await expectRejection(response, status, code, "Unable to process moderation request.");
   });
 });
 
@@ -786,10 +723,7 @@ describe("recalibration adjustment apply API", () => {
 
     const response = await handler(jsonRequest({ ...adjustmentPayload(), ...overrides }));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
     expect(applyRecalibrationCreditAdjustment).not.toHaveBeenCalled();
   });
 
@@ -812,10 +746,7 @@ describe("recalibration adjustment apply API", () => {
 
     const response = await handler(jsonRequest(adjustmentPayload()));
 
-    expect(response.status).toBe(status);
-    await expect(response.json()).resolves.toEqual({
-      error: { code, message: "Unable to process moderation request." },
-    });
+    await expectRejection(response, status, code, "Unable to process moderation request.");
   });
 
   it("returns a sanitized 500 without database or upstream details", async () => {
@@ -858,10 +789,7 @@ describe("recalibration adjustment apply API", () => {
 
     const response = await handler(jsonRequest({ ...adjustmentPayload(), reason: "   " }));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_INPUT", message: "Unable to process moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_INPUT", "Unable to process moderation request.");
     expect(creditStore.applyRecalibrationCreditAdjustment).not.toHaveBeenCalled();
   });
 });
@@ -927,10 +855,7 @@ describe("recalibration adjustment reversal API", () => {
 
     const response = await handler(jsonRequest({ ...reversalPayload(), ...overrides }));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
     expect(reverseModerationCreditAdjustment).not.toHaveBeenCalled();
   });
 
@@ -953,10 +878,7 @@ describe("recalibration adjustment reversal API", () => {
 
     const response = await handler(jsonRequest(reversalPayload()));
 
-    expect(response.status).toBe(status);
-    await expect(response.json()).resolves.toEqual({
-      error: { code, message: "Unable to process moderation request." },
-    });
+    await expectRejection(response, status, code, "Unable to process moderation request.");
   });
 });
 
@@ -1002,10 +924,7 @@ describe("reason length caps", () => {
 
     const response = await handler(jsonRequest({ ...openPayload(), reason: overReason }));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
     expect(open).not.toHaveBeenCalled();
   });
 
@@ -1036,10 +955,7 @@ describe("reason length caps", () => {
 
     const response = await handler(jsonRequest({ targetAccountId, plan: overReason }, "PATCH"));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
     expect(close).not.toHaveBeenCalled();
   });
 
@@ -1081,10 +997,7 @@ describe("reason length caps", () => {
         { params: Promise.resolve({ id: auditId }) },
       );
 
-      expect(response.status).toBe(422);
-      await expect(response.json()).resolves.toEqual({
-        error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-      });
+      await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
       expect(decide).not.toHaveBeenCalled();
     },
   );
@@ -1114,10 +1027,7 @@ describe("reason length caps", () => {
 
     const response = await handler(jsonRequest({ targetAccountId, reason: overReason }));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
     expect(apply).not.toHaveBeenCalled();
   });
 
@@ -1148,10 +1058,7 @@ describe("reason length caps", () => {
 
     const response = await handler(jsonRequest({ ...reversalPayload(), reason: overReason }));
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid moderation request." },
-    });
+    await expectRejection(response, 422, "INVALID_REQUEST", "Invalid moderation request.");
     expect(reverse).not.toHaveBeenCalled();
   });
 });
