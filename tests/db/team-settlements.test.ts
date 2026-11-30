@@ -643,6 +643,22 @@ describe("distribute-team", () => {
     expect(await distributeDeletedLeadTeam(sql, f.teamId, allot(), false)).toMatchObject({ kind: "PLANNED", distributions: [] });
   });
 
+  it("lists from one snapshot, so a distribution committing between its reads cannot show the team at balance 0", async () => {
+    const f = await deletedLeadTeam();
+    let raced = false;
+    // The whole balance is distributed right after the listing's first statement, before its per-team balance read.
+    const racing = new Proxy(sql, { get: (target, key) => key !== "begin" ? Reflect.get(target, key) : (...args: unknown[]) => {
+      const body = args.pop() as (tx: Sql) => unknown;
+      return target.begin(...(args as [string]), (tx) => body(new Proxy(tx as unknown as Sql, { apply: async (inner, self, call) => {
+        const rows = await Reflect.apply(inner, self, call);
+        if (!raced) { raced = true; await sql`insert into team_distributions (team_id, member_id, points) values (${f.teamId}, ${f.lead.id}, 6)`; }
+        return rows;
+      } })));
+    } });
+    expect((await listDeletedLeadTeams(racing)).filter(({ id }) => id === f.teamId)).toEqual([f.view]);
+    expect(raced).toBe(true);
+  });
+
   it.each<[string, (tx: Sql, f: Fixture) => Promise<unknown>, object]>([
     ["the lead's sign-in", (tx, f) => tx`update users set deleted_at = null where id = ${f.lead.id}`, { kind: "LEAD_NOT_DELETED" }],
     ["another distribution of the balance", async (tx, f) => {

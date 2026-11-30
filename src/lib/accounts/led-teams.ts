@@ -98,9 +98,9 @@ async function deletedLeadTeam(tx: TransactionClient, row: TeamRow): Promise<Del
   };
 }
 
-/** Every team whose lead account is deleted and whose balance is positive, by name. */
+/** Every team whose lead account is deleted and whose balance is positive, by name, from one snapshot. */
 export async function listDeletedLeadTeams(sql: SqlClient): Promise<DeletedLeadTeam[]> {
-  return sql.begin(async (tx) => {
+  return sql.begin("isolation level repeatable read read only", async (tx) => {
     const rows = await tx<TeamRow[]>`
       select teams.id, teams.name, teams.lead_id from teams join users on users.id = teams.lead_id
       where users.deleted_at is not null and (select coalesce(sum(amount), 0) from ledger_entries where account_id = teams.id) > 0
