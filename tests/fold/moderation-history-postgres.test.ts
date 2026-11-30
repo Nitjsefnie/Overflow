@@ -7,6 +7,11 @@ import { closeSql } from "@/lib/db/client";
 import { PostgresFoldStore } from "@/lib/fold/postgres-store";
 import { foldRepository, type RepositoryFoldIssue } from "@/lib/fold/repository-fold";
 import { moderationInstantToIso } from "@/lib/fold/moderation-history";
+import { PostgresModerationStore } from "@/lib/moderation/postgres-store";
+import { SanctionContestService } from "@/lib/moderation/sanction-contest-service";
+import { PostgresSanctionContestStore } from "@/lib/moderation/sanction-contest-store";
+import { AccountModerationService } from "@/lib/moderation/service";
+import { insertIssue } from "../support/team-fixtures";
 
 vi.hoisted(() => { vi.resetModules(); });
 afterAll(() => { vi.resetModules(); });
@@ -81,7 +86,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   // The entire database is disposable. TRUNCATE permits reusing the same ids
   // for the swapped case without rewriting the immutable events.
-  await sql`truncate moderation_events cascade`;
+  await sql`truncate calibration_audits, moderation_events cascade`;
+  await sql`update users set enforcement_state = 'ACTIVE', confirmed_miscalibration_count = 0`;
 });
 
 afterAll(async () => {
@@ -92,39 +98,41 @@ afterAll(async () => {
   else process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
 });
 
-function issue(): RepositoryFoldIssue {
+/** The issue with every instant moved by one offset, so its pull request merges at `mergedAt`. */
+function issue(mergedAt: string | Date = queryAt): RepositoryFoldIssue {
+  const at = (instant: string) => new Date(Date.parse(instant) + new Date(mergedAt).getTime() - Date.parse(queryAt)).toISOString();
   return {
     id: 101, number: 1, title: "Issue",
     url: "https://github.com/octo/example/issues/1",
     state: "CLOSED", stateReason: "COMPLETED",
-    createdAt: "2026-10-11T09:00:00.000Z",
-    updatedAt: queryAt, closedAt: queryAt,
+    createdAt: at("2026-10-11T09:00:00.000Z"),
+    updatedAt: at(queryAt), closedAt: at(queryAt),
     authorLogin: "sponsor", authorGitHubUserId: 1001,
     labels: ["M", "delivered/6"],
     history: [
       {
         kind: "LABELED", id: "opening-1", actorLogin: "sponsor",
         actorGitHubUserId: 1001, label: "M",
-        createdAt: "2026-10-11T10:00:00.000Z",
+        createdAt: at("2026-10-11T10:00:00.000Z"),
       },
       {
         kind: "LABELED", id: "actual-1", actorLogin: "sponsor",
         actorGitHubUserId: 1001, label: "delivered/6",
-        createdAt: "2026-10-12T00:00:00.500Z",
+        createdAt: at("2026-10-12T00:00:00.500Z"),
       },
     ],
     comments: [{
       id: "comment-1", databaseId: 401, authorLogin: "sponsor",
       authorGitHubUserId: 1001,
       body: "Settled as delivered/6 after reviewing the final diff.",
-      createdAt: "2026-10-12T00:00:00.600Z", lastEditedAt: null,
+      createdAt: at("2026-10-12T00:00:00.600Z"), lastEditedAt: null,
     }],
     closingPullRequests: [{
       id: 201, number: 11, title: "Pull request",
       url: "https://github.com/octo/example/pull/11",
-      state: "MERGED", mergedAt: queryAt,
+      state: "MERGED", mergedAt: at(queryAt),
       mergeCommitOid: Array.from({ length: 40 }, (_, i) => (i % 16).toString(16)).join(""),
-      finalCommitAt: "2026-10-11T23:59:59.000Z",
+      finalCommitAt: at("2026-10-11T23:59:59.000Z"),
       authorLogin: "contributor", authorGitHubUserId: 2001,
       repositoryGitHubId: 5001, repositoryNameWithOwner: "octo/example",
       reviews: [], rawDiff: "diff",
@@ -252,6 +260,35 @@ describe("real store moderation history at database precision", () => {
       expect(folded.settlements[0]!.credits).toBe(6);
       expect(folded.ledgerEntries).toHaveLength(2);
     }
+  });
+
+  it("takes an account that sponsors nothing through the ladder on cited evidence and settles only its eligible merges", async () => {
+    const moderation = new AccountModerationService(new PostgresModerationStore(sql));
+    const contests = new SanctionContestService(new PostgresSanctionContestStore(sql));
+    const moderator = { id: moderatorId, role: "MODERATOR" as const };
+    const citedRecords = [{ kind: "issue_comment" as const, id: await insertIssue(sql, repositoryId, "CLOSED"), commentId: "401" }];
+    const substantiate = async () => (await moderation.substantiateAccountAudit(moderator, (await moderation.openAccountAudit(
+      moderator, { targetAccountId: contributorId, reason: "The cited comment shows the pattern.", citedRecords }, null)).id, "Confirmed.", null)).targetState;
+    // Folds the contributor's pull request merged just after every event so far: settled credits, or [] when withheld.
+    const credits = async () => {
+      const [{ now }] = await sql<{ now: Date }[]>`select clock_timestamp() as now`;
+      const [repository, users] = [await store.getRepository(repositoryId), await store.findUsersByGitHubUserIds([1001, 2001])];
+      return foldRepository({ repository: repository!, users, issues: [issue(now)] }).settlements.map((settlement) => settlement.credits);
+    };
+    await expect(sql`select count(*)::integer as count from registered_repositories where sponsor_id = ${contributorId}`).resolves.toEqual([{ count: 0 }]);
+
+    expect([await substantiate(), await credits()]).toEqual(["WARNED", [6]]);
+    expect([await substantiate(), await credits()]).toEqual(["RECALIBRATING", []]);
+    await moderation.closeRecalibration(moderator, contributorId, "Compare each label with delivered work.", null);
+    expect(await credits()).toEqual([6]);
+    expect([await substantiate(), await credits()]).toEqual(["BANNED", []]);
+    const [ban] = await sql<{ id: string }[]>`select id from moderation_events where target_user_id = ${contributorId} order by created_at desc limit 1`;
+    const request = await contests.fileSanctionContest({ id: contributorId }, { sanctionEventId: ban.id, reason: "The evidence is misread." });
+    await contests.decideContest({ id: moderatorId }, { requestId: request.id, decision: "GRANTED", reason: "Granted on review." });
+    expect(await credits()).toEqual([6]);
+    expect([await substantiate(), await credits()]).toEqual(["BANNED", []]);
+    await moderation.reverseBan(moderator, contributorId, "Reversed on review.", null);
+    expect(await credits()).toEqual([6]);
   });
 
   it("preserves UTC microseconds through all three loaders under a non-UTC session", async () => {
