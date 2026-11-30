@@ -1221,6 +1221,7 @@ describe("moderation mutations reachable only from the deployment's own origin",
       .flatMap((gateCase) => [
         { ...gateCase, what: "a foreign origin", headers: { origin: foreignOrigin }, rejection: foreignOriginRejection },
         { ...gateCase, what: "a non-JSON body", headers: { "content-type": "text/plain" }, rejection: unsupportedMediaTypeRejection },
+        { ...gateCase, what: "a foreign origin with a non-JSON body", headers: { origin: foreignOrigin, "content-type": "text/plain" }, rejection: foreignOriginRejection },
       ]),
   )("$family refuses $what before any session or database work", async ({ invoke, request, headers, rejection }) => {
     const dependencies = unusedDependencies();
@@ -1344,7 +1345,7 @@ function citedPayload() {
     reason: "A moderator cites the records that show a sustained pattern.",
     citedRecords: [
       { kind: "pull_request", id: auditId },
-      { kind: "issue_comment", id: repositoryScopeId, commentId: "4021" },
+      { kind: "issue_comment", id: repositoryScopeId, commentId: "9223372036854775807" },
     ],
   };
 }
