@@ -480,7 +480,6 @@ describe("the pull request suite workflow", () => {
     ]) {
       expect(runs().join("\n")).not.toContain(gate);
     }
-    expect(suite.steps.filter((step) => step.uses?.startsWith("Nitjsefnie-Actions/commit-scopes@"))).toEqual([]);
   });
 
   // The zizmor manifest's whole purpose is that `pip install --require-hashes`

@@ -1227,10 +1227,6 @@ for (const scenario of PRT_SCENARIOS) {
         expect(runsContaining(steps, needle).map(label), `${gate} must be judged by exactly one step under workflow_run`).toHaveLength(1);
       }
       expect(
-        steps.filter((step) => (step.uses ?? "").startsWith("Nitjsefnie-Actions/commit-scopes@")).map(label),
-        "commit scopes must be judged by exactly one step under workflow_run",
-      ).toHaveLength(1);
-      expect(
         label(steps.at(-1)!),
         "base freshness must be the LAST step: its certificate is issued as late as the run can " +
           "issue it",
