@@ -661,7 +661,9 @@ summing exactly to the team's balance, or to zero when the balance is zero or
 negative. A zero amount is accepted and writes nothing. The command locks the
 team row, as a lead's distribution on `/team` does, and the lead's account row,
 so a distribution or a sign-in in progress is waited out; it then re-reads the
-lead's deletion and the balance in the same transaction that writes. Without
+lead's deletion and the balance in the same transaction that writes. A
+settlement does not wait on the team's lock, so one committing after that
+re-read stays on the team, which the listing then names again. Without
 `--confirm` the answer is `PLANNED` (exit 3), carrying the team and its
 distributions; with it, `DISTRIBUTED` (exit 0) writes each positive amount as a
 lead's distribution on `/team` does. A team that does not exist is
