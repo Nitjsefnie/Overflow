@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
-import { deleteAccount } from "@/lib/accounts/deletion";
+import { DELETED_ACCOUNT_LOGIN, deleteAccount } from "@/lib/accounts/deletion";
+import { distributeDeletedLeadTeam, listDeletedLeadTeams } from "@/lib/accounts/led-teams";
 import { removeForgePerson } from "@/lib/accounts/forge-person";
 import { closeSql, getSql } from "@/lib/db/client";
 import { getSettlementProof, listSettlementHistory } from "@/lib/dashboard/settlement-calibration";
@@ -458,9 +459,15 @@ const stateOf = (teamId: string, lead: Account) => sql`select
   (select json_agg(json_build_array(user_id, left_at is null) order by joined_at) from team_memberships where team_id = ${teamId}) as memberships,
   (select lead_id from teams where id = ${teamId}) as lead, (select deleted_at is null from users where id = ${lead.id}) as live`;
 
+/** An allocation of `points` to each account, given as an Account or a bare id. */
+const allot = (...entries: [Account | string, number][]) => ({ allocation: entries.map(([who, points]) => ({ accountId: typeof who === "string" ? who : who.id, points })) });
+
+/** `who` as a settlement fixture's party, its work in `repo`. */
+const holderOf = (who: Account, repo: Repository) => ({ id: who.id, login: who.login, repositoryId: repo.id, ownerName: repo.ownerName });
+
 /** The operator's erasure of `lead` through either path, releasing its team by `allocation` when one is given. */
 function erase(path: string, lead: Account, confirm: boolean, allocation?: [Account | string, number][]) {
-  const options = { confirm, ...allocation && { releaseTeams: { allocation: allocation.map(([who, points]) => ({ accountId: typeof who === "string" ? who : who.id, points })) } } };
+  const options = { confirm, ...allocation && { releaseTeams: allot(...allocation) } };
   return path === "deletion" ? deleteAccount(sql, lead.githubId, options) : removeForgePerson(sql, { provider: "github", forgeId: lead.githubId }, options);
 }
 
@@ -518,11 +525,115 @@ describe("an operator's erasure that releases the lead's team", () => {
     let settled = 0;
     const deletion = erase("deletion", lead, true, [[member, 6]]).finally(() => { settled += 1; });
     await lockWaiters(sql, 1, () => settled > 0, "%insert into team_distributions%");
-    const holder = (who: Account) => ({ id: who.id, login: who.login, repositoryId: repo.id, ownerName: repo.ownerName });
-    await insertSettlement(sql, { author: holder(author), debtor: holder(sponsor), credits: 2, teamId });
+    await insertSettlement(sql, { author: holderOf(author, repo), debtor: holderOf(sponsor, repo), credits: 2, teamId });
     await release();
     await expect(deletion).rejects.toThrow("A released team still blocks the erasure.");
     expect(await stateOf(teamId, lead)).toEqual(before);
     expect(await balancesOf(sql, teamId)).toEqual([8]);
+  });
+});
+
+/** What distribute-team reads of a deleted lead's team: its balance and every account ever in it, the deleted lead first. */
+async function deletedLeadView(teamId: string, lead: Account, balance: number, ...members: Account[]) {
+  const [{ name }] = await sql<{ name: string }[]>`select name from teams where id = ${teamId}`;
+  return { id: teamId, name, leadId: lead.id, balance, recipients: [{ accountId: lead.id, login: DELETED_ACCOUNT_LOGIN, deleted: true },
+    ...members.map((member) => ({ accountId: member.id, login: member.login, deleted: false }))] };
+}
+
+/** A team its lead left alone and erased, then credited 6 by the lead's own work; `departed` was a member in August. */
+async function deletedLeadTeam() {
+  const [sponsor, lead, departed] = await Promise.all(Array.from({ length: 3 }, account));
+  const teamId = await team(lead, [departed, "2026-08-01T00:00:00Z", "2026-08-15T00:00:00Z"]);
+  expect(await deleteAccount(sql, lead.githubId, { confirm: true })).toMatchObject({ kind: "DELETED" });
+  const repo = await repository(sponsor);
+  await insertSettlement(sql, { author: holderOf(lead, repo), debtor: holderOf(sponsor, repo), credits: 6, teamId });
+  return { sponsor, lead, departed, teamId, repo, view: await deletedLeadView(teamId, lead, 6, departed) };
+}
+
+describe("a credit for work merged during a membership, settled after the operator erased the lead", () => {
+  const uncommitted = "a team settlement still uncommitted while the erasure runs";
+  it.each(["--release-teams", "lone-lead"].flatMap((erasure) => ["the fold", "an identity claim", uncommitted].map((route) => [erasure, route])))(
+    "after a %s erasure, through %s, lands on the team, which distribute-team lists and distributes to an ever-member", async (erasure, route) => {
+    const [sponsor, lead, member] = await Promise.all(Array.from({ length: 3 }, account));
+    // The release ends the member's membership and keeps the lead's; the lone lead's own work is the credit.
+    const release = erasure === "--release-teams";
+    const author = release ? member : lead;
+    const teamId = await team(lead, ...release ? [[member, "2026-08-01T00:00:00Z"] as [Account, string]] : []);
+    const repo = await repository(sponsor);
+    const unbound = { login: author.login, githubId: externalId++ };
+    if (route === "an identity claim") await reconcile(repo, [closedIssue(repo, pullRequest(repo, unbound))]);
+    const commit = route === uncommitted ? await holding(sql, (tx) => insertSettlement(tx, { author: holderOf(author, repo),
+      debtor: holderOf(sponsor, repo), credits: 6, mergedAt, teamId })) : async () => undefined;
+    let settled = 0;
+    const erasing = erase("deletion", lead, true, release ? [] : undefined).finally(() => { settled += 1; });
+    // The release never waits on the open settlement; the lone lead's erasure waits on its key share after the blocking read.
+    if (route === uncommitted) await lockWaiters(sql, 1, () => settled > 0);
+    await commit();
+    expect(await erasing).toMatchObject({ kind: "DELETED" });
+    if (route === "the fold") await reconcile(repo, [closedIssue(repo, pullRequest(repo, author))]);
+    if (route === "an identity claim") {
+      await sql`update users set github_user_id = ${unbound.githubId} where id = ${author.id}`;
+      await claimGitHubIdentity(sql, author.id, unbound.githubId);
+    }
+
+    const view = await deletedLeadView(teamId, lead, 6, ...release ? [member] : []);
+    const listed = async () => (await listDeletedLeadTeams(sql)).filter(({ id }) => id === teamId);
+    expect(await listed()).toEqual([view]);
+    const { allocation } = allot([author, 6]);
+    expect(await distributeDeletedLeadTeam(sql, teamId, { allocation }, true)).toEqual({ kind: "DISTRIBUTED", team: view, distributions: allocation });
+    expect(await balancesOf(sql, teamId, author.id)).toEqual([0, 6]);
+    expect(await listed()).toEqual([]);
+  });
+});
+
+describe("distribute-team", () => {
+  type Fixture = Awaited<ReturnType<typeof deletedLeadTeam>>;
+  it.each<[string, (f: Fixture) => [Account | string, number][], string]>([
+    ["a negative amount", ({ lead, departed }) => [[lead, 7], [departed, -1]], "INVALID_POINTS"],
+    ["a non-integer amount", ({ lead, departed }) => [[lead, 5.5], [departed, 0.5]], "INVALID_POINTS"],
+    ["a duplicate entry", ({ lead }) => [[lead, 3], [lead, 3]], "DUPLICATE_ACCOUNT"],
+    ["an account never in the team", ({ lead, sponsor }) => [[lead, 6], [sponsor, 0]], "NOT_A_MEMBER"],
+    ["a short sum", ({ lead, departed }) => [[lead, 4], [departed, 1]], "SUM_MISMATCH"],
+    ["a sum over the balance", ({ lead, departed }) => [[lead, 4], [departed, 3]], "SUM_MISMATCH"],
+    ["no entry", () => [], "SUM_MISMATCH"],
+  ])("refuses an allocation with %s, dry run or not, writing nothing", async (_label, allocate, reason) => {
+    const f = await deletedLeadTeam();
+    const before = await stateOf(f.teamId, f.lead);
+    for (const confirm of [false, true]) {
+      expect(await distributeDeletedLeadTeam(sql, f.teamId, allot(...allocate(f)), confirm)).toEqual({ kind: "ALLOCATION_REFUSED", reason, team: f.view });
+    }
+    expect(await stateOf(f.teamId, f.lead)).toEqual(before);
+  });
+
+  it("plans a dry run writing nothing, and refuses an unknown team and a live lead's team, which it never lists", async () => {
+    const f = await deletedLeadTeam();
+    const before = await stateOf(f.teamId, f.lead);
+    expect(await distributeDeletedLeadTeam(sql, f.teamId, allot([f.lead, 6], [f.departed, 0]), false))
+      .toEqual({ kind: "PLANNED", team: f.view, distributions: [{ accountId: f.lead.id, points: 6 }] });
+    expect(await stateOf(f.teamId, f.lead)).toEqual(before);
+    const unknown = randomUUID();
+    expect(await distributeDeletedLeadTeam(sql, unknown, allot(), true)).toEqual({ kind: "UNKNOWN_TEAM", teamId: unknown });
+    const liveTeamId = await team(f.departed);
+    await insertSettlement(sql, { author: holderOf(f.departed, f.repo), debtor: holderOf(f.sponsor, f.repo), credits: 6, teamId: liveTeamId });
+    expect(await distributeDeletedLeadTeam(sql, liveTeamId, allot([f.departed, 6]), true)).toEqual({ kind: "LEAD_NOT_DELETED", teamId: liveTeamId });
+    expect(await balancesOf(sql, liveTeamId, f.departed.id)).toEqual([6, 0]);
+    expect((await listDeletedLeadTeams(sql)).map(({ id }) => id).filter((id) => [f.teamId, liveTeamId].includes(id))).toEqual([f.teamId]);
+  });
+
+  it.each<[string, (tx: Sql, f: Fixture) => Promise<unknown>, object]>([
+    ["the lead's sign-in", (tx, f) => tx`update users set deleted_at = null where id = ${f.lead.id}`, { kind: "LEAD_NOT_DELETED" }],
+    ["another distribution of the balance", async (tx, f) => {
+      await tx`select 1 from teams where id = ${f.teamId} for no key update`;
+      await tx`insert into team_distributions (team_id, member_id, points) values (${f.teamId}, ${f.lead.id}, 6)`;
+    }, { kind: "ALLOCATION_REFUSED", reason: "SUM_MISMATCH" }],
+  ])("waits out %s holding the lead's row or the team, then refuses the confirm", async (_label, hold, outcome) => {
+    const f = await deletedLeadTeam();
+    const release = await holding(sql, (tx) => hold(tx, f));
+    let settled = 0;
+    const distribution = distributeDeletedLeadTeam(sql, f.teamId, allot([f.departed, 6]), true).finally(() => { settled += 1; });
+    await lockWaiters(sql, 1, () => settled > 0);
+    await release();
+    expect(await distribution).toMatchObject(outcome);
+    expect(await balancesOf(sql, f.departed.id)).toEqual([0]);
   });
 });
