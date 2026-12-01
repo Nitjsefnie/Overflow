@@ -2010,7 +2010,8 @@
         0.3
       ],
       "tests/components/repository-form.test.tsx": [
-        8.14
+        8.14,
+        10.21
       ],
       "tests/components/repository-registration-gate.test.tsx": [
         1.35
