@@ -1922,7 +1922,8 @@
       ],
       "tests/ci/verify-zizmor-step.test.ts": [
         2.16,
-        0.83
+        0.83,
+        4.62
       ],
       "tests/components/account-controls-panel.test.tsx": [
         0.66
@@ -2431,7 +2432,8 @@
       "tests/db/team-settlements.test.ts": [
         1.39,
         2.83,
-        4.26
+        4.26,
+        6.3
       ],
       "tests/db/team-store.test.ts": [
         0.51,
@@ -2652,7 +2654,8 @@
       ],
       "tests/fold/incremental-reconciliation.test.ts": [
         3.28,
-        2.26
+        2.26,
+        4.79
       ],
       "tests/fold/materialization-removals.test.ts": [
         0.85
