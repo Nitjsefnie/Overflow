@@ -918,8 +918,9 @@ the guard hunk against the installed `cjs/src/index.js` exactly as it pins the
 guard. The correct-proof recipe, updated:
 
 - `readlink -f node_modules/postgres` resolves into a store directory whose
-  `_patch_hash=` equals the `hash:` under `patchedDependencies` in
-  `pnpm-lock.yaml`, which equals the patch file's sha256;
+  `_patch_hash=` equals the content hash pnpm records under
+  `patchedDependencies` in `pnpm-lock.yaml` (the entry's bare value or its
+  `hash:` field), which equals the patch file's sha256;
 - the hunks — nineteen — are present verbatim in the installed files the patch
   names; and
 - the require probe throws.
