@@ -1864,7 +1864,8 @@
       "tests/ci/dependency-audit-pr.test.ts": [
         30.66,
         39.69,
-        21.52
+        21.52,
+        51.11
       ],
       "tests/ci/dependency-audit-push.test.ts": [
         0.71
