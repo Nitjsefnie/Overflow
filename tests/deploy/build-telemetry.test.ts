@@ -1,18 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const workflow = readFileSync(
-  new URL("../../.github/workflows/ci.yml", import.meta.url),
-  "utf8",
-);
-const deployScript = readFileSync(
-  new URL("../../scripts/deploy-revision.sh", import.meta.url),
-  "utf8",
-);
-const dockerfile = readFileSync(
-  new URL("../../Dockerfile", import.meta.url),
-  "utf8",
-);
+const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+const deployScript = readFileSync(new URL("../../scripts/deploy-revision.sh", import.meta.url), "utf8");
+const dockerfile = readFileSync(new URL("../../Dockerfile", import.meta.url), "utf8");
 
 // Next.js phones home and prints its telemetry notice on every
 // production build unless NEXT_TELEMETRY_DISABLED is set; the Dockerfile's
@@ -27,9 +18,7 @@ function workflowStep(workflowText: string, name: string): string {
   const lines = workflowText.split("\n");
   const stepAt = lines.findIndex((line) => line.trim() === `- name: ${name}`);
   if (stepAt === -1) return "";
-  const nextStepAt = lines.findIndex(
-    (line, index) => index > stepAt && line.trim().startsWith("- name:"),
-  );
+  const nextStepAt = lines.findIndex((line, index) => index > stepAt && line.trim().startsWith("- name:"));
   return lines.slice(stepAt, nextStepAt === -1 ? undefined : nextStepAt).join("\n");
 }
 

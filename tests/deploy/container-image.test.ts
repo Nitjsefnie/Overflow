@@ -7,14 +7,8 @@ import { describe, expect, it } from "vitest";
 import { containerBaseLabels } from "../../scripts/container-base-labels.ts";
 import { createDockerImageSuite } from "../support/docker-images";
 
-const dockerfile = readFileSync(
-  new URL("../../Dockerfile", import.meta.url),
-  "utf8",
-);
-const dockerignore = readFileSync(
-  new URL("../../.dockerignore", import.meta.url),
-  "utf8",
-);
+const dockerfile = readFileSync(new URL("../../Dockerfile", import.meta.url), "utf8");
+const dockerignore = readFileSync(new URL("../../.dockerignore", import.meta.url), "utf8");
 
 // Parse the runtime FROM independently of the production label derivation.
 function expectedBaseLabels(): { baseName: string; baseDigest: string } {
