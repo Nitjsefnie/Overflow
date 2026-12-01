@@ -2406,7 +2406,8 @@
         1.33
       ],
       "tests/db/sweep-catchup.test.ts": [
-        0.55
+        0.55,
+        1.67
       ],
       "tests/db/sweep-pass-store.test.ts": [
         3.31,
@@ -2657,7 +2658,8 @@
       "tests/fold/incremental-reconciliation.test.ts": [
         3.28,
         2.26,
-        4.79
+        4.79,
+        7.23
       ],
       "tests/fold/materialization-removals.test.ts": [
         0.85
@@ -2705,7 +2707,8 @@
         8.64
       ],
       "tests/fold/reconciliation-jobs-store.test.ts": [
-        1.61
+        1.61,
+        2.67
       ],
       "tests/fold/reconciliation-lock-reclaim.test.ts": [
         0.01
