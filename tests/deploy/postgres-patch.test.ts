@@ -111,9 +111,7 @@ function parsePatch(patch: string): PatchFile[] {
     while (oldLeft > 0 || newLeft > 0) {
       const body = lines[++i];
       if (body === undefined) {
-        throw new Error(
-          `${patchEntry.path} ends inside the hunk headed "${line}" — not a whole unified diff`,
-        );
+        throw new Error(`${patchEntry.path} ends inside the hunk headed "${line}" — not a whole unified diff`);
       }
 
       if (body.startsWith("\\")) {
@@ -139,18 +137,10 @@ function parsePatch(patch: string): PatchFile[] {
         continue;
       }
 
-      throw new Error(
-        `${patchEntry.path}: unparseable line inside the hunk headed "${line}": ${JSON.stringify(body)}`,
-      );
+      throw new Error(`${patchEntry.path}: unparseable line inside the hunk headed "${line}": ${JSON.stringify(body)}`);
     }
 
-    current.hunks.push({
-      index: current.hunks.length + 1,
-      header: line,
-      newStart,
-      postImage,
-      added,
-    });
+    current.hunks.push({ index: current.hunks.length + 1, header: line, newStart, postImage, added });
   }
 
   return files;
