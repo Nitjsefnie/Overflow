@@ -2296,7 +2296,8 @@
       ],
       "tests/db/migration-upgrade.test.ts": [
         114.06,
-        46.79
+        46.79,
+        142.99
       ],
       "tests/db/pickup.test.ts": [
         0.05
