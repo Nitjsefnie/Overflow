@@ -1868,7 +1868,8 @@
         51.11
       ],
       "tests/ci/dependency-audit-push.test.ts": [
-        0.71
+        0.71,
+        1.98
       ],
       "tests/ci/dependency-audit-retry.test.ts": [
         5.22,
@@ -2194,7 +2195,8 @@
       "tests/db/closed-pr-dispute-store.test.ts": [
         4.22,
         2.24,
-        6.25
+        6.25,
+        10.54
       ],
       "tests/db/closed-pr-dispute-url.test.ts": [
         4.02,
@@ -2327,7 +2329,8 @@
       ],
       "tests/db/reconciliation-cost.test.ts": [
         2.0,
-        0.84
+        0.84,
+        4.8
       ],
       "tests/db/reconciliation-evidence.test.ts": [
         1.49,
@@ -2417,7 +2420,8 @@
       ],
       "tests/db/sweep-repository-share.test.ts": [
         11.84,
-        4.29
+        4.29,
+        17.1
       ],
       "tests/db/sweep-round-store.test.ts": [
         5.24,
@@ -2474,7 +2478,8 @@
       ],
       "tests/deploy/account-cli.test.ts": [
         5.25,
-        3.28
+        3.28,
+        6.59
       ],
       "tests/deploy/alert-units.test.ts": [
         0.07
@@ -2629,7 +2634,8 @@
         0.25
       ],
       "tests/fold/deleted-issue-reconciliation.test.ts": [
-        0.82
+        0.82,
+        3.25
       ],
       "tests/fold/diff-fingerprint.test.ts": [
         0.01
@@ -2704,7 +2710,8 @@
         0.1
       ],
       "tests/fold/reconciliation-http-cooldown.test.ts": [
-        8.64
+        8.64,
+        16.45
       ],
       "tests/fold/reconciliation-jobs-store.test.ts": [
         1.61,
