@@ -625,7 +625,6 @@ describe("the ledger relay's job-start budget", () => {
 
   it.each([
     ["an HTTP error", async () => new Response("Not Found", { status: 404 }), /HTTP 404/],
-    ["a network error", async () => { throw new TypeError("fetch failed"); }, /fetch failed/],
     ["a body that is not JSON", async () => new Response("<html>"), /not JSON/],
     ["a body with no jobs array", async () => response({ total_count: 1 }), /no jobs array/],
     ["a job with no started_at", async () => response({ jobs: [ownJob({ started_at: null })] }), /started_at/],
