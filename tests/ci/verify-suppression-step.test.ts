@@ -11,7 +11,7 @@ const tempDirectories = createOwnedTempDirectoryRegistry([join(tmpdir(), "verify
 /**
  * The audit suppression list is load-bearing data and it moves
  * only through a maintainer-reviewed merge. The dependency audit honours
- * `pnpm.auditConfig` from the pull request's own package.json, so a pull
+ * `auditConfig` from the pull request's own pnpm-workspace.yaml, so a pull
  * request that adds a vulnerable dependency together with an `ignoreGhsas`
  * entry for it gets a clean audit — and once merged, the scheduled audit on
  * main is silenced too.
