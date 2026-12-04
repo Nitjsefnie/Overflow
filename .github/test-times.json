@@ -2125,7 +2125,8 @@
       ],
       "tests/dashboard/sponsor-credit-limit.test.ts": [
         2.43,
-        1.09
+        1.09,
+        3.86
       ],
       "tests/dashboard/sponsor-headroom-ordering.test.ts": [
         0.1
@@ -2190,7 +2191,8 @@
         0.01
       ],
       "tests/db/closed-pr-dispute-reconciliation.test.ts": [
-        0.65
+        0.65,
+        1.7
       ],
       "tests/db/closed-pr-dispute-store.test.ts": [
         4.22,
@@ -2225,7 +2227,8 @@
       ],
       "tests/db/credit-issued.test.ts": [
         1.13,
-        2.39
+        2.39,
+        4.09
       ],
       "tests/db/data-subject-requests.test.ts": [
         2.83,
@@ -2306,7 +2309,8 @@
         0.03
       ],
       "tests/db/policy-violation-recording.test.ts": [
-        0.77
+        0.77,
+        1.88
       ],
       "tests/db/postgres-queue.test.ts": [
         0.0
@@ -2387,7 +2391,8 @@
         1.2
       ],
       "tests/db/sanction-contest-store.test.ts": [
-        0.39
+        0.39,
+        2.19
       ],
       "tests/db/scheduled-reconnect.test.ts": [
         0.02
@@ -2499,7 +2504,8 @@
       ],
       "tests/deploy/container-build-script.test.ts": [
         3.43,
-        2.22
+        2.22,
+        5.81
       ],
       "tests/deploy/container-image.test.ts": [
         131.39,
