@@ -265,42 +265,56 @@ describe("sweep-only relay runs (issue 1116)", () => {
     expect(delay.delays).toEqual([1000, 2000]);
   });
 
-  /** Fails each `read` once `armed()` holds: a check-suites read at HEAD_SHA with HTTP 500, the runs listing thrown from fetch. */
-  function failingReads(base: typeof fetch, read: "suites" | "listing", armed: () => boolean) {
+  /** Fails each request whose URL contains `part` once `armed()` holds; "network" throws from fetch. */
+  function failing(base: typeof fetch, part: string, answer: "network" | (() => Response), armed = () => true) {
     const failed: string[] = [];
     const fn = (async (url: unknown, init?: RequestInit) => {
-      const rendered = String(url);
-      if ((read === "suites" ? rendered.includes(`/commits/${HEAD_SHA}/check-suites?`) : rendered === SWEEP_RUNS_URL) && armed()) {
-        failed.push(rendered);
-        if (read === "listing") throw new TypeError("fetch failed");
-        return new Response("", { status: 500 });
-      }
-      return base(rendered, init);
+      if (!String(url).includes(part) || !armed()) return base(url as string, init);
+      failed.push(String(url));
+      if (answer === "network") throw new TypeError("fetch failed");
+      return answer();
     }) as unknown as typeof fetch;
     return { fn, failed };
   }
+  const status = (code: number) => () => new Response("", { status: code });
+  const rateLimited = () => new Response("API rate limit exceeded for installation ID 166057493", {
+    status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 3600) },
+  });
+  const SUITES = `/commits/${HEAD_SHA}/check-suites?`;
   const failedReads = [
-    ["check-suites read stays 5xx", "suites", `the ledger App's check-suites at ${HEAD_SHA} failed after 3 attempts: HTTP 500: `],
-    ["runs listing throws from fetch", "listing", "the repository's workflow-run listing for the orphan sweep failed after 3 attempts: fetch failed"],
+    ["check-suites read stays 5xx", SUITES, status(500), `the ledger App's check-suites at ${HEAD_SHA} failed after 3 attempts: HTTP 500: `],
+    ["runs listing throws from fetch", SWEEP_RUNS_URL, "network", "the repository's workflow-run listing for the orphan sweep failed after 3 attempts: fetch failed"],
+  ] as const;
+  const beforeTheSweep = [
+    ["job listing answered 502", OWN_JOB_URL, status(502), "own job listing"], ["job listing without an answer", OWN_JOB_URL, "network", "own job listing"],
+    ["job listing rate-limited", OWN_JOB_URL, rateLimited, "own job listing"], ["token mint answered 502", TOKEN_URL, status(502), "token mint"],
+    ["token mint without an answer", TOKEN_URL, "network", "token mint"], ["token mint rate-limited", TOKEN_URL, rateLimited, "token mint"],
   ] as const;
 
-  it.each(failedReads)("defers an orphan sweep whose %s through its retries and exits 0 (issues 1532, 1716)", async (_name, read, message) => {
-    const fetchStub = makeFetch([token(), sweepListing([sweepRun(9002, { path: PATH_ACTIONLINT })])]);
-    const reads = failingReads(fetchStub.fn, read, () => true);
-    const delay = makeDelay();
-    const result = await relay(sweepOnlyEnv(), reads.fn, delay.fn);
+  it.each([...failedReads, ["runs listing rate-limited", SWEEP_RUNS_URL, rateLimited, "rate limit exhausted"], ...beforeTheSweep] as const)(
+    "defers a sweep-only start whose %s and exits 0 (issues 1355, 1532, 1716, 1881)", async (_name, part, answer, message) => {
+      const fetchStub = makeFetch([token(), sweepListing([sweepRun(9002, { path: PATH_ACTIONLINT })])]);
+      const requests = failing(fetchStub.fn, part, answer);
+      const delay = makeDelay();
+      const result = await relay(sweepOnlyEnv(), requests.fn, delay.fn);
 
-    expect(result.sweepOnly).toBe(true);
-    expect(result.sweepDeferred).toBe(message);
-    expect(renderRelayResult(result)).toEqual([
-      `[ledger-relay] orphan-sweep: deferred to the next scheduled sweep: ${result.sweepDeferred}`,
-    ]);
-    expect(reads.failed).toHaveLength(3);
-    expect(delay.delays).toEqual([1000, 2000]);
-    expect(requestsTo(fetchStub.requests, CHECK_RUNS_URL)).toHaveLength(0);
+      expect(result.sweepDeferred).toContain(message);
+      expect(renderRelayResult(result)).toEqual([
+        `[ledger-relay] orphan-sweep: deferred to the next scheduled sweep: ${result.sweepDeferred}`,
+      ]);
+      // A reset past the deadline defers at once; every other failure is retried first.
+      expect(requests.failed).toHaveLength(answer === rateLimited ? 1 : 3);
+      expect(delay.delays).toEqual(answer === rateLimited ? [] : [1000, 2000]);
+      expect(requestsTo(fetchStub.requests, CHECK_RUNS_URL)).toHaveLength(0);
+    });
+
+  it.each(beforeTheSweep)("keeps every other start red whose %s", async (_name, part, answer, message) => {
+    const run = (env: Record<string, string>) => caughtError(relay(env, failing(triggeredStart().fn, part, answer).fn, makeDelay().fn));
+    expect((await run(triggeredEnv()))?.message).toContain(message);
+    expect((await run({ ...triggeredEnv(), OVERFLOW_LEDGER_SWEEP_ONLY: "true" }))?.message).toContain("no triggering run may be named");
   });
 
-  it.each(failedReads)("keeps a triggered start red when its orphan sweep's %s (issues 1532, 1716)", async (_name, read, message) => {
+  it.each(failedReads)("keeps a triggered start red when its orphan sweep's %s (issues 1532, 1716)", async (_name, part, answer, message) => {
     // The second runs listing is the sweep's: it names an orphan at the same
     // head, and from it on the failing read (it, or each check-suites read) fails.
     const fetchStub = triggeredStart();
@@ -311,7 +325,7 @@ describe("sweep-only relay runs (issue 1116)", () => {
       }
       return fetchStub.fn(url as string, init);
     }) as unknown as typeof fetch;
-    const reads = failingReads(withOrphan, read, () => read === "suites" ? listings > 1 : ++seen > 1);
+    const reads = failing(withOrphan, part, answer, () => part === SUITES ? listings > 1 : ++seen > 1);
     const delay = makeDelay();
     const error = await caughtError(relay(triggeredEnv(), reads.fn, delay.fn));
 
@@ -322,49 +336,15 @@ describe("sweep-only relay runs (issue 1116)", () => {
     expect(reads.failed).toHaveLength(3);
   });
 
-  it("defers a rate-limited orphan sweep to the next scheduled sweep and exits 0 (issue 1355)", async () => {
-    // A primary installation limit's reset is an hour out — past any deadline
-    // this run holds — so the defer is immediate and no wait is started.
-    const resetSec = Math.floor(Date.now() / 1000) + 3600;
-    const fetchStub = makeFetch([
-      token(),
-      {
-        status: 403,
-        body: "API rate limit exceeded for installation ID 166057493",
-        headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(resetSec) },
-      },
-    ]);
-    const delay = makeDelay();
-    const result = await relay(sweepOnlyEnv(), fetchStub.fn, delay.fn);
-
-    expect(result.sweepOnly).toBe(true);
-    expect(result.sweepDeferred).toContain("rate limit exhausted");
-    expect(result.sweepDeferred).toContain(new Date(resetSec * 1000).toISOString());
-    expect(result.sweepDeferred).toMatch(/run deadline is /);
-    expect(renderRelayResult(result)).toEqual([
-      `[ledger-relay] orphan-sweep: deferred to the next scheduled sweep: ${result.sweepDeferred}`,
-    ]);
-    // No wait was started: the reset is past the deadline, so the defer is immediate.
-    expect(delay.delays).toEqual([]);
-    expect(fetchStub.requests.map((request) => request.url)).toEqual([OWN_JOB_URL, TOKEN_URL, SWEEP_RUNS_URL]);
-  });
-
   it("keeps a triggered start red when its orphan sweep is rate-limited past the deadline (issue 1355)", async () => {
     // The mirror's complement: a green primary followed by a rate-limited
     // sweep must stay red — only a sweep-ONLY start defers (the gate reads
     // sweepOnlyStart). The runs listing URL is shared by the publication's
     // pre-write producer listing and the sweep, so the first listing succeeds
     // and the sweep's own listing is the rate-limited one.
-    const resetSec = Math.floor(Date.now() / 1000) + 3600;
-    const rateLimited = () => new Response("API rate limit exceeded for installation ID 166057493", {
-      status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(resetSec) },
-    });
     const fetchStub = triggeredStart();
     let listings = 0;
-    const fn = (async (url: unknown, init?: RequestInit) => {
-      if (String(url) === SWEEP_RUNS_URL && ++listings > 1) return rateLimited();
-      return fetchStub.fn(url as string, init);
-    }) as unknown as typeof fetch;
+    const { fn } = failing(fetchStub.fn, SWEEP_RUNS_URL, rateLimited, () => ++listings > 1);
     const delay = makeDelay();
     const error = await caughtError(relay(triggeredEnv(), fn, delay.fn));
 

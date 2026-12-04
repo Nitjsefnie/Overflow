@@ -174,6 +174,10 @@ export interface RelayResult {
  */
 const NO_SWEEP: SweepOutcome = Object.freeze({ examined: 0, relayed: Object.freeze([]) });
 
+function isTransientFailure(error: unknown): error is RateLimitExceededError | TransientReadExhaustedError {
+  return error instanceof RateLimitExceededError || error instanceof TransientReadExhaustedError;
+}
+
 /**
  * The entry: resolve the triggering run, read the pin map, mint an
  * installation token, mirror the producing jobs, post one check-run per
@@ -199,12 +203,21 @@ export async function runRelay(inputDeps: RelayDeps): Promise<RelayResult> {
   assertShape(ownJob.runAttempt, DIGITS, "GITHUB_RUN_ATTEMPT must be the relay run's numeric attempt");
 
   const pinMap = validatePinMap(await (deps.readPinMap ?? readRawPinMap)());
-  // Before any write, the token mint included: an unknown job start or a
-  // consumed job-start budget ends the start red with nothing written.
-  deps.deadlineMs = await readEffectiveDeadline(deps, ownJob);
-
   const [, repoName] = repo.split("/");
-  const token = await mintInstallationToken(deps, appId, appKey, installationId, repoName);
+  let token: string;
+  try {
+    // Before any write, the token mint included: an unknown job start or a
+    // consumed job-start budget ends the start red with nothing written.
+    deps.deadlineMs = await readEffectiveDeadline(deps, ownJob);
+    token = await mintInstallationToken(deps, appId, appKey, installationId, repoName);
+  } catch (error) {
+    // parseTrigger throws on an ambiguous mode, so only a proven sweep-only start defers.
+    if (isTransientFailure(error) && parseTrigger(env).kind === "sweep-only") {
+      return { decisions: [], posted: [], rerunDispatched: false, sweep: NO_SWEEP, sweepOnly: true,
+        sweepDeferred: error.message };
+    }
+    throw error;
+  }
   const auth = { authorization: `Bearer ${token}` };
   const api = sweepApi(deps, repo, appId, auth);
   let triggerRunId = "";
@@ -302,8 +315,7 @@ export async function runRelay(inputDeps: RelayDeps): Promise<RelayResult> {
     } catch (sweepError) {
       // A rate limit, or a read ending in no response or a 5xx, defers a
       // sweep-only start; triggered starts keep failing red, that is the design.
-      if (!failed && sweepOnlyStart && (sweepError instanceof RateLimitExceededError ||
-        sweepError instanceof TransientReadExhaustedError)) {
+      if (!failed && sweepOnlyStart && isTransientFailure(sweepError)) {
         result.sweepDeferred = sweepError.message;
         return result;
       }
@@ -339,6 +351,7 @@ async function mintInstallationToken(
         repositories: [repoName],
         permissions: LEDGER_APP_MINT_PERMISSIONS,
       }),
+      repeatable: true,
     },
     "the installation-token mint",
   );
