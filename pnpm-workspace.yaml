@@ -1,11 +1,12 @@
 patchedDependencies:
   postgres@3.4.9: patches/postgres@3.4.9.patch
 overrides:
-  'eslint>minimatch': 11.0.9
-  '@eslint/config-array>minimatch': 11.0.9
-  '@typescript-eslint/typescript-estree>minimatch': 11.0.9
-  'readdir-glob>minimatch': 11.0.9
+  'eslint>minimatch': 11.0.10
+  '@eslint/config-array>minimatch': 11.0.10
+  '@typescript-eslint/typescript-estree>minimatch': 11.0.10
+  'readdir-glob>minimatch': 11.0.10
   'archiver-utils>glob': 14.0.7
+  'glob>minimatch': 11.0.10
 auditConfig:
   ignoreGhsas: []
 allowBuilds:
