@@ -424,6 +424,16 @@ registered but nothing is queued; the periodic repair sweep brings its existing
 work in later, or arrange a [reconciliation](OPERATING.md#reconciliation)
 yourself. Registering the repository again is never the remedy.
 
+`claimPath` reports whether a workflow in the repository looks like a claim
+path that assigns the commenter. `NO_EVIDENCE_FOUND` is the reliable, actionable
+answer and the one that calls for action from the integrator: no workflow in
+the repository both reacts to issue comments and references issue assignment or
+a released shared claim action, so the assignment has to be added before the
+claim path can work. `EVIDENCE_FOUND` means only that a workflow has both
+signals, not that it assigns the commenter, and needs nothing from the
+integrator. `NOT_CHECKED` means no check ran: the check itself failed, or the
+project is a GitLab one, which has no in-repo claim-path evidence to read.
+
 Errors have `{ "error": { "code": "...", "message": "..." } }`. Match the HTTP
 status and code, then use the message to distinguish causes. App registration
 shares the authentication, request, catalog, public-visibility, account,
