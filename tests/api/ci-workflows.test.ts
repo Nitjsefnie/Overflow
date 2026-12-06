@@ -457,6 +457,7 @@ fi
     }));
   });
 
+  it("bounds the plan, report and comment jobs at ten minutes", async () => expect((await Promise.all([["pr-suite.yml", "plan"], ["pr-suite.yml", "report"], ["ci-pr.yml", "comment"]].map(async ([file, job]) => (await readWorkflow(file!)).jobs[job!]?.["timeout-minutes"])))).toEqual([10, 10, 10]));
   it("the two CI postgres services read one Dockerfile", async () => {
     const ci = await readWorkflow("ci.yml");
     const prSuite = await readWorkflow("pr-suite.yml");
