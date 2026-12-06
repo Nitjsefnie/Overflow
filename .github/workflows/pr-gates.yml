@@ -86,7 +86,7 @@ jobs:
       - name: Install zizmor
         id: install_zizmor
         run: |
-          pip install --require-hashes -r .github/requirements-zizmor.txt
+          python -m pip install --require-hashes --only-binary=:all: --retries 8 --timeout 60 -r .github/requirements-zizmor.txt
 
       # The PR's tree is never checked out; its workflows are read out of the
       # fetched head ref with `git show`, so the lint target is data on disk and
