@@ -2234,7 +2234,8 @@
       ],
       "tests/db/data-subject-requests.test.ts": [
         2.83,
-        5.64
+        5.64,
+        1.81
       ],
       "tests/db/deploy-migration-status.test.ts": [
         0.97
