@@ -84,7 +84,7 @@ jobs:
       - name: Install zizmor
         id: install_zizmor
         run: |
-          pip install --require-hashes -r .github/requirements-zizmor.txt
+          python -m pip install --require-hashes --only-binary=:all: --retries 8 --timeout 60 -r .github/requirements-zizmor.txt
 
       # The lint target is the checked-out, trusted tree's own workflows. The
       # pull-request leg extracts the head ref's workflows with `git show`

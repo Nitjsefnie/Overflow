@@ -26,6 +26,7 @@ echo "\${OVERFLOW_ACTIONLINT_SHA256}  \${tarball}" | sha256sum -c -
 tar -xzf "$tarball" actionlint
 ./actionlint --version
 `;
+const ZIZMOR_INSTALL = "python -m pip install --require-hashes --only-binary=:all: --retries 8 --timeout 60 -r .github/requirements-zizmor.txt";
 
 type Workflow = {
   on: Record<
@@ -521,7 +522,7 @@ fi
           name: "Install actionlint",
           run: ACTIONLINT_INSTALL,
         },
-        { name: "Install zizmor", id: "install_zizmor", run: "pip install --require-hashes -r .github/requirements-zizmor.txt\n" },
+        { name: "Install zizmor", id: "install_zizmor", run: ZIZMOR_INSTALL + "\n" },
         {
           name: "Collect the workflow files to lint",
           run: `mkdir -p .github/workflows-pr
@@ -580,7 +581,7 @@ git ls-tree -z --name-only refs/remotes/pr/head:.github/workflows/ |
           name: "Install actionlint",
           run: ACTIONLINT_INSTALL,
         },
-        { name: "Install zizmor", id: "install_zizmor", run: "pip install --require-hashes -r .github/requirements-zizmor.txt\n" },
+        { name: "Install zizmor", id: "install_zizmor", run: ZIZMOR_INSTALL + "\n" },
         {
           name: "Collect the workflow files to lint",
           run: `mkdir -p .github/workflows-pr
@@ -1206,9 +1207,7 @@ exit 1
       // The hashed requirements file is the only install path: no bare
       // `pip install zizmor` and no pip upgrade step — upgrading pip itself is
       // exactly the unhashed supply-chain lane this gate closes.
-      expect(install!.run?.trim()).toBe(
-        "pip install --require-hashes -r .github/requirements-zizmor.txt",
-      );
+      expect(install!.run?.trim()).toBe(ZIZMOR_INSTALL);
       expect(install!.run).not.toContain("upgrade pip");
       expect(install!.run).not.toContain("pip install zizmor");
       const zizmor = steps.find((step) => step.run === "zizmor --no-progress .github/workflows-pr/*.yml");
