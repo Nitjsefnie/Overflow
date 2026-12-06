@@ -2755,7 +2755,8 @@
         0.12
       ],
       "tests/fold/reconciliation-walk-integration.test.ts": [
-        1.75
+        1.75,
+        0.74
       ],
       "tests/fold/reconciliation-walk-selection.test.ts": [
         0.07
