@@ -1,7 +1,7 @@
 /*
- * NO_EVIDENCE_FOUND is the reliable, actionable answer: no workflow both reacts
- * to issue comments and references issue assignment or a released shared claim
- * action SHA. Released SHAs are resolved once per registration from v* tags.
+ * NO_EVIDENCE_FOUND: a text match found no workflow reacting to issue comments
+ * and referencing assignment or a released claim action SHA, not proof that no
+ * claim path exists. Released SHAs are resolved per registration from v* tags.
  * EVIDENCE_FOUND means only that a workflow has both signals, not that it assigns
  * the commenter. It deliberately causes no warning: a wrong EVIDENCE_FOUND
  * leaves the sponsor where they were before this check, while a wrong
