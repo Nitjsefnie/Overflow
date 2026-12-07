@@ -264,6 +264,20 @@ node scripts/check-page-geometry.mjs
 node scripts/check-perf-budget.ts
 ```
 
+The pnpm lockfile audit is run by this repository's own workflows
+(`dependency-audit.yml`, the dependency-audit job of `pr-gates.yml` and
+`advisory-tracking.yml`), not by the `Nitjsefnie-Actions/dependency-audit`
+action with `ecosystems: 'pnpm'`, on purpose. The action passes or fails a
+whole lockfile and reports no listing. Here the pull-request leg fails only on
+a finding the pull request introduces, comparing the head's advisories with the
+base's per dependency path and passing the pre-existing ones with a warning.
+The main-push leg gives a push that changed neither manifest a green
+`dependency-audit` context without asking the registry, because the deploy gate
+needs a conclusion for every merged SHA. The tracking workflow posts the
+advisories that have no `auditConfig.ignoreGhsas` disposition as a comment on
+issue 1714. Revisit this when the action can report a listing and compare
+against a base.
+
 The optional geometry command starts a separate production-mode application
 listener on all interfaces at port 3219 by default (`LAYOUT_CHECK_PORT`
 overrides the port), plus a Chrome DevTools listener on an automatically
