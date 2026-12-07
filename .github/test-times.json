@@ -1936,7 +1936,8 @@
         1.08
       ],
       "tests/components/api-token-panel.test.tsx": [
-        1.41
+        1.41,
+        0.39
       ],
       "tests/components/app-shell.test.tsx": [
         0.36
@@ -2724,7 +2725,8 @@
       ],
       "tests/fold/reconciliation-http-cooldown.test.ts": [
         8.64,
-        16.45
+        16.45,
+        6.43
       ],
       "tests/fold/reconciliation-jobs-store.test.ts": [
         1.61,
