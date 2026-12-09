@@ -2452,7 +2452,8 @@
         1.39,
         2.83,
         4.26,
-        6.3
+        6.3,
+        7.94
       ],
       "tests/db/team-store.test.ts": [
         0.51,
@@ -3275,7 +3276,8 @@
         37.76
       ],
       "tests/scripts/seed-board-benchmark.test.ts": [
-        1.36
+        1.36,
+        2.49
       ],
       "tests/scripts/third-party-notices-route.test.ts": [
         0.02
