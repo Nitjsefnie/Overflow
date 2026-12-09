@@ -51,7 +51,7 @@ describe("rules page", () => {
     expect(screen.getByText("Grace Hopper")).toBeVisible();
   });
 
-  it("points maintainers at a claim system they can install", () => {
+  it("points GitHub maintainers at a claim system they can install", () => {
     render(<RulesContent memberName="Ada" isModerator={false} />);
 
     // A reader depends on this link resolving, not on the sentence around it.
