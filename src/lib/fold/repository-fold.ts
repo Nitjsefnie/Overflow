@@ -73,6 +73,8 @@ export type RepositoryFoldSnapshot = {
     provider?: string;
     /** The forge instance base URL; null/absent for GitHub (the canonical github.com namespace). */
     instanceUrl?: string | null;
+    /** The sponsor's ids on this provider and instance; GitLab's sponsor check reads only these. */
+    sponsorForgeUserIds?: number[];
   };
   users: FoldUser[];
   /**
@@ -281,6 +283,9 @@ export type FoldPolicyViolation =
       githubIssueId: number;
     };
 
+/** What decides whether an actor is the repository's sponsor on its own forge. */
+export type FoldSponsor = Pick<RepositoryFoldSnapshot["repository"], "sponsor" | "provider" | "sponsorForgeUserIds">;
+
 export type FoldResult = {
   issues: FoldIssue[];
   pullRequests: FoldPullRequest[];
@@ -381,7 +386,7 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
       Date.parse(issue.createdAt),
       snapshot.repository.difficultyScheme,
     );
-    const resolution = resolveOpening(issue, openingScheme, sponsor);
+    const resolution = resolveOpening(issue, openingScheme, snapshot.repository);
     if (resolution.kind === "refused") {
       policyViolations.push({ ...resolution.violation, githubIssueId: issue.id });
       continue;
@@ -412,7 +417,7 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
             Date.parse(pullRequest.mergedAt) + EVIDENCE_ORDERING_GRACE_MS,
             snapshot.repository.difficultyScheme,
           ),
-          sponsor,
+          snapshot.repository,
         );
     // Said once for both gated recording sites. A closure's evidence window
     // shuts fifteen minutes after the merge that closed the issue — the same
@@ -589,7 +594,7 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
 function resolveOpening(
   issue: RepositoryFoldIssue,
   scheme: DifficultyScheme,
-  sponsor: FoldUser,
+  sponsor: FoldSponsor,
 ): OpeningResolutionResult {
   const ownerLogin = normalizedNonblankLogin(issue.authorLogin);
   // Deliberately no guard on the sponsor's own login. `isRepositorySponsor`
@@ -652,7 +657,7 @@ function resolveOpening(
       openingComparisonPoints: configured.comparisonPoints,
       openingReservePoints: configured.reservePoints,
       openingSourceEventId: source.id,
-      openingSourceActorLogin: sponsorDisplayLogin(source.actorLogin, sponsor),
+      openingSourceActorLogin: sponsorDisplayLogin(source.actorLogin, sponsor.sponsor),
       openingSourceAt: new Date(source.createdAt).toISOString(),
       mutated,
     },
@@ -677,8 +682,8 @@ function resolveOpening(
  * refusal, and it reads as missing rather than being absorbed into an authority or an attribution
  * one.
  */
-function openingRefusal(candidates: OpeningLabelEvent[], sponsor: FoldUser): OpeningRefusal {
-  const sponsorLogin = normalizedNonblankLogin(sponsor.githubLogin);
+function openingRefusal(candidates: OpeningLabelEvent[], sponsor: FoldSponsor): OpeningRefusal {
+  const sponsorLogin = comparableSponsorLogin(sponsor);
   // Only name candidates whose accounts could be compared. Among candidates
   // at the earliest instant, order ids to choose a deterministic diagnostic
   // representative: opaque GitHub ids do not establish which happened first.
@@ -702,7 +707,7 @@ function openingRefusal(candidates: OpeningLabelEvent[], sponsor: FoldUser): Ope
     }
     return {
       code: "OPENING_LABEL_UNATTRIBUTABLE",
-      reason: "The repository sponsor has no login, so no opening label can be attributed to the sponsor.",
+      reason: unattributedLabelReason("opening", sponsor),
     };
   }
   return {
@@ -770,12 +775,12 @@ function resolveSettledDifficulty(
   issue: RepositoryFoldIssue,
   pullRequest: AuthoritativeClosingPullRequest,
   scheme: DifficultyScheme,
-  sponsor: FoldUser,
+  sponsor: FoldSponsor,
 ): SettledDifficultyResolution {
   // Read for the rejection sentences below, not as a guard: a blank stored
   // login is only fatal where the login is the only route left, which is
   // decided at the identification itself.
-  const raterLogin = normalizedNonblankLogin(sponsor.githubLogin);
+  const raterLogin = comparableSponsorLogin(sponsor);
   const actualByLabel = new Map(scheme.actualLabels.map((entry) => [entry.label, entry]));
   const mergeTime = Date.parse(pullRequest.mergedAt);
   const finalCommitTime = Date.parse(pullRequest.finalCommitAt);
@@ -889,14 +894,14 @@ function resolveSettledDifficulty(
   }
   if (!isRepositorySponsor({ login: source.actorLogin, githubUserId: source.actorGitHubUserId }, sponsor)) {
     if (raterLogin === null && source.actorGitHubUserId === null) {
-      // GitHub named no account id, so the login was the only route left, and
-      // the sponsor's record carries no login to compare against. UNBOUNDED
-      // rather than bounded by the evidence window: a sponsor's missing login
-      // is a fact about the account today, and no window bounds fixing it.
+      // The forge named no account id, so the login was the only route left, and
+      // there is no login to compare against. On GitHub that is the sponsor's
+      // record: UNBOUNDED, since a missing login is a fact about the account
+      // today and no window bounds fixing it. On GitLab it is the event's.
       return {
         kind: "rejected",
-        reach: { kind: "UNBOUNDED" },
-        reason: "The repository sponsor has no login, so no settled label can be attributed to the sponsor.",
+        reach: sponsor.provider === "gitlab" ? windowReach : { kind: "UNBOUNDED" },
+        reason: unattributedLabelReason("settled", sponsor),
       };
     }
     return {
@@ -976,10 +981,10 @@ function resolveSettledDifficulty(
       label: configured.label,
       points: configured.points,
       labelEventId: source.id,
-      labelActorLogin: sponsorDisplayLogin(source.actorLogin, sponsor),
+      labelActorLogin: sponsorDisplayLogin(source.actorLogin, sponsor.sponsor),
       labelAppliedAt: new Date(source.createdAt).toISOString(),
       rationaleCommentId: rationale.id,
-      rationaleActorLogin: sponsorDisplayLogin(rationale.authorLogin, sponsor),
+      rationaleActorLogin: sponsorDisplayLogin(rationale.authorLogin, sponsor.sponsor),
       rationaleCommentedAt: new Date(rationale.createdAt).toISOString(),
     },
   };
@@ -1014,13 +1019,26 @@ type FoldActorIdentity = {
  * The login is consulted only where GitHub reported no usable id at all —
  * a Bot, a Mannequin, an Organization, a deleted account — and there the login
  * comparison alone decides.
+ *
+ * On GitLab only the sponsor's linked ids on the repository's instance match, and no login is compared.
  */
-export function isRepositorySponsor(actor: FoldActorIdentity, sponsor: FoldUser): boolean {
+export function isRepositorySponsor(actor: FoldActorIdentity, sponsor: FoldSponsor): boolean {
   if (actor.githubUserId !== null) {
-    return actor.githubUserId === sponsor.githubUserId;
+    return sponsor.provider === "gitlab" ? (sponsor.sponsorForgeUserIds ?? []).includes(actor.githubUserId) : actor.githubUserId === sponsor.sponsor.githubUserId;
   }
-  const sponsorLogin = normalizedNonblankLogin(sponsor.githubLogin);
+  const sponsorLogin = comparableSponsorLogin(sponsor);
   return sponsorLogin !== null && normalizedNonblankLogin(actor.login) === sponsorLogin;
+}
+
+/** The sponsor's login as a comparison or refusal reads it: none on GitLab, where a GitHub login names nobody. */
+function comparableSponsorLogin(sponsor: FoldSponsor): string | null {
+  return sponsor.provider === "gitlab" ? null : normalizedNonblankLogin(sponsor.sponsor.githubLogin);
+}
+
+/** Why a label no account could be compared for is refused. */
+function unattributedLabelReason(labelKind: "opening" | "settled", sponsor: FoldSponsor): string {
+  return sponsor.provider === "gitlab" ? `GitLab named no account for the ${labelKind} label, so it cannot be attributed to the repository sponsor.`
+    : `The repository sponsor has no login, so no ${labelKind} label can be attributed to the sponsor.`;
 }
 
 /**

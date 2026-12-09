@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { attachDoneWhen, DONE_WHEN_MAX_BYTES, doneWhenText, sponsorDoneWhen } from "@/lib/fold/done-when";
 import { scrubFoldResultForPerson } from "@/lib/fold/data-subject-suppression";
 import type { ReconciliationSynchronization } from "@/lib/fold/reconciliation-evidence";
-import type { FoldResult, FoldUser } from "@/lib/fold/repository-fold";
+import type { FoldResult, FoldSponsor } from "@/lib/fold/repository-fold";
 import type { WalkIssue } from "@/lib/fold/reconciliation-walk";
 import type { GitHubIssueComment, GitHubIssueHistoryEvent } from "@/lib/github/types";
 
-const SPONSOR: FoldUser = { id: "sponsor", githubUserId: 1001, githubLogin: "sponsor", enforcementState: "ACTIVE" };
+const SPONSOR: FoldSponsor = { sponsor: { id: "sponsor", githubUserId: 1001, githubLogin: "sponsor", enforcementState: "ACTIVE" } };
 const T = Date.parse("2026-10-01T12:00:00.000Z");
 
 describe("sponsorDoneWhen", () => {

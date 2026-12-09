@@ -1427,12 +1427,14 @@ describe("reconcileRepository", () => {
       github: {
         getIssue: vi.fn(async (_reference: GitHubRepositoryReference, subject: GitHubSubject) => {
           if (subject.number === poison.number) throw notFound;
-          return { ...reconciliationIssue({ id: subject.id, number: subject.number }), closingPullRequests: [] };
+          // On GitLab only the sponsor's linked id names the sponsor, never the login.
+          const issue = reconciliationIssue({ id: subject.id, number: subject.number });
+          return { ...issue, history: issue.history.map((event) => ({ ...event, actorGitHubUserId: 4004 })), closingPullRequests: [] };
         }),
       },
     });
     const repository = await dependencies.store.getRepository("repository");
-    repository!.provider = "gitlab";
+    Object.assign(repository!, { provider: "gitlab", sponsorForgeUserIds: [4004] });
     dependencies.store.getReconciliationEvidence = async () => ({ version: 1, formatVersion: RECONCILIATION_EVIDENCE_FORMAT,
       checkpoint: new Date(), lastFullPassAt: new Date(), lastOpenListingAt: null, omittedOversizedFacts: 0, issues: [], pullRequests: [] });
     dependencies.store.getDirtyReconciliationSubjects = async () => [poison, good];

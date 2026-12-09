@@ -14,6 +14,8 @@ let sql: Sql;
 const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 const INSTANCE = "https://gitlab.example.com";
 const FORGE_USER_ID = 4242;
+// The sponsor's own linked GitLab id, deliberately not their GitHub id.
+const SPONSOR_FORGE_USER_ID = 7777;
 
 beforeAll(async () => {
   const started = await startPostgresContainer({
@@ -109,6 +111,7 @@ async function createGitLabScenario(
       difficultySchemeVersions: [],
       provider: "gitlab",
       instanceUrl,
+      sponsorForgeUserIds: [SPONSOR_FORGE_USER_ID],
     },
     users: [],
     forgeIdentities: identities,
@@ -130,7 +133,7 @@ async function createGitLabScenario(
           kind: "LABELED" as const,
           id: `opening-${githubIssueId}`,
           actorLogin: `sponsor-${sponsorGithubId}`,
-          actorGitHubUserId: sponsorGithubId,
+          actorGitHubUserId: SPONSOR_FORGE_USER_ID,
           label: "S",
           createdAt: "2026-09-11T08:10:00.000Z",
         },
@@ -138,7 +141,7 @@ async function createGitLabScenario(
           kind: "LABELED" as const,
           id: `actual-${githubIssueId}`,
           actorLogin: `sponsor-${sponsorGithubId}`,
-          actorGitHubUserId: sponsorGithubId,
+          actorGitHubUserId: SPONSOR_FORGE_USER_ID,
           label: "delivered/6",
           createdAt: "2026-09-11T11:30:00.000Z",
         },
@@ -147,7 +150,7 @@ async function createGitLabScenario(
         id: `rationale-${githubIssueId}`,
         databaseId: 9001,
         authorLogin: `sponsor-${sponsorGithubId}`,
-        authorGitHubUserId: sponsorGithubId,
+        authorGitHubUserId: SPONSOR_FORGE_USER_ID,
         body: "delivered/6 — landed within the window.",
         createdAt: "2026-09-11T11:45:00.000Z",
         lastEditedAt: null,
@@ -310,7 +313,7 @@ describe("fold crediting by the exact forge triple", () => {
     const scenario = await createGitLabScenario({ linked: true });
     const githubSnapshot: RepositoryFoldSnapshot = {
       ...scenario.snapshot,
-      repository: { ...scenario.snapshot.repository, provider: undefined, instanceUrl: null },
+      repository: { ...scenario.snapshot.repository, provider: undefined, instanceUrl: null, sponsor: { ...scenario.snapshot.repository.sponsor, githubUserId: SPONSOR_FORGE_USER_ID } },
     };
     expect(foldRepository(githubSnapshot).settlements[0]).toMatchObject({
       status: "UNCLAIMED",

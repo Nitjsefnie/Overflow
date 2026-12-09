@@ -194,7 +194,7 @@ describe("incremental reconciliation", () => {
     expect(f.scans).toEqual([undefined, undefined, undefined]);
   });
 
-  it("reads the sponsor as suppressed only by the sponsor's own forge id within the repository's provider and origin", async () => {
+  it("reads the sponsor's own forge ids, and a suppression by them, only within the repository's provider and origin", async () => {
     const f = await fixture();
     const [sponsor, linked] = [f.issues[0]!.authorGitHubUserId!, externalId++];
     await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login)
@@ -208,7 +208,9 @@ describe("incremental reconciliation", () => {
     for (const [provider, instanceUrl, suppressedProvider, suppressedOrigin, forgeId, expected] of cases) {
       await sql`update registered_repositories set provider = ${provider}, instance_url = ${instanceUrl} where id = ${f.id}`;
       await sql`insert into data_subject_suppressions (provider, instance_url, forge_id) values (${suppressedProvider}, ${suppressedOrigin}, ${forgeId})`;
-      expect([provider, suppressedOrigin, forgeId, (await f.store.getRepository(f.id))!.sponsorSuppressed]).toEqual([provider, suppressedOrigin, forgeId, expected]);
+      const { sponsorSuppressed, sponsorForgeUserIds } = (await f.store.getRepository(f.id))!;
+      expect([provider, suppressedOrigin, forgeId, sponsorSuppressed, sponsorForgeUserIds]).toEqual([provider, suppressedOrigin, forgeId, expected,
+        provider === "github" ? [sponsor] : instanceUrl === "https://other.test" ? [] : [linked]]);
       await sql`delete from data_subject_suppressions where forge_id = ${forgeId}`;
     }
   });

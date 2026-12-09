@@ -27,6 +27,9 @@ type FixtureActor = { login: string | null; githubUserId: number | null };
 const renamedSponsor: FixtureActor = { login: RENAMED_SPONSOR_LOGIN, githubUserId: SPONSOR_GITHUB_USER_ID };
 const sponsorBeforeTheRename: FixtureActor = { login: STORED_SPONSOR_LOGIN, githubUserId: SPONSOR_GITHUB_USER_ID };
 const impostorHoldingTheFreedLogin: FixtureActor = { login: STORED_SPONSOR_LOGIN, githubUserId: IMPOSTOR_GITHUB_USER_ID };
+/** The sponsor's own GitLab account, linked on the repository's instance: its id is not the GitHub one. */
+const SPONSOR_GITLAB_USER_ID = 4004;
+const sponsorOnGitLab: FixtureActor = { login: "sponsor-on-gitlab", githubUserId: SPONSOR_GITLAB_USER_ID };
 
 describe("foldRepository across a sponsor's GitHub account rename", () => {
   it("resolves the same opening after the sponsor renamed, with the stored login untouched", () => {
@@ -315,6 +318,43 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
     }]);
   });
 });
+
+describe("foldRepository on GitLab, where only the sponsor's linked GitLab ids name the sponsor", () => {
+  it("prices the work the sponsor labelled and explained with their own GitLab account", () => {
+    const result = foldRepository(gitLabFixture());
+
+    expect([result.policyViolations, result.unwritableClosures]).toEqual([[], []]);
+    expect(result.settlements).toEqual([expect.objectContaining({ settledPoints: 6, settledLabelActorLogin: "sponsor-on-gitlab", settledRationaleCommentId: "comment-1" })]);
+  });
+
+  it.each([
+    ["the sponsor's GitHub account id", renamedSponsor],
+    ["the sponsor's stored GitHub login", impostorHoldingTheFreedLogin],
+  ])("refuses the opening label of a GitLab account holding %s, naming no GitHub login", (_case, opening) => {
+    expect(foldRepository(gitLabFixture({ opening })).policyViolations).toEqual([{ code: "OPENING_LABEL_UNAUTHORIZED", githubIssueId: 101, openingLabel: "M",
+      openingSourceActorLogin: opening.login, reason: `The application of the opening label \`M\` by \`${opening.login}\` could not be attributed to the repository sponsor.` }]);
+  });
+
+  it("never takes an idless GitLab actor for the sponsor by login, and bounds the settled refusal by its window", () => {
+    const idless: FixtureActor = { login: STORED_SPONSOR_LOGIN, githubUserId: null };
+    expect(foldRepository(gitLabFixture({ opening: idless })).policyViolations).toEqual([{ code: "OPENING_LABEL_UNATTRIBUTABLE", githubIssueId: 101,
+      reason: "GitLab named no account for the opening label, so it cannot be attributed to the repository sponsor." }]);
+    const settled = gitLabFixture({ settledLabel: idless });
+    expect([foldRepository(settled).policyViolations, foldRepository(settled).unwritableClosures]).toEqual([[], [{ githubIssueId: 101,
+      kind: "SETTLEMENT_EVIDENCE_REJECTED", githubPullRequestId: 201,
+      reason: "GitLab named no account for the settled label, so it cannot be attributed to the repository sponsor." }]]);
+    // Unlike a sponsor record with no login, nothing here outlives the window.
+    settled.repository.registeredAt = "2026-09-02T00:00:00.000Z";
+    expect(foldRepository(settled).unwritableClosures).toEqual([]);
+  });
+});
+
+/** The same issue on a GitLab repository whose sponsor linked SPONSOR_GITLAB_USER_ID, every actor defaulting to that account. */
+function gitLabFixture(actors: Parameters<typeof fixture>[0] = {}): RepositoryFoldSnapshot {
+  const snapshot = fixture({ author: sponsorOnGitLab, opening: sponsorOnGitLab, settledLabel: sponsorOnGitLab, rationale: sponsorOnGitLab, ...actors });
+  Object.assign(snapshot.repository, { provider: "gitlab", instanceUrl: "https://gitlab.example.test", sponsorForgeUserIds: [SPONSOR_GITLAB_USER_ID] });
+  return snapshot;
+}
 
 function openingIdentity(fold: FoldResult) {
   return fold.issues.map((issue) => ({
