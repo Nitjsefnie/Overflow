@@ -2070,7 +2070,8 @@
         0.21
       ],
       "tests/components/unwritable-closure-queue.test.tsx": [
-        0.87
+        0.87,
+        1.88
       ],
       "tests/components/work-mail-disclosure.test.tsx": [
         0.08
