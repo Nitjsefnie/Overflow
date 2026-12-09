@@ -39,6 +39,20 @@ it("installs pnpm in exactly these seven jobs, each in its one named setup step"
     "pr-gates.yml dependency-audit", "pr-suite.yml test", "pr-suite.yml suite"].map((where) => `${where}: Enable the pinned package manager`));
 });
 
+it("uses the pnpm release from package.json in every workflow install", () => {
+  const { packageManager, engines } = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as {
+    packageManager: string;
+    engines: { pnpm: string };
+  };
+  expect(packageManager).toBe(`pnpm@${engines.pnpm}`);
+
+  for (const { where, step } of installs) {
+    const pins = [...step.run!.matchAll(/\bcorepack install --global (pnpm@[^\s;|&"']+)/g)];
+    expect(pins.length, where).toBeGreaterThan(0);
+    for (const [, pin] of pins) expect(pin, where).toBe(packageManager);
+  }
+});
+
 const delays = new Set<string>();
 it.each([[[0], 1, true], [[1, 0], 2, true], [[1, 1, 0], 3, true], [[1, 1, 1], 3, false]] as const)("install exits %j: %i attempts, pnpm ready %s, in every install step", (outcomes, attempts, installed) => {
   for (const { where, step } of installs) {
