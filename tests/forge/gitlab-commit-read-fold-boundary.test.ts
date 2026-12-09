@@ -47,11 +47,11 @@ describe("a credential failure on the GitLab MR commits read never folds a settl
       ownerName: "gitlab-org/gitlab",
       active: true,
       registeredAt: "2026-09-01T00:00:00.000Z",
-      sponsor: { id: "sponsor-1", githubUserId: 901, githubLogin: "sponsor", enforcementState: "ACTIVE" },
+      sponsor: { id: "sponsor-1", githubUserId: 101, githubLogin: "sponsor", enforcementState: "ACTIVE" },
       difficultyScheme: validDifficultyScheme(),
       difficultySchemeVersions: [],
       provider: "gitlab",
-      instanceUrl: INSTANCE,
+      instanceUrl: INSTANCE, sponsorForgeUserIds: [901],
     };
   }
 
@@ -119,7 +119,7 @@ describe("a credential failure on the GitLab MR commits read never folds a settl
       if (url.includes("/notes")) {
         return json([{
           id: 305,
-          body: "delivered/6 — landed within the window.",
+          body: "Done when the ledger balances.",
           author: { id: 901, username: "sponsor" },
           created_at: "2026-09-11T11:45:00.000Z",
           updated_at: "2026-09-11T11:45:00.000Z",
@@ -239,7 +239,7 @@ describe("a credential failure on the GitLab MR commits read never folds a settl
     expect(failRun).not.toHaveBeenCalled();
     expect(materialize).toHaveBeenCalledTimes(1);
     const fold = materialize.mock.calls[0]![0].fold;
-    expect(fold.settlements).toHaveLength(1);
+    expect([fold.settlements.length, fold.issues[0]!.doneWhen]).toEqual([1, { text: "Done when the ledger balances.", commentId: "305" }]);
     // The author's forge identity is unlinked in this store, so the settlement
     // is UNCLAIMED — selected and folded regardless of crediting.
     expect(fold.settlements[0]).toMatchObject({

@@ -543,7 +543,7 @@ async function reconcileRepositoryAfterRepositoryRead(
           })),
         };
         const fold = attachDonationMarks(foldRepository(snapshot), githubIssues);
-        attachDoneWhen(fold, githubIssues, repository.sponsor);
+        attachDoneWhen(fold, githubIssues, repository);
         const cost: ReconciliationCostCharge = { ...readCost(), sponsorId: repository.sponsor.id, completedAt: now() };
         const expectedVersion = pass === undefined ? cached?.version ?? null
           : (await dependencies.store.getReconciliationEvidence(repositoryId))?.version ?? null;

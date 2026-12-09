@@ -5,7 +5,7 @@
  */
 import {
   compareHistoryItems, compareRationaleSequence, editedAfter, findDuplicatedDatabaseId, isRepositorySponsor,
-  rationaleSequenceRank, validIssueComment, validIssueHistoryEvent, type FoldResult, type FoldUser,
+  rationaleSequenceRank, validIssueComment, validIssueHistoryEvent, type FoldResult, type FoldSponsor,
 } from "@/lib/fold/repository-fold";
 import type { GitHubIssue, GitHubIssueComment, GitHubIssueHistoryEvent } from "@/lib/github/types";
 
@@ -32,7 +32,7 @@ export function doneWhenText(body: string): string | null {
 
 export function sponsorDoneWhen(
   issue: Pick<GitHubIssue, "comments" | "history">,
-  sponsor: FoldUser,
+  sponsor: FoldSponsor,
 ): { text: string; commentId: string } | null {
   const assignment = issue.history.filter(validIssueHistoryEvent).sort(compareHistoryItems)
     .find((event) => event.kind === "ASSIGNED");
@@ -61,7 +61,7 @@ export function sponsorDoneWhen(
 export function attachDoneWhen(
   fold: FoldResult,
   issues: ReadonlyArray<{ id: number; body?: string; comments: GitHubIssueComment[]; history: GitHubIssueHistoryEvent[] }>,
-  sponsor: FoldUser,
+  sponsor: FoldSponsor,
 ): void {
   const fresh = new Map(issues.filter((issue) => typeof issue.body === "string").map((issue) => [issue.id, issue]));
   for (const issue of fold.issues) {

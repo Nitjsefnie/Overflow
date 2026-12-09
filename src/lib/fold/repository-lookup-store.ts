@@ -170,10 +170,11 @@ export class PostgresRepositoryLookupStore {
       return null;
     }
     const difficultySchemeVersions = await this.listDifficultySchemeVersions(row.github_repository_id);
-    // The sponsor is suppressed when a suppression in the repository's scope names
-    // the id the evidence carries for them (the GitHub id on GitHub, the linked
-    // identity on the repository's origin elsewhere). Each publication then
-    // tombstones their cached label actors, so reconcile never folds that cache.
+    // The ids the evidence carries for the sponsor (the GitHub id on GitHub, the
+    // linked identity on the repository's origin elsewhere) decide the fold's
+    // sponsor check, and the sponsor is suppressed when a suppression in the
+    // repository's scope names one. Each publication then tombstones their
+    // cached label actors, so reconcile never folds that cache.
     const scope = suppressionScope(row.provider ?? "github", row.instance_url);
     const sponsorForgeIds = scope.provider === "github" ? [toSafeInteger(row.sponsor_github_user_id)]
       : row.sponsor_forge_identities.filter((identity) => normalizeInstanceUrl(identity.instanceUrl) === scope.instanceUrl)
@@ -181,7 +182,7 @@ export class PostgresRepositoryLookupStore {
     // The select reads candidates by the sponsor's forge ids only; the scope decides.
     const sponsorSuppressed = row.sponsor_suppressions.some((suppression) => suppression.provider === scope.provider
       && suppression.instanceUrl === scope.instanceUrl && sponsorForgeIds.includes(toSafeInteger(suppression.forgeId)));
-    return { ...toReconciliationRepository(row, difficultySchemeVersions), sponsorSuppressed };
+    return { ...toReconciliationRepository(row, difficultySchemeVersions), sponsorForgeUserIds: sponsorForgeIds, sponsorSuppressed };
   }
 
   private async listDifficultySchemeVersions(

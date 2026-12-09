@@ -133,8 +133,7 @@ describe("attachDonationMarks", () => {
 
   it("matches a GitLab merge request author by the forge user id on the same instance", () => {
     const snapshot = donationFixture([donate("donate-1", "2026-09-01T11:45:00.000Z")]);
-    snapshot.repository.provider = "gitlab";
-    snapshot.repository.instanceUrl = "https://gitlab.example.test";
+    Object.assign(snapshot.repository, { provider: "gitlab", instanceUrl: "https://gitlab.example.test", sponsorForgeUserIds: [SPONSOR_ID] });
     snapshot.forgeIdentities = [{ user: snapshot.users.find((user) => user.id === "contributor")!, forgeUserId: CONTRIBUTOR_ID }];
     snapshot.users = [];
 
