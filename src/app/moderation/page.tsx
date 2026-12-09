@@ -318,7 +318,9 @@ export default async function ModerationPage() {
         <h2 id="credit-issued-heading">Credit issued</h2>
         <p>
           Positive creditor legs from settlements and moderation adjustments, grouped per UTC hour.
-          Credit earned before sign-in and granted overrides land on their merge date, so recent buckets can still move.
+          Credit earned on GitHub before the contributor signs in with the GitHub account that earned it, or on GitLab
+          before they link the GitLab identity that earned it, and granted overrides land on their merge date, so recent
+          buckets can still move.
         </p>
         {creditIssued === null ? (
           <p role="alert">The credit issued could not be loaded.</p>
