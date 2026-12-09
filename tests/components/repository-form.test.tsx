@@ -1090,7 +1090,7 @@ describe("repository form forge selection", () => {
     });
   });
 
-  it("renders the same registration success message for a GitLab registration", async () => {
+  it("renders the GitLab claim message for a GitLab registration", async () => {
     await submitGitLabRegistration(() =>
       Response.json({
         repository: { ownerName: "group/proj" },
@@ -1103,8 +1103,7 @@ describe("repository form forge selection", () => {
     expect(feedback).toHaveClass("feedback", "warning");
     expect(feedback.textContent).toBe(
       "group/proj is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; an issue is listed once it carries one of the opening labels: rill, stream, brook."
-        + " Overflow could not read this repository's workflows, so it does not know whether comment-based claiming is set up."
-        + " Check the workflows yourself for one triggered by issue_comment that assigns the comment author.",
+        + " Overflow does not check GitLab repositories for comment-based claiming: GitLab CI has no issue-comment trigger. On GitLab, a contributor claims an issue by being assigned to it by a project member who can assign issues.",
     );
   });
 });
