@@ -230,14 +230,14 @@ describe("fold crediting by the exact forge triple", () => {
     // forge id linked on one instance is invisible to another instance's
     // repository. Dropping instance_url from that join is the mutant this
     // case kills.
-    const scenarioA = await createGitLabScenario({ linked: true });
+    const scenarioA = await createGitLabScenario({ linked: true, instanceUrl: "https://lookup-a.example.com" });
     const scenarioB = await createGitLabScenario({ linked: false, instanceUrl: "https://other.example.com" });
     // The link flow's row: the identity on instance A, linked to A's contributor.
     await sql`
       insert into user_forge_identities
         (user_id, provider, instance_url, forge_user_id, forge_login, encrypted_token, verified_at)
       values
-        (${scenarioA.linkedUserId}, 'gitlab', ${INSTANCE}, ${FORGE_USER_ID}, 'linked-a', ${"v1.test.envelope"}, now())
+        (${scenarioA.linkedUserId}, 'gitlab', 'https://lookup-a.example.com', ${FORGE_USER_ID}, 'linked-a', ${"v1.test.envelope"}, now())
     `;
     const store = new PostgresFoldStore();
     const onA = await store.findForgeIdentitiesByForgeUserIds(scenarioA.repositoryId, [FORGE_USER_ID]);

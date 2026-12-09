@@ -3,7 +3,7 @@ import type { Sql, TransactionSql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { closeSql, getSql } from "@/lib/db/client";
-import { claimGitHubIdentity, PostgresFoldStore } from "@/lib/fold/postgres-store";
+import { claimForgeIdentity, claimGitHubIdentity, PostgresFoldStore } from "@/lib/fold/postgres-store";
 import { FOLD_REVISION } from "@/lib/fold/fold-revision";
 import type { FoldResult } from "@/lib/fold/repository-fold";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
@@ -12,6 +12,7 @@ import { startPostgresContainer } from "../support/postgres-container";
 let container: StartedTestContainer | undefined;
 let sql: Sql;
 const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
+const INSTANCE = "https://gitlab.claim.example";
 
 /**
  * The ordering this suite pins: a fold snapshot is published while a
@@ -41,35 +42,51 @@ describe("identity claims survive republication of a stale fold", () => {
     else process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
   });
 
-  it("keeps a claimed settlement SETTLED when a stale snapshot is republished", async () => {
-    const scenario = await createUnclaimedScenario(sql);
+  // Rows after the two accepted ones change one thing from one: the forge (rows 3-5; row 4's colliding account is the
+  // sponsor, the GitLab twin of the next test), the linked identity's instance or forge id (rows 6-7). Each account
+  // signs in with its GitHub id and links what its row names through the real claims before the republication.
+  it.each([
+    ["the contributor's GitHub id on GitHub", "github", "creditor", null, true],
+    ["a linked identity's exact triple on GitLab", "gitlab", "own", [INSTANCE, "creditor"], true],
+    ["a colliding GitHub id alone on GitLab", "gitlab", "creditor", null, false],
+    ["the sponsor's colliding GitHub id alone on GitLab", "gitlab", "sponsor", null, false],
+    ["a linked GitLab identity alone on GitHub", "github", "own", [INSTANCE, "creditor"], false],
+    ["a linked identity on another instance", "gitlab", "own", ["https://gitlab.other.example", "creditor"], false],
+    ["a linked identity with another forge id", "gitlab", "own", [INSTANCE, "own"], false],
+  ] as const)("republishes a stale snapshot resolved through %s", async (_, provider, githubId, link, resolves) => {
+    const scenario = await createUnclaimedScenario(sql, { provider, creditorGitHubUserId: githubId === "sponsor" ? "sponsor" : undefined });
     await publish(scenario.store, scenario.repositoryId, scenario.fold);
     expect(await settlementRows(scenario.repositoryId)).toEqual([
       expect.objectContaining({ status: "UNCLAIMED", creditor_id: null }),
     ]);
 
-    const [contributor] = await sql<{ id: string }[]>`
-      insert into users (github_user_id, github_login)
-      values (${scenario.creditorGitHubId}, ${`contributor-${scenario.creditorGitHubId}`}) returning id
+    const contributorGitHubId = githubId === "creditor" ? scenario.creditorGitHubId : externalId++;
+    const [contributor] = githubId === "sponsor" ? [scenario.sponsor] : await sql<{ id: string }[]>`
+      insert into users (github_user_id, github_login) values (${contributorGitHubId}, ${`contributor-${contributorGitHubId}`}) returning id
     `;
-    await claimGitHubIdentity(sql, contributor.id, scenario.creditorGitHubId);
-    expect(await settlementRows(scenario.repositoryId)).toEqual([
-      expect.objectContaining({ status: "SETTLED", creditor_id: contributor.id }),
+    await claimGitHubIdentity(sql, contributor.id, githubId === "sponsor" ? scenario.sponsorGitHubId : contributorGitHubId);
+    if (link !== null) {
+      const forgeUserId = link[1] === "creditor" ? scenario.creditorGitHubId : externalId++;
+      await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login)
+        values (${contributor.id}, 'gitlab', ${link[0]}, ${forgeUserId}, 'linked')`;
+      await claimForgeIdentity(sql, { userId: contributor.id, instanceUrl: link[0], forgeUserId });
+    }
+    const claimed = resolves ? { status: "SETTLED", creditor_id: contributor.id } : { status: "UNCLAIMED", creditor_id: null };
+    expect(await settlementRows(scenario.repositoryId)).toEqual([expect.objectContaining(claimed)]);
+    expect(await pullRequestRows(scenario.repositoryId)).toEqual([
+      expect.objectContaining({ author_id: resolves && provider === "github" ? contributor.id : null }),
     ]);
 
     const second = await publish(scenario.store, scenario.repositoryId, scenario.fold);
+    expect(await settlementRows(scenario.repositoryId)).toEqual([
+      expect.objectContaining({ ...claimed, fold_revision: FOLD_REVISION }),
+    ]);
+    expect(await pullRequestRows(scenario.repositoryId)).toEqual([expect.objectContaining({ author_id: resolves ? contributor.id : null })]);
     expect(second.deltas).toEqual({ adds: 0, changes: 0, removals: 0 });
     const settlementChanges = (await changesFor(second.runId)).filter(
       (change) => change.entity_kind === "SETTLEMENT",
     );
     expect(settlementChanges).toEqual([]);
-    expect(await settlementRows(scenario.repositoryId)).toEqual([
-      expect.objectContaining({
-        status: "SETTLED",
-        creditor_id: contributor.id,
-        fold_revision: FOLD_REVISION,
-      }),
-    ]);
     // Callers retain and reuse folds across runs, so the resolution must have
     // produced a fresh object instead of rewriting the snapshot in place.
     expect(scenario.fold.settlements[0]?.status).toBe("UNCLAIMED");
@@ -114,25 +131,6 @@ describe("identity claims survive republication of a stale fold", () => {
     // snapshot's own arrays in place.
     expect(scenario.fold.selfWorkCalibrations).toEqual([]);
     expect(scenario.fold.settlements.map((settlement) => settlement.status)).toEqual(["UNCLAIMED"]);
-  });
-
-  it("preserves a claimed pull request author when a stale snapshot is republished", async () => {
-    const scenario = await createUnclaimedScenario(sql);
-    await publish(scenario.store, scenario.repositoryId, scenario.fold);
-
-    const [contributor] = await sql<{ id: string }[]>`
-      insert into users (github_user_id, github_login)
-      values (${scenario.creditorGitHubId}, ${`contributor-${scenario.creditorGitHubId}`}) returning id
-    `;
-    await claimGitHubIdentity(sql, contributor.id, scenario.creditorGitHubId);
-    expect(await pullRequestRows(scenario.repositoryId)).toEqual([
-      expect.objectContaining({ author_id: contributor.id }),
-    ]);
-
-    await publish(scenario.store, scenario.repositoryId, scenario.fold);
-    expect(await pullRequestRows(scenario.repositoryId)).toEqual([
-      expect.objectContaining({ author_id: contributor.id }),
-    ]);
   });
 
   it("leaves a settlement UNCLAIMED when only the debtor is not participation-eligible at merge time", async () => {
@@ -354,8 +352,9 @@ let externalId = 5_000_000;
  */
 async function createUnclaimedScenario(
   sql: Sql,
-  options?: { creditorGitHubUserId?: "sponsor"; sponsorEnforcementState?: "BANNED" },
+  options?: { creditorGitHubUserId?: "sponsor"; sponsorEnforcementState?: "BANNED"; provider?: "github" | "gitlab" },
 ) {
+  const instanceUrl = options?.provider === "gitlab" ? INSTANCE : null;
   const sponsorGitHubId = externalId++;
   const creditorGitHubId = options?.creditorGitHubUserId === "sponsor"
     ? sponsorGitHubId
@@ -371,10 +370,10 @@ async function createUnclaimedScenario(
   const repositoryGitHubId = externalId++;
   const [repository] = await sql<{ id: string }[]>`
     insert into registered_repositories (
-      github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme
+      github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme, provider, instance_url, forge_project_id
     ) values (
       ${repositoryGitHubId}, ${`owner/repo-${repositoryGitHubId}`}, ${sponsor.id}, 'PUBLIC',
-      ${externalId++}, ${sql.json(validDifficultyScheme())}
+      ${externalId++}, ${sql.json(validDifficultyScheme())}, ${options?.provider ?? "github"}, ${instanceUrl}, ${instanceUrl && repositoryGitHubId}
     ) returning id
   `;
   const githubIssueId = externalId++;
@@ -408,7 +407,7 @@ async function createUnclaimedScenario(
       proofSha256, githubIssueIds: [githubIssueId], reviewRounds: [],
     }],
     settlements: [{
-      provider: "github", instanceUrl: null,
+      provider: options?.provider ?? "github", instanceUrl,
       githubIssueId, githubPullRequestId, creditorId: null,
       creditorGitHubLogin: creditorLogin, creditorGitHubUserId: creditorGitHubId,
       debtorId: sponsor.id, openingComparisonPoints: 5, ...settledEvidence,

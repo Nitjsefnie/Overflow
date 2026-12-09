@@ -266,10 +266,10 @@ export class PostgresFoldMaterializationStore {
           this.options.reconciliationFactByteLimit ?? DEFAULT_RECONCILIATION_FACT_BYTE_LIMIT);
       }
       // A stale snapshot must not replay a pre-claim state over rows an
-      // identity claim has since written, so resolve the fold's unclaimed GitHub
-      // identities inside this publication transaction before any materialization
-      // applies fold state.
-      const resolved = await reResolveIdentityClaims(transaction, scrubbed.fold);
+      // identity claim has since written, so resolve the fold's unclaimed forge
+      // ids, through this repository's own forge, inside this publication
+      // transaction before any materialization applies fold state.
+      const resolved = await reResolveIdentityClaims(transaction, input.repositoryId, scrubbed.fold);
       const publication = { ...scrubbed, fold: resolved };
       // One snapshot of the granted corrections for the whole run: settlements
       // and calibrations are two ways of recording the same issue's outcome, so
