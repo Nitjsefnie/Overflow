@@ -66,10 +66,9 @@ describe("identity claims survive republication of a stale fold", () => {
     `;
     await claimGitHubIdentity(sql, contributor.id, githubId === "sponsor" ? scenario.sponsorGitHubId : contributorGitHubId);
     if (link !== null) {
-      const forgeUserId = link[1] === "creditor" ? scenario.creditorGitHubId : externalId++;
-      await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login)
-        values (${contributor.id}, 'gitlab', ${link[0]}, ${forgeUserId}, 'linked')`;
-      await claimForgeIdentity(sql, { userId: contributor.id, instanceUrl: link[0], forgeUserId });
+      // A repository on row 6's instance leaves only the repository scope to refuse its link.
+      if (link[0] !== INSTANCE) await createUnclaimedScenario(sql, { provider: "gitlab", instanceUrl: link[0] });
+      await linkGitLabIdentity(contributor.id, link[0], link[1] === "creditor" ? scenario.creditorGitHubId : externalId++);
     }
     const claimed = resolves ? { status: "SETTLED", creditor_id: contributor.id } : { status: "UNCLAIMED", creditor_id: null };
     expect(await settlementRows(scenario.repositoryId)).toEqual([expect.objectContaining(claimed)]);
@@ -133,47 +132,22 @@ describe("identity claims survive republication of a stale fold", () => {
     expect(scenario.fold.settlements.map((settlement) => settlement.status)).toEqual(["UNCLAIMED"]);
   });
 
-  it("leaves a settlement UNCLAIMED when only the debtor is not participation-eligible at merge time", async () => {
-    // The mirror of the banned-creditor case: the creditor's own eligibility
-    // is not sufficient, the claim requires the debtor eligible at merge time
-    // too, so publication must not promote the settlement on the creditor
-    // alone.
-    const scenario = await createUnclaimedScenario(sql, { sponsorEnforcementState: "BANNED" });
+  // Both accounts must be participation-eligible at merge time; with no moderation events enforcement_state_at
+  // reads the users row, so one banned account keeps the settlement unclaimed.
+  it.each([
+    ["only the debtor", "BANNED", "ACTIVE"],
+    ["the mapped user", "ACTIVE", "BANNED"],
+  ] as const)(
+    "leaves a settlement UNCLAIMED when %s is not participation-eligible at merge time", async (_, sponsorState, creditorState) => {
+    const scenario = await createUnclaimedScenario(sql, { sponsorEnforcementState: sponsorState });
     await publish(scenario.store, scenario.repositoryId, scenario.fold);
 
     const [contributor] = await sql<{ id: string }[]>`
-      insert into users (github_user_id, github_login)
-      values (${scenario.creditorGitHubId}, ${`contributor-${scenario.creditorGitHubId}`}) returning id
-    `;
-    await claimGitHubIdentity(sql, contributor.id, scenario.creditorGitHubId);
-    expect(await settlementRows(scenario.repositoryId)).toEqual([
-      expect.objectContaining({ status: "UNCLAIMED", creditor_id: null }),
-    ]);
-
-    const second = await publish(scenario.store, scenario.repositoryId, scenario.fold);
-    expect(second.deltas).toEqual({ adds: 0, changes: 0, removals: 0 });
-    expect(await settlementRows(scenario.repositoryId)).toEqual([
-      expect.objectContaining({
-        status: "UNCLAIMED",
-        creditor_id: null,
-        fold_revision: FOLD_REVISION,
-      }),
-    ]);
-  });
-
-  it("leaves a settlement UNCLAIMED when the mapped user is not participation-eligible at merge time", async () => {
-    const scenario = await createUnclaimedScenario(sql);
-    await publish(scenario.store, scenario.repositoryId, scenario.fold);
-
-    // No moderation events exist, so enforcement_state_at falls back to the
-    // users row itself: a banned creditor is not eligible at mergedAt, and the
-    // claim's own guards leave the settlement untouched.
-    const [banned] = await sql<{ id: string }[]>`
       insert into users (github_user_id, github_login, enforcement_state)
-      values (${scenario.creditorGitHubId}, ${`contributor-${scenario.creditorGitHubId}`}, 'BANNED'::enforcement_state)
+      values (${scenario.creditorGitHubId}, ${`contributor-${scenario.creditorGitHubId}`}, ${creditorState}::enforcement_state)
       returning id
     `;
-    await claimGitHubIdentity(sql, banned.id, scenario.creditorGitHubId);
+    await claimGitHubIdentity(sql, contributor.id, scenario.creditorGitHubId);
     expect(await settlementRows(scenario.repositoryId)).toEqual([
       expect.objectContaining({ status: "UNCLAIMED", creditor_id: null }),
     ]);
@@ -203,27 +177,29 @@ describe("identity claims survive republication of a stale fold", () => {
     ]);
   });
 
-  it("keeps a claim committing between the publication's identity read and its writes SETTLED", async () => {
-    // The mid-transaction window: the users read in reResolveIdentityClaims
+  it.each(["github", "gitlab"] as const)(
+    "keeps a %s claim committing between the publication's identity read and its writes SETTLED", async (provider) => {
+    // The mid-transaction window: the identity read in reResolveIdentityClaims
     // has already executed, and cannot see the creditor, by the time the hook
-    // runs — the hook inserts the users row and launches the claim into the
+    // runs — the hook inserts the users row (and the GitLab link) and launches the claim into the
     // gap between that read and the materialization writes. The fold therefore
     // resolves stale and every write it produces carries the pre-claim state;
     // an unfenced claim commits first and is overwritten — the run then
     // records a CHANGE reverting the creditor to null. Fenced, the claim waits
     // for the publication to commit and applies the claimed state last.
-    const scenario = await createUnclaimedScenario(sql);
+    const scenario = await createUnclaimedScenario(sql, { provider });
     await publish(scenario.store, scenario.repositoryId, scenario.fold);
 
     let claim: Promise<void> | undefined;
     let contributorId: string | undefined;
     const { client, intercepted } = interceptingSql(sql, async () => {
+      const githubId = provider === "github" ? scenario.creditorGitHubId : externalId++;
       const [contributor] = await sql<{ id: string }[]>`
-        insert into users (github_user_id, github_login)
-        values (${scenario.creditorGitHubId}, ${`contributor-${scenario.creditorGitHubId}`}) returning id
+        insert into users (github_user_id, github_login) values (${githubId}, ${`contributor-${githubId}`}) returning id
       `;
       contributorId = contributor.id;
-      claim = claimGitHubIdentity(sql, contributor.id, scenario.creditorGitHubId);
+      claim = provider === "github" ? claimGitHubIdentity(sql, contributor.id, githubId)
+        : linkGitLabIdentity(contributor.id, INSTANCE, scenario.creditorGitHubId);
       // Hold the publication here — between its identity read and its writes —
       // until the claim is either committed or provably blocked on the fence.
       // Committed means the publication's loads below will read the claimed
@@ -243,14 +219,15 @@ describe("identity claims survive republication of a stale fold", () => {
 
     expect(intercepted()).toBe(1);
     if (claim === undefined || contributorId === undefined) {
-      throw new Error("The users read of the publication was never intercepted.");
+      throw new Error("The identity read of the publication was never intercepted.");
     }
     await claim;
     expect(await settlementRows(scenario.repositoryId)).toEqual([
       expect.objectContaining({ status: "SETTLED", creditor_id: contributorId }),
     ]);
+    // claimForgeIdentity writes no author, and the stale read saw no link.
     expect(await pullRequestRows(scenario.repositoryId)).toEqual([
-      expect.objectContaining({ author_id: contributorId }),
+      expect.objectContaining({ author_id: provider === "github" ? contributorId : null }),
     ]);
     // Either no CHANGE at all or none whose after-state un-claims: the stale
     // publication must not have written anything over the claim.
@@ -277,7 +254,7 @@ describe("identity claims survive republication of a stale fold", () => {
     const second = await publish(new PostgresFoldStore(client), scenario.repositoryId, scenario.fold);
 
     expect(intercepted()).toBe(1);
-    if (claim === undefined) throw new Error("The users read of the publication was never intercepted.");
+    if (claim === undefined) throw new Error("The identity read of the publication was never intercepted.");
     await claim;
     expect(second.deltas).toEqual({ adds: 0, changes: 0, removals: 0 });
     expect(await settlementRows(scenario.repositoryId)).toEqual([]);
@@ -352,9 +329,12 @@ let externalId = 5_000_000;
  */
 async function createUnclaimedScenario(
   sql: Sql,
-  options?: { creditorGitHubUserId?: "sponsor"; sponsorEnforcementState?: "BANNED"; provider?: "github" | "gitlab" },
+  options?: {
+    creditorGitHubUserId?: "sponsor"; sponsorEnforcementState?: "ACTIVE" | "BANNED";
+    provider?: "github" | "gitlab"; instanceUrl?: string;
+  },
 ) {
-  const instanceUrl = options?.provider === "gitlab" ? INSTANCE : null;
+  const instanceUrl = options?.provider === "gitlab" ? options.instanceUrl ?? INSTANCE : null;
   const sponsorGitHubId = externalId++;
   const creditorGitHubId = options?.creditorGitHubUserId === "sponsor"
     ? sponsorGitHubId
@@ -432,6 +412,12 @@ async function publish(store: PostgresFoldStore, repositoryId: string, fold: Fol
   return { runId, deltas };
 }
 
+async function linkGitLabIdentity(userId: string, instanceUrl: string, forgeUserId: number) {
+  await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login)
+    values (${userId}, 'gitlab', ${instanceUrl}, ${forgeUserId}, 'linked')`;
+  return claimForgeIdentity(sql, { userId, instanceUrl, forgeUserId });
+}
+
 function changesFor(runId: string) {
   return sql<{ entity_kind: string; change_kind: string; before_state: unknown; after_state: unknown }[]>`
     select entity_kind, change_kind, before_state, after_state
@@ -462,11 +448,12 @@ function pullRequestRows(repositoryId: string) {
   `;
 }
 
-const usersReadStatement = /select\s+github_user_id\s*,\s*id\s+from\s+users\b/;
+const identityReadStatement =
+  /select\s+(?:github_user_id\s*,\s*id\s+from\s+users|identities\.forge_user_id\s*,\s*users\.id\s+from\s+user_forge_identities)\b/;
 
 /**
  * A transparent proxy over the store's client whose tagged-template calls are
- * passed straight to the underlying pool — except one statement, the users
+ * passed straight to the underlying pool — except one statement, the identity
  * read of reResolveIdentityClaims, whose RESOLVED result is held back until
  * the hook has run. The read has already executed when the hook starts, so the
  * fold resolves against the pre-hook snapshot and stays stale; the hook then
@@ -488,7 +475,7 @@ function interceptingSql(
     apply(callTarget, _thisArg, args) {
       const pending = Reflect.apply(callTarget, callTarget, args) as Promise<unknown>;
       const [fragments] = args as [TemplateStringsArray];
-      if (!usersReadStatement.test(statementText(fragments.raw ?? fragments))) {
+      if (!identityReadStatement.test(statementText(fragments.raw ?? fragments))) {
         return pending as never;
       }
       count += 1;
