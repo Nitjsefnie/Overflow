@@ -442,7 +442,8 @@ nothing does. `EVIDENCE_FOUND`
 means only that a workflow has both signals, not that it assigns the commenter,
 and needs nothing from the integrator. `NOT_CHECKED` means no check ran: the
 check itself failed, or the project is a GitLab one, which has no in-repo
-claim-path evidence to read.
+claim-path evidence to read. For GitHub, check the repository workflows
+manually for one that responds to issue comments and assigns the commenter.
 
 Errors have `{ "error": { "code": "...", "message": "..." } }`. Match the HTTP
 status and code, then use the message to distinguish causes. App registration
