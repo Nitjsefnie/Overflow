@@ -61,8 +61,8 @@ export interface LegalRevision {
 
 export const TERMS_REVISION: LegalRevision = {
   document: "terms",
-  version: "1.4",
-  effectiveDate: "2026-11-29",
+  version: "1.5",
+  effectiveDate: "2026-12-09",
 };
 
 export const ACCOUNT_DATA_REVISION: LegalRevision = {
@@ -77,6 +77,6 @@ export const ACCOUNT_DATA_REVISION: LegalRevision = {
 // page, not only on the notice that points at it.
 export const RULES_REVISION: LegalRevision = {
   document: "rules",
-  version: "1.7",
+  version: "1.8",
   effectiveDate: "2026-12-09",
 };
