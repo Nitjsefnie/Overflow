@@ -1,12 +1,12 @@
 {
   "trees": {
-    "tests/": 194943
+    "tests/": 194942
   },
   "schema_version": 1,
   "baseline": {
     "scripts/check-page-geometry.mjs": 1367,
     "src/app/globals.css": 1233,
-    "src/components/repository-form.tsx": 833,
+    "src/components/repository-form.tsx": 831,
     "src/lib/fold/repository-fold.ts": 1179,
     "src/lib/github/client.ts": 1429,
     "src/lib/repositories/register.ts": 1974,
