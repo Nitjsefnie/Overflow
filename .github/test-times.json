@@ -2212,7 +2212,8 @@
       "tests/db/closed-pr-disputes-schema.test.ts": [
         3.78,
         1.41,
-        4.8
+        4.8,
+        6.27
       ],
       "tests/db/closesql-connection-death.test.ts": [
         0.05
