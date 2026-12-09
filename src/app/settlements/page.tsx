@@ -117,7 +117,7 @@ function statusExplanation(status: SettlementStatus): string {
     return "Settled from the issue owner's actual-catalog label, less one point for each distinct review round.";
   }
   if (status === "UNCLAIMED") {
-    return "Priced and recorded, waiting for the contributor to claim their GitHub identity before credits move.";
+    return "Priced and recorded. Before credits move, the contributor must sign in with the GitHub account, or link the GitLab identity, that did the work.";
   }
   if (status === "DONATED") {
     return "Priced and recorded, and given away: the contributor marked the claim /donate before the merge, so no credits moved.";
