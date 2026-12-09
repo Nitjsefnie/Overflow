@@ -3184,7 +3184,8 @@
       ],
       "tests/scripts/db-migrate-env-file.test.ts": [
         2.25,
-        3.27
+        3.27,
+        5.38
       ],
       "tests/scripts/db-offhost-backup.test.ts": [
         7.44,
