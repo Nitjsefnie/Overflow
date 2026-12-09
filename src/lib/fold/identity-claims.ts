@@ -196,10 +196,11 @@ export async function claimForgeIdentity(
  * they linked their GitLab identity, marks their settlements UNCLAIMED
  * (creditor unrecorded, only a forge user id) and their pull requests
  * authorless. `claimGitHubIdentity` or `claimForgeIdentity` later flips those
- * rows, and materialization rewrites the same tables from the fold — replaying
- * the snapshot verbatim would write UNCLAIMED back over SETTLED, resurrect a
- * settlement the claim moved into `self_work_calibrations`, and clear the
- * claimed `pull_requests.author_id`. Inside this publication transaction,
+ * settlements (only the GitHub claim also sets the author), and materialization
+ * rewrites the same tables from the fold — replaying the snapshot verbatim
+ * would write UNCLAIMED back over SETTLED, resurrect a settlement the claim
+ * moved into `self_work_calibrations`, and clear a claimed
+ * `pull_requests.author_id`. Inside this publication transaction,
  * resolve each unclaimed forge id through the source `foldRepository` reads for
  * this repository and recompute the row the fold would produce today,
  * evaluating the claim's own guards against current data.
@@ -322,7 +323,8 @@ export async function reResolveIdentityClaims(
 async function forgeUserAccounts(sql: TransactionClient, repositoryId: string, forgeUserIds: number[]) {
   const ids = sql.array(forgeUserIds.map(String));
   const [repository] = await sql<{ provider: string }[]>`select provider from registered_repositories where id = ${repositoryId}`;
-  const rows = repository?.provider === "gitlab"
+  if (repository === undefined) throw new Error(`Repository ${repositoryId} has no registration to resolve identities for.`);
+  const rows = repository.provider === "gitlab"
     ? await sql<{ forge_user_id: string; id: string }[]>`
       select identities.forge_user_id, users.id from user_forge_identities as identities
       join users on users.id = identities.user_id

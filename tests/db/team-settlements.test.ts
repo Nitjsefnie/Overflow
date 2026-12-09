@@ -264,6 +264,7 @@ describe("an identity claim of a team member's UNCLAIMED settlement", () => {
 
     const repo = await repository(sponsor);
     const resolved = await sql.begin((transaction) => reResolveIdentityClaims(transaction, repo.id, stale)) as FoldResult;
+    await expect(sql.begin((transaction) => reResolveIdentityClaims(transaction, randomUUID(), stale))).rejects.toThrow("no registration");
     expect(resolved.settlements).toEqual([
       { ...unclaimed(1, sponsor.id), creditorId: claimant.id, teamId, status: "SETTLED", credits: 5 },
       { ...unclaimed(5, sponsor.id, departed), creditorId: departed.id, status: "SETTLED", credits: 5 },
