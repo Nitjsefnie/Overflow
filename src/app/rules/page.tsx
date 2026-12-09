@@ -94,7 +94,11 @@ function RulesSections() {
           <li>Open issues assigned to outside contributors reserve points from your balance.</li>
           <li>Available headroom is your settled balance minus those reservations; it can be negative.</li>
           <li>A balance funds a posted price; it does not guarantee that anyone will pick the work up.</li>
-          <li>Credits earned before signing in wait until you claim your GitHub identity.</li>
+          <li>
+            On GitHub, credits earned before you sign in wait until you sign in with the GitHub account that earned
+            them; on GitLab, credits earned before you link the GitLab identity that earned them wait until you link it
+            from your dashboard.
+          </li>
         </ul>
         <h3>Donating work</h3>
         <ul className="rules-list">

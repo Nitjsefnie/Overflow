@@ -77,8 +77,10 @@ export function TermsNotice() {
         </p>
         <p>
           Credits for a settlement are the final difficulty points minus the distinct review rounds it
-          took, with a minimum of 0. Work in a repository you sponsor does not change balances. Credits
-          earned before you sign in wait until you claim your GitHub identity — every one of them.
+          took, with a minimum of 0. Work in a repository you sponsor does not change balances. On GitHub,
+          credits earned before you sign in wait until you sign in with the GitHub account that earned them;
+          on GitLab, credits earned before you link the GitLab identity that earned them wait until you link
+          it from your dashboard.
           A balance funds a posted price; it does not guarantee that anyone will pick the work up.
         </p>
       </section>
