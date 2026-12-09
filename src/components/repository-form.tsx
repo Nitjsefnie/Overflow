@@ -633,12 +633,7 @@ function catalogChangeMessage(ownerName: string, changed: boolean | undefined, v
   return `${ownerName}'s difficulty catalog was changed.${version} work whose evidence window closes after the change; work already settled keeps its price.`;
 }
 
-function registrationMessage(
-  ownerName: string,
-  initialImportScheduled: boolean | undefined,
-  claimPath: RegistrationResponse["claimPath"],
-  openingLabelNames: string[], provider: ForgeProvider,
-): string {
+function registrationMessage(ownerName: string, initialImportScheduled: boolean | undefined, claimPath: RegistrationResponse["claimPath"], openingLabelNames: string[], provider: ForgeProvider): string {
   // An issue is listed on the board only once it carries one of the labels the
   // catalog just registered, so both import branches say that instead of
   // promising an appearance the import cannot deliver.
@@ -654,7 +649,10 @@ function registrationMessage(
     return `${message} No workflow assigning the author of an issue comment was found in this repository. Without such a workflow, contributors cannot claim issues themselves by commenting; someone with write access must assign them before any credit is reserved. Add a workflow triggered by issue_comment that assigns the commenter; Overflow's own .github/workflows/claim.yml is a working example.`;
   }
   if (claimPath === "NOT_CHECKED") {
-    return `${message} ${provider === "gitlab" ? "Overflow does not check GitLab repositories for comment-based claiming: GitLab CI has no issue-comment trigger. On GitLab, a contributor claims an issue by being assigned to it by a project member who can assign issues." : "Overflow could not read this repository's workflows, so it does not know whether comment-based claiming is set up. Check the workflows yourself for one triggered by issue_comment that assigns the comment author."}`;
+    const claimSentence = provider === "gitlab"
+      ? "Overflow does not check GitLab repositories for comment-based claiming: GitLab CI has no issue-comment trigger. On GitLab, a contributor claims an issue by being assigned to it by a project member who can assign issues."
+      : "Overflow could not read this repository's workflows, so it does not know whether comment-based claiming is set up. Check the workflows yourself for one triggered by issue_comment that assigns the comment author.";
+    return `${message} ${claimSentence}`;
   }
   return message;
 }
