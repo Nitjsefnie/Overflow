@@ -241,12 +241,12 @@ describe("legal revision markers", () => {
     // bump and the pin it trips arrive in the same diff.
     expect(TERMS_REVISION.version).toBe("1.4");
     expect(ACCOUNT_DATA_REVISION.version).toBe("1.23");
-    expect(RULES_REVISION.version).toBe("1.6");
+    expect(RULES_REVISION.version).toBe("1.7");
   });
 
-  it("dates the agent-account terms revision and the settlement-window rules revision from when they take effect", () => {
+  it("dates the agent-account terms revision and the forge-scoped claim rules revision from when they take effect", () => {
     expect(TERMS_REVISION.effectiveDate).toBe("2026-11-29");
-    expect(RULES_REVISION.effectiveDate).toBe("2026-10-29");
+    expect(RULES_REVISION.effectiveDate).toBe("2026-12-09");
   });
 });
 

@@ -59,11 +59,13 @@ function RulesSections() {
         <h2 id="rules-maintainers-heading">Maintainers</h2>
         <ul className="rules-list">
           <li>
-            Have a claim system in place — build your own, or use{" "}
+            Have a claim system in place: a contributor claims an issue by being assigned to it. On GitHub, build your
+            own, or use{" "}
             <a href="https://github.com/Nitjsefnie-Actions/claim" rel="noreferrer">
               Nitjsefnie-Actions/claim
             </a>
-            , which provides /claim, /unclaim and /release for any repository.
+            , a GitHub Action that provides /claim, /unclaim and /release. On GitLab, Overflow does not check for
+            comment-based claiming: a project member who can assign issues assigns the contributor.
           </li>
           <li>
             Between the closing pull request&apos;s final commit and fifteen minutes after its merge, put an
