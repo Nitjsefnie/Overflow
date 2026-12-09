@@ -192,60 +192,59 @@ export async function claimForgeIdentity(
  * Re-resolve the identities a stale fold snapshot left unclaimed, so publishing
  * it does not undo a claim made since the snapshot was taken.
  *
- * A fold captured before a contributor's Overflow account existed marks their
- * settlements UNCLAIMED (creditor unrecorded, only a GitHub user id) and their
- * pull requests authorless. `claimGitHubIdentity` later flips those rows, and
- * materialization rewrites the same tables from the fold — replaying the
- * snapshot verbatim would write UNCLAIMED back over SETTLED, resurrect a
+ * A fold captured before a contributor's Overflow account existed, or before
+ * they linked their GitLab identity, marks their settlements UNCLAIMED
+ * (creditor unrecorded, only a forge user id) and their pull requests
+ * authorless. `claimGitHubIdentity` or `claimForgeIdentity` later flips those
+ * rows, and materialization rewrites the same tables from the fold — replaying
+ * the snapshot verbatim would write UNCLAIMED back over SETTLED, resurrect a
  * settlement the claim moved into `self_work_calibrations`, and clear the
  * claimed `pull_requests.author_id`. Inside this publication transaction,
- * resolve each unclaimed GitHub identity against the users table and recompute
- * the row the fold would produce today, evaluating the claim's own guards
- * against current data.
+ * resolve each unclaimed forge id through the source `foldRepository` reads for
+ * this repository and recompute the row the fold would produce today,
+ * evaluating the claim's own guards against current data.
  *
- * The resolution is only as current as this transaction's users-table read: a
+ * The resolution is only as current as this transaction's identity read: a
  * claim committing between that read and the materialization writes below
- * would be overwritten by those writes. claimGitHubIdentity fences against
- * this by taking every registered_repositories row lock, in id order, as its
- * own first statement — a claim waits here for this publication to commit
- * before it applies, so this window is closed rather than merely self-healing.
+ * would be overwritten by those writes. Both claims fence against this by
+ * taking every registered_repositories row lock, in id order, as their own
+ * first statement — a claim waits here for this publication to commit before
+ * it applies, so this window is closed rather than merely self-healing.
  *
  * Returns a NEW fold — callers retain and reuse fold objects across runs, so
  * the input is never mutated.
  */
 export async function reResolveIdentityClaims(
   sql: TransactionClient,
+  repositoryId: string,
   fold: FoldResult,
 ): Promise<FoldResult> {
-  const githubUserIds = new Set<number>();
+  const forgeUserIds = new Set<number>();
   for (const settlement of fold.settlements) {
     if (settlement.status === "UNCLAIMED" && settlement.creditorGitHubUserId !== null) {
-      githubUserIds.add(settlement.creditorGitHubUserId);
+      forgeUserIds.add(settlement.creditorGitHubUserId);
     }
   }
   for (const pullRequest of fold.pullRequests) {
     if (pullRequest.authorGitHubUserId !== null) {
-      githubUserIds.add(pullRequest.authorGitHubUserId);
+      forgeUserIds.add(pullRequest.authorGitHubUserId);
     }
   }
-  if (githubUserIds.size === 0) {
+  if (forgeUserIds.size === 0) {
     return fold;
   }
 
-  const rows = await sql<{ github_user_id: string; id: string }[]>`
-    select github_user_id, id from users
-    where github_user_id = any(${sql.array([...githubUserIds].map(String))}::bigint[])
-  `;
-  const usersByGitHubId = new Map(rows.map((row) => [Number(row.github_user_id), row.id]));
+  const usersByForgeUserId = await forgeUserAccounts(sql, repositoryId, [...forgeUserIds]);
 
   // Mirrors claimGitHubIdentity's unconditional `update pull_requests set
-  // author_id`: an identity claim is authoritative for authorship, with no
-  // eligibility filter on this path.
+  // author_id` on GitHub and, as claimForgeIdentity writes no author,
+  // foldRepository's linked-identity author lookup on GitLab: no eligibility
+  // filter on either.
   const pullRequests = fold.pullRequests.map((pullRequest) => {
     if (pullRequest.authorGitHubUserId === null) {
       return pullRequest;
     }
-    const userId = usersByGitHubId.get(pullRequest.authorGitHubUserId);
+    const userId = usersByForgeUserId.get(pullRequest.authorGitHubUserId);
     return userId === undefined ? pullRequest : { ...pullRequest, authorId: userId };
   });
 
@@ -253,7 +252,7 @@ export async function reResolveIdentityClaims(
   const settlements: FoldSettlement[] = [];
   for (const settlement of fold.settlements) {
     const claimedCreditorId = settlement.status === "UNCLAIMED" && settlement.creditorGitHubUserId !== null
-      ? usersByGitHubId.get(settlement.creditorGitHubUserId)
+      ? usersByForgeUserId.get(settlement.creditorGitHubUserId)
       : undefined;
     if (claimedCreditorId === undefined) {
       settlements.push(settlement);
@@ -317,6 +316,25 @@ export async function reResolveIdentityClaims(
   }
 
   return { ...fold, pullRequests, settlements, selfWorkCalibrations };
+}
+
+/** Each forge id's account by `foldRepository`'s source: users on GitHub, the snapshot builder's linked triple on GitLab. */
+async function forgeUserAccounts(sql: TransactionClient, repositoryId: string, forgeUserIds: number[]) {
+  const ids = sql.array(forgeUserIds.map(String));
+  const [repository] = await sql<{ provider: string }[]>`select provider from registered_repositories where id = ${repositoryId}`;
+  const rows = repository?.provider === "gitlab"
+    ? await sql<{ forge_user_id: string; id: string }[]>`
+      select identities.forge_user_id, users.id from user_forge_identities as identities
+      join users on users.id = identities.user_id
+      join registered_repositories as repositories
+        on repositories.provider = identities.provider and repositories.instance_url = identities.instance_url
+      where repositories.id = ${repositoryId} and identities.provider = 'gitlab'
+        and identities.forge_user_id = any(${ids}::bigint[])
+    `
+    : (await sql<{ github_user_id: string; id: string }[]>`
+      select github_user_id, id from users where github_user_id = any(${ids}::bigint[])
+    `).map((row) => ({ forge_user_id: row.github_user_id, id: row.id }));
+  return new Map(rows.map((row) => [Number(row.forge_user_id), row.id]));
 }
 
 type ClaimSql = SqlClient | TransactionClient;
