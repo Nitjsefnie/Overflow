@@ -427,8 +427,12 @@ yourself. Registering the repository again is never the remedy.
 `claimPath` reports whether a workflow in the repository looks like a claim
 path that assigns the commenter. `NO_EVIDENCE_FOUND` is the value that calls
 for the integrator's attention: the check searched the repository's workflow
-text for a workflow that both reacts to issue comments and references issue
-assignment or a released shared claim action, and found no match, so the claim
+text for a workflow that both reacts to issue comments and either names the
+REST `issues/{number}/assignees` endpoint (a DELETE of it does not count), calls
+the `addAssigneesToAssignable` GraphQL mutation or the Octokit
+`issues.addAssignees` method, or uses the shared claim action pinned to the
+commit of one of its released versions (a tag or branch ref does not count),
+and found no match, so the claim
 path cannot be established from the repository text this way. That is all the
 check — a text match — establishes: it does not prove that no such workflow
 exists or that the claim path cannot work until one is added. Confirm that a
