@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MAX_WALK_ITEMS, MAX_WALK_PAGES } from "@/lib/gitlab/collection-walk-bound";
 import { GitLabGateway, GitLabApiError, gitlabCollectionTotal } from "@/lib/gitlab/client";
 import { logField } from "@/lib/webhooks/log-field";
+import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
 
 describe("scoped GitLab hook configuration", () => {
   it.each([
@@ -941,6 +942,23 @@ describe("GitLabGateway", () => {
       claimAssigneeGitHubLogin: "claimer",
       claimAssigneeGitHubUserId: 902,
       updatedAt: "2026-09-11T09:30:00.000Z",
+    });
+  });
+
+  // Issue 1911: GitLab sends the deprecated singular `assignee`, set to the
+  // first assignee, next to `assignees`. A mapper that reads it before the
+  // list credits that account; the claim must stay reserved instead.
+  it("reserves the claim when the deprecated assignee names one of several", async () => {
+    const client = gateway(jsonRouter([
+      ["/resource_label_events", []],
+      ["/notes", []],
+      ["/closed_by", []],
+      ["/issues", [{ ...issue, assignees: [{ id: 101, username: "first" }, { id: 102, username: "second" }], assignee: { id: 101, username: "first" } }]],
+    ]));
+    const issues = await client.listIssues({ owner: "gitlab-org", name: "gitlab" });
+    expect(issues[0]).toMatchObject({
+      claimAssigneeGitHubLogin: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN,
+      claimAssigneeGitHubUserId: null,
     });
   });
 
