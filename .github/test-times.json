@@ -2586,7 +2586,8 @@
       "tests/deploy/release-prepare.test.ts": [
         5.91,
         4.0,
-        2.9
+        2.9,
+        7.47
       ],
       "tests/deploy/release-script.test.ts": [
         13.11,
