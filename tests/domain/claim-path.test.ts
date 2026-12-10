@@ -157,16 +157,15 @@ describe("claim path assessment", () => {
   });
 
   it.each([
-    '-X DELETE',
-    '--method DELETE',
-    '-x delete',
-    '--METHOD delete',
-    '-XDELETE',
-    '--method=DELETE',
-    '-X "DELETE"',
-    "-X 'DELETE'",
+    '-X DELETE', '--method DELETE', '-x delete', '--METHOD delete',
+    '-XDELETE', '--method=DELETE', '-X "DELETE"', "-X 'DELETE'",
   ])("rejects a REST collection line naming deletion with %s", (deletion) => {
     expect(assessClaimPath([workflow("on: issue_comment", `gh api ${deletion} "repos/$OVERFLOW_REPO/issues/$ISSUE/assignees"`)], new Set())).toBe("NO_EVIDENCE_FOUND");
+  });
+
+  it.each(["--request DELETE", "--request=DELETE", "-sX DELETE"])("rejects a curl unclaim naming deletion with %s", (method) => {
+    const assignment = `curl ${method} "https://api.github.com/repos/$OVERFLOW_REPO/issues/$ISSUE/assignees"`;
+    expect(assessClaimPath([workflow("on: issue_comment", assignment)], new Set())).toBe("NO_EVIDENCE_FOUND");
   });
 
   for (const [ending, newline] of [["LF", "\n"], ["CRLF", "\r\n"]]) {
