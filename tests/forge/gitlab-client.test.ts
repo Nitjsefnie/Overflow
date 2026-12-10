@@ -925,6 +925,7 @@ describe("GitLabGateway", () => {
     void _assignees;
     const shapes: Array<[Record<string, unknown>, string | null, number | null]> = [
       [{ assignees: [{ id: 101, username: "first" }, { id: 102, username: "second" }], assignee: { id: 101, username: "first" } }, AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN, null],
+      [{ assignees: [{ id: 121, username: "trio-a" }, { id: 122, username: "trio-b" }, { id: 123, username: "trio-c" }], assignee: { id: 121, username: "trio-a" } }, AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN, null],
       [{ assignee: null }, null, null],
       [{ assignees: [], assignee: { id: 111, username: "solo" } }, null, null],
       [{ assignee: { id: 112, username: "singular" } }, "singular", 112],
