@@ -33,12 +33,7 @@ const sponsorOnGitLab: FixtureActor = { login: "sponsor-on-gitlab", githubUserId
 
 describe("foldRepository across a sponsor's GitHub account rename", () => {
   it("resolves the same opening after the sponsor renamed, with the stored login untouched", () => {
-    const beforeTheRename = foldRepository(fixture({
-      author: sponsorBeforeTheRename,
-      opening: sponsorBeforeTheRename,
-      settledLabel: sponsorBeforeTheRename,
-      rationale: sponsorBeforeTheRename,
-    }));
+    const beforeTheRename = foldRepository(fixture({ author: sponsorBeforeTheRename, opening: sponsorBeforeTheRename, settledLabel: sponsorBeforeTheRename, rationale: sponsorBeforeTheRename }));
     const afterTheRename = foldRepository(fixture());
 
     expect(openingIdentity(beforeTheRename)).toEqual([{
@@ -190,10 +185,7 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
     // Nothing but the login is left to compare with, and there is no login to
     // compare against: the refusal is about the sponsor's own record, so it
     // keeps naming that record rather than the actor.
-    const result = foldRepository(fixture({
-      storedSponsorLogin: "\t",
-      settledLabel: { login: STORED_SPONSOR_LOGIN, githubUserId: null },
-    }));
+    const result = foldRepository(fixture({ storedSponsorLogin: "\t", settledLabel: { login: STORED_SPONSOR_LOGIN, githubUserId: null } }));
 
     expect(result.policyViolations).toEqual([]);
     expect(result.unwritableClosures).toEqual([{
@@ -228,11 +220,7 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
     // null login, but the type allows it, and the columns these values land in
     // reject blank text — so the fold has to name someone from what it holds.
     const idOnly: FixtureActor = { login: null, githubUserId: SPONSOR_GITHUB_USER_ID };
-    const result = foldRepository(fixture({
-      opening: idOnly,
-      settledLabel: idOnly,
-      rationale: idOnly,
-    }));
+    const result = foldRepository(fixture({ opening: idOnly, settledLabel: idOnly, rationale: idOnly }));
 
     expect(result.policyViolations).toEqual([]);
     expect(result.unwritableClosures).toEqual([]);
@@ -256,11 +244,7 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
     // refuse — failing the whole materialization transaction rather than one
     // row.
     const whitespaceLogin: FixtureActor = { login: "\t ", githubUserId: SPONSOR_GITHUB_USER_ID };
-    const result = foldRepository(fixture({
-      opening: whitespaceLogin,
-      settledLabel: whitespaceLogin,
-      rationale: whitespaceLogin,
-    }));
+    const result = foldRepository(fixture({ opening: whitespaceLogin, settledLabel: whitespaceLogin, rationale: whitespaceLogin }));
 
     expect(result.policyViolations).toEqual([]);
     expect(result.unwritableClosures).toEqual([]);
@@ -282,12 +266,7 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
     // same placeholder its refusal sentences already use rather than a value
     // that fails the transaction.
     const idOnly: FixtureActor = { login: null, githubUserId: SPONSOR_GITHUB_USER_ID };
-    const result = foldRepository(fixture({
-      storedSponsorLogin: "\t",
-      opening: idOnly,
-      settledLabel: idOnly,
-      rationale: idOnly,
-    }));
+    const result = foldRepository(fixture({ storedSponsorLogin: "\t", opening: idOnly, settledLabel: idOnly, rationale: idOnly }));
 
     expect(result.issues).toEqual([expect.objectContaining({
       openingSourceActorLogin: "unknown",
@@ -302,9 +281,7 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
   it("refuses an idless actor whose login is not the sponsor's stored login", () => {
     // Without an id there is nothing but the login, so the renamed sponsor's
     // CURRENT login is not evidence: the stored login is the only claim.
-    const result = foldRepository(fixture({
-      opening: { login: RENAMED_SPONSOR_LOGIN, githubUserId: null },
-    }));
+    const result = foldRepository(fixture({ opening: { login: RENAMED_SPONSOR_LOGIN, githubUserId: null } }));
 
     expect(result.issues).toEqual([]);
     // The sponsor's record still holds a login, so the claim was compared

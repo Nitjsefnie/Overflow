@@ -221,10 +221,7 @@ describe("fold crediting by the exact forge triple", () => {
   it("resolves by the triple, not the login: a renamed login still credits", async () => {
     const scenario = await createGitLabScenario({ linked: true });
     scenario.snapshot.forgeIdentities![0]!.user.githubLogin = "renamed-away";
-    expect(foldOf(scenario).settlements[0]).toMatchObject({
-      status: "SETTLED",
-      creditorId: scenario.linkedUserId,
-    });
+    expect(foldOf(scenario).settlements[0]).toMatchObject({ status: "SETTLED", creditorId: scenario.linkedUserId });
   });
 
   it("scopes the snapshot's identities to the repository's own instance at the store", async () => {
@@ -330,11 +327,7 @@ describe("claimForgeIdentity — linking claims past GitLab work", () => {
       expect.objectContaining({ status: "UNCLAIMED" }),
     ]);
 
-    await claimForgeIdentity(sql, {
-      userId: scenario.linkedUserId,
-      instanceUrl: INSTANCE,
-      forgeUserId: FORGE_USER_ID,
-    });
+    await claimForgeIdentity(sql, { userId: scenario.linkedUserId, instanceUrl: INSTANCE, forgeUserId: FORGE_USER_ID });
     expect(await settlementRows(scenario.repositoryId)).toEqual([
       expect.objectContaining({ status: "SETTLED", creditor_id: scenario.linkedUserId }),
     ]);
@@ -344,11 +337,7 @@ describe("claimForgeIdentity — linking claims past GitLab work", () => {
     const scenario = await createGitLabScenario({ linked: false });
     await publish(scenario, foldOf(scenario));
     // Same forge id, other instance: nothing to claim, nothing to move.
-    await claimForgeIdentity(sql, {
-      userId: scenario.linkedUserId,
-      instanceUrl: "https://other.example.com",
-      forgeUserId: FORGE_USER_ID,
-    });
+    await claimForgeIdentity(sql, { userId: scenario.linkedUserId, instanceUrl: "https://other.example.com", forgeUserId: FORGE_USER_ID });
     expect(await settlementRows(scenario.repositoryId)).toEqual([
       expect.objectContaining({ status: "UNCLAIMED", creditor_id: null }),
     ]);
@@ -360,11 +349,7 @@ describe("claimForgeIdentity — linking claims past GitLab work", () => {
     // The linked account is banned, so participation_eligible_at fails at
     // merge time and the claim's own guards leave the settlement untouched.
     await sql`update users set enforcement_state = 'BANNED' where id = ${scenario.linkedUserId}`;
-    await claimForgeIdentity(sql, {
-      userId: scenario.linkedUserId,
-      instanceUrl: INSTANCE,
-      forgeUserId: FORGE_USER_ID,
-    });
+    await claimForgeIdentity(sql, { userId: scenario.linkedUserId, instanceUrl: INSTANCE, forgeUserId: FORGE_USER_ID });
     expect(await settlementRows(scenario.repositoryId)).toEqual([
       expect.objectContaining({ status: "UNCLAIMED", creditor_id: null }),
     ]);
@@ -380,11 +365,7 @@ describe("linking claims past GitLab work (decision 3 retroactivity)", () => {
     ]);
 
     // The link flow's claim: verified triple in, past work flipped.
-    await claimForgeIdentity(sql, {
-      userId: scenario.linkedUserId,
-      instanceUrl: INSTANCE,
-      forgeUserId: FORGE_USER_ID,
-    });
+    await claimForgeIdentity(sql, { userId: scenario.linkedUserId, instanceUrl: INSTANCE, forgeUserId: FORGE_USER_ID });
     expect(await settlementRows(scenario.repositoryId)).toEqual([expect.objectContaining({ status: "SETTLED", creditor_id: scenario.linkedUserId })]);
   });
 
@@ -507,11 +488,7 @@ describe("linking claims past GitLab work (decision 3 retroactivity)", () => {
     `;
     expect(seeded).toMatchObject({ status: "UNCLAIMED" });
 
-    await claimForgeIdentity(sql, {
-      userId: contributor.id,
-      instanceUrl: INSTANCE,
-      forgeUserId: contributorGithubId,
-    });
+    await claimForgeIdentity(sql, { userId: contributor.id, instanceUrl: INSTANCE, forgeUserId: contributorGithubId });
     // The GitLab claim matches only provider 'gitlab' rows on its instance:
     // the GitHub settlement's provider/instance never match.
     const [after] = await sql<{ status: string; creditor_id: string | null }[]>`
