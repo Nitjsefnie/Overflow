@@ -651,7 +651,7 @@ function registrationMessage(ownerName: string, initialImportScheduled: boolean 
   if (claimPath === "NOT_CHECKED") {
     const claimSentence = provider === "gitlab"
       ? "Overflow does not check GitLab repositories for comment-based claiming: GitLab CI has no issue-comment trigger. On GitLab, a contributor claims an issue by being assigned to it by a project member who can assign issues."
-      : "Overflow could not read this repository's workflows, so it does not know whether comment-based claiming is set up. Check the workflows yourself for one triggered by issue_comment that assigns the comment author.";
+      : "Overflow could not read this repository's workflows, so it does not know whether comment-based claiming is set up. Check yourself whether a workflow triggered by issue_comment or an installed app assigns the comment author.";
     return `${message} ${claimSentence}`;
   }
   return message;
