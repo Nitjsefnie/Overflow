@@ -2908,7 +2908,8 @@
         0.03
       ],
       "tests/github/failure-diagnostics.test.ts": [
-        2.01
+        2.01,
+        0.97
       ],
       "tests/github/gather-issue.test.ts": [
         0.05
