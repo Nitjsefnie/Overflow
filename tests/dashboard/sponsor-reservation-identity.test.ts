@@ -6,6 +6,7 @@ import { startPostgresContainer } from "../support/postgres-container";
 import { closeSql, getSql } from "@/lib/db/client";
 import { getDashboard } from "@/lib/dashboard/queries";
 import { listEligibleIssues } from "@/lib/dashboard/eligible-issues";
+import { listPickup } from "@/lib/dashboard/ledger-panels";
 
 /**
  * Reservations are decided by the immutable GitHub account ids, not the mutable
@@ -15,11 +16,14 @@ import { listEligibleIssues } from "@/lib/dashboard/eligible-issues";
  * sign-in, while GitHub reports the assignee's CURRENT login on every issue it
  * serves, so a login comparison answers the wrong question after a rename.
  * db/migrations/013_immutable_github_identity.sql is the same decision for
- * settlement credit.
+ * settlement credit. On a GitLab repository the sponsor is named only by the
+ * GitLab ids they linked on the repository's own provider and instance.
  */
 const SPONSOR_GITHUB_USER_ID = 101;
 const SPONSOR_STORED_LOGIN = "sponsor-old";
 const OUTSIDER_GITHUB_USER_ID = 202;
+const INSTANCE = "https://gitlab.reserves.example";
+const SPONSOR_GITLAB_USER_ID = 7777;
 
 let container: StartedTestContainer | undefined;
 let sql: Sql;
@@ -50,13 +54,16 @@ describe("sponsor reservations against PostgreSQL", () => {
   });
 
   /**
-   * One open five-reserve-point issue, claimed or not, observed through both
-   * query paths against a zero settled balance.
+   * One open five-reserve-point issue, claimed or not, on a GitHub or a GitLab
+   * repository, observed through all three query paths against a zero settled balance.
    */
-  async function reservedPointsFor(assignee: { id: number | null; login: string | null }): Promise<{
+  async function reservedPointsFor(assignee: { id: number | null; login: string | null; provider?: string }): Promise<{
     dashboardReserved: number;
     eligibleHeadroom: number;
   }> {
+    const gitlab = assignee.provider === "gitlab";
+    await sql`update registered_repositories set provider = ${gitlab ? "gitlab" : "github"},
+      instance_url = ${gitlab ? INSTANCE : null}, forge_project_id = ${gitlab ? 1 : null} where id = ${seeded.repositoryId}`;
     await sql`
       update issues
       set claim_assignee_github_login = ${assignee.login}, claim_assignee_github_user_id = ${assignee.id}
@@ -66,12 +73,8 @@ describe("sponsor reservations against PostgreSQL", () => {
     const eligible = await listEligibleIssues(seeded.viewerId, { claimState: "ALL" });
     expect(eligible).toHaveLength(1);
     expect(dashboard.settledBalance).toBe(0);
-    // The rule under test: only a CLAIMED issue reserves, and a claimed issue
-    // whose id is absent or is not the sponsor's account reserves in full.
-    const claimed = assignee.login !== null;
-    const reservedByIdentity = claimed && (assignee.id === null || assignee.id !== SPONSOR_GITHUB_USER_ID);
-    const expected = reservedByIdentity ? 5 : 0;
-    expect(dashboard.reservedPoints).toBe(expected);
+    // The pickup panel calls the same reservation outside-assigned stock.
+    expect((await listPickup()).outsideAssignedPostedPrice).toBe(dashboard.reservedPoints);
     // The same reservation prices the eligible list's headroom: what a new claim can still spend.
     return {
       dashboardReserved: dashboard.reservedPoints,
@@ -87,8 +90,15 @@ describe("sponsor reservations against PostgreSQL", () => {
     { name: "the renamed sponsor under their new login reserves nothing", id: SPONSOR_GITHUB_USER_ID, login: "sponsor-new", expected: 0 },
     { name: "an outsider holding the sponsor's old login reserves in full", id: OUTSIDER_GITHUB_USER_ID, login: SPONSOR_STORED_LOGIN, expected: 5 },
     { name: "a legacy claimed issue with a null id still reserves in full", id: null, login: "sponsor-new", expected: 5 },
-  ])("$name", async ({ id, login, expected }) => {
-    const reservation = await reservedPointsFor({ id, login });
+    { name: "an outsider whose GitHub id is the sponsor's linked GitLab id reserves in full", id: SPONSOR_GITLAB_USER_ID, login: "outsider", expected: 5 },
+    { name: "the sponsor under their linked GitLab id reserves nothing on GitLab", id: SPONSOR_GITLAB_USER_ID, login: "sponsor-gl", provider: "gitlab", expected: 0 },
+    { name: "a GitLab account whose id is the sponsor's GitHub id reserves in full", id: SPONSOR_GITHUB_USER_ID, login: "sponsor-old", provider: "gitlab", expected: 5 },
+    { name: "the sponsor's linked id on another GitLab instance reserves in full", id: 8888, login: "sponsor-gl", provider: "gitlab", expected: 5 },
+    { name: "the sponsor's linked id on another provider at the same host reserves in full", id: 9999, login: "sponsor-gl", provider: "gitlab", expected: 5 },
+    { name: "another member's linked GitLab id reserves in full", id: 303, login: "viewer-gl", provider: "gitlab", expected: 5 },
+    { name: "a claimed GitLab issue with a null id still reserves in full", id: null, login: "sponsor-gl", provider: "gitlab", expected: 5 },
+  ])("$name", async ({ id, login, provider, expected }) => {
+    const reservation = await reservedPointsFor({ id, login, provider });
 
     expect(reservation.dashboardReserved).toBe(expected);
     // Both query paths price the same reservation, so headroom is its negation against a zero balance.
@@ -154,6 +164,11 @@ async function seedReservationWorld(): Promise<void> {
       ${"https://github.com/fixture/reserves/issues/1"}, ${"OPEN"}, ${"M"}, 5, 5
     )
   `;
+  // Models the future provider migration 038 anticipates, so a same-host identity on another provider can exist.
+  await sql`alter table user_forge_identities drop constraint user_forge_identities_provider_check`;
+  await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login) values
+    (${sponsor.id}, 'gitlab', ${INSTANCE}, ${SPONSOR_GITLAB_USER_ID}, 'sponsor-gl'), (${sponsor.id}, 'gitlab', 'https://gitlab.other.example', 8888, 'sponsor-gl'),
+    (${sponsor.id}, 'gitea', ${INSTANCE}, 9999, 'sponsor-gl'), (${viewer.id}, 'gitlab', ${INSTANCE}, 303, 'viewer-gl')`;
   seeded.sponsorId = sponsor.id;
   seeded.viewerId = viewer.id;
   seeded.repositoryId = repository.id;

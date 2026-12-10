@@ -22,12 +22,17 @@ export async function listPickup(
   const [row] = await sql<PickupRow[]>`
     with open_issues as (
       select issues.opening_reserve_points,
+        -- Not the sponsor's: the same identity rule as getDashboard's reserved_points.
         issues.claim_assignee_github_login is not null
-          and issues.claim_assignee_github_user_id is distinct from sponsors.github_user_id as outside_assigned,
+          and case when repositories.provider = 'gitlab' then identities.id is null
+            else issues.claim_assignee_github_user_id is distinct from sponsors.github_user_id end as outside_assigned,
         issues.claim_assignee_github_login is null as unassigned
       from issues
       join registered_repositories as repositories on repositories.id = issues.repository_id
       join users as sponsors on sponsors.id = repositories.sponsor_id
+      left join user_forge_identities as identities on identities.user_id = sponsors.id
+        and identities.provider = repositories.provider and identities.instance_url = repositories.instance_url
+        and identities.forge_user_id = issues.claim_assignee_github_user_id
       where issues.state = 'OPEN'
     )
     select
