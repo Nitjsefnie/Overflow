@@ -33,7 +33,7 @@ export type ClaimPathVerdict = ClaimPathAssessment | "NOT_CHECKED";
 // Shell expansions after assignees deliberately yield NO_EVIDENCE_FOUND, even when empty.
 const assigneesCollection = /(?<![\w.~%+:=$-])issues\/[^/\r\n]+\/assignees(?=$|[\s"'`;&|)<>?#\\])/;
 const additiveCall = /\baddAssigneesToAssignable\b|\bissues\s*\.\s*addAssignees\b/;
-const deletion = /(?:-X\s*|--method(?:\s+|=))["']?DELETE\b|\bremoveAssignees(?:FromAssignable)?\b/i;
+const deletion = /(?<![\w-])(?:-[A-Za-z]*X\s*|--method(?:\s+|=)|--request(?:\s+|=))["']?DELETE\b|\bremoveAssignees(?:FromAssignable)?\b/i;
 // Only the exact shared action name and a SHA in the registration's release
 // set qualify. Tag and branch refs never enter that set.
 const claimActionPrefix = "Nitjsefnie-Actions/claim@";
