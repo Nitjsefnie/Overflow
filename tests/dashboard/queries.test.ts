@@ -1703,6 +1703,7 @@ describe("ambiguous claim sentinel against PostgreSQL", () => {
     // Minimal relations let the production queries run with independently chosen parties.
     await sql.unsafe(`
       create table users (id text primary key, github_login text, github_user_id bigint, enforcement_state text);
+      create table user_forge_identities (id text primary key, user_id text, provider text, instance_url text, forge_user_id bigint);
       create table registered_repositories (
         id text primary key,
         github_repository_id bigint default 1,
