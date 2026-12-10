@@ -925,12 +925,23 @@ describe("GitLabGateway", () => {
   it("maps issues with null state_reason, embedded labels and one or more assignees", async () => {
     // Issue #1911: GitLab also sends the deprecated singular `assignee`, set
     // to the first entry. A mapper that reads it first credits that account.
-    const two = { ...issue, assignees: [{ id: 101, username: "first" }, { id: 102, username: "second" }], assignee: { id: 101, username: "first" } };
+    // Each row spreads over the fixture minus `assignees`, with its own ids; the
+    // fixture's author (901, "sponsor") must never come out as the claimer.
+    const { assignees: _assignees, ...unassigned } = issue;
+    void _assignees;
+    const shapes: Array<[Record<string, unknown>, string | null, number | null]> = [
+      [{ assignees: [{ id: 101, username: "first" }, { id: 102, username: "second" }], assignee: { id: 101, username: "first" } }, AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN, null],
+      [{ assignee: null }, null, null],
+      [{ assignees: [], assignee: { id: 111, username: "solo" } }, null, null],
+      [{ assignee: { id: 112, username: "singular" } }, "singular", 112],
+      [{ assignees: [{ id: 113, username: "  padded  " }] }, "padded", 113],
+      [{ assignees: [{ id: 114, username: "   " }] }, null, null],
+    ];
     const client = gateway(jsonRouter([
       ["/resource_label_events", []],
       ["/notes", []],
       ["/closed_by", []],
-      ["/issues", [issue, two]],
+      ["/issues", [issue, ...shapes.map(([overrides], row) => ({ ...unassigned, ...overrides, id: 6_600_101 + row, iid: 101 + row }))]],
     ]));
     const issues = await client.listIssues({ owner: "gitlab-org", name: "gitlab" });
     expect(issues[0]).toMatchObject({
@@ -939,7 +950,8 @@ describe("GitLabGateway", () => {
       claimAssigneeGitHubLogin: "claimer", claimAssigneeGitHubUserId: 902,
       updatedAt: "2026-09-11T09:30:00.000Z",
     });
-    expect(issues[1]).toMatchObject({ claimAssigneeGitHubLogin: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN, claimAssigneeGitHubUserId: null });
+    expect(issues.slice(1).map((mapped) => [mapped.number, mapped.claimAssigneeGitHubLogin, mapped.claimAssigneeGitHubUserId]))
+      .toEqual(shapes.map(([, login, id], row) => [101 + row, login, id]));
   });
 
   it("maps a single issue by iid and nulls the absent state_reason", async () => {
