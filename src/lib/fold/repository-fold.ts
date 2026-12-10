@@ -591,11 +591,7 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
   };
 }
 
-function resolveOpening(
-  issue: RepositoryFoldIssue,
-  scheme: DifficultyScheme,
-  sponsor: FoldSponsor,
-): OpeningResolutionResult {
+function resolveOpening(issue: RepositoryFoldIssue, scheme: DifficultyScheme, sponsor: FoldSponsor): OpeningResolutionResult {
   const ownerLogin = normalizedNonblankLogin(issue.authorLogin);
   // Deliberately no guard on the sponsor's own login. `isRepositorySponsor`
   // decides who the rater is, and where GitHub named a numeric account id that
@@ -705,10 +701,7 @@ function openingRefusal(candidates: OpeningLabelEvent[], sponsor: FoldSponsor): 
     if (candidates.length === 0) {
       return { code: "OPENING_LABEL_MISSING" };
     }
-    return {
-      code: "OPENING_LABEL_UNATTRIBUTABLE",
-      reason: unattributedLabelReason("opening", sponsor),
-    };
+    return { code: "OPENING_LABEL_UNATTRIBUTABLE", reason: unattributedLabelReason("opening", sponsor) };
   }
   return {
     code: "OPENING_LABEL_UNAUTHORIZED",
@@ -751,11 +744,7 @@ function evidenceWindowReachable(windowClosedAt: number | null, registeredAtTime
  * path does. Recording it is the only way a moderator ever sees it, so the
  * late evidence is checked even once the window itself is out of reach.
  */
-function rejectionReachable(
-  reach: RejectionReach,
-  windowClosedAt: number | null,
-  registeredAtTime: number,
-): boolean {
+function rejectionReachable(reach: RejectionReach, windowClosedAt: number | null, registeredAtTime: number): boolean {
   if (reach.kind === "UNBOUNDED") {
     return true;
   }
@@ -771,12 +760,7 @@ function rejectionReachable(
  */
 type ActualCatalogLabelEvent = Extract<GitHubIssueHistoryEvent, { kind: "LABELED" | "UNLABELED" }>;
 
-function resolveSettledDifficulty(
-  issue: RepositoryFoldIssue,
-  pullRequest: AuthoritativeClosingPullRequest,
-  scheme: DifficultyScheme,
-  sponsor: FoldSponsor,
-): SettledDifficultyResolution {
+function resolveSettledDifficulty(issue: RepositoryFoldIssue, pullRequest: AuthoritativeClosingPullRequest, scheme: DifficultyScheme, sponsor: FoldSponsor): SettledDifficultyResolution {
   // Read for the rejection sentences below, not as a guard: a blank stored
   // login is only fatal where the login is the only route left, which is
   // decided at the identification itself.
@@ -899,14 +883,12 @@ function resolveSettledDifficulty(
       // record: UNBOUNDED, since a missing login is a fact about the account
       // today and no window bounds fixing it. On GitLab it is the event's.
       return {
-        kind: "rejected",
-        reach: sponsor.provider === "gitlab" ? windowReach : { kind: "UNBOUNDED" },
+        kind: "rejected", reach: sponsor.provider === "gitlab" ? windowReach : { kind: "UNBOUNDED" },
         reason: unattributedLabelReason("settled", sponsor),
       };
     }
     return {
-      kind: "rejected",
-      reach: windowReach,
+      kind: "rejected", reach: windowReach,
       violation: "SETTLED_LABEL_UNAUTHORIZED",
       reason: labelActorRejection("settled", label, source.actorLogin, raterLogin),
     };
@@ -942,8 +924,7 @@ function resolveSettledDifficulty(
     qualifyingRationales[0];
   if (rationale === undefined) {
     return {
-      kind: "rejected",
-      reach: windowReach,
+      kind: "rejected", reach: windowReach,
       violation: candidates.length > 0 ? "SETTLED_RATIONALE_EDITED" : undefined,
       reason: candidates.length > 0
         ? `Every nonblank rationale comment by ${repositorySponsorPhrase(raterLogin)} inside the window was edited after the settlement evidence window closed at ${new Date(windowCloseTime).toISOString()}.`
