@@ -293,7 +293,7 @@ describe("repository registration form", () => {
 
   describe.each([
     ["EVIDENCE_FOUND", "success", ""],
-    ["NO_EVIDENCE_FOUND", "warning", " Overflow found no workflow in this repository that it recognizes as assigning the author of an issue comment. The check reads workflow text and does not recognize every workflow that does this, so confirm that one exists. If none does, contributors cannot claim issues themselves by commenting, and someone who can assign issues in this repository must assign them before any credit is reserved; add a workflow triggered by issue_comment that assigns the commenter, as Overflow's own .github/workflows/claim.yml does."],
+    ["NO_EVIDENCE_FOUND", "warning", " Overflow found no workflow in this repository that it recognizes as assigning the author of an issue comment. The check reads only workflow text and does not recognize every workflow that does this, so confirm that a workflow or an installed app assigns the commenter. If nothing does, contributors cannot claim issues themselves by commenting, and someone who can assign issues in this repository must assign them before any credit is reserved; add a workflow triggered by issue_comment that assigns the commenter, as Overflow's own .github/workflows/claim.yml does."],
     ["NOT_CHECKED", "warning", " Overflow could not read this repository's workflows, so it does not know whether comment-based claiming is set up. Check the workflows yourself for one triggered by issue_comment that assigns the comment author."],
   ])("claimPath: %s", (claimPath, kind, claimMessage) => {
     it.each([
