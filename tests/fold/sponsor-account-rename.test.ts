@@ -47,10 +47,7 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
     expect(openingIdentity(afterTheRename)).toEqual(openingIdentity(beforeTheRename));
     expect(afterTheRename.policyViolations).toEqual([]);
     // Display text is read from the payload, so it follows the rename.
-    expect(afterTheRename.issues[0]).toMatchObject({
-      ownerGitHubLogin: RENAMED_SPONSOR_LOGIN,
-      openingSourceActorLogin: RENAMED_SPONSOR_LOGIN,
-    });
+    expect(afterTheRename.issues[0]).toMatchObject({ ownerGitHubLogin: RENAMED_SPONSOR_LOGIN, openingSourceActorLogin: RENAMED_SPONSOR_LOGIN });
   });
 
   it("refuses the opening label of a different account that took the sponsor's freed login", () => {
@@ -227,11 +224,7 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
 
     expect(result.policyViolations).toEqual([]);
     expect(result.unwritableClosures).toEqual([]);
-    expect(result.issues).toEqual([expect.objectContaining({
-      githubIssueId: 101,
-      openingSourceEventId: "opening-1",
-      openingSourceActorLogin: STORED_SPONSOR_LOGIN,
-    })]);
+    expect(result.issues).toEqual([expect.objectContaining({ githubIssueId: 101, openingSourceEventId: "opening-1", openingSourceActorLogin: STORED_SPONSOR_LOGIN })]);
     expect(result.settlements).toEqual([expect.objectContaining({
       githubIssueId: 101,
       status: "SETTLED",
@@ -251,14 +244,8 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
 
     expect(result.policyViolations).toEqual([]);
     expect(result.unwritableClosures).toEqual([]);
-    expect(result.issues).toEqual([expect.objectContaining({
-      openingSourceActorLogin: STORED_SPONSOR_LOGIN,
-    })]);
-    expect(result.settlements).toEqual([expect.objectContaining({
-      status: "SETTLED",
-      settledLabelActorLogin: STORED_SPONSOR_LOGIN,
-      settledRationaleActorLogin: STORED_SPONSOR_LOGIN,
-    })]);
+    expect(result.issues).toEqual([expect.objectContaining({ openingSourceActorLogin: STORED_SPONSOR_LOGIN })]);
+    expect(result.settlements).toEqual([expect.objectContaining({ status: "SETTLED", settledLabelActorLogin: STORED_SPONSOR_LOGIN, settledRationaleActorLogin: STORED_SPONSOR_LOGIN })]);
   });
 
   it("still names someone when neither the payload nor the stored record has a login", () => {
@@ -274,11 +261,7 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
     expect(result.issues).toEqual([expect.objectContaining({
       openingSourceActorLogin: "unknown",
     })]);
-    expect(result.settlements).toEqual([expect.objectContaining({
-      status: "SETTLED",
-      settledLabelActorLogin: "unknown",
-      settledRationaleActorLogin: "unknown",
-    })]);
+    expect(result.settlements).toEqual([expect.objectContaining({ status: "SETTLED", settledLabelActorLogin: "unknown", settledRationaleActorLogin: "unknown" })]);
   });
 
   it("refuses an idless actor whose login is not the sponsor's stored login", () => {
