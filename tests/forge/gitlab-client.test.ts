@@ -670,10 +670,7 @@ describe("GitLab collection pagination", () => {
       await expect(labels.client.listRepositoryLabels(repository)).resolves.toEqual(new Set(["settled: 10"]));
 
       const byPath = collectionClient(projectPath, () => json(project));
-      await expect(byPath.client.getRepository(repository)).resolves.toMatchObject({
-        id: 278964,
-        fullName: "gitlab-org/gitlab",
-      });
+      await expect(byPath.client.getRepository(repository)).resolves.toMatchObject({ id: 278964, fullName: "gitlab-org/gitlab" });
     });
   });
 
@@ -710,10 +707,7 @@ describe("GitLab collection pagination", () => {
     // exactly as before through the guarded single-object read.
     it("still resolves a valid object body through the guarded read", async () => {
       const byPath = collectionClient(projectPath, () => json(project));
-      await expect(byPath.client.getRepository(repository)).resolves.toMatchObject({
-        id: 278964,
-        fullName: "gitlab-org/gitlab",
-      });
+      await expect(byPath.client.getRepository(repository)).resolves.toMatchObject({ id: 278964, fullName: "gitlab-org/gitlab" });
     });
   });
 });
@@ -1005,11 +999,7 @@ describe("GitLabGateway", () => {
       },
     ]);
     expect(single!.closingPullRequests).toHaveLength(1);
-    expect(single!.closingPullRequests[0]).toMatchObject({
-      number: 17,
-      state: "MERGED",
-      finalCommitAt: "2026-09-11T11:30:00.000Z",
-    });
+    expect(single!.closingPullRequests[0]).toMatchObject({ number: 17, state: "MERGED", finalCommitAt: "2026-09-11T11:30:00.000Z" });
   });
 
   it("supplies every listed issue's label events, comments and closing merge requests", async () => {
@@ -1267,9 +1257,7 @@ describe("GitLabGateway", () => {
     const history = await client.listIssueLabelEvents({ owner: "gitlab-org", name: "gitlab" }, 12);
     // The union carries ASSIGNED/UNASSIGNED arms without a label field, so
     // the assertion matches on whole events rather than projecting .label.
-    expect(history).toEqual([
-      expect.objectContaining({ kind: "LABELED", id: "142", label: "delivered::6" }),
-    ]);
+    expect(history).toEqual([expect.objectContaining({ kind: "LABELED", id: "142", label: "delivered::6" })]);
   });
 
   it("keeps a note that omits the system field entirely; only system true drops", async () => {
