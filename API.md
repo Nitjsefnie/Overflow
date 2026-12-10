@@ -437,7 +437,8 @@ ref does not count), and found no match, so the claim
 path cannot be established from the repository text this way. That is all the
 check — a text match — establishes: it does not prove that no such workflow
 exists or that the claim path cannot work until one is added. Confirm that a
-workflow assigns the commenter, and add one if it does not. `EVIDENCE_FOUND`
+workflow or an installed app assigns the commenter, and add a workflow if
+nothing does. `EVIDENCE_FOUND`
 means only that a workflow has both signals, not that it assigns the commenter,
 and needs nothing from the integrator. `NOT_CHECKED` means no check ran: the
 check itself failed, or the project is a GitLab one, which has no in-repo
