@@ -646,7 +646,7 @@ function registrationMessage(ownerName: string, initialImportScheduled: boolean 
   }
 
   if (claimPath === "NO_EVIDENCE_FOUND") {
-    return `${message} No workflow assigning the author of an issue comment was found in this repository. Without such a workflow, contributors cannot claim issues themselves by commenting; someone with write access must assign them before any credit is reserved. Add a workflow triggered by issue_comment that assigns the commenter; Overflow's own .github/workflows/claim.yml is a working example.`;
+    return `${message} Overflow found no workflow in this repository that it recognizes as assigning the author of an issue comment. The check reads workflow text and does not recognize every workflow that does this, so confirm that one exists. If none does, contributors cannot claim issues themselves by commenting, and someone with write access must assign them before any credit is reserved; add a workflow triggered by issue_comment that assigns the commenter, as Overflow's own .github/workflows/claim.yml does.`;
   }
   if (claimPath === "NOT_CHECKED") {
     const claimSentence = provider === "gitlab"
