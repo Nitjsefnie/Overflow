@@ -922,44 +922,24 @@ describe("GitLabGateway", () => {
     expect(pullRequest.finalCommitAt).toBeNull();
   });
 
-  it("maps issues with null state_reason, embedded labels and normalized timestamps", async () => {
+  it("maps issues with null state_reason, embedded labels and one or more assignees", async () => {
+    // Issue #1911: GitLab also sends the deprecated singular `assignee`, set
+    // to the first entry. A mapper that reads it first credits that account.
+    const two = { ...issue, assignees: [{ id: 101, username: "first" }, { id: 102, username: "second" }], assignee: { id: 101, username: "first" } };
     const client = gateway(jsonRouter([
       ["/resource_label_events", []],
       ["/notes", []],
       ["/closed_by", []],
-      ["/issues", [issue]],
+      ["/issues", [issue, two]],
     ]));
     const issues = await client.listIssues({ owner: "gitlab-org", name: "gitlab" });
-    expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({
-      id: 6_600_001,
-      number: 12,
-      state: "OPEN",
-      stateReason: null,
-      labels: ["delivered::6", "bug"],
-      authorLogin: "sponsor",
-      authorGitHubUserId: 901,
-      claimAssigneeGitHubLogin: "claimer",
-      claimAssigneeGitHubUserId: 902,
+      id: 6_600_001, number: 12, state: "OPEN", stateReason: null,
+      labels: ["delivered::6", "bug"], authorLogin: "sponsor", authorGitHubUserId: 901,
+      claimAssigneeGitHubLogin: "claimer", claimAssigneeGitHubUserId: 902,
       updatedAt: "2026-09-11T09:30:00.000Z",
     });
-  });
-
-  // Issue 1911: GitLab sends the deprecated singular `assignee`, set to the
-  // first assignee, next to `assignees`. A mapper that reads it before the
-  // list credits that account; the claim must stay reserved instead.
-  it("reserves the claim when the deprecated assignee names one of several", async () => {
-    const client = gateway(jsonRouter([
-      ["/resource_label_events", []],
-      ["/notes", []],
-      ["/closed_by", []],
-      ["/issues", [{ ...issue, assignees: [{ id: 101, username: "first" }, { id: 102, username: "second" }], assignee: { id: 101, username: "first" } }]],
-    ]));
-    const issues = await client.listIssues({ owner: "gitlab-org", name: "gitlab" });
-    expect(issues[0]).toMatchObject({
-      claimAssigneeGitHubLogin: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN,
-      claimAssigneeGitHubUserId: null,
-    });
+    expect(issues[1]).toMatchObject({ claimAssigneeGitHubLogin: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN, claimAssigneeGitHubUserId: null });
   });
 
   it("maps a single issue by iid and nulls the absent state_reason", async () => {
