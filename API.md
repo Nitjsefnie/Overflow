@@ -428,7 +428,7 @@ yourself. Registering the repository again is never the remedy.
 path that assigns the commenter. `NO_EVIDENCE_FOUND` is the value that calls
 for the integrator's attention: the check searched the repository's workflow
 text for a workflow that both reacts to issue comments and either names the
-REST `issues/{number}/assignees` endpoint (not in a shell command that also
+REST `issues/{number}/assignees` endpoint (not in a command that also
 carries `-X DELETE`, `--method DELETE`, `removeAssignees` or
 `removeAssigneesFromAssignable`), names the `addAssigneesToAssignable` GraphQL
 mutation or the Octokit `issues.addAssignees` method, or uses the shared claim
