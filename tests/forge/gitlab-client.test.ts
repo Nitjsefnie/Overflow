@@ -1104,8 +1104,7 @@ describe("GitLabGateway", () => {
       ["/closed_by", []],
       ["/issues", [issue]],
     ]));
-    await expect(client.listIssues({ owner: "gitlab-org", name: "gitlab" }))
-      .rejects.toMatchObject({ name: "GitLabApiError", status: 403 });
+    await expect(client.listIssues({ owner: "gitlab-org", name: "gitlab" })).rejects.toMatchObject({ name: "GitLabApiError", status: 403 });
   });
 
   // A GitLab issue deleted between the listing request and its
