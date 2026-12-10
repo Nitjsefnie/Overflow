@@ -100,7 +100,6 @@ describe("sponsor reservations against PostgreSQL", () => {
     { name: "a claimed GitLab issue with a null id still reserves in full", id: null, login: "sponsor-gl", provider: "gitlab", expected: 5 },
   ])("$name", async ({ id, login, provider, expected }) => {
     const reservation = await reservedPointsFor({ id, login, provider });
-
     expect(reservation.dashboardReserved).toBe(expected);
     // Both query paths price the same reservation, so headroom is its negation against a zero balance.
     expect(reservation.eligibleHeadroom).toBe(0 - expected);
@@ -128,11 +127,7 @@ describe("sponsor reservations against PostgreSQL", () => {
   });
 });
 
-const seeded = {
-  sponsorId: "",
-  viewerId: "",
-  repositoryId: "",
-};
+const seeded = { sponsorId: "", viewerId: "", repositoryId: "" };
 
 async function seedReservationWorld(): Promise<void> {
   const [sponsor] = await sql<{ id: string }[]>`
