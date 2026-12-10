@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
+import { validDifficultyScheme } from "../support/difficulty-scheme";
 import { startPostgresContainer } from "../support/postgres-container";
 import { closeSql, getSql } from "@/lib/db/client";
 import { getDashboard } from "@/lib/dashboard/queries";
@@ -150,7 +151,7 @@ async function seedReservationWorld(): Promise<void> {
     )
     values (
       ${nextExternalId()}, ${"fixture/reserves"}, ${sponsor.id}, ${"PUBLIC"}, ${nextExternalId()},
-      ${sql.json(difficultyScheme())}
+      ${sql.json(validDifficultyScheme())}
     )
     returning id
   `;
@@ -172,18 +173,6 @@ async function seedReservationWorld(): Promise<void> {
   seeded.sponsorId = sponsor.id;
   seeded.viewerId = viewer.id;
   seeded.repositoryId = repository.id;
-}
-
-function difficultyScheme() {
-  return {
-    openingName: "Scope",
-    actualName: "Delivered difficulty",
-    openingLabels: [{ label: "M", comparisonPoints: 5, reservePoints: 5 }],
-    actualLabels: Array.from({ length: 10 }, (_, index) => ({
-      label: `delivered/${index + 1}`,
-      points: index + 1,
-    })),
-  };
 }
 
 let externalId = 70_000;
