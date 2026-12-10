@@ -185,8 +185,11 @@ describe("foldRepository across a sponsor's GitHub account rename", () => {
     // Nothing but the login is left to compare with, and there is no login to
     // compare against: the refusal is about the sponsor's own record, so it
     // keeps naming that record rather than the actor.
-    const result = foldRepository(fixture({ storedSponsorLogin: "\t", settledLabel: { login: STORED_SPONSOR_LOGIN, githubUserId: null } }));
-
+    const snapshot = fixture({ storedSponsorLogin: "\t", settledLabel: { login: STORED_SPONSOR_LOGIN, githubUserId: null } });
+    const result = foldRepository(snapshot);
+    // A sponsor record with no login is fixable today, so the refusal outlives a window that shut before registration.
+    snapshot.repository.registeredAt = "2026-09-02T00:00:00.000Z";
+    expect(foldRepository(snapshot).unwritableClosures).toEqual(result.unwritableClosures);
     expect(result.policyViolations).toEqual([]);
     expect(result.unwritableClosures).toEqual([{
       githubIssueId: 101,
@@ -304,13 +307,20 @@ describe("foldRepository on GitLab, where only the sponsor's linked GitLab ids n
     expect(result.settlements).toEqual([expect.objectContaining({ settledPoints: 6, settledLabelActorLogin: "sponsor-on-gitlab", settledRationaleCommentId: "comment-1" })]);
   });
 
-  it.each([
-    ["the sponsor's GitHub account id", renamedSponsor],
-    ["the sponsor's stored GitHub login", impostorHoldingTheFreedLogin],
-  ])("refuses the opening label of a GitLab account holding %s, naming no GitHub login", (_case, opening) => {
-    expect(foldRepository(gitLabFixture({ opening })).policyViolations).toEqual([{ code: "OPENING_LABEL_UNAUTHORIZED", githubIssueId: 101, openingLabel: "M",
-      openingSourceActorLogin: opening.login, reason: `The application of the opening label \`M\` by \`${opening.login}\` could not be attributed to the repository sponsor.` }]);
-  });
+  // Every window, against an account holding the sponsor's GitHub id (sponsor-new) or stored GitHub login (sponsor-old).
+  it.each((["opening", "settledLabel", "rationale"] as const).flatMap((site) => [renamedSponsor, impostorHoldingTheFreedLogin].map((actor) => [site, actor] as const)))(
+    "refuses the %s of a GitLab account holding the sponsor's GitHub identity %o, naming no GitHub login", (site, actor) => {
+      const result = foldRepository(gitLabFixture({ [site]: actor }));
+      const refused = (reason: string) => [{ githubIssueId: 101, kind: "SETTLEMENT_EVIDENCE_REJECTED", githubPullRequestId: 201, reason }];
+      expect([result.policyViolations, result.unwritableClosures]).toEqual({
+        opening: [[{ code: "OPENING_LABEL_UNAUTHORIZED", githubIssueId: 101, openingLabel: "M", openingSourceActorLogin: actor.login,
+          reason: `The application of the opening label \`M\` by \`${actor.login}\` could not be attributed to the repository sponsor.` }], []],
+        settledLabel: [[{ code: "SETTLED_LABEL_UNAUTHORIZED", githubIssueId: 101 }],
+          refused(`The application of the settled label \`delivered/6\` by \`${actor.login}\` could not be attributed to the repository sponsor.`)],
+        rationale: [[], refused("No nonblank rationale comment by the repository sponsor's account was posted between fifteen minutes before the label "
+          + "at 2026-09-01T11:00:00.000Z and fifteen minutes after the merge at 2026-09-01T12:00:00.000Z.")],
+      }[site]);
+    });
 
   it("never takes an idless GitLab actor for the sponsor by login, and bounds the settled refusal by its window", () => {
     const idless: FixtureActor = { login: STORED_SPONSOR_LOGIN, githubUserId: null };

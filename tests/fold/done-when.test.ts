@@ -24,6 +24,13 @@ describe("sponsorDoneWhen", () => {
     expect(sponsorDoneWhen({ comments: [loginOnly], history: [] }, SPONSOR)).toBeNull();
   });
 
+  it("on GitLab takes the sponsor's linked GitLab id, never an account holding the sponsor's GitHub id", () => {
+    const onGitLab: FoldSponsor = { ...SPONSOR, provider: "gitlab", sponsorForgeUserIds: [4004] };
+    const linked = { ...comment(1, "Done when x", -60), authorGitHubUserId: 4004 };
+    expect([sponsorDoneWhen({ comments: [linked], history: [] }, onGitLab)?.commentId, sponsorDoneWhen({ comments: [comment(1, "Done when x", -60)], history: [] }, onGitLab)])
+      .toEqual(["c1", null]);
+  });
+
   it("falls back to the login when GitHub reported no account id", () => {
     const sponsorLogin = { ...comment(1, "Done when x", -60), authorGitHubUserId: null };
     const otherLogin = { ...sponsorLogin, authorLogin: "outsider" };
