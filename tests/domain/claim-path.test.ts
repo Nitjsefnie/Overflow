@@ -163,7 +163,7 @@ describe("claim path assessment", () => {
     expect(assessClaimPath([workflow("on: issue_comment", `gh api ${deletion} "repos/$OVERFLOW_REPO/issues/$ISSUE/assignees"`)], new Set())).toBe("NO_EVIDENCE_FOUND");
   });
 
-  it.each(["--request DELETE", "--request=DELETE", "-sX DELETE"])("rejects a curl unclaim naming deletion with %s", (method) => {
+  it.each(["--request DELETE", "--request=DELETE", "-sX DELETE", "--request  DELETE", "-fsSLX DELETE", '"--method=DELETE"', '"-XDELETE"'])("rejects a curl unclaim naming deletion with %s", (method) => {
     const assignment = `curl ${method} "https://api.github.com/repos/$OVERFLOW_REPO/issues/$ISSUE/assignees"`;
     expect(assessClaimPath([workflow("on: issue_comment", assignment)], new Set())).toBe("NO_EVIDENCE_FOUND");
   });
