@@ -158,16 +158,18 @@ const BOARD_QUERY = `
       from registered_repositories as sponsored
       join users as sponsors on sponsors.id = sponsored.sponsor_id
       join issues as reserved on reserved.repository_id = sponsored.id
-      left join user_forge_identities as identities on identities.user_id = sponsors.id
-        and identities.provider = sponsored.provider and identities.instance_url = sponsored.instance_url
-        and identities.forge_user_id = reserved.claim_assignee_github_user_id
       where reserved.state = 'OPEN'
         and reserved.claim_assignee_github_login is not null
         -- Same identity rule as getDashboard's reserved_points: the login
         -- decides claimed-ness only, who claims is decided by the immutable
         -- account id, and an unreconciled assignee id stays reserved.
-        and case when sponsored.provider = 'gitlab' then identities.id is null
-          else reserved.claim_assignee_github_user_id is distinct from sponsors.github_user_id end
+        and (sponsored.provider = 'gitlab' or reserved.claim_assignee_github_user_id is distinct from sponsors.github_user_id)
+        and not exists (
+          select 1 from user_forge_identities as identities
+          where sponsored.provider = 'gitlab' and identities.provider = sponsored.provider
+            and identities.user_id = sponsors.id and identities.forge_user_id = reserved.claim_assignee_github_user_id
+            and lower(identities.instance_url) = lower(rtrim(sponsored.instance_url, '/'))
+        )
       group by sponsored.sponsor_id
     ),
     sponsor_balances as materialized (

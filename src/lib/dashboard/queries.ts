@@ -301,11 +301,6 @@ async function readDashboardProjection(
         from issues
         join registered_repositories as repositories on repositories.id = issues.repository_id
         join users as sponsors on sponsors.id = repositories.sponsor_id
-        -- The sponsor's own GitLab account on this repository's provider and
-        -- instance; the triple is unique, so the join adds no row.
-        left join user_forge_identities as identities on identities.user_id = sponsors.id
-          and identities.provider = repositories.provider and identities.instance_url = repositories.instance_url
-          and identities.forge_user_id = issues.claim_assignee_github_user_id
         where repositories.sponsor_id = ${accountId}
           and issues.state = 'OPEN'
           and issues.claim_assignee_github_login is not null
@@ -313,8 +308,13 @@ async function readDashboardProjection(
           -- immutable account id (migrations 013 and 032), on GitLab by a linked
           -- one. A claimed issue whose assignee id is not yet reconciled cannot
           -- prove self-assignment and stays reserved until the forge backfills it.
-          and case when repositories.provider = 'gitlab' then identities.id is null
-            else issues.claim_assignee_github_user_id is distinct from sponsors.github_user_id end
+          and (repositories.provider = 'gitlab' or issues.claim_assignee_github_user_id is distinct from sponsors.github_user_id)
+          and not exists (
+            select 1 from user_forge_identities as identities
+            where repositories.provider = 'gitlab' and identities.provider = repositories.provider
+              and identities.user_id = sponsors.id and identities.forge_user_id = issues.claim_assignee_github_user_id
+              and lower(identities.instance_url) = lower(rtrim(repositories.instance_url, '/'))
+          )
       ), 0)::integer as reserved_points,
       (select users.enforcement_state::text from users where users.id = ${accountId}) as enforcement_state
   `;
