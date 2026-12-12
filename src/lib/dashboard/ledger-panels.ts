@@ -1,3 +1,4 @@
+import { outsideGitlabClaims, reservationGroups, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
 import { getSql } from "@/lib/db/client";
 import { readNumber, readText, type DashboardSql } from "@/lib/dashboard/queries";
 
@@ -9,6 +10,7 @@ export type PickupProjection = {
 };
 
 type PickupRow = {
+  gitlab_claims: GitlabClaimGroup[] | null;
   outside_assigned_posted_price: number | string;
   unassigned_posted_price: number | string;
   outside_assigned_issue_count: number | string;
@@ -19,34 +21,20 @@ export async function listPickup(
   dependencies: { sql?: DashboardSql } = {},
 ): Promise<PickupProjection> {
   const sql = dependencies.sql ?? (getSql() as unknown as DashboardSql);
-  const [row] = await sql<PickupRow[]>`
-    with open_issues as (
-      select issues.opening_reserve_points,
-        -- Not the sponsor's: the same identity rule as getDashboard's reserved_points.
-        issues.claim_assignee_github_login is not null
-          and case when repositories.provider = 'gitlab' then not exists (
-            select 1 from user_forge_identities as identities
-            where identities.user_id = sponsors.id and identities.provider = repositories.provider
-              and lower(identities.instance_url) = lower(rtrim(repositories.instance_url, '/'))
-              and identities.forge_user_id = issues.claim_assignee_github_user_id
-          ) else issues.claim_assignee_github_user_id is distinct from sponsors.github_user_id end as outside_assigned,
-        issues.claim_assignee_github_login is null as unassigned
-      from issues
-      join registered_repositories as repositories on repositories.id = issues.repository_id
-      join users as sponsors on sponsors.id = repositories.sponsor_id
-      where issues.state = 'OPEN'
-    )
-    select
-      coalesce(sum(opening_reserve_points) filter (where outside_assigned), 0) as outside_assigned_posted_price,
-      coalesce(sum(opening_reserve_points) filter (where unassigned), 0) as unassigned_posted_price,
-      count(*) filter (where outside_assigned) as outside_assigned_issue_count,
-      count(*) filter (where unassigned) as unassigned_issue_count
-    from open_issues
-  `;
+  const [row] = await sql.unsafe<PickupRow[]>(`
+    select reservations.reserved_points as outside_assigned_posted_price, reservations.outside_assigned_issue_count,
+      reservations.gitlab_claims, unassigned.*
+    from (select ${RESERVATION_TOTALS} from (${reservationGroups("all")}) as claim_groups) as reservations
+    cross join (
+      select coalesce(sum(opening_reserve_points), 0) as unassigned_posted_price, count(*) as unassigned_issue_count
+      from issues where state = 'OPEN' and claim_assignee_github_login is null
+    ) as unassigned
+  `);
+  const outside = outsideGitlabClaims(row.gitlab_claims);
   return {
-    outsideAssignedPostedPrice: readNumber(row.outside_assigned_posted_price, "Outside-assigned posted price"),
+    outsideAssignedPostedPrice: readNumber(row.outside_assigned_posted_price, "Outside-assigned posted price") + outside.points,
     unassignedPostedPrice: readNumber(row.unassigned_posted_price, "Unassigned posted price"),
-    outsideAssignedIssueCount: readNumber(row.outside_assigned_issue_count, "Outside-assigned issue count"),
+    outsideAssignedIssueCount: readNumber(row.outside_assigned_issue_count, "Outside-assigned issue count") + outside.count,
     unassignedIssueCount: readNumber(row.unassigned_issue_count, "Unassigned issue count"),
   };
 }

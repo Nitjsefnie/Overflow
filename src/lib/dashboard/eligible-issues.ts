@@ -1,3 +1,4 @@
+import { outsideGitlabClaims, reservationGroups, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
 import { getSql } from "@/lib/db/client";
 import type { DashboardSql } from "@/lib/dashboard/queries";
 import { STARTING_CREDIT_LIMIT } from "@/lib/domain/credit-limit";
@@ -102,6 +103,7 @@ type EligibleIssueRow = {
   opening_reserve_points: number | string;
   sponsor_login?: string;
   claim_assignee_github_login?: string | null;
+  gitlab_claims?: GitlabClaimGroup[] | null;
   available_headroom?: number | string;
   asks_outside_repository: boolean;
   done_when: string | null;
@@ -152,25 +154,9 @@ const BOARD_QUERY = `
       -- plain left join to a grouped subquery gets flattened by the planner
       -- back into a per-row parameterized aggregate, which is the defect this
       -- reshape exists to remove.
-      select
-        sponsored.sponsor_id,
-        sum(reserved.opening_reserve_points) as reserved_points
-      from registered_repositories as sponsored
-      join users as sponsors on sponsors.id = sponsored.sponsor_id
-      join issues as reserved on reserved.repository_id = sponsored.id
-      where reserved.state = 'OPEN'
-        and reserved.claim_assignee_github_login is not null
-        -- Same identity rule as getDashboard's reserved_points: the login
-        -- decides claimed-ness only, who claims is decided by the immutable
-        -- account id, and an unreconciled assignee id stays reserved.
-        and (sponsored.provider = 'gitlab' or reserved.claim_assignee_github_user_id is distinct from sponsors.github_user_id)
-        and not exists (
-          select 1 from user_forge_identities as identities
-          where sponsored.provider = 'gitlab' and identities.provider = sponsored.provider
-            and identities.user_id = sponsors.id and identities.forge_user_id = reserved.claim_assignee_github_user_id
-            and lower(identities.instance_url) = lower(rtrim(sponsored.instance_url, '/'))
-        )
-      group by sponsored.sponsor_id
+      select sponsor_id, ${RESERVATION_TOTALS}
+      from (${reservationGroups("all")}) as claim_groups
+      group by sponsor_id
     ),
     sponsor_balances as materialized (
       -- One balances pass per query for the same reason; the view already
@@ -339,13 +325,14 @@ const BOARD_QUERY = `
       issues.opening_comparison_points,
       issues.opening_reserve_points,
       issues.claim_assignee_github_login,
+      reservations.gitlab_claims,
       issues.asks_outside_repository,
       issues.done_when,
       coalesce(sponsor_balances.balance, 0) as settled_balance,
       (
         coalesce(sponsor_balances.balance, 0)
         - coalesce(reservations.reserved_points, 0)
-      )::integer as available_headroom,
+      ) as available_headroom,
       issues.created_at
     from issues
     join registered_repositories as repositories on repositories.id = issues.repository_id
@@ -431,7 +418,7 @@ export async function listEligibleIssues(
       projection.claimState = row.claim_assignee_github_login === null ? "OPEN" : "CLAIMED";
     }
     if (row.available_headroom !== undefined) {
-      projection.availableHeadroom = readNumber(row.available_headroom, "Sponsor available headroom");
+      projection.availableHeadroom = readNumber(row.available_headroom, "Sponsor available headroom") - outsideGitlabClaims(row.gitlab_claims).points;
     }
     return projection;
   });

@@ -85,9 +85,9 @@ describe("the dashboard projection reads one database snapshot", () => {
       // pool client — what an unfixed projection reads through — and inside a
       // transaction the wrapper's begin rebinds it to the transaction's sql.
       let target = sql as unknown as DashboardSql;
-      const countingSql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const observe = async (read: Promise<readonly unknown[]>) => {
         queryCount += 1;
-        const result = await target(strings, ...values);
+        const result = await read;
         if (queryCount === 1) {
           await otherSession`
             insert into settlements (
@@ -104,7 +104,11 @@ describe("the dashboard projection reads one database snapshot", () => {
           `;
         }
         return result;
-      }) as DashboardSql;
+      };
+      const countingSql = Object.assign(
+        (strings: TemplateStringsArray, ...values: unknown[]) => observe(target(strings, ...values)),
+        { unsafe: (text: string, values?: unknown[]) => observe(target.unsafe(text, values)) },
+      ) as DashboardSql;
       // The real client's begin, rebound so the reads inside the transaction go
       // through this wrapper — the production default scope path, observable.
       (countingSql as DashboardSql & {

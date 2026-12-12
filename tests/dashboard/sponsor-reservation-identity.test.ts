@@ -40,43 +40,28 @@ describe("sponsor reservations against PostgreSQL", () => {
   afterAll(async () => {
     await closeSql();
     await container?.stop();
-    if (originalDatabaseUrl === undefined) {
-      delete process.env.OVERFLOW_DATABASE_URL;
-    } else {
-      process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-    }
+    if (originalDatabaseUrl === undefined) delete process.env.OVERFLOW_DATABASE_URL;
+    else process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
   });
 
-  /**
-   * One open five-reserve-point issue, claimed or not, on a GitHub or a GitLab
-   * repository, observed through all three query paths against a zero settled balance.
-   */
-  async function reservedPointsFor(assignee: { id: number | null; login: string | null; provider?: string; instance?: string }): Promise<{
-    dashboardReserved: number;
-    eligibleHeadroom: number;
-  }> {
-    const gitlab = assignee.provider === "gitlab";
+  async function reservedPointsFor({ id, login, provider, instance = INSTANCE }: { id: number | null; login: string | null; provider?: string; instance?: string | null }) {
+    const gitlab = provider === "gitlab";
     await sql`update registered_repositories set provider = ${gitlab ? "gitlab" : "github"},
-      instance_url = ${gitlab ? (assignee.instance ?? INSTANCE) : null}, forge_project_id = ${gitlab ? 1 : null} where id = ${seeded.repositoryId}`;
+      instance_url = ${gitlab ? instance : null}, forge_project_id = ${gitlab ? 1 : null} where id = ${seeded.repositoryId}`;
     await sql`
       update issues
-      set claim_assignee_github_login = ${assignee.login}, claim_assignee_github_user_id = ${assignee.id}
+      set claim_assignee_github_login = ${login}, claim_assignee_github_user_id = ${id}
       where repository_id = ${seeded.repositoryId}
     `;
     const repository = (await new PostgresFoldStore(sql).getRepository(seeded.repositoryId))!;
-    const self = isRepositorySponsor({ login: assignee.login, githubUserId: assignee.id }, repository);
+    const self = isRepositorySponsor({ login, githubUserId: id }, repository);
     const dashboard = await getDashboard(seeded.sponsorId);
     const eligible = await listEligibleIssues(seeded.viewerId, { claimState: "ALL" });
     expect(eligible).toHaveLength(1);
-    if (gitlab) expect(dashboard.reservedPoints).toBe(assignee.login !== null && !self ? 5 : 0);
+    if (gitlab) expect(dashboard.reservedPoints).toBe(login !== null && !self ? 5 : 0);
     expect(dashboard.settledBalance).toBe(0);
-    // The pickup panel calls the same reservation outside-assigned stock.
-    expect((await listPickup()).outsideAssignedPostedPrice).toBe(dashboard.reservedPoints);
-    // The same reservation prices the eligible list's headroom: what a new claim can still spend.
-    return {
-      dashboardReserved: dashboard.reservedPoints,
-      eligibleHeadroom: eligible[0]!.availableHeadroom!,
-    };
+    expect(await listPickup()).toMatchObject({ outsideAssignedPostedPrice: dashboard.reservedPoints, outsideAssignedIssueCount: dashboard.reservedPoints ? 1 : 0 });
+    return { dashboardReserved: dashboard.reservedPoints, eligibleHeadroom: eligible[0]!.availableHeadroom! };
   }
 
   it.each([
@@ -102,6 +87,23 @@ describe("sponsor reservations against PostgreSQL", () => {
     expect(reservation.dashboardReserved).toBe(expected);
     // Both query paths price the same reservation, so headroom is its negation against a zero balance.
     expect(reservation.eligibleHeadroom).toBe(0 - expected);
+  });
+
+  it.each<[string, string | null, number]>([
+    ...[":443", "?query", "#fragment", " ", "\\", "\t"].map((suffix): [string, string, number] => [INSTANCE + suffix, INSTANCE, 0]),
+    ["https://user:pass@gitlab.reserves.example", INSTANCE, 0], ["https://git\tlab.reserves.example", INSTANCE, 0],
+    ...[":443", "/group", "/?", "/#fragment"].map((suffix): [string, string, number] => [INSTANCE, INSTANCE + suffix, 0]),
+    [INSTANCE, " \t" + INSTANCE + " ", 0], [INSTANCE, "https:gitlab.reserves.example", 0],
+    ["https://bücher.example", "https://xn--bcher-kva.example", 0], ["https://github.com", null, 0], [INSTANCE, "https:\\gitlab.reserves.example\\group", 0],
+    [INSTANCE, null, 5], [INSTANCE + ":8443", INSTANCE, 5], [INSTANCE, "https://gitlab.reserves.example@other.example", 5],
+  ])("prices the linked origin %j against repository origin %j", async (identity, instance, expected) => {
+    await sql`update user_forge_identities set instance_url = ${identity} where forge_user_id = 7778`;
+    try {
+      const result = await reservedPointsFor({ id: 7778, login: "second-gl", provider: "gitlab", instance });
+      expect(result).toEqual({ dashboardReserved: expected, eligibleHeadroom: 0 - expected });
+    } finally {
+      await sql`update user_forge_identities set instance_url = ${INSTANCE.toUpperCase()} where forge_user_id = 7778`;
+    }
   });
 
   it("keeps pricing by identity after only the stored sponsor login is refreshed", async () => {
@@ -130,14 +132,10 @@ const seeded = { sponsorId: "", viewerId: "", repositoryId: "" };
 
 async function seedReservationWorld(): Promise<void> {
   const [sponsor] = await sql<{ id: string }[]>`
-    insert into users (github_user_id, github_login)
-    values (${SPONSOR_GITHUB_USER_ID}, ${SPONSOR_STORED_LOGIN})
-    returning id
+    insert into users (github_user_id, github_login) values (${SPONSOR_GITHUB_USER_ID}, ${SPONSOR_STORED_LOGIN}) returning id
   `;
   const [viewer] = await sql<{ id: string }[]>`
-    insert into users (github_user_id, github_login)
-    values (${nextExternalId()}, ${"viewer"})
-    returning id
+    insert into users (github_user_id, github_login) values (${nextExternalId()}, ${"viewer"}) returning id
   `;
   const [repository] = await sql<{ id: string }[]>`
     insert into registered_repositories (
@@ -164,6 +162,7 @@ async function seedReservationWorld(): Promise<void> {
   await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login) values
     (${sponsor.id}, 'gitlab', ${INSTANCE}, ${SPONSOR_GITLAB_USER_ID}, 'sponsor-gl'), (${sponsor.id}, 'gitlab', 'https://gitlab.other.example', 8888, 'sponsor-gl'),
     (${sponsor.id}, 'gitlab', ${INSTANCE.toUpperCase()}, 7778, 'second-gl'),
+    (${sponsor.id}, 'gitlab', ${INSTANCE + ':443'}, ${SPONSOR_GITLAB_USER_ID}, 'sponsor-gl'), (${sponsor.id}, 'gitlab', 'https://third.example', 8888, 'sponsor-gl'),
     (${sponsor.id}, 'gitea', ${INSTANCE}, 9999, 'sponsor-gl'), (${viewer.id}, 'gitlab', ${INSTANCE}, 303, 'viewer-gl')`;
   seeded.sponsorId = sponsor.id;
   seeded.viewerId = viewer.id;
@@ -171,7 +170,4 @@ async function seedReservationWorld(): Promise<void> {
 }
 
 let externalId = 70_000;
-function nextExternalId(): number {
-  externalId += 1;
-  return externalId;
-}
+function nextExternalId(): number { return ++externalId; }
