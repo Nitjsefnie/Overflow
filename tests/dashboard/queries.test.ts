@@ -1684,10 +1684,10 @@ describe("ambiguous claim assignee sentinel", () => {
     // repositories; the same no-carve-out pin applies there, in the SQL text
     // and in the captured bound values.
     const headroomSql = captures[0]?.text.toLowerCase() ?? "";
-    expect(headroomSql).toContain("reserved.claim_assignee_github_login is not null");
+    expect(headroomSql).toContain("issues.claim_assignee_github_login is not null");
     // Same identity pricing as the dashboard reservation: the sentinel login's
     // null id is distinct from the sponsor's id, so it reserves.
-    expect(headroomSql).toContain("reserved.claim_assignee_github_user_id is distinct from sponsors.github_user_id");
+    expect(headroomSql).toContain("issues.claim_assignee_github_user_id is distinct from sponsors.github_user_id");
     expect(headroomSql).not.toContain(AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN);
     expect(captures[0]?.values).not.toContain(AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN);
   });

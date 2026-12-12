@@ -1,3 +1,4 @@
+import { outsideGitlabClaims, reservationGroups, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
 import { getSql } from "@/lib/db/client";
 import type { UnwritableClosure } from "@/lib/fold/repository-fold";
 import type { ReconciliationJobState } from "@/lib/fold/reconciliation-jobs";
@@ -151,6 +152,7 @@ type DashboardRow = {
   settled_balance: number | string | null;
   earned_total: number | string | null;
   given_total: number | string | null;
+  gitlab_claims?: GitlabClaimGroup[] | null;
   reserved_points: number | string | null;
   enforcement_state?: string;
 };
@@ -277,47 +279,29 @@ async function readDashboardProjection(
   sql: DashboardSql,
   accountId: string,
 ): Promise<DashboardProjection> {
-  const [row] = await sql<DashboardRow[]>`
+  const [row] = await sql.unsafe<DashboardRow[]>(`
     select
       coalesce((
         select balances.balance
         from balances
-        where balances.account_id = ${accountId}
+        where balances.account_id = $1
       ), 0)::integer as settled_balance,
       coalesce((
         select sum(ledger_entries.amount)
         from ledger_entries
-        where ledger_entries.account_id = ${accountId}
+        where ledger_entries.account_id = $1
           and ledger_entries.amount > 0
       ), 0)::integer as earned_total,
       abs(coalesce((
         select sum(ledger_entries.amount)
         from ledger_entries
-        where ledger_entries.account_id = ${accountId}
+        where ledger_entries.account_id = $1
           and ledger_entries.amount < 0
       ), 0))::integer as given_total,
-      coalesce((
-        select sum(issues.opening_reserve_points)
-        from issues
-        join registered_repositories as repositories on repositories.id = issues.repository_id
-        join users as sponsors on sponsors.id = repositories.sponsor_id
-        where repositories.sponsor_id = ${accountId}
-          and issues.state = 'OPEN'
-          and issues.claim_assignee_github_login is not null
-          -- Claimed-ness is the login's existence; who claims is decided by the
-          -- immutable account id (migrations 013 and 032), on GitLab by a linked
-          -- one. A claimed issue whose assignee id is not yet reconciled cannot
-          -- prove self-assignment and stays reserved until the forge backfills it.
-          and (repositories.provider = 'gitlab' or issues.claim_assignee_github_user_id is distinct from sponsors.github_user_id)
-          and not exists (
-            select 1 from user_forge_identities as identities
-            where repositories.provider = 'gitlab' and identities.provider = repositories.provider
-              and identities.user_id = sponsors.id and identities.forge_user_id = issues.claim_assignee_github_user_id
-              and lower(identities.instance_url) = lower(rtrim(repositories.instance_url, '/'))
-          )
-      ), 0)::integer as reserved_points,
-      (select users.enforcement_state::text from users where users.id = ${accountId}) as enforcement_state
-  `;
+      ${RESERVATION_TOTALS},
+      (select users.enforcement_state::text from users where users.id = $1) as enforcement_state
+    from (${reservationGroups("member")}) as claim_groups
+  `, [accountId]);
   const recentSettlementRows = await sql<RecentSettlementRow[]>`
     select
       settlements.id,
@@ -399,7 +383,7 @@ async function readDashboardProjection(
   `;
 
   const settledBalance = readNumber(row?.settled_balance ?? 0, "Settled balance");
-  const reservedPoints = readNumber(row?.reserved_points ?? 0, "Reserved points");
+  const reservedPoints = readNumber(row?.reserved_points ?? 0, "Reserved points") + outsideGitlabClaims(row?.gitlab_claims).points;
   const projection: DashboardProjection = {
     settledBalance,
     earnedTotal: readNumber(row?.earned_total ?? 0, "Earned total"),
