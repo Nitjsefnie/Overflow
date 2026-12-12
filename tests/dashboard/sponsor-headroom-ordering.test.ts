@@ -4,6 +4,7 @@ import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { startPostgresContainer } from "../support/postgres-container";
 import { closeSql, getSql } from "@/lib/db/client";
+import { getDashboard } from "@/lib/dashboard/queries";
 import { listEligibleIssues } from "@/lib/dashboard/eligible-issues";
 
 /**
@@ -83,6 +84,11 @@ describe("sponsor headroom ordering against PostgreSQL", () => {
       }
     });
 
+    it("counts only the member's own reservations when several sponsors have claims", async () => {
+      expect((await getDashboard(seededTiers.carolId)).reservedPoints).toBe(5);
+      expect((await getDashboard(seededTiers.gailId)).reservedPoints).toBe(11);
+    });
+
     it("keeps one unclaimed issue per exhausted sponsor while preserving exact balance ordering", async () => {
       // Negative balances are real settled debits, separate from the claims
       // that also reduce Carol's, Nina's, and Gail's displayed headroom.
@@ -121,13 +127,9 @@ describe("sponsor headroom ordering against PostgreSQL", () => {
   });
 });
 
-const seededRepro = {
-  viewerId: "",
-};
+const seededRepro = { viewerId: "" };
 
-const seededTiers = {
-  viewerId: "",
-};
+const seededTiers = { viewerId: "", carolId: "", gailId: "" };
 
 async function seedReproWorld(): Promise<void> {
   const viewerId = await insertMember("repro-viewer", 810_001);
@@ -198,6 +200,8 @@ async function seedTierWorld(): Promise<void> {
   await insertIssue({ repositoryId: hankRepo, issueNumber: 1, title: "hank five", points: 5, createdAt: "2026-04-02T00:00:00.000Z" });
 
   seededTiers.viewerId = viewerId;
+  seededTiers.carolId = carolId;
+  seededTiers.gailId = gailId;
 }
 
 async function insertMember(login: string, githubUserId: number): Promise<string> {
