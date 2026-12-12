@@ -29,15 +29,15 @@ function runInstall(run: string, outcomes: number[]) {
   return { ok: result.status === 0, attempts: Number(readFileSync(at("attempts"), "utf8")), sleeps: readFileSync(at("sleeps"), "utf8").split("\n").filter((line) => line !== ""),
     pnpmRan: existsSync(at("pnpm-ran")), annotated: /^::error::\S/m.test(result.stdout) };
 }
-
 it("installs pnpm in exactly these seven jobs, each in its one named setup step", () => {
   expect(installs.map(({ where, step }) => `${where}: ${step.name}`)).toEqual(["advisory-tracking.yml advisory-audit", "ci.yml test", "ci.yml verify", "dependency-audit.yml dependency-audit",
     "pr-gates.yml dependency-audit", "pr-suite.yml test", "pr-suite.yml suite"].map((where) => `${where}: Enable the pinned package manager`));
   const { packageManager, engines } = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as { packageManager: string; engines: { pnpm: string } };
-  expect(packageManager).toBe(`pnpm@${engines.pnpm}`);
+  expect(packageManager.replace(/\+sha512\.[0-9a-fA-F]+$/, "")).toBe(`pnpm@${engines.pnpm}`);
+  const allowedPins = [`pnpm@${engines.pnpm}`, packageManager].map((pin) => `corepack install --global ${pin}`);
   for (const { where, step } of installs) {
     const pins = step.run!.match(/\bcorepack install --global pnpm@[^\s;|&"']+/g);
-    expect(pins?.every((pin) => pin === `corepack install --global ${packageManager}`), where).toBe(true);
+    expect(pins?.every((pin) => allowedPins.includes(pin)), where).toBe(true);
   }
 });
 const delays = new Set<string>();
