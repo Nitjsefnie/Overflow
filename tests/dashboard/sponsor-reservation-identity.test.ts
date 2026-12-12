@@ -18,6 +18,7 @@ const SPONSOR_STORED_LOGIN = "sponsor-old";
 const OUTSIDER_GITHUB_USER_ID = 202;
 const INSTANCE = "https://gitlab.reserves.example";
 const SPONSOR_GITLAB_USER_ID = 7777;
+const INVALID_INSTANCE = "http://gitlab.reserves.example";
 
 let container: StartedTestContainer | undefined;
 let sql: Sql;
@@ -25,11 +26,8 @@ const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 
 describe("sponsor reservations against PostgreSQL", () => {
   beforeAll(async () => {
-    const started = await startPostgresContainer({
-      database: "sponsor_reservation_identity_test",
-      user: "sponsor_reservation_identity_test",
-      password: "sponsor_reservation_identity_test",
-    });
+    const database = "sponsor_reservation_identity_test";
+    const started = await startPostgresContainer({ database, user: database });
     container = started.container;
     process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
     sql = getSql();
@@ -48,17 +46,18 @@ describe("sponsor reservations against PostgreSQL", () => {
     const gitlab = provider === "gitlab";
     await sql`update registered_repositories set provider = ${gitlab ? "gitlab" : "github"},
       instance_url = ${gitlab ? instance : null}, forge_project_id = ${gitlab ? 1 : null} where id = ${seeded.repositoryId}`;
-    await sql`
-      update issues
-      set claim_assignee_github_login = ${login}, claim_assignee_github_user_id = ${id}
-      where repository_id = ${seeded.repositoryId}
-    `;
-    const repository = (await new PostgresFoldStore(sql).getRepository(seeded.repositoryId))!;
-    const self = isRepositorySponsor({ login, githubUserId: id }, repository);
+    await sql`update issues set claim_assignee_github_login = ${login}, claim_assignee_github_user_id = ${id}
+      where repository_id = ${seeded.repositoryId}`;
     const dashboard = await getDashboard(seeded.sponsorId);
+    const repository = new PostgresFoldStore(sql).getRepository(seeded.repositoryId);
+    if (instance === INVALID_INSTANCE) {
+      await expect(repository).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    } else {
+      const self = isRepositorySponsor({ login, githubUserId: id }, (await repository)!);
+      if (gitlab) expect(dashboard.reservedPoints).toBe(login !== null && !self ? 5 : 0);
+    }
     const eligible = await listEligibleIssues(seeded.viewerId, { claimState: "ALL" });
     expect(eligible).toHaveLength(1);
-    if (gitlab) expect(dashboard.reservedPoints).toBe(login !== null && !self ? 5 : 0);
     expect(dashboard.settledBalance).toBe(0);
     expect(await listPickup()).toMatchObject({ outsideAssignedPostedPrice: dashboard.reservedPoints, outsideAssignedIssueCount: dashboard.reservedPoints ? 1 : 0 });
     return { dashboardReserved: dashboard.reservedPoints, eligibleHeadroom: eligible[0]!.availableHeadroom! };
@@ -73,6 +72,10 @@ describe("sponsor reservations against PostgreSQL", () => {
     { name: "an outsider holding the sponsor's old login reserves in full", id: OUTSIDER_GITHUB_USER_ID, login: SPONSOR_STORED_LOGIN, expected: 5 },
     { name: "a legacy claimed issue with a null id still reserves in full", id: null, login: "sponsor-new", expected: 5 },
     { name: "an outsider whose GitHub id is the sponsor's linked GitLab id reserves in full", id: SPONSOR_GITLAB_USER_ID, login: "outsider", expected: 5 },
+    { name: "a GitLab link at github.com cannot identify a GitHub sponsor", id: 7779, login: "outsider", expected: 5 },
+    { name: "the first of two linked origins matches", id: 8888, login: "sponsor-gl", provider: "gitlab", instance: "https://gitlab.other.example", expected: 0 },
+    { name: "the last of two linked origins matches", id: 8888, login: "sponsor-gl", provider: "gitlab", instance: "https://third.example", expected: 0 },
+    { name: "an invalid repository origin keeps the claim reserved", id: SPONSOR_GITLAB_USER_ID, login: "sponsor-gl", provider: "gitlab", instance: INVALID_INSTANCE, expected: 5 },
     { name: "the sponsor under their linked GitLab id reserves nothing on GitLab", id: SPONSOR_GITLAB_USER_ID, login: "sponsor-gl", provider: "gitlab", expected: 0 },
     { name: "the sponsor on a repository with a mixed-case origin", id: SPONSOR_GITLAB_USER_ID, login: "sponsor-gl", provider: "gitlab", instance: INSTANCE.toUpperCase(), expected: 0 },
     { name: "the sponsor on a repository with a trailing slash", id: SPONSOR_GITLAB_USER_ID, login: "sponsor-gl", provider: "gitlab", instance: INSTANCE + "/", expected: 0 },
@@ -138,29 +141,21 @@ async function seedReservationWorld(): Promise<void> {
     insert into users (github_user_id, github_login) values (${nextExternalId()}, ${"viewer"}) returning id
   `;
   const [repository] = await sql<{ id: string }[]>`
-    insert into registered_repositories (
-      github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme
-    )
-    values (
-      ${nextExternalId()}, ${"fixture/reserves"}, ${sponsor.id}, ${"PUBLIC"}, ${nextExternalId()},
-      ${sql.json(validDifficultyScheme())}
-    )
+    insert into registered_repositories (github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme)
+    values (${nextExternalId()}, 'fixture/reserves', ${sponsor.id}, 'PUBLIC', ${nextExternalId()}, ${sql.json(validDifficultyScheme())})
     returning id
   `;
   await sql`
-    insert into issues (
-      github_issue_id, repository_id, issue_number, title, body, url, state,
-      opening_label, opening_comparison_points, opening_reserve_points
-    )
-    values (
-      ${nextExternalId()}, ${repository.id}, 1, ${"Five-point open issue"}, ${""},
-      ${"https://github.com/fixture/reserves/issues/1"}, ${"OPEN"}, ${"M"}, 5, 5
-    )
+    insert into issues (github_issue_id, repository_id, issue_number, title, body, url, state,
+      opening_label, opening_comparison_points, opening_reserve_points)
+    values (${nextExternalId()}, ${repository.id}, 1, 'Five-point open issue', '',
+      'https://github.com/fixture/reserves/issues/1', 'OPEN', 'M', 5, 5)
   `;
   // Models the future provider migration 038 anticipates, so a same-host identity on another provider can exist.
   await sql`alter table user_forge_identities drop constraint user_forge_identities_provider_check`;
   await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login) values
     (${sponsor.id}, 'gitlab', ${INSTANCE}, ${SPONSOR_GITLAB_USER_ID}, 'sponsor-gl'), (${sponsor.id}, 'gitlab', 'https://gitlab.other.example', 8888, 'sponsor-gl'),
+    (${sponsor.id}, 'gitlab', 'https://github.com', 7779, 'outsider'),
     (${sponsor.id}, 'gitlab', ${INSTANCE.toUpperCase()}, 7778, 'second-gl'),
     (${sponsor.id}, 'gitlab', ${INSTANCE + ':443'}, ${SPONSOR_GITLAB_USER_ID}, 'sponsor-gl'), (${sponsor.id}, 'gitlab', 'https://third.example', 8888, 'sponsor-gl'),
     (${sponsor.id}, 'gitea', ${INSTANCE}, 9999, 'sponsor-gl'), (${viewer.id}, 'gitlab', ${INSTANCE}, 303, 'viewer-gl')`;
