@@ -12,7 +12,7 @@ const installs = readdirSync(resolve(".github/workflows")).sort().flatMap((file)
 // #1937: compare whole lines, so any corepack line that is not one of the step's own two echoes fails.
 const ECHOES = ['echo "::error::Installing pnpm (corepack install of the pinned package manager) failed on all ${attempts} attempts, so the job stopped before any step that uses pnpm."', 'echo "corepack install attempt ${attempt} of ${attempts} failed; retrying."'];
 function allowed(pin: string): Set<string> { return new Set(["corepack enable", `if corepack install --global ${pin}; then`, ...ECHOES]); }
-function offLines(run: string, ok: Set<string>): string[] { return run.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.includes("corepack") && !line.startsWith("#") && !ok.has(line)); }
+function offLines(run: string, ok: Set<string>): string[] { return run.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.includes("corepack") && !ok.has(line)); }
 it("writes only the allowed corepack lines in each setup step", () => {
   expect(installs.map(({ where, step }) => `${where}: ${step.name}`)).toEqual(["advisory-tracking.yml advisory-audit", "ci.yml test", "ci.yml verify", "dependency-audit.yml dependency-audit",
     "pr-gates.yml dependency-audit", "pr-suite.yml test", "pr-suite.yml suite"].map((where) => `${where}: Enable the pinned package manager`));
