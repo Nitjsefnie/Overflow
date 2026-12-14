@@ -116,7 +116,7 @@ jobs:
             tests/**/*.test.ts
             tests/**/*.test.tsx
           times: .github/test-times.json
-          cell: ubuntu-latest-node24.22.3
+          cell: ubuntu-latest-node24.24.0
           max-minutes: 10
 
   # One shard of the suite with coverage measured over src/, against the real
@@ -174,7 +174,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.22.3"
+          node-version: "24.24.0"
 
       - name: Enable the pinned package manager
         run: |
@@ -206,7 +206,7 @@ jobs:
             tests/**/*.test.ts
             tests/**/*.test.tsx
           times: .github/test-times.json
-          cell: ubuntu-latest-node24.22.3
+          cell: ubuntu-latest-node24.24.0
           shard: ${{ matrix.shard }}
           source: src/**
           javascript: src/**
@@ -259,7 +259,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ needs.record-source.outputs.run-id || github.run_id }}
-          cell: ubuntu-latest-node24.22.3
+          cell: ubuntu-latest-node24.24.0
           times: .github/test-times.json
           precision: '2'
           records-only-rise: 'true'
@@ -362,7 +362,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.22.3"
+          node-version: "24.24.0"
 
       - name: Enable the pinned package manager
         run: |
