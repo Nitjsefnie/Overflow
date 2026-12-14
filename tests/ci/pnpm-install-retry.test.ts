@@ -9,27 +9,24 @@ type Step = { name?: string; run?: string };
 const tempDirectories = createOwnedTempDirectoryRegistry(join(tmpdir(), "pnpm-install-retry-")); afterAll(() => tempDirectories.dispose());
 const installs = readdirSync(resolve(".github/workflows")).sort().flatMap((file) => Object.entries((parse(readFileSync(resolve(".github/workflows", file), "utf8")) as { jobs: Record<string, { steps?: Step[] }> }).jobs)
   .flatMap(([job, { steps = [] }]) => steps.filter((step) => step.run?.includes("corepack install")).map((step) => ({ where: `${file} ${job}`, step }))));
-// #1937: read each `corepack install` as a shell would, so every non-option argument must be an allowed pin.
-function pinProblems(run: string, allowed: string[]): string[] {
-  return run.replace(/\\\r?\n\s*/g, " ").split(/\r?\n|;|&&|\|\||\||&/).flatMap((part) => {
-    const words = [...part.trim().replace(/^if\s+/, "").matchAll(/'([^']*)'|"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]!);
-    if (words[0] !== "corepack" || words[1] !== "install") return [];
-    const specs = words.slice(2).filter((word) => !word.startsWith("-"));
-    if (words.some((word) => /[$`<>]/.test(word)) || specs.length === 0) return [`${part.trim()}: unresolved install`];
-    return specs.every((spec) => allowed.includes(spec)) ? [] : [`${part.trim()}: ${specs.join(" ")}`];
-  });
-}
-it("installs pnpm in exactly these seven jobs, each in its one named setup step", () => {
+// #1937: compare whole lines, so any corepack line that is not one of the step's own two echoes fails.
+const ECHOES = ['echo "::error::Installing pnpm (corepack install of the pinned package manager) failed on all ${attempts} attempts, so the job stopped before any step that uses pnpm."', 'echo "corepack install attempt ${attempt} of ${attempts} failed; retrying."'];
+function allowed(pin: string): Set<string> { return new Set(["corepack enable", `if corepack install --global ${pin}; then`, ...ECHOES]); }
+function offLines(run: string, ok: Set<string>): string[] { return run.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.includes("corepack") && !line.startsWith("#") && !ok.has(line)); }
+it("writes only the allowed corepack lines in each setup step", () => {
   expect(installs.map(({ where, step }) => `${where}: ${step.name}`)).toEqual(["advisory-tracking.yml advisory-audit", "ci.yml test", "ci.yml verify", "dependency-audit.yml dependency-audit",
     "pr-gates.yml dependency-audit", "pr-suite.yml test", "pr-suite.yml suite"].map((where) => `${where}: Enable the pinned package manager`));
   const { packageManager, engines } = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as { packageManager: string; engines: { pnpm: string } };
-  expect(packageManager.replace(/\+sha512\.[0-9a-fA-F]+$/, "")).toBe(`pnpm@${engines.pnpm}`);
-  const allowed = [`pnpm@${engines.pnpm}`, packageManager];
-  for (const { where, step } of installs) expect(pinProblems(step.run!, allowed), where).toEqual([]);
-  for (const spec of ["pnpm@12.24.0", "'pnpm@12.24.0'", "yarn@1.22.22", "@pnpm/exe@11.0.0", "pnpm", "$extra", "./pnpm-12.24.0.tgz"])
-    expect(pinProblems(`corepack install --global ${allowed[0]} ${spec} || true`, allowed), spec).toHaveLength(1);
-  expect(pinProblems(`corepack install --global ${allowed[0]} \\\n    pnpm@12.24.0`, allowed), "continuation").toHaveLength(1);
-  expect(pinProblems(`if corepack install --global "pnpm@12.24.0"; then corepack install --global --cache-only ${allowed[0]} || true; fi`, allowed)).toHaveLength(1);
+  const pin = packageManager.replace(/\+sha512\.[0-9a-fA-F]+$/, "");
+  expect(pin).toBe(`pnpm@${engines.pnpm}`);
+  for (const { where, step } of installs) expect(offLines(step.run!, allowed(pin)), where).toEqual([]);
+  const bumped = pin.replace(/(\d+)$/, (patch) => `${Number(patch) + 1}`);
+  for (const bad of [`command corepack install --global ${pin}`, `timeout 600 corepack install --global ${pin}`, `env X=1 corepack install --global ${pin}`,
+    `COREPACK_ENABLE_NETWORK=1 corepack install --global ${pin}`, `if command corepack install --global ${pin}; then`, `if corepack install --global ${pin} ${bumped}; then`,
+    `corepack install --global ${bumped} ${pin}`, `if true; then corepack install --global ${pin} ${bumped} || true; fi`, `corepack install --global '${bumped}'`,
+    `corepack install --global $extra`, `corepack install --global ${pin} \\\n    ${bumped}`])
+    expect(offLines(`corepack enable\n${bad}`, allowed(pin)), bad).toHaveLength(1);
+  expect(offLines(`corepack enable\nif corepack install --global ${bumped}; then`, allowed(bumped))).toEqual([]);
 });
 const STUBS = {
   corepack: 'if [ "$*" = enable ]; then exit 0; fi\nif [ "$#" -eq 3 ] && [ "$1 $2" = "install --global" ]; then\n  n=$(( $(cat "$STUB_DIR/attempts") + 1 )); echo "$n" > "$STUB_DIR/attempts"\n  code=$(sed -n "${n}p" "$STUB_DIR/outcomes"); exit "${code:-125}"\nfi\nexit 125',
