@@ -9,7 +9,7 @@ type Step = { name?: string; run?: string };
 const tempDirectories = createOwnedTempDirectoryRegistry(join(tmpdir(), "pnpm-install-retry-")); afterAll(() => tempDirectories.dispose());
 const installs = readdirSync(resolve(".github/workflows")).sort().flatMap((file) => Object.entries((parse(readFileSync(resolve(".github/workflows", file), "utf8")) as { jobs: Record<string, { steps?: Step[] }> }).jobs)
   .flatMap(([job, { steps = [] }]) => steps.filter((step) => step.run?.includes("corepack install")).map((step) => ({ where: `${file} ${job}`, step }))));
-// #1937: compare whole lines, so any corepack line that is not one of the step's own two echoes fails.
+// #1937: compare whole lines, so any corepack line outside the allowed set fails.
 const ECHOES = ['echo "::error::Installing pnpm (corepack install of the pinned package manager) failed on all ${attempts} attempts, so the job stopped before any step that uses pnpm."', 'echo "corepack install attempt ${attempt} of ${attempts} failed; retrying."'];
 function allowed(pin: string): Set<string> { return new Set(["corepack enable", `if corepack install --global ${pin}; then`, ...ECHOES]); }
 function offLines(run: string, ok: Set<string>): string[] { return run.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.includes("corepack") && !ok.has(line)); }
