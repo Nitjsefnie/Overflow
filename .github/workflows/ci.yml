@@ -116,7 +116,9 @@ jobs:
             tests/**/*.test.ts
             tests/**/*.test.tsx
           times: .github/test-times.json
-          cell: ubuntu-latest-node24.24.0
+          cell: |
+            ubuntu-latest-node24.24.0
+            ubuntu-latest-node24.22.3
           max-minutes: 10
 
   # One shard of the suite with coverage measured over src/, against the real
