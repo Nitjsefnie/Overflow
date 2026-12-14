@@ -2590,7 +2590,8 @@
         5.91,
         4.0,
         2.9,
-        7.47
+        7.47,
+        9.76
       ],
       "tests/deploy/release-script.test.ts": [
         13.11,
@@ -2664,7 +2665,8 @@
         0.03
       ],
       "tests/fold/donation-materialization.test.ts": [
-        0.96
+        0.96,
+        2.5
       ],
       "tests/fold/done-when.test.ts": [
         0.03
