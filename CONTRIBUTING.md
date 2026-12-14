@@ -78,41 +78,41 @@ Copy `.env.example` to `.env` and set or adjust the following variables as
 needed. Replace angle-bracket placeholders with local values; optional values
 can stay at their defaults or be omitted as noted:
 
-- `DATABASE_URL` — set to a PostgreSQL 17 connection string.
+- `OVERFLOW_DATABASE_URL` — set to a PostgreSQL 17 connection string.
 - `AUTH_SECRET` — set to a secret generated with `openssl rand -base64 32`.
 - `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` — set to a GitHub OAuth
   application's credentials. Its callback URL is
-  `<APP_URL>/api/auth/callback/github`.
-- `TOKEN_ENCRYPTION_KEY` — set to 32 random bytes as unpadded base64url with
+  `<OVERFLOW_APP_URL>/api/auth/callback/github`.
+- `OVERFLOW_TOKEN_ENCRYPTION_KEY` — set to 32 random bytes as unpadded base64url with
   `node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))"`.
   This is the AES-256-GCM key for stored OAuth tokens, so it is a real key even
   locally.
-- `APP_URL` — set to the public application URL.
-- `GITHUB_WEBHOOK_URL` and `GITLAB_WEBHOOK_URL` — set to public HTTPS callback
+- `OVERFLOW_APP_URL` — set to the public application URL.
+- `OVERFLOW_GITHUB_WEBHOOK_URL` and `OVERFLOW_GITLAB_WEBHOOK_URL` — set to public HTTPS callback
   URLs their forges must be able to reach. You need the callback URLs to
   exercise webhook registration and delivery end to end; the test suite does
   not.
-- `DATABASE_STATEMENT_TIMEOUT_MS` — optional deadline for database statements;
+- `OVERFLOW_DATABASE_STATEMENT_TIMEOUT_MS` — optional deadline for database statements;
   this variable is not in `.env.example` and can be added to `.env` when you
   want to set it. See the [Environment reference](OPERATING.md#environment-reference)
   for its default and validation behavior.
-- `DATABASE_CONNECT_TIMEOUT_SECONDS` — optional deadline for opening a database
+- `OVERFLOW_DATABASE_CONNECT_TIMEOUT_SECONDS` — optional deadline for opening a database
   connection; like the statement deadline it is not in `.env.example`, and the
   [Environment reference](OPERATING.md#environment-reference) gives its default
   and validation behavior.
-- `OVERFLOW_GITHUB_GRAPHQL_BUDGET_RESERVE` (the bare name still works) — optional GraphQL admission threshold for
+- `OVERFLOW_GITHUB_GRAPHQL_BUDGET_RESERVE` — optional GraphQL admission threshold for
   worker passes. `.env.example` includes the default `500`, which can stay as-is
   or be changed or omitted. See the
   [Environment reference](OPERATING.md#environment-reference) for its default
   and behavior.
-- `MODERATOR_GITHUB_USER_IDS` — optional comma-separated GitHub account ids
+- `OVERFLOW_MODERATOR_GITHUB_USER_IDS` — optional comma-separated GitHub account ids
   granted the moderator role at sign-in. `.env.example` shows placeholders to
   replace if you use this setting (`gh api users/<login> --jq .id`).
 
 Placeholders only in anything checked in. Never commit OAuth credentials,
 webhook secrets, database passwords or encryption keys.
 
-The database must be **PostgreSQL 17**. Point `DATABASE_URL` at a server you
+The database must be **PostgreSQL 17**. Point `OVERFLOW_DATABASE_URL` at a server you
 already run, or start the one `docker-compose.yml` ships:
 
 ```bash
@@ -137,7 +137,7 @@ The other quickstart listener is the application: `pnpm dev` binds to
 `127.0.0.1`, so it is reachable only on this machine by default. To expose it
 deliberately, use `pnpm dev --hostname 0.0.0.0`; that listens on all IPv4
 interfaces, allowing other hosts that can reach this machine to connect. Use a
-trusted development network and set `APP_URL` and the OAuth callback URL to
+trusted development network and set `OVERFLOW_APP_URL` and the OAuth callback URL to
 the host and port those clients use. Then install, migrate and run:
 
 ```bash
@@ -149,9 +149,9 @@ pnpm dev
 Open `http://127.0.0.1:3000` (port 3000 by default, or the port set by `PORT`).
 To use another port, pass
 Next.js's `--port` flag, for example `pnpm dev --port 3130`.
-If you override `POSTGRES_HOST_PORT`, set `DATABASE_URL` to use that host port
-too. If the dev server uses another port, set `APP_URL` and the GitHub OAuth
-callback URL (`<APP_URL>/api/auth/callback/github`) to use it; sign-in and origin
+If you override `POSTGRES_HOST_PORT`, set `OVERFLOW_DATABASE_URL` to use that host port
+too. If the dev server uses another port, set `OVERFLOW_APP_URL` and the GitHub OAuth
+callback URL (`<OVERFLOW_APP_URL>/api/auth/callback/github`) to use it; sign-in and origin
 checks depend on those origins agreeing.
 
 `pnpm db:migrate` runs `scripts/migrate.ts`, which applies every
@@ -295,7 +295,7 @@ The geometry check runs after the build because it measures the build's
 output. It needs a Chrome/Chromium binary — `LAYOUT_CHECK_CHROME` overrides
 discovery; otherwise `google-chrome-stable`, `google-chrome`, `chromium` or
 `chromium-browser` on `PATH` and `/usr/bin` — and, when it spawns its own
-server, `DATABASE_URL` from the environment or a repo-root `.env` file.
+server, `OVERFLOW_DATABASE_URL` from the environment or a repo-root `.env` file.
 `--base-url URL` measures an already-running server instead. The signed-in
 contracts also read `AUTH_SECRET` — the same secret the target server was
 started with, whether this check spawned it or `--base-url` named it — from
@@ -331,9 +331,9 @@ or removed keys. A new workload's positive initial budget adds a constraint
 without relaxing an existing workload. Raising a budget would require a
 separate approval marker; no such marker or raise/re-seed path exists yet.
 
-The gate requires `DATABASE_URL` and a database role with `CREATEDB` (the CI
+The gate requires `OVERFLOW_DATABASE_URL` and a database role with `CREATEDB` (the CI
 Postgres service user has it). It creates a unique temporary database on that
-server, migrates it with `DATABASE_URL=<scratch> pnpm db:migrate`, then drops
+server, migrates it with `OVERFLOW_DATABASE_URL=<scratch> pnpm db:migrate`, then drops
 it after closing its clients, including on measurement failure. It preserves
 the caller's database for later CI steps. Run locally only against a disposable
 Postgres server. The gate needs the migrated database and installed dependencies;
