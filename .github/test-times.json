@@ -3648,14 +3648,16 @@
         0.0
       ],
       "tests/ci/verify-suppression-step.test.ts": [
-        45.57
+        45.57,
+        65.13
       ],
       "tests/ci/verify-workflow.test.ts": [
         0.03
       ],
       "tests/ci/verify-zizmor-step.test.ts": [
         2.57,
-        1.53
+        1.53,
+        5.09
       ],
       "tests/components/account-controls-panel.test.tsx": [
         0.55
@@ -3730,7 +3732,8 @@
         0.17
       ],
       "tests/components/open-audit-form.test.tsx": [
-        1.27
+        1.27,
+        3.03
       ],
       "tests/components/pickup.test.tsx": [
         0.23,
@@ -3740,7 +3743,8 @@
         0.23
       ],
       "tests/components/repository-form.test.tsx": [
-        7.66
+        7.66,
+        9.66
       ],
       "tests/components/repository-registration-gate.test.tsx": [
         0.75
@@ -3850,7 +3854,8 @@
         0.0
       ],
       "tests/dashboard/sponsor-credit-limit.test.ts": [
-        1.34
+        1.34,
+        2.81
       ],
       "tests/dashboard/sponsor-headroom-ordering.test.ts": [
         0.07
@@ -3875,7 +3880,8 @@
         0.1
       ],
       "tests/db/api-token-delivery-window.test.ts": [
-        1.29
+        1.29,
+        3.14
       ],
       "tests/db/api-token-expiry.test.ts": [
         0.57,
@@ -4029,7 +4035,8 @@
       ],
       "tests/db/privileged-action-credentials-migration.test.ts": [
         8.31,
-        18.96
+        18.96,
+        24.27
       ],
       "tests/db/prune-noop-reconciliation-changes.test.ts": [
         0.23
@@ -4131,7 +4138,8 @@
       ],
       "tests/db/sweep-round-store.test.ts": [
         2.0,
-        3.61
+        3.61,
+        7.38
       ],
       "tests/db/sweep-walk-schema.test.ts": [
         0.21
@@ -4196,7 +4204,8 @@
         0.0
       ],
       "tests/deploy/container-build-script.test.ts": [
-        2.36
+        2.36,
+        4.29
       ],
       "tests/deploy/container-image.test.ts": [
         94.92,
@@ -4220,7 +4229,8 @@
         27.52
       ],
       "tests/deploy/deploy-revision.test.ts": [
-        34.04
+        34.04,
+        46.13
       ],
       "tests/deploy/edge-instrumentation-bundle.test.ts": [
         68.31,
@@ -4254,7 +4264,8 @@
         147.23
       ],
       "tests/deploy/release-check.test.ts": [
-        6.54
+        6.54,
+        8.53
       ],
       "tests/deploy/release-prepare.test.ts": [
         3.69,
@@ -4262,7 +4273,8 @@
       ],
       "tests/deploy/release-script.test.ts": [
         7.84,
-        10.08
+        10.08,
+        14.44
       ],
       "tests/deploy/tsconfig.test.ts": [
         0.0
