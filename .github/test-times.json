@@ -3581,7 +3581,8 @@
       ],
       "tests/ci/audit-suppression-step.test.ts": [
         38.65,
-        48.73
+        48.73,
+        27.89
       ],
       "tests/ci/base-freshness.test.ts": [
         0.47
@@ -3798,7 +3799,8 @@
         0.13
       ],
       "tests/components/unwritable-closure-queue.test.tsx": [
-        0.42
+        0.42,
+        1.69
       ],
       "tests/components/work-mail-disclosure.test.tsx": [
         0.06
@@ -3865,7 +3867,8 @@
         2.69
       ],
       "tests/db/abandoned-reconciliation-runs.test.ts": [
-        0.43
+        0.43,
+        1.6
       ],
       "tests/db/account-deletion.test.ts": [
         0.5
@@ -3991,7 +3994,8 @@
       ],
       "tests/db/migrate-default-branch-guard.test.ts": [
         4.13,
-        5.4
+        5.4,
+        2.86
       ],
       "tests/db/migration-checksum.test.ts": [
         2.89,
@@ -4134,7 +4138,8 @@
       "tests/db/sweep-repository-share.test.ts": [
         6.22,
         8.25,
-        11.89
+        11.89,
+        4.49
       ],
       "tests/db/sweep-round-store.test.ts": [
         2.0,
@@ -4222,7 +4227,8 @@
         3.5
       ],
       "tests/deploy/deploy-revision-ledger.test.ts": [
-        14.86
+        14.86,
+        8.96
       ],
       "tests/deploy/deploy-revision-startup-sweep.test.ts": [
         38.41,
@@ -4254,7 +4260,8 @@
       ],
       "tests/deploy/reconcile-cli.test.ts": [
         14.08,
-        19.79
+        19.79,
+        9.75
       ],
       "tests/deploy/register-path-aliases.test.ts": [
         0.31
@@ -4265,7 +4272,8 @@
       ],
       "tests/deploy/release-check.test.ts": [
         6.54,
-        8.53
+        8.53,
+        4.35
       ],
       "tests/deploy/release-prepare.test.ts": [
         3.69,
@@ -4332,7 +4340,8 @@
         0.56
       ],
       "tests/fold/deleted-issue-reconciliation.test.ts": [
-        0.75
+        0.75,
+        1.85
       ],
       "tests/fold/diff-fingerprint.test.ts": [
         0.01
@@ -4697,7 +4706,8 @@
       ],
       "tests/lib/http/error-response.test.ts": [
         4.34,
-        5.98
+        5.98,
+        2.63
       ],
       "tests/lib/journal-levels.test.ts": [
         0.45
