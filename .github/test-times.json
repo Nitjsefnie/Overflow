@@ -3579,14 +3579,16 @@
         0.0
       ],
       "tests/ci/audit-suppression-step.test.ts": [
-        38.65
+        38.65,
+        48.73
       ],
       "tests/ci/base-freshness.test.ts": [
         0.47
       ],
       "tests/ci/ci-records.test.ts": [
         5.5,
-        8.6
+        8.6,
+        11.0
       ],
       "tests/ci/comment-share.test.ts": [
         0.0
@@ -3829,7 +3831,8 @@
         0.02
       ],
       "tests/dashboard/queries-postgres.test.ts": [
-        1.77
+        1.77,
+        3.56
       ],
       "tests/dashboard/queries.test.ts": [
         6.37,
@@ -4168,7 +4171,8 @@
         20.37
       ],
       "tests/deploy/account-cli.test.ts": [
-        4.46
+        4.46,
+        6.05
       ],
       "tests/deploy/alert-units.test.ts": [
         0.05
@@ -4189,7 +4193,8 @@
         2.36
       ],
       "tests/deploy/container-image.test.ts": [
-        94.92
+        94.92,
+        133.57
       ],
       "tests/deploy/csp-dynamic-pages.test.ts": [
         0.0
@@ -4205,7 +4210,8 @@
         14.86
       ],
       "tests/deploy/deploy-revision-startup-sweep.test.ts": [
-        38.41
+        38.41,
+        27.52
       ],
       "tests/deploy/deploy-revision.test.ts": [
         34.04
@@ -4221,7 +4227,8 @@
         0.05
       ],
       "tests/deploy/next-config.test.ts": [
-        14.37
+        14.37,
+        33.02
       ],
       "tests/deploy/postgres-patch.test.ts": [
         0.04
@@ -4243,7 +4250,8 @@
         6.54
       ],
       "tests/deploy/release-prepare.test.ts": [
-        3.69
+        3.69,
+        5.66
       ],
       "tests/deploy/release-script.test.ts": [
         7.84,
@@ -4259,7 +4267,8 @@
         0.91
       ],
       "tests/deploy/webhook-upgrade-cli.test.ts": [
-        1.91
+        1.91,
+        3.05
       ],
       "tests/deploy/webhook-upgrade-order.test.ts": [
         0.13
@@ -4331,7 +4340,8 @@
         0.01
       ],
       "tests/fold/incremental-reconciliation.test.ts": [
-        3.63
+        3.63,
+        5.8
       ],
       "tests/fold/materialization-removals.test.ts": [
         0.53
@@ -4376,7 +4386,8 @@
         0.02
       ],
       "tests/fold/reconciliation-http-cooldown.test.ts": [
-        6.33
+        6.33,
+        8.66
       ],
       "tests/fold/reconciliation-jobs-store.test.ts": [
         1.44
@@ -4418,7 +4429,8 @@
         0.37
       ],
       "tests/fold/reconciliation-write-fencing.test.ts": [
-        2.68
+        2.68,
+        4.4
       ],
       "tests/fold/rederivation.test.ts": [
         0.1
@@ -4654,14 +4666,16 @@
       ],
       "tests/lib/http-surface-snapshot.test.ts": [
         31.11,
-        42.09
+        42.09,
+        68.6
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
         66.56,
         92.19
       ],
       "tests/lib/http/error-response.test.ts": [
-        4.34
+        4.34,
+        5.98
       ],
       "tests/lib/journal-levels.test.ts": [
         0.45
@@ -4731,7 +4745,8 @@
         0.07
       ],
       "tests/moderation/credit-adjustment-store.test.ts": [
-        3.08
+        3.08,
+        6.56
       ],
       "tests/moderation/current-role.test.ts": [
         0.06
@@ -4740,7 +4755,8 @@
         0.0
       ],
       "tests/moderation/postgres-store.test.ts": [
-        4.17
+        4.17,
+        6.97
       ],
       "tests/moderation/service.test.ts": [
         0.04
@@ -4841,7 +4857,8 @@
         0.02
       ],
       "tests/scripts/ledger-relay-publication.test.ts": [
-        1.15
+        1.15,
+        2.25
       ],
       "tests/scripts/ledger-relay-refused-producer.test.ts": [
         0.01
