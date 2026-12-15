@@ -357,11 +357,11 @@ describe("suite run PR resolution", () => {
     it("keeps the event loop alive through the default backoff", async () => {
       const h = harness();
       scriptRunReads(h, (n) => n < 1 ? new TypeError("fetch failed") : undefined);
-      const timers = () => process.getActiveResourcesInfo().filter((type) => type === "Timeout").length;
-      const idle = timers();
+      using timeout = vi.spyOn(globalThis, "setTimeout");
       const done = resolveWithDefaultSleep(h);
       await new Promise((resolve) => setImmediate(resolve));
-      expect(timers()).toBe(idle + 1);
+      const backoff = timeout.mock.calls.findIndex(([, ms]) => ms === 1_000);
+      expect(timeout.mock.results[backoff]?.value.hasRef()).toBe(true);
       expect((await done).exitCode).toBe(0);
     });
 
