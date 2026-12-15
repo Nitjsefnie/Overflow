@@ -4341,7 +4341,8 @@
         0.04
       ],
       "tests/fold/donation-materialization.test.ts": [
-        0.52
+        0.52,
+        1.97
       ],
       "tests/fold/done-when.test.ts": [
         0.01
@@ -4485,7 +4486,8 @@
         0.0
       ],
       "tests/fold/settlement-override-materialization.test.ts": [
-        0.79
+        0.79,
+        1.91
       ],
       "tests/fold/sponsor-account-rename.test.ts": [
         0.01
