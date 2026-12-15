@@ -519,9 +519,11 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     ["names another repository", "githubRepositoryId", /^No live/],
     ["names another issue", "githubIssueId", /^No live/],
     ["names another pull request", "githubPullRequestId", /^No live/],
-    ["has a live opening difficulty that moved", "offeredDifficulty", /no longer carries the stored opening difficulty/],
+    ["has a live opening difficulty that moved up", "offeredDifficulty", /no longer carries the stored opening difficulty/],
+    ["has a live opening difficulty that moved down", "offeredDifficultyDown", /no longer carries the stored opening difficulty/],
     ["has a live proof that moved", "proofSha256", /no longer carries the stored proof fingerprint/],
-    ["has a live merge time that moved", "mergedAt", /no longer carries the stored merge time/],
+    ["has a live merge time that moved earlier", "mergedAt", /no longer carries the stored merge time/],
+    ["has a live merge time that moved later", "mergedAtLater", /no longer carries the stored merge time/],
     ["names another account's row", "another account's row", /^No live/],
     ["is listed twice", "listed twice", /malformed/],
   ] as const).map(([label, change, description]) => [list, label, change, description] as const)),
@@ -542,12 +544,10 @@ describe("PostgreSQL recalibration credit adjustments", () => {
         await (list === "selfWork"
           ? sql`update pull_requests set proof_sha256 = ${proofFor(nextExternalId())} where github_pull_request_id = ${pairs[0]!.githubPullRequestId}`
           : sql`update settlements set proof_sha256 = ${proofFor(nextExternalId())} where id = ${fixture.outsiderPairs[0]!.settlementId}`);
-      } else if (change === "offeredDifficulty") {
-        await sql`update ${sql(list === "selfWork" ? "self_work_calibrations" : "settlements")}
-          set opening_comparison_points = opening_comparison_points + 1
-          where issue_id = (select id from issues where github_issue_id = ${pairs[0]!.githubIssueId})`;
-      } else if (change === "mergedAt") {
-        await sql`update pull_requests set merged_at = merged_at - interval '1 hour' where github_pull_request_id = ${pairs[0]!.githubPullRequestId}`;
+      } else if (change === "offeredDifficulty" || change === "offeredDifficultyDown") { // Seeded openings are 4: down stays in the 1-10 check.
+        await sql`update ${sql(list === "selfWork" ? "self_work_calibrations" : "settlements")} set opening_comparison_points = opening_comparison_points + ${change === "offeredDifficulty" ? 1 : -1} where issue_id = (select id from issues where github_issue_id = ${pairs[0]!.githubIssueId})`;
+      } else if (change === "mergedAt" || change === "mergedAtLater") {
+        await sql`update pull_requests set merged_at = merged_at + ${change === "mergedAt" ? -1 : 1} * interval '1 hour' where github_pull_request_id = ${pairs[0]!.githubPullRequestId}`;
       } else if (change === "status") {
         // DONATED keeps the creditor and every stored figure, so only the status check can refuse it.
         await sql`update settlements set status = 'DONATED', donation_comment_id = 'donation' where id = ${fixture.outsiderPairs[0]!.settlementId}`;
