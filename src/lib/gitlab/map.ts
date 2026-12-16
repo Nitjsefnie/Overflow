@@ -25,6 +25,8 @@ export type GitLabMergeRequestObject = {
   squash_commit_sha: string | null;
 };
 
+export type GitLabAssignee = { id: number; username: string };
+
 export type GitLabIssueObject = {
   id: number;
   iid: number;
@@ -38,9 +40,26 @@ export type GitLabIssueObject = {
   created_at: string;
   updated_at: string;
   closed_at: string | null;
-  assignees?: Array<{ id: number; username: string }>;
-  assignee?: { id: number; username: string } | null;
+  assignees?: Array<GitLabAssignee>;
+  assignee?: GitLabAssignee | null;
 };
+
+function isGitLabAssignee(entry: unknown): entry is GitLabAssignee {
+  if (typeof entry !== "object" || entry === null) return false;
+  const candidate = entry as { id?: unknown; username?: unknown };
+  return typeof candidate.username === "string"
+    && typeof candidate.id === "number"
+    && Number.isSafeInteger(candidate.id)
+    && candidate.id > 0;
+}
+
+/** Whether an assignee field holds anything besides GitLab user entries. */
+export function hasMalformedAssignee(object: GitLabIssueObject): boolean {
+  if (object.assignees !== undefined) {
+    return !Array.isArray(object.assignees) || object.assignees.some((entry) => !isGitLabAssignee(entry));
+  }
+  return object.assignee !== undefined && object.assignee !== null && !isGitLabAssignee(object.assignee);
+}
 
 /** Normalized once at the boundary, so every field a caller reads is ISO UTC. */
 export function normalizeTimestamp(value: string): string {
@@ -59,6 +78,9 @@ function claimAssignee(object: GitLabIssueObject): {
   login: string | null;
   gitHubUserId: number | null;
 } {
+  if (hasMalformedAssignee(object)) {
+    return { login: null, gitHubUserId: null };
+  }
   const assignees = object.assignees ?? (object.assignee ? [object.assignee] : []);
   if (assignees.length >= 2) {
     return { login: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN, gitHubUserId: null };

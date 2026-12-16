@@ -948,7 +948,25 @@ describe("GitLabGateway", () => {
     expect(issues.slice(1).map((mapped) => [mapped.number, mapped.claimAssigneeGitHubLogin, mapped.claimAssigneeGitHubUserId]))
       .toEqual(shapes.map(([, login, id], row) => [101 + row, login, id]));
   });
-
+  it.each([
+    ["a null assignee entry", { assignees: [null] }], ["a null username", { assignees: [{ id: 101, username: null }] }],
+    ["a non-string username", { assignees: [{ id: 101, username: 7 }] }], ["a non-array assignees field", { assignees: "nope" }],
+    ["a non-numeric assignee id", { assignees: [{ id: "101", username: "claimer" }] }],
+    ["a fractional id", { assignees: [{ id: 1.5, username: "claimer" }] }], ["a zero id", { assignees: [{ id: 0, username: "claimer" }] }],
+    ["a malformed singular assignee", { assignees: undefined, assignee: { id: 101, username: null } }],
+  ])("rejects %s with the typed endpoint error", async (_name, overrides) => {
+    const list = gateway(jsonRouter([["/resource_label_events", []], ["/notes", []], ["/closed_by", []],
+      ["/issues", [{ ...issue, ...overrides }]]]));
+    const error = await list.listIssues({ owner: "gitlab-org", name: "gitlab" }).catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(GitLabApiError);
+    expect(error).toMatchObject({ status: 0 });
+    expect((error as GitLabApiError).body).toContain("/projects/gitlab-org%2Fgitlab/issues");
+    const single = gateway(jsonRouter([["/resource_label_events", []], ["/notes", []], ["/closed_by", []],
+      ["/issues/12", { ...issue, ...overrides }]]));
+    const one = await single.getIssue({ owner: "gitlab-org", name: "gitlab" }, { id: 6_600_001, number: 12 }).catch((error: unknown) => error);
+    expect(one).toBeInstanceOf(GitLabApiError);
+    expect((one as GitLabApiError).body).toContain("/projects/gitlab-org%2Fgitlab/issues/12");
+  });
   it("maps a single issue by iid and nulls the absent state_reason", async () => {
     const client = gateway(jsonRouter([
       ["/resource_label_events", [addedLabelEvent, removedLabelEvent, deletedLabelEvent]],
@@ -1002,7 +1020,6 @@ describe("GitLabGateway", () => {
     expect(single!.closingPullRequests).toHaveLength(1);
     expect(single!.closingPullRequests[0]).toMatchObject({ number: 17, state: "MERGED", finalCommitAt: "2026-09-11T11:30:00.000Z" });
   });
-
   it("supplies every listed issue's label events, comments and closing merge requests", async () => {
     const requests: string[] = [];
     const client = gateway(async (input) => {
@@ -1051,7 +1068,6 @@ describe("GitLabGateway", () => {
     expect(issues[0]!.comments).toHaveLength(2);
     expect(issues[0]!.closingPullRequests).toHaveLength(1);
   });
-
   it("reads timelines for every listed issue; the targeting controls do not gate the reads", async () => {
     const bareRequests: string[] = [];
     const optionedRequests: string[] = [];
@@ -1096,7 +1112,6 @@ describe("GitLabGateway", () => {
     expect(bare).toHaveLength(1);
     expect(optioned).toHaveLength(1);
   });
-
   it("fails the issue read loudly when a timeline surface refuses", async () => {
     const client = gateway(jsonRouter([
       ["/resource_label_events", { message: "403 Forbidden" }, 403],
@@ -1106,7 +1121,6 @@ describe("GitLabGateway", () => {
     ]));
     await expect(client.listIssues({ owner: "gitlab-org", name: "gitlab" })).rejects.toMatchObject({ name: "GitLabApiError", status: 403 });
   });
-
   // A GitLab issue deleted between the listing request and its
   // per-issue evidence reads answers 404 on the evidence endpoint. That is
   // definitive for that issue alone — the listing resolves without it and the
@@ -1139,7 +1153,6 @@ describe("GitLabGateway", () => {
       errors.mockRestore();
     }
   });
-
   // The boundary the omission must not widen: the listing request's own 404
   // keeps its repository-level meaning (the repository is gone), so it still
   // fails the listing.
@@ -1150,7 +1163,6 @@ describe("GitLabGateway", () => {
     await expect(client.listIssues({ owner: "gitlab-org", name: "gitlab" }))
       .rejects.toMatchObject({ name: "GitLabApiError", status: 404 });
   });
-
   // Negative control for the catch being 404-only: a server error on an
   // issue's evidence read is an upstream problem, not a deletion witness, so
   // it still propagates and fails the run.
@@ -1167,7 +1179,6 @@ describe("GitLabGateway", () => {
     await expect(client.listIssues({ owner: "gitlab-org", name: "gitlab" }))
       .rejects.toMatchObject({ name: "GitLabApiError", status: 500 });
   });
-
   it("walks a second page of a per-issue collection on the x-next-page header", async () => {
     const requests: string[] = [];
     const client = gateway(async (input) => {
@@ -1193,7 +1204,6 @@ describe("GitLabGateway", () => {
     expect(notePages[0]).toContain("page=1");
     expect(notePages[1]).toContain("page=2");
   });
-
   it("throws loudly on a malformed x-next-page header instead of looping or truncating", async () => {
     // A bounded mock: under the guard deleted, a malformed header would loop
     // the walk forever; the mock 503s after three requests so the mutant
@@ -1216,7 +1226,6 @@ describe("GitLabGateway", () => {
     await expect(serve("1").listIssueComments(repository, 12))
       .rejects.toThrow(/invalid x-next-page/);
   });
-
   it("refuses an x-next-page header that is not canonical digits instead of jumping pages", async () => {
     // `Number("1e1")` is 10, so a walk that parses before checking the shape
     // jumps from page 1 straight to page 10, silently skipping pages 2 through
@@ -1243,7 +1252,6 @@ describe("GitLabGateway", () => {
     await expect(client.listIssueComments(repository, 12))
       .rejects.toThrow('GitLab returned an invalid x-next-page header: "1e1".');
   });
-
   it("skips a label event whose label name is empty", async () => {
     const client = gateway(async (input) => {
       const request = new Request(input);
@@ -1259,7 +1267,6 @@ describe("GitLabGateway", () => {
     // the assertion matches on whole events rather than projecting .label.
     expect(history).toEqual([expect.objectContaining({ kind: "LABELED", id: "142", label: "delivered::6" })]);
   });
-
   it("keeps a note that omits the system field entirely; only system true drops", async () => {
     const client = gateway(async (input) => {
       const request = new Request(input);
@@ -1273,7 +1280,6 @@ describe("GitLabGateway", () => {
     const comments = await client.listIssueComments({ owner: "gitlab-org", name: "gitlab" }, 12);
     expect(comments.map((comment) => comment.id)).toEqual(["307"]);
   });
-
   it("returns no reviews, ever, per contract decision 2", async () => {
     let requested = 0;
     const client = gateway(async () => {
@@ -1284,7 +1290,6 @@ describe("GitLabGateway", () => {
     expect(reviews).toEqual([]);
     expect(requested).toBe(0);
   });
-
   it("returns no workflow files, ever, per item 30's NOT SUPPLIED grade", async () => {
     let requested = 0;
     const client = gateway(async () => {
@@ -1295,7 +1300,6 @@ describe("GitLabGateway", () => {
     expect(evidence).toEqual([]);
     expect(requested).toBe(0);
   });
-
   it("falls back to the labels embedded in the issues list when the labels endpoint refuses", async () => {
     const client = gateway(jsonRouter([
       ["/labels", { message: "403 Forbidden" }, 403],
@@ -1307,7 +1311,6 @@ describe("GitLabGateway", () => {
     const labels = await client.listRepositoryLabels({ owner: "gitlab-org", name: "gitlab" });
     expect(labels).toEqual(new Set(["delivered::6", "bug", "extra"]));
   });
-
   it("reads the labels endpoint when it answers", async () => {
     const client = gateway(jsonRouter([
       ["/labels", [{ name: "delivered::6" }, { name: "bug" }]],
@@ -1315,7 +1318,6 @@ describe("GitLabGateway", () => {
     const labels = await client.listRepositoryLabels({ owner: "gitlab-org", name: "gitlab" });
     expect(labels).toEqual(new Set(["delivered::6", "bug"]));
   });
-
   it("reads closing issues and closing merge requests through the live-verified endpoints", async () => {
     // The merged closed_by fixture triggers a commit read per merge request.
     const client = gateway(jsonRouter([
@@ -1335,7 +1337,6 @@ describe("GitLabGateway", () => {
     expect(closingPullRequests).toHaveLength(1);
     expect(closingPullRequests[0]).toMatchObject({ number: 17, state: "MERGED", mergeCommitOid: "a".repeat(40) });
   });
-
   it("keeps the issues route when passing since as updated_after", async () => {
     const requests: Request[] = [];
     const since = "2026-09-11T00:00:00.000Z";
@@ -1358,7 +1359,6 @@ describe("GitLabGateway", () => {
     expect(url.searchParams.get("order_by")).toBe("created_at");
     expect(url.searchParams.get("sort")).toBe("asc");
   });
-
   it("uses created_at keyset ordering and follows x-next-cursor for 101 issues", async () => {
     const requests: string[] = [];
     const client = gateway(async (input) => {
