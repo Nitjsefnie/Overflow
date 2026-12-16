@@ -17,6 +17,7 @@ import type {
 import { GitLabApiError, responseJson, responseJsonArray } from "@/lib/gitlab/api-error";
 import { CollectionWalkBound } from "@/lib/gitlab/collection-walk-bound";
 import {
+  hasMalformedAssignee,
   normalizeTimestamp,
   toGitHubIssue,
   toGitLabMergeRequest,
@@ -213,12 +214,13 @@ export class GitLabGateway {
     // issue plus one per merged closing merge request, the simple correct cost
     // on a reconciliation that runs on a budget hold, not a hard rate ceiling.
     const since = options?.since === undefined ? "" : `?updated_after=${encodeURIComponent(options.since)}`;
-    const objects = await this.listAllPages<GitLabIssueObject>(
-      `/projects/${segment(`${repository.owner}/${repository.name}`)}/issues${since}`,
-      "keyset",
-    );
+    const endpoint = `/projects/${segment(`${repository.owner}/${repository.name}`)}/issues`;
+    const objects = await this.listAllPages<GitLabIssueObject>(`${endpoint}${since}`, "keyset");
     const issues: GitHubIssue[] = [];
     for (const object of objects) {
+      if (hasMalformedAssignee(object)) {
+        throw new GitLabApiError(0, `GitLab returned a malformed assignee from ${endpoint}.`);
+      }
       try {
         issues.push(await this.issueWithEvidence(repository, object));
       } catch (error) {
@@ -256,6 +258,9 @@ export class GitLabGateway {
     const object = await responseJson<GitLabIssueObject>(response, path);
     if (object.id !== subject.id) {
       throw new Error("GitLab issue identity did not match the dirty subject.");
+    }
+    if (hasMalformedAssignee(object)) {
+      throw new GitLabApiError(0, `GitLab returned a malformed assignee from ${path}.`);
     }
     return this.issueWithEvidence(repository, object);
   }
