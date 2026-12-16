@@ -917,12 +917,8 @@ describe("GitLabGateway", () => {
   });
 
   it("maps issues with null state_reason, embedded labels and one or more assignees", async () => {
-    // Issue #1911: GitLab also sends the deprecated singular `assignee`, set
-    // to the first entry. A mapper that reads it first credits that account.
-    // Each row spreads over the fixture minus `assignees`, with its own ids; the
-    // fixture's author (901, "sponsor") must never come out as the claimer.
-    const { assignees: _assignees, ...unassigned } = issue;
-    void _assignees;
+    // Issue #1911: deprecated singular `assignee` can claim too; rows use own ids, author 901 never claims.
+    const unassigned = { ...issue, assignees: undefined };
     const shapes: Array<[Record<string, unknown>, string | null, number | null]> = [
       [{ assignees: [{ id: 101, username: "first" }, { id: 102, username: "second" }], assignee: { id: 101, username: "first" } }, AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN, null],
       [{ assignees: [{ id: 121, username: "trio-a" }, { id: 122, username: "trio-b" }, { id: 123, username: "trio-c" }], assignee: { id: 121, username: "trio-a" } }, AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN, null],
@@ -931,6 +927,7 @@ describe("GitLabGateway", () => {
       [{ assignee: { id: 112, username: "singular" } }, "singular", 112],
       [{ assignees: [{ id: 113, username: "  padded  " }] }, "padded", 113],
       [{ assignees: [{ id: 114, username: "   " }] }, null, null],
+      [{ assignees: null }, null, null], [{ assignees: null, assignee: null }, null, null], [{ assignees: null, assignee: { id: 115, username: "fallback" } }, "fallback", 115],
     ];
     const client = gateway(jsonRouter([
       ["/resource_label_events", []],
@@ -954,6 +951,8 @@ describe("GitLabGateway", () => {
     ["a non-numeric assignee id", { assignees: [{ id: "101", username: "claimer" }] }],
     ["a fractional id", { assignees: [{ id: 1.5, username: "claimer" }] }], ["a zero id", { assignees: [{ id: 0, username: "claimer" }] }],
     ["a malformed singular assignee", { assignees: undefined, assignee: { id: 101, username: null } }],
+    ["a malformed entry after a well-formed one", { assignees: [{ id: 101, username: "claimer" }, null] }], ["a malformed username after a well-formed one", { assignees: [{ id: 101, username: "claimer" }, { id: 102, username: null }] }],
+    ["a malformed singular assignee with null assignees", { assignees: null, assignee: { id: 101, username: null } }],
   ])("rejects %s with the typed endpoint error", async (_name, overrides) => {
     const list = gateway(jsonRouter([["/resource_label_events", []], ["/notes", []], ["/closed_by", []],
       ["/issues", [{ ...issue, ...overrides }]]]));
@@ -965,6 +964,7 @@ describe("GitLabGateway", () => {
       ["/issues/12", { ...issue, ...overrides }]]));
     const one = await single.getIssue({ owner: "gitlab-org", name: "gitlab" }, { id: 6_600_001, number: 12 }).catch((error: unknown) => error);
     expect(one).toBeInstanceOf(GitLabApiError);
+    expect(one).toMatchObject({ status: 0 });
     expect((one as GitLabApiError).body).toContain("/projects/gitlab-org%2Fgitlab/issues/12");
   });
   it("maps a single issue by iid and nulls the absent state_reason", async () => {

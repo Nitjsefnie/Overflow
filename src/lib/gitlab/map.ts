@@ -55,7 +55,7 @@ function isGitLabAssignee(entry: unknown): entry is GitLabAssignee {
 
 /** Whether an assignee field holds anything besides GitLab user entries. */
 export function hasMalformedAssignee(object: GitLabIssueObject): boolean {
-  if (object.assignees !== undefined) {
+  if (object.assignees != null) {
     return !Array.isArray(object.assignees) || object.assignees.some((entry) => !isGitLabAssignee(entry));
   }
   return object.assignee !== undefined && object.assignee !== null && !isGitLabAssignee(object.assignee);
