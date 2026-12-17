@@ -948,8 +948,8 @@ describe("GitLabGateway", () => {
   it.each([
     ["a null assignee entry", { assignees: [null] }], ["a null username", { assignees: [{ id: 101, username: null }] }],
     ["a non-string username", { assignees: [{ id: 101, username: 7 }] }], ["a non-array assignees field", { assignees: "nope" }],
-    ["a non-numeric assignee id", { assignees: [{ id: "101", username: "claimer" }] }],
-    ["a fractional id", { assignees: [{ id: 1.5, username: "claimer" }] }], ["a zero id", { assignees: [{ id: 0, username: "claimer" }] }],
+    ["a non-numeric assignee id", { assignees: [{ id: "101", username: "claimer" }] }], ["a negative id", { assignees: [{ id: -5, username: "claimer" }] }],
+    ["a fractional id", { assignees: [{ id: 1.5, username: "claimer" }] }], ["a zero id", { assignees: [{ id: 0, username: "claimer" }] }], ["an unsafe id", { assignees: [{ id: 2 ** 53, username: "claimer" }] }],
     ["a malformed singular assignee", { assignees: undefined, assignee: { id: 101, username: null } }],
     ["a malformed entry after a well-formed one", { assignees: [{ id: 101, username: "claimer" }, null] }], ["a malformed username after a well-formed one", { assignees: [{ id: 101, username: "claimer" }, { id: 102, username: null }] }],
     ["a malformed singular assignee with null assignees", { assignees: null, assignee: { id: 101, username: null } }],
