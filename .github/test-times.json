@@ -4709,7 +4709,8 @@
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
         66.56,
-        92.19
+        92.19,
+        122.07
       ],
       "tests/lib/http/error-response.test.ts": [
         4.34,
