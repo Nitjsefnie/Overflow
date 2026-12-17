@@ -50,6 +50,7 @@ jobs:
           results_format: sarif
           publish_results: true
 
+      # upload-artifact rethrows a network error without retrying: tolerate one failure, then overwrite.
       - name: Upload Scorecard results artifact
         id: upload-results
         continue-on-error: true
