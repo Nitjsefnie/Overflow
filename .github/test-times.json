@@ -4226,7 +4226,8 @@
       ],
       "tests/deploy/deploy-readme-fallback.test.ts": [
         1.9,
-        3.5
+        3.5,
+        4.72
       ],
       "tests/deploy/deploy-revision-ledger.test.ts": [
         14.86,
@@ -4242,7 +4243,8 @@
       ],
       "tests/deploy/edge-instrumentation-bundle.test.ts": [
         68.31,
-        89.04
+        89.04,
+        48.26
       ],
       "tests/deploy/eslint-config.test.ts": [
         0.55
@@ -4657,7 +4659,8 @@
       ],
       "tests/lib/dispute-http-surface.test.ts": [
         5.23,
-        7.23
+        7.23,
+        3.76
       ],
       "tests/lib/drain-summary-logger.test.ts": [
         0.01
@@ -4942,7 +4945,8 @@
       ],
       "tests/scripts/perf-workloads.test.ts": [
         20.77,
-        32.61
+        32.61,
+        13.0
       ],
       "tests/scripts/ratchets.test.ts": [
         3.09,
