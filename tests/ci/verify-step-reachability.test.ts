@@ -1321,7 +1321,7 @@ for (const scenario of SCENARIOS.filter((entry) => entry.file === "ci.yml")) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Half 4 — a bounded second attempt for every required-path artifact upload    */
+/* Half 4 — a bounded second attempt for every artifact upload                  */
 /* -------------------------------------------------------------------------- */
 
 // actions/upload-artifact rethrows a network error (ETIMEDOUT, ECONNRESET) at
@@ -1333,9 +1333,8 @@ const NO_STEPS: ActionsContext = { steps: {} };
 const RETRIED_UPLOADS: { file: string; artifact: string; afterFailure: boolean; skippedWhen: ActionsContext | null }[] = [
   { file: "secret-scan.yml", artifact: "gitleaks-report", afterFailure: true, skippedWhen: null },
   { file: "pr-gates.yml", artifact: "gitleaks-report", afterFailure: true, skippedWhen: null },
+  { file: "scorecard.yml", artifact: "scorecard-results", afterFailure: false, skippedWhen: null },
 ];
-// The one exemption: scorecard.yml feeds no required context, so one attempt.
-const UNRETRIED_UPLOADS = [{ file: "scorecard.yml", artifact: "scorecard-results" }];
 
 /** Runs a first attempt and its retry as the runner would: each is selected by
  *  `isSelected`, a failed step turns the job red unless it is
@@ -1356,9 +1355,8 @@ function runAttempts(pair: WorkflowStep[], context: ActionsContext, prior: JobSt
   return { ran, status };
 }
 
-describe("every artifact upload on a required path", () => {
+describe("every artifact upload", () => {
   const uploads: { file: string; steps: WorkflowStep[]; step: WorkflowStep }[] = [];
-  const requiredFiles: string[] = [];
   beforeAll(async () => {
     for (const file of (await readdir(resolve(".github/workflows"))).filter((name) => name.endsWith(".yml"))) {
       const workflow = parse(await readFile(resolve(`.github/workflows/${file}`), "utf8")) as { jobs?: Record<string, { steps?: WorkflowStep[] }> };
@@ -1368,18 +1366,14 @@ describe("every artifact upload on a required path", () => {
         }
       }
     }
-    const required = JSON.parse(await readFile(resolve(".github/required-checks.json"), "utf8")) as Record<string, string[]>;
-    requiredFiles.push(...Object.values(required).flat());
   });
   const attemptsOf = (file: string, artifact: string) =>
     uploads.filter((upload) => upload.file === file && upload.step.with?.name === artifact);
 
-  it("is listed here, twice for a retried upload and once for the exemption, which feeds no required context", () => {
-    expect(uploads.map(({ file, step }) => `${file} ${String(step.with?.name)}`).sort()).toEqual([
-      ...RETRIED_UPLOADS.flatMap(({ file, artifact }) => [`${file} ${artifact}`, `${file} ${artifact}`]),
-      ...UNRETRIED_UPLOADS.map(({ file, artifact }) => `${file} ${artifact}`),
-    ].sort());
-    for (const { file } of UNRETRIED_UPLOADS) expect(requiredFiles, `${file} now feeds a required context`).not.toContain(`.github/workflows/${file}`);
+  it("is listed here, twice each: a tolerated first attempt and its retry", () => {
+    expect(uploads.map(({ file, step }) => `${file} ${String(step.with?.name)}`).sort()).toEqual(
+      RETRIED_UPLOADS.flatMap(({ file, artifact }) => [`${file} ${artifact}`, `${file} ${artifact}`]).sort(),
+    );
   });
 
   for (const site of RETRIED_UPLOADS) {

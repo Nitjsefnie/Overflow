@@ -50,6 +50,7 @@ type Workflow = {
     steps: Array<{
       if?: string;
       id?: string;
+      "continue-on-error"?: boolean;
       name?: string;
       uses?: string;
       run?: string;
@@ -1546,7 +1547,8 @@ exit 1
       steps: [
         { name: "Checkout code" },
         { name: "Run Scorecard analysis" },
-        { name: "Upload Scorecard results artifact" },
+        { name: "Upload Scorecard results artifact", id: "upload-results", "continue-on-error": true },
+        { name: "Upload Scorecard results artifact (retry)", if: "${{ steps.upload-results.outcome == 'failure' }}" },
         { name: "Upload Scorecard results to code scanning" },
       ],
     } satisfies typeof analysis);
