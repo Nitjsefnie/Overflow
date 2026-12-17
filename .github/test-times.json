@@ -3610,7 +3610,8 @@
         0.38
       ],
       "tests/ci/dependency-audit-retry.test.ts": [
-        4.45
+        4.45,
+        5.64
       ],
       "tests/ci/event-policy-workflow.test.ts": [
         0.0
@@ -4216,7 +4217,8 @@
       ],
       "tests/deploy/container-image.test.ts": [
         94.92,
-        133.57
+        133.57,
+        168.4
       ],
       "tests/deploy/csp-dynamic-pages.test.ts": [
         0.0
