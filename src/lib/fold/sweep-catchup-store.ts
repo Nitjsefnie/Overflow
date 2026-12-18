@@ -1,5 +1,6 @@
 import { getSql } from "@/lib/db/client";
 import type { SqlClient, TransactionClient } from "@/lib/db/types";
+import { derivedRowsBelowFoldRevision } from "@/lib/fold/fold-materialization-store";
 
 export type CatchupAdvance = {
   /** The repository whose catch-up was claimed, or null. */
@@ -14,11 +15,19 @@ export class PostgresSweepCatchupStore {
   public constructor(private readonly connection?: SqlClient) {}
   private get sql(): SqlClient { return this.connection ?? getSql(); }
 
-  /** Terminal rows the evidence check may re-queue. */
-  public async requeueCandidateIds(sponsorId: string): Promise<string[]> {
+  /**
+   * The sponsor's terminal rows whose fold is no longer safe to keep: evidence
+   * missing or in another format, or derived rows below the fold revision. One
+   * read of the evidence metadata alone, never its facts, however many rows the
+   * sponsor has, because an idle tick runs it for every over-threshold sponsor.
+   */
+  public async requeueRepositoryIds(sponsorId: string, current: { formatVersion: number; foldRevision: number }): Promise<string[]> {
     const rows = await this.sql<{ repository_id: string }[]>`
-      select repository_id::text as repository_id from reconciliation_sweep_catchups
-      where sponsor_id = ${sponsorId} and state in ('completed', 'failed')`;
+      select c.repository_id::text as repository_id from reconciliation_sweep_catchups as c
+      left join repository_reconciliation_evidence as e on e.repository_id = c.repository_id
+      where c.sponsor_id = ${sponsorId} and c.state in ('completed', 'failed')
+        and (e.format_version is distinct from ${current.formatVersion}
+          or ${derivedRowsBelowFoldRevision(this.sql, this.sql`c.repository_id`, current.foldRevision)})`;
     return rows.map((row) => row.repository_id);
   }
 

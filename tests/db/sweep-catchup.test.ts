@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Sql } from "postgres";
+import postgres, { type Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { closeSql, getSql } from "@/lib/db/client";
@@ -8,6 +8,8 @@ import { PostgresRepositorySizeStore } from "@/lib/fold/repository-size";
 import { PostgresFoldStore } from "@/lib/fold/postgres-store";
 import { PostgresReconciliationJobStore } from "@/lib/fold/reconciliation-job-store";
 import { PostgresSweepCatchupStore } from "@/lib/fold/sweep-catchup-store";
+import { PostgresSponsorSweepRoundStore } from "@/lib/fold/sponsor-sweep-round-store";
+import { sweepReconciliations } from "@/lib/fold/sweep";
 import {
   sweepReconciliationCatchups,
   type ReconciliationCatchupDependencies,
@@ -100,7 +102,6 @@ function harness(overrides?: Partial<ReconciliationCatchupDependencies>): Harnes
     },
     backlog: new PostgresRepositorySizeStore(sql),
     catchups: new PostgresSweepCatchupStore(sql),
-    evidence: new PostgresFoldStore(sql),
     enqueue: async (repositoryId) => { offered.push(repositoryId); },
     now: () => now.value,
     ...overrides,
@@ -243,6 +244,37 @@ describe("reconciliation sweep catch-ups", () => {
     await sweepReconciliationCatchups(h.deps);
     expect(h.offered).toEqual(Array(offers).fill(repositoryId));
     expect(await catchupStates(repositoryId)).toEqual([{ state }]);
+  });
+
+  it("an idle tick over over-threshold sponsors stays within a fixed statement count, never reads facts, and enqueues nothing", async () => {
+    for (const _ of [1, 2]) {
+      const sponsorId = await insertSponsor();
+      // The rotation's next slot is an hour away, so the sweep half has nothing due either.
+      await sql`insert into reconciliation_sweep_rounds (sponsor_id, window_start, next_enqueue_at) values (${sponsorId}, ${at}, ${new Date(at.getTime() + 60 * 60_000)})`;
+      for (const repositoryId of [await insertRepository(sponsorId), await insertRepository(sponsorId), await insertRepository(sponsorId), await insertRepository(sponsorId)]) {
+        await storeSize(repositoryId, 5);
+        await sql`insert into reconciliation_sweep_catchups (repository_id, sponsor_id, state) values (${repositoryId}, ${sponsorId}, 'completed')`;
+      }
+    }
+    const statements: string[] = [];
+    const counted = postgres(process.env.OVERFLOW_DATABASE_URL!, { max: 1, onnotice: () => {}, debug: (_, query) => { statements.push(query); } });
+    try {
+      await counted`select 1`; // the connection's own startup reads are not the tick's
+      statements.length = 0;
+      // Composed as src/instrumentation-node.ts composes one tick: the sweep, then the catch-ups, on the real stores.
+      const store = new PostgresFoldStore(counted); const sizes = new PostgresRepositorySizeStore(counted); const touched: string[] = [];
+      const enqueue = async (repositoryId: string) => { touched.push(repositoryId); };
+      await sweepReconciliations({ round: new PostgresSponsorSweepRoundStore(counted), listActiveRepositorySponsors: () => store.listActiveRepositorySponsors(),
+        sizeStore: sizes, measureSize: async (repositoryId) => { touched.push(repositoryId); return null; }, enqueue, now: () => at });
+      await sweepReconciliationCatchups({ listActiveRepositorySponsors: () => store.listActiveRepositorySponsors(), backlog: sizes,
+        catchups: new PostgresSweepCatchupStore(counted), enqueue, now: () => at });
+      expect(touched).toEqual([]);
+      expect(await sql`select distinct state from reconciliation_sweep_catchups`).toEqual([{ state: "completed" }]);
+      expect(statements.length).toBeLessThanOrEqual(36);
+      expect(statements.filter((statement) => statement.includes("repository_reconciliation_evidence_facts"))).toEqual([]);
+    } finally {
+      await counted.end();
+    }
   });
 
   it("a restart over the same database resumes the in-flight repository's own job and enqueues no other first", async () => {

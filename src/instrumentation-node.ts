@@ -184,7 +184,6 @@ export async function registerNodejs(): Promise<void> {
         listActiveRepositorySponsors: () => store.listActiveRepositorySponsors(),
         backlog: repositorySizes,
         catchups: sweepCatchups,
-        evidence: store,
         enqueue: (repositoryId, transaction) =>
           new PostgresReconciliationJobStore(transaction as unknown as SqlClient)
             .enqueueReconciliationJob(repositoryId, "SWEEP"),
