@@ -12,10 +12,8 @@ import {
   sweepReconciliationCatchups,
   type ReconciliationCatchupDependencies,
 } from "@/lib/fold/sweep-catchup";
-import {
-  RECONCILIATION_EVIDENCE_FORMAT,
-  type ReconciliationEvidence,
-} from "@/lib/fold/reconciliation-evidence";
+import { RECONCILIATION_EVIDENCE_FORMAT } from "@/lib/fold/reconciliation-evidence";
+import { FOLD_REVISION } from "@/lib/fold/fold-revision";
 import { RECONCILIATION_LEASE_MAX_RENEWAL_MS, RECONCILIATION_RETRY_DELAYS_MS, runNextReconciliationJob } from "@/lib/fold/reconciliation-worker";
 import { startPostgresContainer } from "../support/postgres-container";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
@@ -45,7 +43,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await sql`delete from repository_reconciliation_jobs`; await sql`delete from reconciliation_sweep_catchups`; await sql`delete from repository_reconciliation_sizes`;
-  await sql`delete from registered_repositories`; await sql`delete from users`;
+  await sql`delete from unwritable_closures`; await sql`delete from issues`; await sql`delete from registered_repositories`; await sql`delete from users`;
 });
 afterAll(async () => {
   await closeSql(); await container?.stop();
@@ -68,30 +66,31 @@ async function insertRepository(sponsorId: string, repositoryId?: string): Promi
     (id, github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme)
     values (${repositoryId ?? randomUUID()}, ${key}, ${`owner/repo-${key}`}, ${sponsorId}, 'PUBLIC', ${key},
       ${sql.json(validDifficultyScheme())}) returning id`;
+  await storeEvidence(row.id);
   return row.id;
+}
+
+/** Evidence with one fact, the shape a completed fold leaves; current format and no omissions are safe. */
+async function storeEvidence(repositoryId: string, formatVersion = RECONCILIATION_EVIDENCE_FORMAT, omittedOversizedFacts = 0): Promise<void> {
+  await sql`insert into repository_reconciliation_evidence (repository_id, version, format_version, checkpoint, last_full_pass_at, omitted_oversized_facts)
+    values (${repositoryId}, 1, ${formatVersion}, ${at}, ${at}, ${omittedOversizedFacts}) on conflict (repository_id) do update
+    set format_version = excluded.format_version, omitted_oversized_facts = excluded.omitted_oversized_facts`;
+  await sql`insert into repository_reconciliation_evidence_facts (repository_id, kind, subject_key, payload)
+    values (${repositoryId}, 'issue', '1', ${sql.json({})}) on conflict do nothing`;
 }
 
 function catchupStates(repositoryId: string) { return sql`select state from reconciliation_sweep_catchups where repository_id = ${repositoryId}`; }
 
 async function storeSize(repositoryId: string, totalCount: number): Promise<void> { await new PostgresRepositorySizeStore(sql).store(repositoryId, totalCount, at); }
 
-function safeEvidence(overrides?: Partial<ReconciliationEvidence>): ReconciliationEvidence {
-  return {
-    version: 1, formatVersion: RECONCILIATION_EVIDENCE_FORMAT, checkpoint: at, lastFullPassAt: at, lastOpenListingAt: null,
-    omittedOversizedFacts: 0, issues: [], pullRequests: [], ...overrides,
-  };
-}
-
 type Harness = {
   deps: ReconciliationCatchupDependencies;
   offered: string[];
-  evidence: { value: ReconciliationEvidence | null; belowRevision: boolean };
   now: { value: Date };
 };
 
 function harness(overrides?: Partial<ReconciliationCatchupDependencies>): Harness {
   const offered: string[] = [];
-  const evidence = { value: safeEvidence(), belowRevision: false };
   const now = { value: at };
   const deps: ReconciliationCatchupDependencies = {
     listActiveRepositorySponsors: async () => {
@@ -101,15 +100,12 @@ function harness(overrides?: Partial<ReconciliationCatchupDependencies>): Harnes
     },
     backlog: new PostgresRepositorySizeStore(sql),
     catchups: new PostgresSweepCatchupStore(sql),
-    evidence: {
-      getReconciliationEvidence: async () => evidence.value,
-      hasDerivedRowsBelowFoldRevision: async () => evidence.belowRevision,
-    },
+    evidence: new PostgresFoldStore(sql),
     enqueue: async (repositoryId) => { offered.push(repositoryId); },
     now: () => now.value,
     ...overrides,
   };
-  return { deps, offered, evidence, now };
+  return { deps, offered, now };
 }
 
 /** Enqueues the catch-up the way production does: the real job store, on the transaction. */
@@ -220,7 +216,20 @@ describe("reconciliation sweep catch-ups", () => {
     expect(h.offered).toEqual([done, failing]);
   });
 
-  it("re-queues a completed catch-up when the evidence is unsafe, but oversized-fact omissions alone stay completed", async () => {
+  // Each unsafe shape re-queues a completed catch-up; oversized-fact omissions alone leave it completed.
+  it.each<[string, (repositoryId: string) => Promise<unknown>, string, number]>([
+    ["missing evidence", (id) => sql`delete from repository_reconciliation_evidence where repository_id = ${id}`, "in_flight", 2],
+    ["a stale evidence format", (id) => storeEvidence(id, RECONCILIATION_EVIDENCE_FORMAT + 1), "in_flight", 2],
+    ["derived rows below the fold revision", async (id) => {
+      // A cross-repository closure is the one derived row that needs no pull request.
+      const [issue] = await sql<{ id: string }[]>`insert into issues (github_issue_id, repository_id, issue_number, title, body, url, state,
+        opening_label, opening_comparison_points, opening_reserve_points)
+        values (${externalId += 1}, ${id}, 1, 'Stale', '', 'https://example.test/issue', 'CLOSED', 'M', 5, 5) returning id`;
+      await sql`insert into unwritable_closures (issue_id, kind, reason, fold_revision)
+        values (${issue.id}, 'CROSS_REPOSITORY_CLOSING_PULL_REQUEST', 'Stale', ${FOLD_REVISION - 1})`;
+    }, "in_flight", 2],
+    ["oversized-fact omissions alone", (id) => storeEvidence(id, RECONCILIATION_EVIDENCE_FORMAT, 2), "completed", 1],
+  ])("re-queues a completed catch-up on %s only when the evidence is unsafe", async (_, change, state, offers) => {
     const sponsorId = await insertSponsor();
     const repositoryId = await insertRepository(sponsorId);
     await storeSize(repositoryId, 30);
@@ -230,44 +239,10 @@ describe("reconciliation sweep catch-ups", () => {
     await sweepReconciliationCatchups(h.deps);
     expect(h.offered).toEqual([repositoryId]);
     expect(await catchupStates(repositoryId)).toEqual([{ state: "completed" }]);
-
-    // A later measurement with a format bump: the completed row rejoins the queue.
-    h.evidence.value = safeEvidence({ formatVersion: RECONCILIATION_EVIDENCE_FORMAT + 1 });
+    await change(repositoryId);
     await sweepReconciliationCatchups(h.deps);
-    expect(h.offered).toEqual([repositoryId, repositoryId]);
-    expect(await catchupStates(repositoryId)).toEqual([{ state: "in_flight" }]);
-
-    // Complete again, then null evidence is unsafe the same way.
-    h.evidence.value = safeEvidence();
-    await sweepReconciliationCatchups(h.deps);
-    h.evidence.value = null;
-    await sweepReconciliationCatchups(h.deps);
-    expect(h.offered).toEqual([repositoryId, repositoryId, repositoryId]);
-
-    // Complete again: omitted oversized facts with a current format stay completed.
-    h.evidence.value = safeEvidence();
-    await sweepReconciliationCatchups(h.deps);
-    expect(h.offered.length).toBe(3);
-    h.evidence.value = safeEvidence({ omittedOversizedFacts: 2 });
-    await sweepReconciliationCatchups(h.deps);
-    expect(h.offered.length).toBe(3);
-    expect(await catchupStates(repositoryId)).toEqual([{ state: "completed" }]);
-  });
-
-  it("re-queues a completed catch-up when derived rows sit below the fold revision", async () => {
-    const sponsorId = await insertSponsor();
-    const repositoryId = await insertRepository(sponsorId);
-    await storeSize(repositoryId, 30);
-    const h = harness();
-
-    await sweepReconciliationCatchups(h.deps);
-    expect(h.offered).toEqual([repositoryId]);
-    await sweepReconciliationCatchups(h.deps);
-    expect(h.offered).toEqual([repositoryId]);
-    expect(await catchupStates(repositoryId)).toEqual([{ state: "completed" }]);
-    h.evidence.belowRevision = true;
-    await sweepReconciliationCatchups(h.deps);
-    expect(h.offered.length).toBe(2);
+    expect(h.offered).toEqual(Array(offers).fill(repositoryId));
+    expect(await catchupStates(repositoryId)).toEqual([{ state }]);
   });
 
   it("a restart over the same database resumes the in-flight repository's own job and enqueues no other first", async () => {
@@ -346,7 +321,7 @@ describe("reconciliation sweep catch-ups", () => {
     expect(await catchupStates(repositoryId)).toEqual([{ state: "failed" }]);
 
     // An evidence-format bump sends the failed row back into the ordered queue.
-    h.evidence.value = safeEvidence({ formatVersion: RECONCILIATION_EVIDENCE_FORMAT + 1 });
+    await storeEvidence(repositoryId, RECONCILIATION_EVIDENCE_FORMAT + 1);
     await sweepReconciliationCatchups(h.deps);
     expect(h.offered).toEqual([repositoryId, repositoryId]);
     expect(await catchupStates(repositoryId)).toEqual([{ state: "in_flight" }]);
