@@ -217,10 +217,10 @@ describe("reconciliation sweep catch-ups", () => {
     expect(h.offered).toEqual([done, failing]);
   });
 
-  // Each unsafe shape re-queues a completed catch-up; oversized-fact omissions alone leave it completed.
-  it.each<[string, (repositoryId: string) => Promise<unknown>, string, number]>([
-    ["missing evidence", (id) => sql`delete from repository_reconciliation_evidence where repository_id = ${id}`, "in_flight", 2],
-    ["a stale evidence format", (id) => storeEvidence(id, RECONCILIATION_EVIDENCE_FORMAT + 1), "in_flight", 2],
+  // Each unsafe shape re-queues a terminal catch-up; oversized-fact omissions or a window rollover alone leave it terminal.
+  const requeueCases: [string, (repositoryId: string, h: Harness) => Promise<unknown>, boolean][] = [
+    ["missing evidence", (id) => sql`delete from repository_reconciliation_evidence where repository_id = ${id}`, true],
+    ["a stale evidence format", (id) => storeEvidence(id, RECONCILIATION_EVIDENCE_FORMAT + 1), true],
     ["derived rows below the fold revision", async (id) => {
       // A cross-repository closure is the one derived row that needs no pull request.
       const [issue] = await sql<{ id: string }[]>`insert into issues (github_issue_id, repository_id, issue_number, title, body, url, state,
@@ -228,22 +228,27 @@ describe("reconciliation sweep catch-ups", () => {
         values (${externalId += 1}, ${id}, 1, 'Stale', '', 'https://example.test/issue', 'CLOSED', 'M', 5, 5) returning id`;
       await sql`insert into unwritable_closures (issue_id, kind, reason, fold_revision)
         values (${issue.id}, 'CROSS_REPOSITORY_CLOSING_PULL_REQUEST', 'Stale', ${FOLD_REVISION - 1})`;
-    }, "in_flight", 2],
-    ["oversized-fact omissions alone", (id) => storeEvidence(id, RECONCILIATION_EVIDENCE_FORMAT, 2), "completed", 1],
-  ])("re-queues a completed catch-up on %s only when the evidence is unsafe", async (_, change, state, offers) => {
+    }, true],
+    ["oversized-fact omissions alone", (id) => storeEvidence(id, RECONCILIATION_EVIDENCE_FORMAT, 2), false],
+    ["a window rollover alone", async (_, h) => { h.now.value = new Date(at.getTime() + 6 * 60 * 60_000 + 1); }, false],
+  ];
+  it.each(["completed", "failed"].flatMap((terminal) => requeueCases.map((row) => [terminal, ...row] as const)))(
+    "re-queues a %s catch-up on %s only when the evidence is unsafe", async (terminal, _, change, requeued) => {
     const sponsorId = await insertSponsor();
     const repositoryId = await insertRepository(sponsorId);
     await storeSize(repositoryId, 30);
     const h = harness();
 
+    // The claimed fold completes (the recorder enqueue leaves no job row) or fails after retries.
     await sweepReconciliationCatchups(h.deps);
+    if (terminal === "failed") await sql`insert into repository_reconciliation_jobs (repository_id, reason, state) values (${repositoryId}, 'SWEEP', 'FAILED')`;
     await sweepReconciliationCatchups(h.deps);
     expect(h.offered).toEqual([repositoryId]);
-    expect(await catchupStates(repositoryId)).toEqual([{ state: "completed" }]);
-    await change(repositoryId);
+    expect(await catchupStates(repositoryId)).toEqual([{ state: terminal }]);
+    await change(repositoryId, h);
     await sweepReconciliationCatchups(h.deps);
-    expect(h.offered).toEqual(Array(offers).fill(repositoryId));
-    expect(await catchupStates(repositoryId)).toEqual([{ state }]);
+    expect(h.offered).toEqual(requeued ? [repositoryId, repositoryId] : [repositoryId]);
+    expect(await catchupStates(repositoryId)).toEqual([{ state: requeued ? "in_flight" : terminal }]);
   });
 
   it("an idle tick over over-threshold sponsors stays within a fixed statement count, never reads facts, and enqueues nothing", async () => {
@@ -329,34 +334,6 @@ describe("reconciliation sweep catch-ups", () => {
     await sweepReconciliationCatchups(h.deps);
     expect(h.offered).toEqual([repositoryId]);
     expect(await sql`select repository_id::text as repository_id, state from reconciliation_sweep_catchups`).toEqual([{ repository_id: repositoryId, state: "in_flight" }]);
-  });
-
-  it("re-queues a failed catch-up when the evidence is unsafe, but rollovers alone leave it failed", async () => {
-    const sponsorId = await insertSponsor();
-    const repositoryId = await insertRepository(sponsorId);
-    await storeSize(repositoryId, 30);
-    const h = harness();
-
-    // The catch-up is claimed and then its fold fails after retries.
-    await sweepReconciliationCatchups(h.deps);
-    expect(h.offered).toEqual([repositoryId]);
-    await sql`insert into repository_reconciliation_jobs (repository_id, reason, state)
-      values (${repositoryId}, 'SWEEP', 'FAILED')`;
-    await sweepReconciliationCatchups(h.deps);
-    expect(h.offered).toEqual([repositoryId]);
-    expect(await catchupStates(repositoryId)).toEqual([{ state: "failed" }]);
-
-    // A window rollover with safe evidence leaves the failed row alone.
-    h.now.value = new Date(at.getTime() + 6 * 60 * 60_000 + 1);
-    await sweepReconciliationCatchups(h.deps);
-    expect(h.offered).toEqual([repositoryId]);
-    expect(await catchupStates(repositoryId)).toEqual([{ state: "failed" }]);
-
-    // An evidence-format bump sends the failed row back into the ordered queue.
-    await storeEvidence(repositoryId, RECONCILIATION_EVIDENCE_FORMAT + 1);
-    await sweepReconciliationCatchups(h.deps);
-    expect(h.offered).toEqual([repositoryId, repositoryId]);
-    expect(await catchupStates(repositoryId)).toEqual([{ state: "in_flight" }]);
   });
 
   it("resolves the documented OVERFLOW_-prefixed threshold variable through the production path", async () => {
