@@ -1,9 +1,6 @@
 import { readDiffOnlyBacklogThreshold, type PostgresRepositorySizeStore } from "@/lib/fold/repository-size";
 import { readEnv } from "@/lib/env";
-import {
-  RECONCILIATION_EVIDENCE_FORMAT,
-  type ReconciliationEvidence,
-} from "@/lib/fold/reconciliation-evidence";
+import { RECONCILIATION_EVIDENCE_FORMAT } from "@/lib/fold/reconciliation-evidence";
 import { FOLD_REVISION } from "@/lib/fold/fold-revision";
 import type { ListedRepositorySponsor } from "@/lib/fold/sweep";
 import type { PostgresSweepCatchupStore } from "@/lib/fold/sweep-catchup-store";
@@ -13,11 +10,7 @@ import { errorLogToken } from "@/lib/webhooks/log-field";
 export type ReconciliationCatchupDependencies = {
   listActiveRepositorySponsors(): Promise<readonly ListedRepositorySponsor[]>;
   backlog: Pick<PostgresRepositorySizeStore, "getSponsorBacklog">;
-  catchups: Pick<PostgresSweepCatchupStore, "requeueCandidateIds" | "advance">;
-  evidence: {
-    getReconciliationEvidence(repositoryId: string): Promise<ReconciliationEvidence | null>;
-    hasDerivedRowsBelowFoldRevision(repositoryId: string, revision: number): Promise<boolean>;
-  };
+  catchups: Pick<PostgresSweepCatchupStore, "requeueRepositoryIds" | "advance">;
   /** Runs on the advance's own transaction: a crash between claim and insert leaves the row pending, never in flight without one. */
   enqueue(repositoryId: string, transaction: TransactionClient): Promise<unknown>;
   now?: () => Date;
@@ -53,16 +46,8 @@ export async function sweepReconciliationCatchups(
   for (const sponsorId of [...bySponsor.keys()].sort()) {
     if (((await dependencies.backlog.getSponsorBacklog(sponsorId)) ?? 0) <= threshold) continue;
     try {
-      // The re-queue check is bounded to the sponsor's terminal rows.
-      const requeue: string[] = [];
-      for (const repositoryId of await dependencies.catchups.requeueCandidateIds(sponsorId)) {
-        const cached = await dependencies.evidence.getReconciliationEvidence(repositoryId);
-        if (cached !== null && cached.formatVersion === RECONCILIATION_EVIDENCE_FORMAT
-          && !(await dependencies.evidence.hasDerivedRowsBelowFoldRevision(repositoryId, FOLD_REVISION))) {
-          continue;
-        }
-        requeue.push(repositoryId);
-      }
+      const requeue = await dependencies.catchups.requeueRepositoryIds(sponsorId,
+        { formatVersion: RECONCILIATION_EVIDENCE_FORMAT, foldRevision: FOLD_REVISION });
       const outcome = await dependencies.catchups.advance({
         sponsorId,
         activeRepositoryIds: bySponsor.get(sponsorId)!,
