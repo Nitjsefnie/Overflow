@@ -110,7 +110,7 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
-        uses: Nitjsefnie-Actions/test-ratchet/plan@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
+        uses: Nitjsefnie-Actions/test-ratchet/plan@0d132f68155afa0c2fa30558d4b5bbd919695709 # v2.6.0
         with:
           tests: |
             tests/**/*.test.ts
@@ -201,7 +201,7 @@ jobs:
       - name: Apply PostgreSQL migrations
         run: pnpm db:migrate
 
-      - uses: Nitjsefnie-Actions/test-ratchet/run@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
+      - uses: Nitjsefnie-Actions/test-ratchet/run@0d132f68155afa0c2fa30558d4b5bbd919695709 # v2.6.0
         with:
           runner: vitest
           tests: |
@@ -257,7 +257,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/test-ratchet/report@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
+      - uses: Nitjsefnie-Actions/test-ratchet/report@0d132f68155afa0c2fa30558d4b5bbd919695709 # v2.6.0
         with:
           github-token: ${{ github.token }}
           run-id: ${{ needs.record-source.outputs.run-id || github.run_id }}

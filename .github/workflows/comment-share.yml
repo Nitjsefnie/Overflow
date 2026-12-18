@@ -27,9 +27,9 @@ jobs:
       # Here because comment-share is already a required context.
       - name: Gate-base freshness
         if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
-        uses: Nitjsefnie-Actions/freshness@44b9c75f04adeae14f83cfc1b6692f3b21ca346f # v1.1.1
+        uses: Nitjsefnie-Actions/freshness@1e872a05b05219c830a944659d9e61cbfd1d6ce3 # v1.2.0
       - if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
-        uses: Nitjsefnie-Actions/comment-ratchet@d87b34562b46ce1962d621df8e794ca7e748514f # v3.0.3
+        uses: Nitjsefnie-Actions/comment-ratchet@db6b2081620623e0f358784319cfa152052dc92e # v3.0.4
         with:
           target: '15'
           records: '.github/comment-share.json'
