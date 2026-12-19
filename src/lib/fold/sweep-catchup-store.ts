@@ -15,12 +15,7 @@ export class PostgresSweepCatchupStore {
   public constructor(private readonly connection?: SqlClient) {}
   private get sql(): SqlClient { return this.connection ?? getSql(); }
 
-  /**
-   * The sponsor's terminal rows whose fold is no longer safe to keep: evidence
-   * missing or in another format, or derived rows below the fold revision. One
-   * read of the evidence metadata alone, never its facts, however many rows the
-   * sponsor has, because an idle tick runs it for every over-threshold sponsor.
-   */
+  /** Terminal rows whose evidence is missing, in another format, or has stale derived rows: one metadata read, never facts. */
   public async requeueRepositoryIds(sponsorId: string, current: { formatVersion: number; foldRevision: number }): Promise<string[]> {
     const rows = await this.sql<{ repository_id: string }[]>`
       select c.repository_id::text as repository_id from reconciliation_sweep_catchups as c
