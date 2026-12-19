@@ -215,10 +215,10 @@ function factStorageRow({ kind, subjectKey, payload }: ReconciliationFact): Fact
  * The `version` fence: the metadata row's next version must equal what the
  * caller read, or the pass is stale and nothing is written. The metadata row
  * carries no wholesale-rewritten fact arrays; the facts are written around it —
- * inserts and updates carrying a no-op guard, deletes strictly targeted at keys
- * the new document no longer carries — so a pass whose document came back
- * unchanged moves no fact row at all, and no fact ever written can approach
- * jsonb's size ceiling.
+ * upserts of only the facts whose payload changed, deletes strictly targeted
+ * at keys the new document no longer carries — so a pass whose document came
+ * back unchanged writes, locks or moves no fact row at all, and no fact ever
+ * written can approach jsonb's size ceiling.
  */
 export async function synchronizeReconciliationEvidence(
   transaction: TransactionClient,
@@ -264,14 +264,16 @@ export async function synchronizeReconciliationEvidence(
       omitted_oversized_facts = excluded.omitted_oversized_facts,
       closure_recheck_cursor = coalesce(excluded.closure_recheck_cursor, repository_reconciliation_evidence.closure_recheck_cursor)`;
 
-  // Per-fact writes with a no-op guard: a fact whose payload is jsonb-equal to
-  // the stored one is not rewritten, so a pass whose document came back
-  // unchanged moves no fact row and orphans no TOAST.
+  // A fact whose stored payload is jsonb-equal is filtered out before the insert:
+  // reaching the conflict would lock its row (a WAL record) even when the guard skips the update.
   for (const batch of chunkEvidenceFactWrites(facts, factByteLimit)) {
     await transaction`
       insert into repository_reconciliation_evidence_facts (repository_id, kind, subject_key, payload)
       select ${repositoryId}, each->>'kind', each->>'subject_key', each->'payload'
       from jsonb_array_elements(${transaction.json(batch.map(factStorageRow) as unknown as JSONValue)}) as each
+      where not exists (select 1 from repository_reconciliation_evidence_facts stored
+        where stored.repository_id = ${repositoryId} and stored.kind = each->>'kind'
+          and stored.subject_key = each->>'subject_key' and stored.payload = each->'payload')
       on conflict (repository_id, kind, subject_key) do update set payload = excluded.payload
       where repository_reconciliation_evidence_facts.payload is distinct from excluded.payload
     `;

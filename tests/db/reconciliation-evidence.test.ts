@@ -12,6 +12,7 @@ import type { GitHubIssue } from "@/lib/github/types";
 import type { GitHubWebhookDelivery } from "@/lib/github/webhook-schema";
 import { materializeRepositoryFixture } from "../support/materialized-repository";
 import { startPostgresContainer } from "../support/postgres-container";
+import { traceTableWrites } from "../support/write-trace";
 
 let container: StartedTestContainer;
 let sql: Sql;
@@ -146,6 +147,25 @@ describe("durable reconciliation evidence", () => {
     // The pass itself committed: the metadata advanced while no fact row moved.
     expect(await sql`select version from repository_reconciliation_evidence where repository_id = ${repositoryId}`)
       .toEqual([{ version: 2 }]);
+  });
+
+  // Mutant: an unchanged fact reaching ON CONFLICT DO UPDATE, which locks the
+  // row (a WAL record and a new xmax) even when the update's WHERE skips it.
+  it("writes no WAL and locks no fact row for an unchanged document, and writes exactly a changed fact", async () => {
+    const { store, repositoryId, fold } = await materializeRepositoryFixture(sql);
+    const facts = "repository_reconciliation_evidence_facts";
+    const publish = async (expectedVersion: number | null, issue: GitHubIssue) => store.withRepositoryReconciliation(repositoryId, async () =>
+      store.materialize({ repositoryId, runId: await store.beginRun(repositoryId), fold, synchronization: { ...synchronization(), expectedVersion, issues: [issue] } }));
+    await publish(null, rawIssue());
+    const unchanged = await traceTableWrites(sql, [facts]);
+    await publish(1, rawIssue());
+    expect((await unchanged())[facts]).toEqual({ wal: [], moved: [] });
+    const retitled = await traceTableWrites(sql, [facts]);
+    await publish(2, { ...rawIssue(), title: "Retitled raw issue" });
+    const { wal, moved } = (await retitled())[facts]!;
+    // An update moves one fact twice: its new version appears, its old one vanishes.
+    expect(moved.map(({ kind, subject_key }) => `${String(kind)}:${String(subject_key)}`)).toEqual(["issue:101", "issue:101"]);
+    expect(wal).toContainEqual(expect.stringMatching(/^Heap\/(HOT_)?UPDATE/));
   });
 
   // Mutant: the split silently dropping an oversized fact without flagging it, or the
