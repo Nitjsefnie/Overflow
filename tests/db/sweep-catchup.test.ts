@@ -252,7 +252,7 @@ describe("reconciliation sweep catch-ups", () => {
   });
 
   it("an idle tick over over-threshold sponsors stays within a fixed statement count, never reads facts, and enqueues nothing", async () => {
-    for (const _ of [1, 2]) {
+    for (let sponsor = 0; sponsor < 2; sponsor += 1) {
       const sponsorId = await insertSponsor();
       // The rotation's next slot is an hour away, so the sweep half has nothing due either.
       await sql`insert into reconciliation_sweep_rounds (sponsor_id, window_start, next_enqueue_at) values (${sponsorId}, ${at}, ${new Date(at.getTime() + 60 * 60_000)})`;
