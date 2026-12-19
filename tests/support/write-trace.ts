@@ -13,14 +13,15 @@ export async function traceTableWrites(sql: Sql, tables: readonly string[]): Pro
   return async () => {
     const records = await sql<{ name: string; record: string }[]>`
       with relation as (
-        select t.relname::text as name, pg_relation_filenode(r) as filenode
-        from pg_class t, unnest(array[t.oid, t.reltoastrelid]
-          || array(select indexrelid from pg_index where indrelid in (t.oid, t.reltoastrelid))) r
-        where t.oid = any(${tables}::regclass[]))
+        select traced.name, pg_relation_filenode(r) as filenode
+        from unnest(${tables}::text[]) traced(name) join pg_class t on t.oid = traced.name::regclass,
+          unnest(array[t.oid, t.reltoastrelid] || array(select indexrelid from pg_index where indrelid in (t.oid, t.reltoastrelid))) r)
       select relation.name, w.resource_manager || '/' || w.record_type as record
       from pg_get_wal_block_info(${start}::pg_lsn, pg_current_wal_flush_lsn()) w
       join relation on relation.filenode = w.relfilenode
       where w.reldatabase = (select oid from pg_database where datname = current_database())
+        -- Vacuum and on-access pruning tidy dead tuples on their own schedule; a write or lock is a Heap record.
+        and w.resource_manager || '/' || w.record_type !~ '^(Heap2/(PRUNE|VISIBLE)|XLOG/FPI_FOR_HINT|Btree/(VACUUM|DELETE))'
       order by w.start_lsn, w.block_id`;
     const after = await headers();
     return Object.fromEntries(tables.map((table, index) => {
