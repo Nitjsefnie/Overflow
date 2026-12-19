@@ -8,6 +8,7 @@ import { closeSql, getSql } from "@/lib/db/client";
 import { readReconciliationEvidence } from "@/lib/fold/evidence-facts";
 import { RECONCILIATION_EVIDENCE_FORMAT } from "@/lib/fold/reconciliation-evidence";
 import { PostgresFoldStore } from "@/lib/fold/postgres-store";
+import type { FoldResult } from "@/lib/fold/repository-fold";
 import type { GitHubIssue } from "@/lib/github/types";
 import type { GitHubWebhookDelivery } from "@/lib/github/webhook-schema";
 import { materializeRepositoryFixture } from "../support/materialized-repository";
@@ -149,24 +150,50 @@ describe("durable reconciliation evidence", () => {
       .toEqual([{ version: 2 }]);
   });
 
-  // Mutant: an unchanged fact reaching ON CONFLICT DO UPDATE, which locks the
-  // row (a WAL record and a new xmax) even when the update's WHERE skips it.
-  it("writes no WAL and locks no fact row for an unchanged document, and writes exactly a changed fact", async () => {
-    const { store, repositoryId, fold } = await materializeRepositoryFixture(sql);
-    const facts = "repository_reconciliation_evidence_facts";
-    const publish = async (expectedVersion: number | null, issue: GitHubIssue) => store.withRepositoryReconciliation(repositoryId, async () =>
-      store.materialize({ repositoryId, runId: await store.beginRun(repositoryId), fold, synchronization: { ...synchronization(), expectedVersion, issues: [issue] } }));
-    await publish(null, rawIssue());
-    const unchanged = await traceTableWrites(sql, [facts]);
-    await publish(1, rawIssue());
-    expect((await unchanged())[facts]).toEqual({ wal: [], moved: [] });
-    const retitled = await traceTableWrites(sql, [facts]);
-    await publish(2, { ...rawIssue(), title: "Retitled raw issue" });
-    const { wal, moved } = (await retitled())[facts]!;
-    // An update moves one fact twice: its new version appears, its old one vanishes.
-    expect(moved.map(({ kind, subject_key }) => `${String(kind)}:${String(subject_key)}`)).toEqual(["issue:101", "issue:101"]);
-    expect(wal).toContainEqual(expect.stringMatching(/^Heap\/(HOT_)?UPDATE/));
+  // Mutants: an unchanged row reaching ON CONFLICT DO UPDATE, which locks it (a WAL record and a new
+  // xmax) even when nothing changes, and every review round deleted and re-inserted.
+  it("writes no WAL and locks no row for an unchanged publication, and writes exactly what changed", async () => {
+    const { store, repositoryId, fold: fixture } = await materializeRepositoryFixture(sql);
+    const tables = ["issues", "pull_requests", "pull_request_issues", "review_rounds", "repository_reconciliation_evidence_facts"];
+    const untouched = Object.fromEntries(tables.map((table) => [table, { wal: [], moved: [] }]));
+    let version: number | null = null;
+    const publish = async (fold: FoldResult, issue = rawIssue()) => {
+      const trace = await traceTableWrites(sql, tables);
+      const deltas = await store.withRepositoryReconciliation(repositoryId, async () => store.materialize({ repositoryId,
+        runId: await store.beginRun(repositoryId), fold, synchronization: { ...synchronization(), expectedVersion: version, issues: [issue] } }));
+      version = (version ?? 0) + 1;
+      return Object.assign(await trace(), { deltas });
+    };
+    const [title, updatedAt] = ["Retitled issue", "2026-09-01T12:06:00.000Z"];
+    const fold = (reviews: number[], retitled = false): FoldResult => ({ ...fixture,
+      issues: fixture.issues.map((issue, index) => retitled && index === 0 ? { ...issue, title, updatedAt } : issue),
+      pullRequests: fixture.pullRequests.map((pullRequest, index) => index === 0 ? pullRequest : { ...pullRequest,
+        reviewRounds: reviews.map((githubReviewId) => ({ githubReviewId, submittedAt: "2026-09-01T09:00:00.000Z" })) }) });
+    const unchanged = { deltas: { adds: 0, changes: 0, removals: 0 }, ...untouched };
+    await publish(fold([901, 902]));
+    expect(await publish(fold([901, 902]))).toEqual(unchanged);
+    const [{ id }] = await sql<{ id: string }[]>`select id from issues where github_issue_id = ${fixture.issues[0]!.githubIssueId}`;
+    const { issues, ...rest } = await publish(fold([901, 902], true));
+    // An update moves one row twice: its new version appears, its old one vanishes.
+    expect(issues!.moved.map((row) => `${String(row.id)}:${String(row.title)}`)).toEqual([`${id}:${title}`, `${id}:Revision fixture`]);
+    expect(rest).toEqual({ ...unchanged, issues: undefined });
+    const { review_rounds: reviews, repository_reconciliation_evidence_facts: facts } = await publish(
+      fold([901, 903], true), { ...rawIssue(), title: "Retitled raw issue" });
+    // The kept review round's tuple never moves, so its id and created_at stay.
+    expect(reviews!.moved.map(({ github_review_id }) => github_review_id)).toEqual([903, 902]);
+    expect(facts!.moved.map(({ kind, subject_key, payload }) => `${String(kind)}:${String(subject_key)}:${String((payload as GitHubIssue).title)}`))
+      .toEqual(["issue:101:Retitled raw issue", "issue:101:Unpriced raw issue"]);
+    expect(facts!.wal).toContainEqual(expect.stringMatching(/^Heap\/(HOT_)?UPDATE/));
   });
+
+  // Mutant: an issue the guarded upsert leaves unwritten skipping the opening-evidence check.
+  it.each([{ openingLabel: "L" }, { openingSourceEventId: "rewritten" }, { openingSourceAt: "2026-09-01T08:02:00.000Z" }])(
+    "refuses an issue whose opening evidence alone differs from its stored row: %o", async (opening) => {
+      const { store, repositoryId, fold } = await materializeRepositoryFixture(sql);
+      await expect(store.withRepositoryReconciliation(repositoryId, async () => store.materialize({ repositoryId, runId: await store.beginRun(repositoryId),
+        fold: { ...fold, issues: fold.issues.map((issue, index) => index === 2 ? { ...issue, ...opening } : issue) } })))
+        .rejects.toThrow("Issue opening evidence did not match immutable GitHub history.");
+    });
 
   // Mutant: the split silently dropping an oversized fact without flagging it, or the
   // store attempting the oversized write anyway.
