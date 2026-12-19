@@ -18,6 +18,7 @@ import { RECONCILIATION_EVIDENCE_FORMAT } from "@/lib/fold/reconciliation-eviden
 import { FOLD_REVISION } from "@/lib/fold/fold-revision";
 import { RECONCILIATION_LEASE_MAX_RENEWAL_MS, RECONCILIATION_RETRY_DELAYS_MS, runNextReconciliationJob } from "@/lib/fold/reconciliation-worker";
 import { startPostgresContainer } from "../support/postgres-container";
+import { explainNodes } from "../support/explain-plan";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
 
 let sql: Sql;
@@ -45,6 +46,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await sql`delete from repository_reconciliation_jobs`; await sql`delete from reconciliation_sweep_catchups`; await sql`delete from repository_reconciliation_sizes`;
+  await sql`delete from self_work_calibrations`; await sql`delete from pull_request_issues`; await sql`delete from pull_requests`;
   await sql`delete from unwritable_closures`; await sql`delete from issues`; await sql`delete from registered_repositories`; await sql`delete from users`;
 });
 afterAll(async () => {
@@ -279,6 +281,46 @@ describe("reconciliation sweep catch-ups", () => {
       expect(statements.filter((statement) => statement.includes("repository_reconciliation_evidence_facts"))).toEqual([]);
     } finally {
       await counted.end();
+    }
+  });
+
+  it("the re-queue read's generic plan reads no issue or calibration while no derived row is stale; with the revision bound it did", async () => {
+    const sponsorId = await insertSponsor();
+    for (let repository = 0; repository < 6; repository += 1) {
+      await sql`insert into reconciliation_sweep_catchups (repository_id, sponsor_id, state) values (${await insertRepository(sponsorId)}, ${sponsorId}, 'completed')`;
+    }
+    // A few thousand closed issues, each calibrated at the current revision: a long-folded sponsor's repositories.
+    await sql`with i as (insert into issues (github_issue_id, repository_id, issue_number, title, body, url, state, opening_label, opening_comparison_points, opening_reserve_points)
+        select ${externalId} + row_number() over (), c.repository_id, n, 'Done', '', 'https://example.test/issue', 'CLOSED', 'M', 5, 5
+        from reconciliation_sweep_catchups as c, generate_series(1, 600) as n returning id, repository_id, github_issue_id, issue_number),
+      p as (insert into pull_requests (github_pull_request_id, repository_id, issue_id, pull_request_number, url, title, body, state, merged_at)
+        select github_issue_id, repository_id, id, issue_number, 'https://example.test/pull', 'Work', '', 'MERGED', ${at} from i returning id, issue_id, repository_id),
+      l as (insert into pull_request_issues (pull_request_id, issue_id, repository_id) select id, issue_id, repository_id from p)
+      insert into self_work_calibrations (pull_request_id, issue_id, user_id, opening_comparison_points, actual_points, fold_revision)
+      select id, issue_id, ${sponsorId}, 5, 5, ${FOLD_REVISION} from p`;
+    externalId += 3_600;
+    await sql`analyze`;
+    const sent: { query: string; parameters: unknown[] }[] = [];
+    const probe = postgres(process.env.OVERFLOW_DATABASE_URL!, { max: 1, onnotice: () => {}, debug: (_, query, parameters) => { sent.push({ query, parameters }); } });
+    // Rows each issues or calibrations node read, kept or filtered, over every loop: the generic plan a named statement runs from its sixth execution.
+    const rowsRead = async (query: string, parameters: unknown[]) => {
+      await probe.unsafe(`prepare requeue as ${query}`);
+      const nodes = explainNodes(await probe.unsafe(`explain (analyze, format json) execute requeue(${parameters.map((value) => `'${String(value)}'`).join(", ")})`));
+      await probe.unsafe("deallocate requeue");
+      return nodes.filter((node) => node["Relation Name"] === "issues" || node["Relation Name"] === "self_work_calibrations")
+        .map((node) => [node["Relation Name"], (node["Actual Rows"]! + (node["Rows Removed by Filter"] ?? 0)) * node["Actual Loops"]!] as const);
+    };
+    try {
+      expect(await new PostgresSweepCatchupStore(probe).requeueRepositoryIds(sponsorId, { formatVersion: RECONCILIATION_EVIDENCE_FORMAT, foldRevision: FOLD_REVISION })).toEqual([]);
+      const { query, parameters } = sent.at(-1)!;
+      await probe.unsafe("set plan_cache_mode = force_generic_plan");
+      expect((await rowsRead(query, parameters)).filter(([, rows]) => rows > 0)).toEqual([]);
+      // Control: the same statement with the revision a bind parameter probes calibrations once per issue.
+      const bound = await rowsRead(query.replaceAll(`fold_revision < ${FOLD_REVISION}`, `fold_revision < $${parameters.length + 1}`), [...parameters, FOLD_REVISION]);
+      expect(bound.reduce((sum, [, rows]) => sum + rows, 0), JSON.stringify(bound)).toBeGreaterThanOrEqual(3_600);
+      for (const foldRevision of [-1, 0.5]) await expect(new PostgresSweepCatchupStore(probe).requeueRepositoryIds(sponsorId, { formatVersion: 1, foldRevision })).rejects.toThrow("fold revision");
+    } finally {
+      await probe.end();
     }
   });
 

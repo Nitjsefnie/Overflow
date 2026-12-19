@@ -16,17 +16,20 @@ export const FOLD_REVISION = 7;
  * so the two cannot drift. `repository` is an id or a column fragment.
  */
 export function derivedRowsBelowFoldRevision(sql: SqlClient | TransactionClient, repository: ParameterOrFragment<never>, revision: number) {
+  if (!Number.isSafeInteger(revision) || revision < 0) throw new Error(`Invalid fold revision: ${revision}.`);
+  // A literal: a generic plan cannot estimate a bound revision and probes every issue.
+  const below = sql.unsafe(String(revision));
   return sql`(exists (
     select 1 from settlements
     join issues on issues.id = settlements.issue_id
-    where issues.repository_id = ${repository} and settlements.fold_revision < ${revision}
+    where issues.repository_id = ${repository} and settlements.fold_revision < ${below}
   ) or exists (
     select 1 from self_work_calibrations
     join issues on issues.id = self_work_calibrations.issue_id
-    where issues.repository_id = ${repository} and self_work_calibrations.fold_revision < ${revision}
+    where issues.repository_id = ${repository} and self_work_calibrations.fold_revision < ${below}
   ) or exists (
     select 1 from unwritable_closures
     join issues on issues.id = unwritable_closures.issue_id
-    where issues.repository_id = ${repository} and unwritable_closures.fold_revision < ${revision}
+    where issues.repository_id = ${repository} and unwritable_closures.fold_revision < ${below}
   ))`;
 }
