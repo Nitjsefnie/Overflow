@@ -166,101 +166,21 @@ describe("accepting a request from the trusted origin", () => {
 });
 
 describe("rejecting a request from an untrusted origin", () => {
-  it("rejects a foreign origin", async () => {
-    const request = mutationRequest({ origin: "https://attacker.example" });
-
+  it.each<{ label: string; headers: Record<string, string>; env?: NodeJS.ProcessEnv }>([
+    { label: "a foreign origin", headers: { origin: "https://attacker.example" } },
+    { label: "a foreign origin that sends a valid JSON content type", headers: { origin: "https://attacker.example", "content-type": "application/json" } },
+    { label: "an origin differing only by scheme", headers: { origin: "http://overflow.example" } },
+    // The inverse of the case above: an https origin is not privileged, it is
+    // simply a different origin from the http one OVERFLOW_APP_URL names.
+    { label: "an https origin when OVERFLOW_APP_URL is http", headers: { origin: "https://localhost:3000" }, env: environment("http://localhost:3000") },
+    { label: "an origin differing only by port", headers: { origin: "https://overflow.example:8443" } },
+    { label: "an origin differing only by a subdomain prefix", headers: { origin: "https://evil.overflow.example" } },
+    { label: "an origin differing only by letter case", headers: { origin: "https://OVERFLOW.example" } },
+    { label: "the opaque origin", headers: { origin: "null" } },
+    { label: "a request carrying no origin header", headers: { "content-type": "application/json" } },
+  ])("rejects $label", async ({ headers, env = trustedEnv }) => {
     await expectErrorResponse(
-      rejectUntrustedRequest(request, trustedEnv),
-      403,
-      "FORBIDDEN",
-      "The request origin is not allowed.",
-    );
-  });
-
-  it("rejects a foreign origin that sends a valid JSON content type", async () => {
-    const request = mutationRequest({ origin: "https://attacker.example", "content-type": "application/json" });
-
-    await expectErrorResponse(
-      rejectUntrustedRequest(request, trustedEnv),
-      403,
-      "FORBIDDEN",
-      "The request origin is not allowed.",
-    );
-  });
-
-  it("rejects an origin differing only by scheme", async () => {
-    const request = mutationRequest({ origin: "http://overflow.example" });
-
-    await expectErrorResponse(
-      rejectUntrustedRequest(request, trustedEnv),
-      403,
-      "FORBIDDEN",
-      "The request origin is not allowed.",
-    );
-  });
-
-  // The inverse of the case above: an https origin is not privileged, it is
-  // simply a different origin from the http one OVERFLOW_APP_URL names.
-  it("rejects an https origin when OVERFLOW_APP_URL is http", async () => {
-    const request = mutationRequest({ origin: "https://localhost:3000" });
-
-    await expectErrorResponse(
-      rejectUntrustedRequest(request, environment("http://localhost:3000")),
-      403,
-      "FORBIDDEN",
-      "The request origin is not allowed.",
-    );
-  });
-
-  it("rejects an origin differing only by port", async () => {
-    const request = mutationRequest({ origin: "https://overflow.example:8443" });
-
-    await expectErrorResponse(
-      rejectUntrustedRequest(request, trustedEnv),
-      403,
-      "FORBIDDEN",
-      "The request origin is not allowed.",
-    );
-  });
-
-  it("rejects an origin differing only by a subdomain prefix", async () => {
-    const request = mutationRequest({ origin: "https://evil.overflow.example" });
-
-    await expectErrorResponse(
-      rejectUntrustedRequest(request, trustedEnv),
-      403,
-      "FORBIDDEN",
-      "The request origin is not allowed.",
-    );
-  });
-
-  it("rejects an origin differing only by letter case", async () => {
-    const request = mutationRequest({ origin: "https://OVERFLOW.example" });
-
-    await expectErrorResponse(
-      rejectUntrustedRequest(request, trustedEnv),
-      403,
-      "FORBIDDEN",
-      "The request origin is not allowed.",
-    );
-  });
-
-  it("rejects the opaque origin", async () => {
-    const request = mutationRequest({ origin: "null" });
-
-    await expectErrorResponse(
-      rejectUntrustedRequest(request, trustedEnv),
-      403,
-      "FORBIDDEN",
-      "The request origin is not allowed.",
-    );
-  });
-
-  it("rejects a request carrying no origin header", async () => {
-    const request = mutationRequest({ "content-type": "application/json" });
-
-    await expectErrorResponse(
-      rejectUntrustedRequest(request, trustedEnv),
+      rejectUntrustedRequest(mutationRequest(headers), env),
       403,
       "FORBIDDEN",
       "The request origin is not allowed.",
