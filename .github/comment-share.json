@@ -1236,8 +1236,8 @@
     3343
   ],
   "tests/db/board-generic-plan.test.ts": [
-    3813,
-    14609
+    3555,
+    13660
   ],
   "tests/db/board-read-indexes.test.ts": [
     3782,
@@ -1268,8 +1268,8 @@
     18362
   ],
   "tests/db/eligible-issues-query-scoping.test.ts": [
-    2966,
-    11544
+    2679,
+    10547
   ],
   "tests/db/eligible-issues-query-shape.test.ts": [
     4898,
