@@ -2134,12 +2134,23 @@ describe("initial PostgreSQL materialization", () => {
     }]);
   });
 
-  it("refuses a materialization carrying a different opening event for an already proven issue", async () => {
-    const sponsorLogin = `rewritten-owner-${nextExternalId()}`;
-    const renamedSponsorLogin = `rewritten-owner-renamed-${nextExternalId()}`;
-    const authorLogin = `rewritten-author-${nextExternalId()}`;
-    const renamedAuthorLogin = `rewritten-author-renamed-${nextExternalId()}`;
-    const contributorLogin = `rewritten-worker-${nextExternalId()}`;
+  // The refused payload also carries edits the store writes willingly — a
+  // renamed author, a renamed sponsor and a retitled issue — so a store that
+  // wrote the row and skipped the rollback would leave a visibly different row
+  // behind.
+  it.each([
+    { name: "carrying a different opening event", prefix: "rewritten",
+      opening: (githubIssueId: number) => ({ id: `opening-rewritten-${githubIssueId}`, createdAt: "2026-09-01T08:01:00.000Z" }) },
+    // The opening event keeps its node id and only its timestamp moves, so the
+    // event-id comparison alone cannot see this rewritten history.
+    { name: "redating the same opening event", prefix: "redated",
+      opening: (githubIssueId: number) => ({ id: `opening-${githubIssueId}`, createdAt: "2026-09-01T08:02:00.000Z" }) },
+  ])("refuses a materialization $name for an already proven issue", async ({ prefix, opening }) => {
+    const sponsorLogin = `${prefix}-owner-${nextExternalId()}`;
+    const renamedSponsorLogin = `${prefix}-owner-renamed-${nextExternalId()}`;
+    const authorLogin = `${prefix}-author-${nextExternalId()}`;
+    const renamedAuthorLogin = `${prefix}-author-renamed-${nextExternalId()}`;
+    const contributorLogin = `${prefix}-worker-${nextExternalId()}`;
     const sponsorId = await insertUserWithLogin(sql, sponsorLogin);
     const contributorId = await insertUserWithLogin(sql, contributorLogin);
     const repositoryId = await insertRepository(sql, sponsorId);
@@ -2178,102 +2189,22 @@ describe("initial PostgreSQL materialization", () => {
       from issues where github_issue_id = ${githubIssueId}
     `;
     const before = await storedIssue();
-
-    // The refused payload also carries edits the store writes willingly — a
-    // renamed author, a renamed sponsor and a retitled issue — so a store that
-    // wrote the row and skipped the rollback would leave a visibly different row
-    // behind.
     const rewrittenSnapshot = snapshotAs({ author: renamedAuthorLogin, sponsor: renamedSponsorLogin });
     rewrittenSnapshot.issues[0]!.title = "A retitled materialized issue";
-    rewrittenSnapshot.issues[0]!.history[0]!.id = `opening-rewritten-${githubIssueId}`;
+    const { id, createdAt } = Object.assign(rewrittenSnapshot.issues[0]!.history[0]!, opening(githubIssueId));
     const rewritten = foldRepository(rewrittenSnapshot);
     expect(rewritten.issues[0]).toMatchObject({
       title: "A retitled materialized issue",
       ownerGitHubLogin: renamedAuthorLogin,
       openingSourceActorLogin: renamedSponsorLogin,
-      openingSourceEventId: `opening-rewritten-${githubIssueId}`,
+      openingSourceEventId: id,
+      openingSourceAt: createdAt,
     });
 
     await expect(store.withRepositoryReconciliation(repositoryId, async () => store.materialize({
       repositoryId,
       runId: await store.beginRun(repositoryId),
       fold: rewritten,
-    }))).rejects.toThrow("Issue opening evidence did not match immutable GitHub history.");
-    await expect(storedIssue()).resolves.toEqual(before);
-    expect(before).toEqual([expect.objectContaining({
-      title: "A materialized issue",
-      owner_github_login: authorLogin,
-      opening_source_actor_login: sponsorLogin,
-      opening_source_event_id: `opening-${githubIssueId}`,
-    })]);
-  });
-
-  it("refuses a materialization redating the same opening event for an already proven issue", async () => {
-    const sponsorLogin = `redated-owner-${nextExternalId()}`;
-    const renamedSponsorLogin = `redated-owner-renamed-${nextExternalId()}`;
-    const authorLogin = `redated-author-${nextExternalId()}`;
-    const renamedAuthorLogin = `redated-author-renamed-${nextExternalId()}`;
-    const contributorLogin = `redated-worker-${nextExternalId()}`;
-    const sponsorId = await insertUserWithLogin(sql, sponsorLogin);
-    const contributorId = await insertUserWithLogin(sql, contributorLogin);
-    const repositoryId = await insertRepository(sql, sponsorId);
-    const [repository] = await sql<{ owner_name: string; github_repository_id: number | string }[]>`
-      select owner_name, github_repository_id from registered_repositories where id = ${repositoryId}
-    `;
-    const githubIssueId = nextExternalId();
-    const githubPullRequestId = nextExternalId();
-    const sponsorGitHubUserId = await githubUserIdOf(sql, sponsorId);
-    const contributorGitHubUserId = await githubUserIdOf(sql, contributorId);
-    const snapshotAs = (logins: { author: string; sponsor: string }) => materializationSnapshot({
-      repositoryId,
-      ownerName: repository.owner_name,
-      githubRepositoryId: Number(repository.github_repository_id),
-      sponsorId,
-      contributorId,
-      sponsorGitHubUserId,
-      contributorGitHubUserId,
-      sponsorLogin: logins.sponsor,
-      authorLogin: logins.author,
-      contributorLogin,
-      issueLabels: ["M"],
-      actualLabel: "delivered/6",
-      githubIssueId,
-      githubPullRequestId,
-    });
-    const store = new PostgresFoldStore(sql);
-    await store.withRepositoryReconciliation(repositoryId, async () => store.materialize({
-      repositoryId,
-      runId: await store.beginRun(repositoryId),
-      fold: foldRepository(snapshotAs({ author: authorLogin, sponsor: sponsorLogin })),
-    }));
-    const storedIssue = async () => sql`
-      select title, owner_github_login, opening_source_actor_login, opening_source_event_id,
-             opening_source_at, opening_label, opening_comparison_points, opening_reserve_points
-      from issues where github_issue_id = ${githubIssueId}
-    `;
-    const before = await storedIssue();
-
-    // The opening event keeps its node id and only its timestamp moves, so the
-    // event-id comparison alone cannot see this rewritten history. The refused
-    // payload also carries edits the store writes willingly — a renamed author, a
-    // renamed sponsor and a retitled issue — so a store that wrote the row and
-    // skipped the rollback would leave a visibly different row behind.
-    const redatedSnapshot = snapshotAs({ author: renamedAuthorLogin, sponsor: renamedSponsorLogin });
-    redatedSnapshot.issues[0]!.title = "A retitled materialized issue";
-    redatedSnapshot.issues[0]!.history[0]!.createdAt = "2026-09-01T08:02:00.000Z";
-    const redated = foldRepository(redatedSnapshot);
-    expect(redated.issues[0]).toMatchObject({
-      title: "A retitled materialized issue",
-      ownerGitHubLogin: renamedAuthorLogin,
-      openingSourceActorLogin: renamedSponsorLogin,
-      openingSourceEventId: `opening-${githubIssueId}`,
-      openingSourceAt: "2026-09-01T08:02:00.000Z",
-    });
-
-    await expect(store.withRepositoryReconciliation(repositoryId, async () => store.materialize({
-      repositoryId,
-      runId: await store.beginRun(repositoryId),
-      fold: redated,
     }))).rejects.toThrow("Issue opening evidence did not match immutable GitHub history.");
     await expect(storedIssue()).resolves.toEqual(before);
     expect(before).toEqual([expect.objectContaining({
