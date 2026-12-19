@@ -8,7 +8,7 @@ import { closeSql, getSql } from "@/lib/db/client";
 import { readReconciliationEvidence } from "@/lib/fold/evidence-facts";
 import { RECONCILIATION_EVIDENCE_FORMAT } from "@/lib/fold/reconciliation-evidence";
 import { PostgresFoldStore } from "@/lib/fold/postgres-store";
-import type { FoldResult } from "@/lib/fold/repository-fold";
+import type { FoldIssue, FoldResult } from "@/lib/fold/repository-fold";
 import type { GitHubIssue } from "@/lib/github/types";
 import type { GitHubWebhookDelivery } from "@/lib/github/webhook-schema";
 import { materializeRepositoryFixture } from "../support/materialized-repository";
@@ -165,22 +165,30 @@ describe("durable reconciliation evidence", () => {
       return Object.assign(await trace(), { deltas });
     };
     const [title, updatedAt] = ["Retitled issue", "2026-09-01T12:06:00.000Z"];
-    const fold = (reviews: number[], retitled = false): FoldResult => ({ ...fixture,
-      issues: fixture.issues.map((issue, index) => retitled && index === 0 ? { ...issue, title, updatedAt } : issue),
-      pullRequests: fixture.pullRequests.map((pullRequest, index) => index === 0 ? pullRequest : { ...pullRequest,
-        reviewRounds: reviews.map((githubReviewId) => ({ githubReviewId, submittedAt: "2026-09-01T09:00:00.000Z" })) }) });
+    const round = (githubReviewId: number, submittedAt = "2026-09-01T09:00:00.000Z") => ({ githubReviewId, submittedAt });
+    const fold = (reviewRounds: FoldResult["pullRequests"][number]["reviewRounds"], ...changes: Partial<FoldIssue>[]): FoldResult => ({
+      ...fixture, issues: fixture.issues.map((issue, index) => ({ ...issue, ...changes[index] })),
+      pullRequests: fixture.pullRequests.map((pullRequest, index) => index === 0 ? pullRequest : { ...pullRequest, reviewRounds }) });
     const unchanged = { deltas: { adds: 0, changes: 0, removals: 0 }, ...untouched };
-    await publish(fold([901, 902]));
-    expect(await publish(fold([901, 902]))).toEqual(unchanged);
-    const [{ id }] = await sql<{ id: string }[]>`select id from issues where github_issue_id = ${fixture.issues[0]!.githubIssueId}`;
-    const { issues, ...rest } = await publish(fold([901, 902], true));
-    // An update moves one row twice: its new version appears, its old one vanishes.
-    expect(issues!.moved.map((row) => `${String(row.id)}:${String(row.title)}`)).toEqual([`${id}:${title}`, `${id}:Revision fixture`]);
-    expect(rest).toEqual({ ...unchanged, issues: undefined });
-    const { review_rounds: reviews, repository_reconciliation_evidence_facts: facts } = await publish(
-      fold([901, 903], true), { ...rawIssue(), title: "Retitled raw issue" });
-    // The kept review round's tuple never moves, so its id and created_at stay.
-    expect(reviews!.moved.map(({ github_review_id }) => github_review_id)).toEqual([903, 902]);
+    const rounds = [round(901), round(902), round(904)];
+    await publish(fold(rounds, {}, {}, { doneWhen: { text: "Ship it", commentId: "done" } }));
+    // Unchanged by assignment, not by raw value: issue 1 an older raw view, issue 2 held from cache.
+    expect(await publish(fold(rounds, {}, { title: "Stale", updatedAt: "2026-01-01T00:00:00.000Z" }))).toEqual(unchanged);
+    const ids = (await sql<{ id: string }[]>`select id from issues where repository_id = ${repositoryId} order by issue_number`).map(({ id }) => id);
+    const changes: Array<[Partial<FoldIssue>, Record<string, unknown>]> = [[{ title, updatedAt }, { title }],
+      [{ settledPoints: 7 }, { settled_points: 7 }], [{ doneWhen: null }, { done_when: null }]];
+    for (const [index, [, stored]] of changes.entries()) {
+      const { issues, ...rest } = await publish(fold(rounds, ...changes.slice(0, index + 1).map(([change]) => change)));
+      // An update moves one row twice: its new version appears, its old one vanishes.
+      expect(issues!.moved.map(({ id }) => id)).toEqual([ids[index], ids[index]]);
+      expect(issues!.moved[0]).toMatchObject(stored);
+      expect(rest).toEqual({ ...unchanged, issues: undefined });
+    }
+    const { review_rounds: reviews, repository_reconciliation_evidence_facts: facts } = await publish(fold([round(901), round(903),
+      round(904, "2026-09-01T09:30:00.000Z")], ...changes.map(([change]) => change)), { ...rawIssue(), title: "Retitled raw issue" });
+    // The kept review round's tuple never moves, so its id and created_at stay; a resubmitted one is replaced.
+    expect(reviews!.moved.map(({ github_review_id, submitted_at }) => `${String(github_review_id)}@${String(submitted_at)}`).sort())
+      .toEqual(["902@2026-09-01T09:00:00+00:00", "903@2026-09-01T09:00:00+00:00", "904@2026-09-01T09:00:00+00:00", "904@2026-09-01T09:30:00+00:00"]);
     expect(facts!.moved.map(({ kind, subject_key, payload }) => `${String(kind)}:${String(subject_key)}:${String((payload as GitHubIssue).title)}`))
       .toEqual(["issue:101:Retitled raw issue", "issue:101:Unpriced raw issue"]);
     expect(facts!.wal).toContainEqual(expect.stringMatching(/^Heap\/(HOT_)?UPDATE/));
