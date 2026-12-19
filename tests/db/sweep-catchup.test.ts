@@ -317,7 +317,7 @@ describe("reconciliation sweep catch-ups", () => {
       expect((await rowsRead(query, parameters)).filter(([, rows]) => rows > 0)).toEqual([]);
       // Control: the same statement with the revision a bind parameter probes calibrations once per issue.
       const bound = await rowsRead(query.replaceAll(`fold_revision < ${FOLD_REVISION}`, `fold_revision < $${parameters.length + 1}`), [...parameters, FOLD_REVISION]);
-      expect(bound.reduce((sum, [, rows]) => sum + rows, 0), JSON.stringify(bound)).toBeGreaterThanOrEqual(3_600);
+      for (const relation of ["issues", "self_work_calibrations"]) expect(bound.filter(([name]) => name === relation).reduce((sum, [, rows]) => sum + rows, 0), `${relation}: ${JSON.stringify(bound)}`).toBeGreaterThanOrEqual(3_600);
       for (const foldRevision of [-1, 0.5]) await expect(new PostgresSweepCatchupStore(probe).requeueRepositoryIds(sponsorId, { formatVersion: 1, foldRevision })).rejects.toThrow("fold revision");
     } finally {
       await probe.end();
