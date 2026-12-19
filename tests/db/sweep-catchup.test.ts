@@ -232,8 +232,8 @@ describe("reconciliation sweep catch-ups", () => {
     ["oversized-fact omissions alone", (id) => storeEvidence(id, RECONCILIATION_EVIDENCE_FORMAT, 2), false],
     ["a window rollover alone", async (_, h) => { h.now.value = new Date(at.getTime() + 6 * 60 * 60_000 + 1); }, false],
   ];
-  it.each(["completed", "failed"].flatMap((terminal) => requeueCases.map((row) => [terminal, ...row] as const)))(
-    "re-queues a %s catch-up on %s only when the evidence is unsafe", async (terminal, _, change, requeued) => {
+  it.each(["completed", "failed"].flatMap((terminal) => requeueCases.map(([name, change, requeued]) => [terminal, name, requeued, change] as const)))(
+    "a %s catch-up after %s is re-queued: %s", async (terminal, _, requeued, change) => {
     const sponsorId = await insertSponsor();
     const repositoryId = await insertRepository(sponsorId);
     await storeSize(repositoryId, 30);
