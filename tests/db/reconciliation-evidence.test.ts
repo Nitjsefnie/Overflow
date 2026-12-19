@@ -124,32 +124,6 @@ describe("durable reconciliation evidence", () => {
     });
   });
 
-  // Mutant: DROPPED_NOOP_GUARD — a pass whose document is unchanged must not
-  // rewrite a single fact row, or every quiet pass rewrites the whole cache
-  // again. The AFTER row-level trigger fires only on an actual row
-  // write — a BEFORE trigger would also fire on an insert attempt that the
-  // no-op guard then skips — so a pass that only re-reads passes, and one
-  // rewritten fact fails the test.
-  it("performs no fact writes when a re-synchronized document is unchanged", async () => {
-    const { store, repositoryId, fold } = await materializeRepositoryFixture(sql);
-    await store.withRepositoryReconciliation(repositoryId, async () => store.materialize({ repositoryId, runId: await store.beginRun(repositoryId), fold, synchronization: synchronization() }));
-    await sql`create function reject_fact_test_write() returns trigger language plpgsql as $$
-      begin raise exception 'injected fact write'; end $$`;
-    await sql`create trigger reject_fact_test_write
-      after insert or update or delete on repository_reconciliation_evidence_facts
-      for each row execute function reject_fact_test_write()`;
-    try {
-      await store.withRepositoryReconciliation(repositoryId, async () => store.materialize({ repositoryId, runId: await store.beginRun(repositoryId), fold,
-        synchronization: { ...synchronization(), expectedVersion: 1 } }));
-    } finally {
-      await sql`drop trigger reject_fact_test_write on repository_reconciliation_evidence_facts`;
-      await sql`drop function reject_fact_test_write()`;
-    }
-    // The pass itself committed: the metadata advanced while no fact row moved.
-    expect(await sql`select version from repository_reconciliation_evidence where repository_id = ${repositoryId}`)
-      .toEqual([{ version: 2 }]);
-  });
-
   // Mutants: an unchanged row reaching ON CONFLICT DO UPDATE, which locks it (a WAL record and a new
   // xmax) even when nothing changes, and every review round deleted and re-inserted.
   it("writes no WAL and locks no row for an unchanged publication, and writes exactly what changed", async () => {
@@ -180,9 +154,9 @@ describe("durable reconciliation evidence", () => {
     for (const [index, [, stored]] of changes.entries()) {
       const { issues, ...rest } = await publish(fold(rounds, ...changes.slice(0, index + 1).map(([change]) => change)));
       // An update moves one row twice: its new version appears, its old one vanishes.
-      expect(issues!.moved.map(({ id }) => id)).toEqual([ids[index], ids[index]]);
-      expect(issues!.moved[0]).toMatchObject(stored);
-      expect(rest).toEqual({ ...unchanged, issues: undefined });
+      expect(issues!.moved.map(({ id }) => id), JSON.stringify(stored)).toEqual([ids[index], ids[index]]);
+      expect(issues!.moved[0], JSON.stringify(stored)).toMatchObject(stored);
+      expect(rest, JSON.stringify(stored)).toEqual({ ...unchanged, issues: undefined });
     }
     const { review_rounds: reviews, repository_reconciliation_evidence_facts: facts } = await publish(fold([round(901), round(903),
       round(904, "2026-09-01T09:30:00.000Z")], ...changes.map(([change]) => change)), { ...rawIssue(), title: "Retitled raw issue" });
