@@ -3635,7 +3635,8 @@
         0.12
       ],
       "tests/ci/secret-scan-workflow.test.ts": [
-        0.85
+        0.85,
+        2.04
       ],
       "tests/ci/verify-fetch-provenance.test.ts": [
         0.0
@@ -3723,7 +3724,8 @@
         0.24
       ],
       "tests/components/moderation-budget.test.tsx": [
-        0.29
+        0.29,
+        1.42
       ],
       "tests/components/moderation-controls.test.tsx": [
         0.29
@@ -3981,13 +3983,17 @@
         1.01
       ],
       "tests/db/forge-identities.test.ts": [
-        0.21
+        0.21,
+        1.51
       ],
       "tests/db/gitlab-webhook-retry.test.ts": [
         0.11
       ],
       "tests/db/gitlab-webhook.test.ts": [
         0.05
+      ],
+      "tests/db/hook-steps.test.ts": [
+        0.01
       ],
       "tests/db/identity-claim-publication.test.ts": [
         0.76
@@ -4055,7 +4061,8 @@
         0.14
       ],
       "tests/db/reconciliation-cost.test.ts": [
-        1.28
+        1.28,
+        3.74
       ],
       "tests/db/reconciliation-evidence.test.ts": [
         1.05
@@ -4147,7 +4154,8 @@
       "tests/db/sweep-round-store.test.ts": [
         2.0,
         3.61,
-        7.38
+        7.38,
+        11.81
       ],
       "tests/db/sweep-walk-schema.test.ts": [
         0.21
@@ -4169,7 +4177,8 @@
         0.92
       ],
       "tests/db/webhook-body-digest.test.ts": [
-        0.41
+        0.41,
+        1.98
       ],
       "tests/db/webhook-credential-failure-log.test.ts": [
         0.04
