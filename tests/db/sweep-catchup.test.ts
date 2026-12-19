@@ -46,7 +46,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await sql`delete from repository_reconciliation_jobs`; await sql`delete from reconciliation_sweep_catchups`; await sql`delete from repository_reconciliation_sizes`;
-  await sql`delete from self_work_calibrations`; await sql`delete from pull_request_issues`; await sql`delete from pull_requests`;
+  await sql`delete from settlements`; await sql`delete from self_work_calibrations`; await sql`delete from pull_request_issues`; await sql`delete from pull_requests`;
   await sql`delete from unwritable_closures`; await sql`delete from issues`; await sql`delete from registered_repositories`; await sql`delete from users`;
 });
 afterAll(async () => {
@@ -289,13 +289,16 @@ describe("reconciliation sweep catch-ups", () => {
     for (let repository = 0; repository < 6; repository += 1) {
       await sql`insert into reconciliation_sweep_catchups (repository_id, sponsor_id, state) values (${await insertRepository(sponsorId)}, ${sponsorId}, 'completed')`;
     }
-    // A few thousand closed issues, each calibrated at the current revision: a long-folded sponsor's repositories.
+    // A few thousand closed issues, each settled, calibrated and closed unwritably at the current revision: every leg of the predicate has rows to probe.
     await sql`with i as (insert into issues (github_issue_id, repository_id, issue_number, title, body, url, state, opening_label, opening_comparison_points, opening_reserve_points)
         select ${externalId} + row_number() over (), c.repository_id, n, 'Done', '', 'https://example.test/issue', 'CLOSED', 'M', 5, 5
         from reconciliation_sweep_catchups as c, generate_series(1, 600) as n returning id, repository_id, github_issue_id, issue_number),
       p as (insert into pull_requests (github_pull_request_id, repository_id, issue_id, pull_request_number, url, title, body, state, merged_at)
         select github_issue_id, repository_id, id, issue_number, 'https://example.test/pull', 'Work', '', 'MERGED', ${at} from i returning id, issue_id, repository_id),
-      l as (insert into pull_request_issues (pull_request_id, issue_id, repository_id) select id, issue_id, repository_id from p)
+      l as (insert into pull_request_issues (pull_request_id, issue_id, repository_id) select id, issue_id, repository_id from p),
+      s as (insert into settlements (pull_request_id, issue_id, creditor_id, debtor_id, opening_comparison_points, settled_points, review_rounds, credits, proof_sha256, status, fold_revision)
+        select id, issue_id, ${await insertSponsor()}, ${sponsorId}, 5, 5, 0, 5, md5(id::text) || md5(issue_id::text), 'SETTLED', ${FOLD_REVISION} from p),
+      u as (insert into unwritable_closures (issue_id, kind, reason, fold_revision) select issue_id, 'CROSS_REPOSITORY_CLOSING_PULL_REQUEST', 'Current', ${FOLD_REVISION} from p)
       insert into self_work_calibrations (pull_request_id, issue_id, user_id, opening_comparison_points, actual_points, fold_revision)
       select id, issue_id, ${sponsorId}, 5, 5, ${FOLD_REVISION} from p`;
     externalId += 3_600;
