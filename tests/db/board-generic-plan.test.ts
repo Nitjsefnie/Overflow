@@ -3,6 +3,7 @@ import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { startPostgresContainer } from "../support/postgres-container";
+import { explainNodes, planJson } from "../support/explain-plan";
 import { closeSql, getSql } from "@/lib/db/client";
 import { listEligibleIssues } from "@/lib/dashboard/eligible-issues";
 import type { DashboardSql } from "@/lib/dashboard/queries";
@@ -104,14 +105,9 @@ describe("the board statement's served plan mode", () => {
     expect(Number(counters[0]?.custom_plans), JSON.stringify(counters)).toBe(5);
     expect(Number(counters[0]?.generic_plans), JSON.stringify(counters)).toBeGreaterThanOrEqual(1);
 
-    const explainRows = (await realSql.unsafe(
+    const nodes = explainNodes(await realSql.unsafe(
       "explain (analyze, format json) execute board_generic_plan_probe(" + args + ")",
-    )) as Record<string, unknown>[];
-    const explain = (Object.values(explainRows[0]!)[0] ?? []) as { Plan?: ExplainPlanNode }[];
-    const root = explain[0]!.Plan;
-    expect(root).toBeDefined();
-    const nodes: ExplainPlanNode[] = [];
-    walkPlan(root!, (node) => nodes.push(node));
+    ));
 
     // The generic plan prices the outer select's issues leg at a fraction of
     // its truth and revisits it once per nested-loop iteration: an issues scan
@@ -162,41 +158,11 @@ async function captureServedBoardQuery(): Promise<{ text: string; values: unknow
   return { text, values };
 }
 
-type ExplainPlanNode = {
-  "Node Type": string;
-  "Actual Loops"?: number;
-  "Actual Rows"?: number;
-  "Plan Rows"?: number;
-  "Relation Name"?: string;
-  Plans?: ExplainPlanNode[];
-};
-
-function walkPlan(node: ExplainPlanNode, visit: (node: ExplainPlanNode) => void): void {
-  visit(node);
-  for (const child of node.Plans ?? []) {
-    walkPlan(child, visit);
-  }
-}
-
-function planJson(nodes: ExplainPlanNode[]): string {
-  const summary = nodes.map((node) => ({
-    type: node["Node Type"],
-    relation: node["Relation Name"],
-    planRows: node["Plan Rows"],
-    actualRows: node["Actual Rows"],
-    loops: node["Actual Loops"],
-  }));
-  return `plan: ${JSON.stringify(summary)}`;
-}
-
 const seeded = {
   viewerId: "",
 };
 
-/**
- * One module-level client binding: the beforeAll assigns it after
- * OVERFLOW_DATABASE_URL points at the container, and closeSql in afterAll releases it.
- */
+/** Assigned in beforeAll once OVERFLOW_DATABASE_URL names the container; closeSql releases it. */
 let realSql: Sql;
 
 /**
@@ -225,9 +191,7 @@ async function seedPlanWorld(): Promise<void> {
   await insertUnclaimedIssues(cascadeOne, unclaimedPerSponsor);
   await insertUnclaimedIssues(deltaOne, unclaimedPerSponsor);
   await insertUnclaimedIssues(umbraOne, 3);
-  // A settled backlog beside every open board, as production repositories and
-  // the benchmark world's repositories alike carry (the benchmark world is 80%
-  // unclaimed-open, 20% settled history).
+  // A settled backlog beside every open board, as production repositories carry.
   for (const repository of [auroraOne, borealisOne, cascadeOne, deltaOne, umbraOne]) {
     await insertClosedIssues(repository, 1_000);
   }
@@ -260,9 +224,7 @@ async function seedPlanWorld(): Promise<void> {
   await insertUnclaimedIssues(viewerOwn, 1);
 
   // Umbra spent twenty credits and repaid nothing, so its balance of -20 sits
-  // below the floor credit limit of 10: the repayment leg has a sponsor to
-  // serve. The settled fodder lives in an inactive archive repository so none
-  // of it reaches the board.
+  // below the floor credit limit of 10: the repayment leg has a sponsor to serve.
   await seedSettledSpend(umbraId, auroraId, 2, "umbra-archive");
   seeded.viewerId = viewerId;
 }
@@ -291,10 +253,9 @@ async function insertRepository(ownerName: string, sponsorId: string, active = t
 }
 
 /**
- * `count` unclaimed OPEN issues in one bulk statement: labels and points
- * cycle S/M and 2/5/8, creation times step one second apart, issue numbers
- * are contiguous from 1, and every GitHub id comes from the file's reserved
- * block so the world is deterministic.
+ * `count` unclaimed OPEN issues in one bulk statement: labels and points cycle
+ * S/M/L and 2/5/8, creation times step one second apart, and every GitHub id
+ * comes from the file's reserved block so the world is deterministic.
  */
 async function insertUnclaimedIssues(repositoryId: string, count: number): Promise<void> {
   const githubBase = reserveExternalIds(count);
