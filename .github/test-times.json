@@ -4139,7 +4139,8 @@
         0.96
       ],
       "tests/db/sweep-catchup.test.ts": [
-        0.9
+        0.9,
+        4.49
       ],
       "tests/db/sweep-pass-store.test.ts": [
         1.93,
