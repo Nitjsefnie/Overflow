@@ -33,7 +33,11 @@ export type ClaimPathVerdict = ClaimPathAssessment | "NOT_CHECKED";
 // Shell expansions after assignees deliberately yield NO_EVIDENCE_FOUND, even when empty.
 const assigneesCollection = /(?<![\w.~%+:=$-])issues\/[^/\r\n]+\/assignees(?=$|[\s"'`;&|)<>?#\\])/;
 const additiveCall = /\baddAssigneesToAssignable\b|\bissues\s*\.\s*addAssignees\b/;
-const deletion = /(?<![\w-])(?:-[A-Za-z]*X\s*|--method(?:\s+|=)|--request(?:\s+|=))["']?DELETE\b|\bremoveAssignees(?:FromAssignable)?\b/i;
+// Only lowercase `-o` consumes the following `X` as its argument; uppercase `-O`
+// takes no argument, so `-OX DELETE` still asks curl to use the DELETE method.
+const curlOutputNamedX = /(?<![\w-])-[A-Za-z]*o[A-Za-z]*X\s*["']?[Dd][Ee][Ll][Ee][Tt][Ee]\b/g;
+const deletion = /(?<![\w-])(?:-[A-Za-z]*X\s*|--method(?:\s+|=)|--request(?:\s+|=))["']?DELETE\b|\bremoveAssignees(?:FromAssignable)?\b|\bmethod\s*:\s*["']?DELETE\b/i;
+const deletesAssignees = (segment: string) => deletion.test(segment.replace(curlOutputNamedX, " "));
 // Only the exact shared action name and a SHA in the registration's release
 // set qualify. Tag and branch refs never enter that set.
 const claimActionPrefix = "Nitjsefnie-Actions/claim@";
@@ -86,7 +90,7 @@ export function assessClaimPath(
     // Deletion tokens exclude even comments or repository names within a segment;
     // additive calls stay independent.
     const referencesAssignment = additiveCall.test(content) || content.replace(/\\\r?\n/g, "").split(/\r?\n/).some(
-      (line) => line.split(/&&|\|\||[;|&]/).some((segment) => assigneesCollection.test(segment) && !deletion.test(segment)),
+      (line) => line.split(/&&|\|\||[;|&]/).some((segment) => assigneesCollection.test(segment) && !deletesAssignees(segment)),
     );
     if (reactsToComments && (usesReleasedClaimAction || referencesAssignment)) {
       return "EVIDENCE_FOUND";
