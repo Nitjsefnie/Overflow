@@ -4140,7 +4140,8 @@
       ],
       "tests/db/sweep-catchup.test.ts": [
         0.9,
-        4.49
+        4.49,
+        6.39
       ],
       "tests/db/sweep-pass-store.test.ts": [
         1.93,
@@ -4256,7 +4257,8 @@
       "tests/deploy/edge-instrumentation-bundle.test.ts": [
         68.31,
         89.04,
-        48.26
+        48.26,
+        117.17
       ],
       "tests/deploy/eslint-config.test.ts": [
         0.55
