@@ -1,3 +1,6 @@
+import type { ParameterOrFragment } from "postgres";
+import type { SqlClient, TransactionClient } from "@/lib/db/types";
+
 /**
  * Identifies the fold logic that produced a derived row.
  * Bump when a change alters what the fold would write for input that did not
@@ -6,3 +9,24 @@
  * a hash churns on every unrelated edit.
  */
 export const FOLD_REVISION = 7;
+
+/**
+ * True when the repository holds a derived row stamped below the revision: one
+ * predicate for the per-repository check and the catch-up tick's batched read,
+ * so the two cannot drift. `repository` is an id or a column fragment.
+ */
+export function derivedRowsBelowFoldRevision(sql: SqlClient | TransactionClient, repository: ParameterOrFragment<never>, revision: number) {
+  return sql`(exists (
+    select 1 from settlements
+    join issues on issues.id = settlements.issue_id
+    where issues.repository_id = ${repository} and settlements.fold_revision < ${revision}
+  ) or exists (
+    select 1 from self_work_calibrations
+    join issues on issues.id = self_work_calibrations.issue_id
+    where issues.repository_id = ${repository} and self_work_calibrations.fold_revision < ${revision}
+  ) or exists (
+    select 1 from unwritable_closures
+    join issues on issues.id = unwritable_closures.issue_id
+    where issues.repository_id = ${repository} and unwritable_closures.fold_revision < ${revision}
+  ))`;
+}

@@ -1,6 +1,6 @@
 import { getSql } from "@/lib/db/client";
 import type { SqlClient, TransactionClient } from "@/lib/db/types";
-import { derivedRowsBelowFoldRevision } from "@/lib/fold/fold-materialization-store";
+import { derivedRowsBelowFoldRevision } from "@/lib/fold/fold-revision";
 
 export type CatchupAdvance = {
   /** The repository whose catch-up was claimed, or null. */
