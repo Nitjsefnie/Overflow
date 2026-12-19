@@ -158,8 +158,10 @@ describe("durable reconciliation evidence", () => {
       expect(issues!.moved[0], JSON.stringify(stored)).toMatchObject(stored);
       expect(rest, JSON.stringify(stored)).toEqual({ ...unchanged, issues: undefined });
     }
-    const { review_rounds: reviews, repository_reconciliation_evidence_facts: facts } = await publish(fold([round(901), round(903),
-      round(904, "2026-09-01T09:30:00.000Z")], ...changes.map(([change]) => change)), { ...rawIssue(), title: "Retitled raw issue" });
+    const last = fold([round(901), round(903), round(904, "2026-09-01T09:30:00.000Z")], ...changes.map(([change]) => change));
+    last.pullRequests[1] = { ...last.pullRequests[1]!, finalCommitAt: "2026-09-01T10:30:00.000Z" };
+    const { pull_requests: pulls, review_rounds: reviews, repository_reconciliation_evidence_facts: facts } = await publish(last, { ...rawIssue(), title: "Retitled raw issue" });
+    expect(pulls!.moved.map(({ final_commit_at }) => final_commit_at)).toEqual(["2026-09-01T10:30:00+00:00", "2026-09-01T10:00:00+00:00"]);
     // The kept review round's tuple never moves, so its id and created_at stay; a resubmitted one is replaced.
     expect(reviews!.moved.map(({ github_review_id, submitted_at }) => `${String(github_review_id)}@${String(submitted_at)}`).sort())
       .toEqual(["902@2026-09-01T09:00:00+00:00", "903@2026-09-01T09:00:00+00:00", "904@2026-09-01T09:00:00+00:00", "904@2026-09-01T09:30:00+00:00"]);
@@ -168,13 +170,15 @@ describe("durable reconciliation evidence", () => {
     expect(facts!.wal).toContainEqual(expect.stringMatching(/^Heap\/(HOT_)?UPDATE/));
   });
 
-  // Mutant: an issue the guarded upsert leaves unwritten skipping the opening-evidence check.
+  // Mutant: an unwritten issue skipping the opening-evidence check. Control: the shipped upsert locked rows first.
   it.each([{ openingLabel: "L" }, { openingSourceEventId: "rewritten" }, { openingSourceAt: "2026-09-01T08:02:00.000Z" }])(
     "refuses an issue whose opening evidence alone differs from its stored row: %o", async (opening) => {
       const { store, repositoryId, fold } = await materializeRepositoryFixture(sql);
+      const trace = await traceTableWrites(sql, ["issues"]);
       await expect(store.withRepositoryReconciliation(repositoryId, async () => store.materialize({ repositoryId, runId: await store.beginRun(repositoryId),
         fold: { ...fold, issues: fold.issues.map((issue, index) => index === 2 ? { ...issue, ...opening } : issue) } })))
         .rejects.toThrow("Issue opening evidence did not match immutable GitHub history.");
+      expect(await trace()).toEqual({ issues: { wal: [], moved: [] } });
     });
 
   // Mutant: the split silently dropping an oversized fact without flagging it, or the
