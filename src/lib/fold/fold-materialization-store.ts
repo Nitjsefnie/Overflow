@@ -1,8 +1,9 @@
-import type { JSONValue, ParameterOrFragment } from "postgres";
+import type { JSONValue } from "postgres";
 import type { IssueState, PullRequestState, SqlClient, TransactionClient } from "@/lib/db/types";
 import { recordNewPolicyViolations } from "@/lib/fold/policy-violation-record";
 import type { ReconciliationCostCharge } from "@/lib/fold/reconciliation-fairness";
 import { DEFAULT_RECONCILIATION_FACT_BYTE_LIMIT, synchronizeReconciliationEvidence } from "@/lib/fold/evidence-facts";
+import { derivedRowsBelowFoldRevision } from "@/lib/fold/fold-revision";
 import type { ReconciliationSynchronization } from "@/lib/fold/reconciliation-evidence";
 import { reResolveIdentityClaims } from "@/lib/fold/identity-claims";
 import { nullableTimestampToIso, timestampToIso, toSafeInteger, recordChange, requiredId } from "@/lib/fold/postgres-row-mapping";
@@ -78,27 +79,6 @@ export type RepositoryRederivationRequest = {
   ownerName: string;
   rederivationRequestedAt: Date | null;
 };
-
-/**
- * True when the repository holds a derived row stamped below the revision: one
- * predicate for the per-repository check and the catch-up tick's batched read,
- * so the two cannot drift. `repository` is an id or a column fragment.
- */
-export function derivedRowsBelowFoldRevision(sql: SqlClient | TransactionClient, repository: ParameterOrFragment<never>, revision: number) {
-  return sql`(exists (
-    select 1 from settlements
-    join issues on issues.id = settlements.issue_id
-    where issues.repository_id = ${repository} and settlements.fold_revision < ${revision}
-  ) or exists (
-    select 1 from self_work_calibrations
-    join issues on issues.id = self_work_calibrations.issue_id
-    where issues.repository_id = ${repository} and self_work_calibrations.fold_revision < ${revision}
-  ) or exists (
-    select 1 from unwritable_closures
-    join issues on issues.id = unwritable_closures.issue_id
-    where issues.repository_id = ${repository} and unwritable_closures.fold_revision < ${revision}
-  ))`;
-}
 
 export class PostgresFoldMaterializationStore {
   public constructor(
