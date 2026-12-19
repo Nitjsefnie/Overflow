@@ -3,6 +3,7 @@ import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { startPostgresContainer } from "../support/postgres-container";
+import { explainNodes, planJson } from "../support/explain-plan";
 import { closeSql, getSql } from "@/lib/db/client";
 import { listEligibleIssues } from "@/lib/dashboard/eligible-issues";
 import type { DashboardSql } from "@/lib/dashboard/queries";
@@ -76,17 +77,10 @@ describe("eligible issues credit-limit replay scoping against PostgreSQL", () =>
 
   it("prices the credit-limit replay only for candidate sponsors", async () => {
     const { text, values } = await captureBoardQuery();
-    const explainRows = (await realSql.unsafe(
+    const nodes = explainNodes(await realSql.unsafe(
       `explain (analyze, buffers, format json) ${text}`,
       values as (string | null)[],
-    )) as Record<string, unknown>[];
-    const explain = (Object.values(explainRows[0]!)[0] ?? []) as { Plan?: ExplainPlanNode }[];
-    expect(explain).toHaveLength(1);
-    const root = explain[0]!.Plan;
-    expect(root).toBeDefined();
-
-    const nodes: ExplainPlanNode[] = [];
-    walkPlan(root!, (node) => nodes.push(node));
+    ));
 
     // The window aggregate is the one node every credit event streams
     // through: under the unscoped replay it receives the whole world's legs
@@ -148,33 +142,6 @@ async function captureBoardQuery(): Promise<{ text: string; values: unknown[] }>
   return { text, values };
 }
 
-type ExplainPlanNode = {
-  "Node Type": string;
-  "Actual Loops"?: number;
-  "Actual Rows"?: number;
-  "CTE Name"?: string;
-  "Relation Name"?: string;
-  Plans?: ExplainPlanNode[];
-};
-
-function walkPlan(node: ExplainPlanNode, visit: (node: ExplainPlanNode) => void): void {
-  visit(node);
-  for (const child of node.Plans ?? []) {
-    walkPlan(child, visit);
-  }
-}
-
-function planJson(nodes: ExplainPlanNode[]): string {
-  const summary = nodes.map((node) => ({
-    type: node["Node Type"],
-    cte: node["CTE Name"],
-    relation: node["Relation Name"],
-    rows: node["Actual Rows"],
-    loops: node["Actual Loops"],
-  }));
-  return `plan: ${JSON.stringify(summary)}`;
-}
-
 const seeded = {
   viewerId: "",
 };
@@ -188,11 +155,7 @@ async function seedScopingWorld(): Promise<void> {
   const minnowTwoId = await insertMember("minnowtwo", 931_003);
   const kiteId = await insertMember("kite", 931_004);
 
-  // Minnow's history: 30 settled debits (the debt archive is seeded first, so
-  // its repository key sorts first and the replay prices the debt before the
-  // repayments) then 10 repayments — balance -200, repaid 100, limit 20.
-  // Exhausted at its own limit, so its single unclaimed opening boards only
-  // through the repayment exception.
+  // Minnow: 30 debits, seeded first so the replay prices them first, then 10 repayments.
   await seedSettledCredits(viewerId, minnowId, 30, "minnow-debt-archive");
   await seedSettledCredits(minnowId, kiteId, 10, "minnow-repay-archive");
   const minnowWork = await insertRepository("minnow/one", minnowId);
@@ -205,8 +168,7 @@ async function seedScopingWorld(): Promise<void> {
     createdAt: "2026-06-20T00:00:00.000Z",
   });
 
-  // Minnowtwo's history: 30 debits then 28 repayments — balance -20, repaid
-  // 280, limit 38. Solvent against its own limit, so both openings board.
+  // Minnowtwo: 30 debits then 28 repayments.
   await seedSettledCredits(viewerId, minnowTwoId, 30, "minnowtwo-debt-archive");
   await seedSettledCredits(minnowTwoId, kiteId, 28, "minnowtwo-repay-archive");
   const minnowTwoWork = await insertRepository("minnowtwo/work", minnowTwoId);

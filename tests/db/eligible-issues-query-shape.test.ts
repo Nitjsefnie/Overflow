@@ -3,6 +3,7 @@ import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { startPostgresContainer } from "../support/postgres-container";
+import { explainNodes, planJson, type ExplainPlanNode } from "../support/explain-plan";
 import { closeSql, getSql } from "@/lib/db/client";
 import { createIssuesGetHandler } from "@/app/api/issues/route";
 import { DONE_WHEN_NOTICE, listEligibleIssues } from "@/lib/dashboard/eligible-issues";
@@ -137,32 +138,25 @@ describe("eligible issues query shape against PostgreSQL", () => {
 
   it("prices the per-sponsor aggregates once per query", async () => {
     const { text, values } = await captureEligibleQuery();
-    const explainRows = (await realSql.unsafe(
+    const nodes = explainNodes(await realSql.unsafe(
       `explain (analyze, buffers, format json) ${text}`,
       values as (string | null)[],
-    )) as Record<string, unknown>[];
-    const explain = (Object.values(explainRows[0]!)[0] ?? []) as { Plan?: ExplainPlanNode }[];
-    expect(explain).toHaveLength(1);
-    const root = explain[0]!.Plan;
-    expect(root).toBeDefined();
-    const plan = [root!] as ExplainPlanNode[];
-    const nodes: ExplainPlanNode[] = [];
-    walkPlan(root!, (node) => nodes.push(node));
+    ));
 
     // 1. No correlated SubPlan survives: a correlated shape prices the balance and
     //    the reservation sum with per-row subplans (six subplans at one loop per
     //    output row).
     const subplans = nodes.filter((node) => node["Parent Relationship"] === "SubPlan");
-    expect(subplans, planJson(plan)).toEqual([]);
+    expect(subplans, planJson(nodes)).toEqual([]);
 
     // 2. Every aggregate in the plan executes exactly once: the per-sponsor
     //    reservation total is priced once per query, not once per issue row
     //    (a correlated shape's sums would report Actual Loops at the output-row
     //    scale).
     const aggregates = nodes.filter((node) => /aggregate/i.test(node["Node Type"]));
-    expect(aggregates.length, planJson(plan)).toBeGreaterThan(0);
+    expect(aggregates.length, planJson(nodes)).toBeGreaterThan(0);
     for (const aggregate of aggregates) {
-      expect(aggregate["Actual Loops"], planJson(plan)).toBe(1);
+      expect(aggregate["Actual Loops"], planJson(nodes)).toBe(1);
     }
 
     // 3. The joined aggregate shape is present: the reservation total reaches
@@ -173,14 +167,14 @@ describe("eligible issues query shape against PostgreSQL", () => {
     const leftJoins = nodes.filter(
       (node) => node["Join Type"] === "Left" && /join|loop/i.test(node["Node Type"]),
     );
-    expect(leftJoins.length, planJson(plan)).toBeGreaterThan(0);
+    expect(leftJoins.length, planJson(nodes)).toBeGreaterThan(0);
     expect(
       leftJoins.some((join) => subtreeScansCte(join, "reservations")),
-      planJson(plan),
+      planJson(nodes),
     ).toBe(true);
     expect(
       nodes.some((node) => /aggregate/i.test(node["Node Type"]) && subtreeScansRelation(node, "issues")),
-      planJson(plan),
+      planJson(nodes),
     ).toBe(true);
   });
 
@@ -370,23 +364,6 @@ async function captureEligibleQuery(): Promise<{ text: string; values: unknown[]
   return { text, values };
 }
 
-type ExplainPlanNode = {
-  "Node Type": string;
-  "Parent Relationship"?: string;
-  "Actual Loops"?: number;
-  "Relation Name"?: string;
-  "Join Type"?: string;
-  "CTE Name"?: string;
-  Plans?: ExplainPlanNode[];
-};
-
-function walkPlan(node: ExplainPlanNode, visit: (node: ExplainPlanNode) => void): void {
-  visit(node);
-  for (const child of node.Plans ?? []) {
-    walkPlan(child, visit);
-  }
-}
-
 function subtreeScansRelation(node: ExplainPlanNode, relation: string): boolean {
   if (node["Relation Name"] === relation) {
     return true;
@@ -399,10 +376,6 @@ function subtreeScansCte(node: ExplainPlanNode, cteName: string): boolean {
     return true;
   }
   return (node.Plans ?? []).some((child) => subtreeScansCte(child, cteName));
-}
-
-function planJson(plan: ExplainPlanNode[]): string {
-  return `plan: ${JSON.stringify(plan, null, 2)}`;
 }
 
 const seeded = {
@@ -542,8 +515,7 @@ async function insertIssue(input: {
 /**
  * Settles `count` ten-credit pieces of work in the sponsor's favour so the
  * balances view reports count times ten. The fodder lives in an inactive
- * repository so none of it reaches the eligible board, and every settlement
- * carries a unique proof hash.
+ * repository so none of it reaches the eligible board.
  */
 async function seedSettledCredits(sponsorId: string, debtorId: string, count: number, archiveOwner: string): Promise<void> {
   const archiveRepo = await insertRepository(archiveOwner, sponsorId, false);
@@ -615,8 +587,5 @@ function reserveExternalIds(count: number): number {
   return externalId - count;
 }
 
-/**
- * One module-level client binding: the beforeAll assigns it after
- * OVERFLOW_DATABASE_URL points at the container, and closeSql in afterAll releases it.
- */
+/** Assigned in beforeAll once OVERFLOW_DATABASE_URL names the container; closeSql releases it. */
 let sql: Sql;
