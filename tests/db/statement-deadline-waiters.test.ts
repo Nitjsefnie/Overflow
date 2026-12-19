@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import postgres from "postgres";
@@ -15,6 +15,7 @@ import { POST } from "@/app/api/github/webhooks/route";
 import { materializeRepositoryFixture } from "../support/materialized-repository";
 import { guardedRequests, useTrustedOrigin } from "../support/trusted-origin";
 import { startPostgresContainer } from "../support/postgres-container";
+import { beforeAllSteps } from "../support/hook-steps";
 
 /**
  * What a lock-wait cancellation (57014) does to each caller path, and the
@@ -54,19 +55,19 @@ describe("statement deadline waiter paths", () => {
   let databaseUrl: string;
   let sql: Sql;
 
-  beforeAll(async () => {
-    const started = await startPostgresContainer({
+  beforeAllSteps(async (step) => {
+    const started = await step("start postgres container", () => startPostgresContainer({
       database: "deadline_waiters_test",
       user: "deadline_waiters_test",
       password: "deadline_waiters_test",
       initScripts: [{ name: "661_waiter_own_container.sql", content: "select 1;" }],
-    });
+    }));
     container = started.container;
     databaseUrl = started.databaseUrl;
     process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
     process.env.OVERFLOW_TOKEN_ENCRYPTION_KEY = tokenKey;
     sql = getSql() as unknown as Sql;
-    await runMigrations();
+    await step("apply migrations", () => runMigrations());
   });
 
   beforeEach(async () => {
