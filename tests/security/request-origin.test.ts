@@ -166,19 +166,19 @@ describe("accepting a request from the trusted origin", () => {
 });
 
 describe("rejecting a request from an untrusted origin", () => {
-  it.each<{ label: string; headers: Record<string, string>; env?: NodeJS.ProcessEnv }>([
-    { label: "a foreign origin", headers: { origin: "https://attacker.example" } },
-    { label: "a foreign origin that sends a valid JSON content type", headers: { origin: "https://attacker.example", "content-type": "application/json" } },
-    { label: "an origin differing only by scheme", headers: { origin: "http://overflow.example" } },
+  it.each<[string, Record<string, string>, NodeJS.ProcessEnv?]>([
+    ["a foreign origin", { origin: "https://attacker.example" }],
+    ["a foreign origin that sends a valid JSON content type", { origin: "https://attacker.example", "content-type": "application/json" }],
+    ["an origin differing only by scheme", { origin: "http://overflow.example" }],
     // The inverse of the case above: an https origin is not privileged, it is
     // simply a different origin from the http one OVERFLOW_APP_URL names.
-    { label: "an https origin when OVERFLOW_APP_URL is http", headers: { origin: "https://localhost:3000" }, env: environment("http://localhost:3000") },
-    { label: "an origin differing only by port", headers: { origin: "https://overflow.example:8443" } },
-    { label: "an origin differing only by a subdomain prefix", headers: { origin: "https://evil.overflow.example" } },
-    { label: "an origin differing only by letter case", headers: { origin: "https://OVERFLOW.example" } },
-    { label: "the opaque origin", headers: { origin: "null" } },
-    { label: "a request carrying no origin header", headers: { "content-type": "application/json" } },
-  ])("rejects $label", async ({ headers, env = trustedEnv }) => {
+    ["an https origin when OVERFLOW_APP_URL is http", { origin: "https://localhost:3000" }, environment("http://localhost:3000")],
+    ["an origin differing only by port", { origin: "https://overflow.example:8443" }],
+    ["an origin differing only by a subdomain prefix", { origin: "https://evil.overflow.example" }],
+    ["an origin differing only by letter case", { origin: "https://OVERFLOW.example" }],
+    ["the opaque origin", { origin: "null" }],
+    ["a request carrying no origin header", { "content-type": "application/json" }],
+  ])("rejects %s", async (_label, headers, env = trustedEnv) => {
     await expectErrorResponse(
       rejectUntrustedRequest(mutationRequest(headers), env),
       403,
