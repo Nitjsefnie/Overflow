@@ -1,6 +1,6 @@
 import { getSql } from "@/lib/db/client";
 import type { EnforcementState, SqlClient } from "@/lib/db/types";
-import { liftOwnerDerivedSanctionsInTransaction, liftSanctionInTransaction, lockOwnerDerivedAccounts } from "@/lib/moderation/sanction-lift";
+import { liftOwnerDerivedSanctionsInTransaction, liftSanctionInTransaction, lockLift } from "@/lib/moderation/sanction-lift";
 import type {
   FileableSanction,
   OpenContestRequestProjection,
@@ -300,7 +300,7 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         // the distinct result kind tells the route to journal it that way.
         return { kind: "already_gone", value: toRequest(row) };
       }
-      const derivedAccountIds = await lockOwnerDerivedAccounts(transaction, account.id);
+      const derived = await lockLift(transaction, account.id);
       await liftSanctionInTransaction(transaction, {
         targetAccountId: account.id,
         priorState: sanctionEvent.new_state,
@@ -313,7 +313,7 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         ownerSanctionEventId: null,
       });
       const lift = { reason: input.decidedReason, actorId: input.moderatorAccountId, credential: null, contestRequestId: row.id };
-      await liftOwnerDerivedSanctionsInTransaction(transaction, account.id, derivedAccountIds, lift);
+      await liftOwnerDerivedSanctionsInTransaction(transaction, derived, lift);
 
       return { kind: "ok", value: toRequest(row) };
     });
