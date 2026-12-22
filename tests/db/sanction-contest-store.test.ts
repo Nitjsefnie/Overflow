@@ -436,9 +436,7 @@ async function readRequestRow(requestId: string) {
 
 describe("sanction contest decision path", () => {
   it("refuses the imposer while another live moderator exists, writing no decision", async () => {
-    await retireLiveModerators();
-    const imposerId = await insertModerator();
-    const otherModeratorId = await insertModerator();
+    const { imposerId, deciderId: otherModeratorId, accountId, sanctionEvent } = await decisionFixture("BANNED");
     // The precondition the refusal rests on, asserted the way the store reads
     // it: the live roster holds exactly the imposer and this second moderator,
     // so the imposer decides while another live moderator exists.
@@ -446,9 +444,6 @@ describe("sanction contest decision path", () => {
       select id from users where role = 'MODERATOR' and deleted_at is null
     `;
     expect(roster.map((row) => row.id).sort()).toEqual([imposerId, otherModeratorId].sort());
-    const accountId = await insertUser("MEMBER");
-    await sanctionAccount(accountId, "BANNED");
-    const sanctionEvent = await sanctionEventBy(accountId, imposerId);
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "The imposer's read was the only one.");
 
     const result = await decide(requestId, imposerId, "DENIED", "The sanction stands.");
@@ -456,6 +451,23 @@ describe("sanction contest decision path", () => {
 
     const row = await readRequestRow(requestId);
     expect(row).toMatchObject({ state: "OPEN", decision: null, decided_by: null, decided_reason: null });
+  }, 60_000);
+
+  it("keeps the imposer from a second contest of its ban, and lifts nothing for one open over the first's decision", async () => {
+    const { imposerId, deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
+    const firstId = await fileOpenRequest(accountId, sanctionEvent.id, "First contest.");
+    await expect(decide(firstId, deciderId, "DENIED", "The sanction stands.")).resolves.toMatchObject({ kind: "ok" });
+    const secondId = await fileOpenRequest(accountId, sanctionEvent.id, "Second contest.");
+    await expect(decide(secondId, imposerId, "GRANTED", "My own ban.")).resolves.toEqual({ kind: "forbidden_imposer" });
+
+    // Filing refuses the decision's event, so a request over it exists only from before that rule.
+    const [stale] = await sql<{ id: string }[]>`
+      insert into sanction_contest_requests (account_id, sanction_event_id, request_reason)
+      select target_user_id, id, 'Over the decision.' from moderation_events where contest_request_id = ${firstId} and actor_id = ${deciderId} returning id
+    `;
+    await expect(decide(stale!.id, imposerId, "GRANTED", "Nothing to lift.")).resolves.toMatchObject({ kind: "already_gone" });
+    expect(await enforcementState(accountId)).toBe("BANNED");
+    expect(await contestEvents(stale!.id, "BANNED", "ACTIVE")).toHaveLength(0);
   }, 60_000);
 
   it("allows the imposer as the sole live moderator and records that on the request", async () => {

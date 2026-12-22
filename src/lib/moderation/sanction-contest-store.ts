@@ -376,7 +376,10 @@ type LiveSanctionRow = { id: string; new_state: EnforcementState; reason: string
 
 /**
  * The account's live sanctions, newest first: its events in the RECALIBRATING
- * or BANNED state it is in now, which no later state change replaced.
+ * or BANNED state it is in now, which no later state change replaced and which
+ * impose that state. A same-state event imposes it only as a re-ban, by
+ * substantiating an audit: not as that audit's opening, which came before the
+ * decision, nor as a credit adjustment, which cites the audit after it.
  */
 async function liveSanctions(sql: SqlClient | TransactionClient, accountId: string): Promise<LiveSanctionRow[]> {
   return sql<LiveSanctionRow[]>`
@@ -390,6 +393,10 @@ async function liveSanctions(sql: SqlClient | TransactionClient, accountId: stri
         where later.target_user_id = events.target_user_id and later.prior_state <> later.new_state
           and (later.created_at, later.id) > (events.created_at, events.id)
       )
+      and (events.prior_state <> events.new_state or exists (
+        select 1 from calibration_audits as audits
+        where audits.id = events.audit_id and audits.state = 'SUBSTANTIATED' and events.created_at >= audits.decided_at
+      ) and not exists (select 1 from moderation_credit_adjustments where moderation_event_id = events.id))
     order by events.created_at desc, events.id desc
   `;
 }
