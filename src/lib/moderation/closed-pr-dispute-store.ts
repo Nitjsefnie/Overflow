@@ -190,7 +190,7 @@ export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
 
       // Serialize the same-state history event with enforcement changes.
       const [account] = await transaction<{ enforcement_state: EnforcementState }[]>`
-        select enforcement_state from users where id = ${request.contributor_id} for update
+        select enforcement_state from users where id = ${request.contributor_id} for no key update
       `;
       if (account === undefined) return { kind: "not_found" };
       let awardedPoints: number | null = null;

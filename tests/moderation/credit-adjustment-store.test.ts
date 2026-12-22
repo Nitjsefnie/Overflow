@@ -10,6 +10,7 @@ import {
 } from "@/lib/calibration/statistics";
 import { closeSql, getSql } from "@/lib/db/client";
 import type { OpenAccountAuditStoreInput } from "@/lib/moderation/service";
+import { PostgresClosedPrDisputeStore } from "@/lib/moderation/closed-pr-dispute-store";
 import { PostgresModerationStore } from "@/lib/moderation/postgres-store";
 import {
   PostgresRecalibrationCreditStore,
@@ -61,7 +62,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     }
   });
 
-  // Each side takes its own locks and then stops at its insert into the held table.
+  // The first side stops at its insert into the held table; the second stops there too, or waits for the first.
   it.each([
     ["a granted contest and a second filing", "moderation_events", "invalid_state", () => contestAgainstFiling("GRANTED")],
     ["a denied contest and a second filing", "moderation_events", "ok", () => contestAgainstFiling("DENIED")],
@@ -81,6 +82,14 @@ describe("PostgreSQL recalibration credit adjustments", () => {
         const applied = await store.applyRecalibrationCreditAdjustment(adjustmentOf(cohort));
         expectOk(applied);
         return () => store.reverseModerationCreditAdjustment({ ...adjustmentOf(cohort), adjustmentId: applied.value.id });
+      }));
+    }],
+    ["two dispute decisions by each other's contributor", "closed_pr_dispute_requests", "ok", async () => {
+      const [one, two, { outsiderPairs }] = [await insertUser("MODERATOR"), await insertUser("MODERATOR"), await seedActionableCohort()];
+      return Promise.all(([[one, two], [two, one]] as const).map(async ([contributorId, moderatorAccountId], index) => {
+        const [request] = await sql`insert into closed_pr_dispute_requests (contributor_id, pull_request_id, issue_id, landed_commit_url, request_reason)
+          select ${contributorId}, id, issue_id, 'https://example.test/commit/1', 'Seed.' from pull_requests where id = ${outsiderPairs[index]!.pullRequest.id} returning id`;
+        return () => new PostgresClosedPrDisputeStore(sql).decideDispute({ requestId: request.id, moderatorAccountId, decision: "DENIED", decidedReason: "Denied." });
       }));
     }],
   ] as [string, string, string, () => Promise<(() => Promise<{ kind: string }>)[]>][])("lets %s finish beside each other", async (_label, table, kind, arrange) => {
@@ -234,10 +243,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       set settled_points = 6, credits = 6
       where id = ${driftedSettlement.outsiderPairs[0]!.settlementId}
     `;
-    const settledResult = await store.applyRecalibrationCreditAdjustment({
-      actorId: driftedSettlement.moderatorId, targetAccountId: driftedSettlement.targetId,
-      reason: "The stored cohort no longer matches its live settlement.", credential: null,
-    });
+    const settledResult = await store.applyRecalibrationCreditAdjustment(adjustmentOf(driftedSettlement));
     expect(settledResult).toEqual({ kind: "conflict", detail: { cause: "SNAPSHOT_DRIFT", description: expect.stringMatching(/settled difficulty/) } });
 
     const previewOnDrift = await store.loadRecalibrationPreview(driftedSettlement.targetId);
@@ -248,10 +254,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     await sql`
       delete from settlements where id = ${deletedSettlement.outsiderPairs[0]!.settlementId}
     `;
-    const deletedResult = await store.applyRecalibrationCreditAdjustment({
-      actorId: deletedSettlement.moderatorId, targetAccountId: deletedSettlement.targetId,
-      reason: "The stored cohort's settlement no longer exists.", credential: null,
-    });
+    const deletedResult = await store.applyRecalibrationCreditAdjustment(adjustmentOf(deletedSettlement));
     expect(deletedResult).toEqual({ kind: "conflict", detail: { cause: "SNAPSHOT_DRIFT", description: expect.stringMatching(/settlement/) } });
 
     const driftedSelfWork = await seedActionableCohort();
@@ -261,10 +264,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       set actual_points = 6
       where user_id = ${driftedSelfWork.targetId} and actual_points = 5
     `;
-    const selfWorkResult = await store.applyRecalibrationCreditAdjustment({
-      actorId: driftedSelfWork.moderatorId, targetAccountId: driftedSelfWork.targetId,
-      reason: "The stored self-work cohort no longer matches its live calibration.", credential: null,
-    });
+    const selfWorkResult = await store.applyRecalibrationCreditAdjustment(adjustmentOf(driftedSelfWork));
     expect(selfWorkResult).toEqual({ kind: "conflict", detail: { cause: "SNAPSHOT_DRIFT", description: expect.stringMatching(/settled difficulty/) } });
 
     await expect(sql<{ count: number }[]>`
