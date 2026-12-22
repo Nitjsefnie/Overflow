@@ -861,31 +861,6 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
     });
   }, 60_000);
 
-  it("records an already-gone grant: the grant lands, the lift is skipped, no lift event is written", async () => {
-    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
-    const flaggedId = await insertProbeRepository(accountId, "flagged");
-    const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "Too late — the reversal got there first.");
-
-    // A reversal commits between the filing and the decision, leaving the
-    // account ACTIVE: the contested sanction is gone when the grant lands.
-    await sql`update users set enforcement_state = ${"ACTIVE"} where id = ${accountId}`;
-
-    const result = await decide(requestId, deciderId, "GRANTED", "Granted after the fact.");
-    // Its own kind, not ok: the decision was recorded but nothing was lifted.
-    expect(result).toEqual({ kind: "already_gone", value: expect.objectContaining({ id: requestId }) });
-
-    // The request row says GRANTED and the decision event cites it, but no
-    // event moved the account and the repositories are untouched.
-    expect(await readRequestRow(requestId)).toMatchObject({ state: "DECIDED", decision: "GRANTED" });
-    const decisionEvents = await contestEvents(requestId, "BANNED", "BANNED", deciderId);
-    expect(decisionEvents).toHaveLength(1);
-    expect(await contestEvents(requestId, "BANNED", "ACTIVE")).toHaveLength(0);
-    expect(await enforcementState(accountId)).toBe("ACTIVE");
-    expect(await probeRepositoryShapes(accountId)).toEqual([
-      { id: flaggedId, active: false, flag: expect.any(Date), unregistered: false },
-    ]);
-  }, 60_000);
-
   it("takes the already-gone path when the account moved into a different sanction while the request sat open", async () => {
     const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
     const flaggedId = await insertProbeRepository(accountId, "flagged");
@@ -907,7 +882,7 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
     expect(await probeRepositoryShapes(accountId)).toEqual([
       { id: flaggedId, active: false, flag: expect.any(Date), unregistered: false },
     ]);
-    const decisionEvents = await contestEvents(requestId, "BANNED", "BANNED", deciderId);
+    const decisionEvents = await contestEvents(requestId, "RECALIBRATING", "RECALIBRATING", deciderId);
     expect(decisionEvents).toHaveLength(1);
     expect(await contestEvents(requestId, "BANNED", "ACTIVE")).toHaveLength(0);
     expect(await contestEvents(requestId, "RECALIBRATING", "ACTIVE")).toHaveLength(0);
@@ -950,30 +925,42 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
     expect(await contestEvents(requestId, "BANNED", "ACTIVE")).toHaveLength(0);
   }, 60_000);
 
-  it("takes the already-gone path when a ban reversal commits before the grant", async () => {
-    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
-    const moderatorId = await insertModerator();
-    await insertProbeRepository(accountId, "flagged");
-    await insertAudit(accountId, "SUBSTANTIATED");
-    const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "Filed before the reversal landed.");
+  it.each([["GRANTED", "already_gone"], ["DENIED", "ok"]] as const)(
+    "records a %s decision answering %s on the live state when a ban reversal commits first, leaving eligibility alone",
+    async (decision, kind) => {
+      const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
+      const moderatorId = await insertModerator();
+      await insertAudit(accountId, "SUBSTANTIATED");
+      const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "Filed before the reversal landed.");
 
-    // The 1072 reversal commits first, in its own transaction.
-    const moderationStore = new PostgresModerationStore(sql);
-    await expect(moderationStore.reverseBan({
-      actorId: moderatorId,
-      targetAccountId: accountId,
-      reason: "The reversal won the race.",
-      credential: null,
-    })).resolves.toMatchObject({ kind: "ok", value: { priorState: "BANNED", targetState: "ACTIVE" } });
+      // The 1072 reversal commits first, in its own transaction.
+      await expect(new PostgresModerationStore(sql).reverseBan({
+        actorId: moderatorId,
+        targetAccountId: accountId,
+        reason: "The reversal won the race.",
+        credential: null,
+      })).resolves.toMatchObject({ kind: "ok", value: { priorState: "BANNED", targetState: "ACTIVE" } });
+      // Flagged after the reversal, so only a lift the decision must not run would bring it back.
+      const flaggedId = await insertProbeRepository(accountId, "flagged");
 
-    // The grant then reads the moved-on state under the row lock and takes
-    // the already-gone path instead of lifting a sanction that is not there.
-    const result = await decide(requestId, deciderId, "GRANTED", "The grant arrived second.");
-    expect(result.kind).toBe("already_gone");
-    expect(await enforcementState(accountId)).toBe("ACTIVE");
-    expect(await contestEvents(requestId, "BANNED", "ACTIVE")).toHaveLength(0);
-    expect(await contestEvents(requestId, "BANNED", "BANNED", deciderId)).toHaveLength(1);
-  }, 60_000);
+      const result = await decide(requestId, deciderId, decision, "The decision arrived second.");
+      expect(result).toEqual({ kind, value: expect.objectContaining({ id: requestId }) });
+      expect(await readRequestRow(requestId)).toMatchObject({ state: "DECIDED", decision });
+      expect(await enforcementState(accountId)).toBe("ACTIVE");
+      expect(await probeRepositoryShapes(accountId)).toEqual([
+        { id: flaggedId, active: false, flag: expect.any(Date), unregistered: false },
+      ]);
+
+      // decided_at is the transaction's now(): the event is stamped after the account lock, not at the start.
+      const events = await sql<{ prior_state: string; new_state: string; created_at: string; after_start: boolean }[]>`
+        select prior_state::text, new_state::text, events.created_at::text, events.created_at > decided_at as after_start
+        from moderation_events as events join sanction_contest_requests as requests on requests.id = contest_request_id
+        where contest_request_id = ${requestId} and actor_id = ${deciderId}
+      `;
+      expect(await eligibilityAt(accountId, events[0]!.created_at)).toBe(true);
+      expect(events).toMatchObject([{ prior_state: "ACTIVE", new_state: "ACTIVE", after_start: true }]);
+      expect(await contestEvents(requestId, "BANNED", "ACTIVE")).toHaveLength(0);
+    }, 60_000);
 
   it("refuses a subsequent ban reversal once a grant has lifted the sanction", async () => {
     const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
