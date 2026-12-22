@@ -269,9 +269,10 @@ describe("real store moderation history at database precision", () => {
     const citedRecords = [{ kind: "issue_comment" as const, id: await insertIssue(sql, repositoryId, "CLOSED"), commentId: "401" }];
     const substantiate = async () => (await moderation.substantiateAccountAudit(moderator, (await moderation.openAccountAudit(
       moderator, { targetAccountId: contributorId, reason: "The cited comment shows the pattern.", citedRecords }, null)).id, "Confirmed.", null)).targetState;
-    // Folds the contributor's pull request merged just after every event so far: settled credits, or [] when withheld.
+    // Folds the contributor's pull request merged just after every event so far, past the microseconds a Date drops:
+    // settled credits, or [] when withheld.
     const credits = async () => {
-      const [{ now }] = await sql<{ now: Date }[]>`select clock_timestamp() as now`;
+      const [{ now }] = await sql<{ now: Date }[]>`select clock_timestamp() + interval '1 millisecond' as now`;
       const [repository, users] = [await store.getRepository(repositoryId), await store.findUsersByGitHubUserIds([1001, 2001])];
       return foldRepository({ repository: repository!, users, issues: [issue(now)] }).settlements.map((settlement) => settlement.credits);
     };
