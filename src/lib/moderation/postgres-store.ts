@@ -318,7 +318,7 @@ export class PostgresModerationStore implements ModerationStore {
         select id, enforcement_state, confirmed_miscalibration_count
         from users
         where id = ${input.targetAccountId}
-        for update
+        for no key update
       `;
       if (target === undefined) {
         return { kind: "not_found" };
@@ -390,7 +390,7 @@ export class PostgresModerationStore implements ModerationStore {
         select id, enforcement_state, confirmed_miscalibration_count
         from users
         where id = ${input.targetAccountId}
-        for update
+        for no key update
       `;
       if (target === undefined) {
         return { kind: "not_found" };
@@ -673,7 +673,7 @@ async function lockTargetAndAudit(
     select id, enforcement_state, confirmed_miscalibration_count
     from users
     where id = ${reference.account_id}
-    for update
+    for no key update
   `;
   if (target === undefined) {
     return null;

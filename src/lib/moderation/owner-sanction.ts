@@ -29,7 +29,7 @@ export async function applyOwnerSanction(
       return { kind: "not_found" };
     }
     const [owner] = await transaction<{ enforcement_state: EnforcementState }[]>`
-      select enforcement_state from users where id = ${cited.owner_id} for update
+      select enforcement_state from users where id = ${cited.owner_id} for no key update
     `;
     // Under the owner's lock, in the lift's order: a later state change means the cited sanction is no longer in force.
     const [superseded] = await transaction`
@@ -44,7 +44,7 @@ export async function applyOwnerSanction(
     const [member] = await transaction<{ enforcement_state: EnforcementState; confirmed_miscalibration_count: number }[]>`
       select enforcement_state, confirmed_miscalibration_count from users
       where id = ${input.memberAccountId} and deleted_at is null
-      for update
+      for no key update
     `;
     if (member === undefined) {
       return { kind: "not_found" };

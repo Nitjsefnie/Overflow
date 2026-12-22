@@ -287,7 +287,7 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         select id, enforcement_state
         from users
         where id = ${row.account_id}
-        for update
+        for no key update
       `;
       if (account === undefined) {
         // The foreign key guarantees existence; the guard narrows the type.

@@ -191,7 +191,6 @@ describe("scrubbing free text when a repository is unregistered", () => {
     // A job is neither cancelled nor deleted.
     expect(await rowCount("repository_reconciliation_jobs", repository.repositoryId)).toBe(job ? 1 : 0);
   });
-
 });
 
 function registrationOf(repository: { ownerName: string; sponsorId: string }): {
