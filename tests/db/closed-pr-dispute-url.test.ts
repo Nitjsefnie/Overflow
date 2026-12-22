@@ -14,6 +14,8 @@ import { PostgresSponsorCredentialStore } from "@/lib/fold/sponsor-credential-st
 import { PostgresForgeIdentityStore } from "@/lib/forge/postgres-identities-store";
 import { ClosedPrDisputeService } from "@/lib/moderation/closed-pr-dispute-service";
 import { PostgresClosedPrDisputeStore } from "@/lib/moderation/closed-pr-dispute-store";
+import { PostgresModerationStore } from "@/lib/moderation/postgres-store";
+import { PostgresSanctionContestStore } from "@/lib/moderation/sanction-contest-store";
 import { PostgresRepositoryStore } from "@/lib/repositories/postgres-store";
 import { materializeRepositoryFixture } from "../support/materialized-repository";
 import { startPostgresContainer } from "../support/postgres-container";
@@ -298,6 +300,39 @@ describe("closed PR URL filing", () => {
     expect((await sql`select pull_request_number as number from pull_requests where repository_id = ${f.repositoryId} order by 1`).map(({ number }) => number)).toEqual(recorded);
     expect(await sql`select id from closed_pr_dispute_requests where contributor_id = ${f.accountId}`).toHaveLength(kind === "ok" ? 1 : 0);
     if (kind !== "ok") await absent(f);
+  });
+
+  it.each([
+    ["a reversed ban", "BANNED", (id: string) => new PostgresModerationStore(sql).reverseBan({ actorId: id, targetAccountId: id, reason: "Lifted.", credential: null })],
+    ["a closed recalibration", "RECALIBRATING", (id: string) => new PostgresModerationStore(sql).closeRecalibration({ actorId: id, targetAccountId: id, plan: "Lifted.", credential: null })],
+    ["a granted contest", "BANNED", async (id: string) => {
+      const [request] = await sql`insert into sanction_contest_requests (account_id, sanction_event_id, request_reason)
+        select target_user_id, id, 'Contested.' from moderation_events where target_user_id = ${id} returning id`;
+      const [moderator] = await sql`insert into users (github_user_id, github_login, role) values (${sequence++}, 'contest-moderator', 'MODERATOR') returning id`;
+      return new PostgresSanctionContestStore(sql).decideSanctionContest({ requestId: request.id, moderatorAccountId: moderator.id, decision: "GRANTED", decidedReason: "Lifted." });
+    }],
+  ] as const)("lets a filing finish beside %s that also lifts its filer's sanction", async (_label, state, lift) => {
+    const f = await fixture();
+    const [sponsor] = await sql`insert into users (github_user_id, github_login) values (${sequence++}, 'sanctioned-lead') returning id`;
+    await sql`update users set enforcement_state = ${state} where id in (${f.accountId}, ${sponsor.id})`;
+    await sql`update registered_repositories set sponsor_id = ${sponsor.id}, active = false, sanction_deactivated_at = now() where id = ${f.repositoryId}`;
+    await sql`insert into calibration_audits (account_id, reporter_id, state, rationale, decided_at, cited_records)
+      values (${sponsor.id}, ${sponsor.id}, 'SUBSTANTIATED', 'Seed.', now(), ${sql.json([{ kind: "pull_request", id: f.landingId }])})`;
+    const sanction = (id: string, cited: string | null) => sql`insert into moderation_events (target_user_id, actor_id, prior_state, new_state, reason, owner_sanction_event_id)
+      values (${id}, ${sponsor.id}, 'ACTIVE', ${state}, 'Seed.', ${cited}) returning id`;
+    await sanction(f.accountId, (await sanction(sponsor.id, null))[0]!.id);
+    const forge = fetch;
+    let lifting: Promise<{ kind: string }> | undefined;
+    // The filing holds its account while the forge answers: the lift starts then, and is seen waiting for that account.
+    vi.stubGlobal("fetch", async (...request: Parameters<typeof fetch>) => {
+      lifting ??= lift(sponsor.id);
+      expect(await finishedUnblocked(sql, lifting, 1)).toBe(false);
+      return forge(...request);
+    });
+    const filed = new PostgresClosedPrDisputeStore(sql).fileDispute({ ...filing(f), accountId: f.accountId });
+    await expect(filed.then(async (result) => [result.kind, (await lifting)?.kind])).resolves.toEqual(["ok", "ok"]);
+    expect(await sql`select enforcement_state from users where id in (${f.accountId}, ${sponsor.id})`).toEqual([{ enforcement_state: "ACTIVE" }, { enforcement_state: "ACTIVE" }]);
+    expect(await sql`select active from registered_repositories where id = ${f.repositoryId}`).toEqual([{ active: true }]);
   });
 
   it.each(["GitLab merge request", "forge Repository", "forge PullRequest"])("names a definitively missing %s", async (object) => {

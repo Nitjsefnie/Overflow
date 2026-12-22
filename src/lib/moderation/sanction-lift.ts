@@ -10,12 +10,13 @@ import type { RouteCredentialReference } from "@/lib/security/route-credential";
  * the scope the prior state owns, and one moderation event records the lift.
  *
  * reverseBan (the ban reversal), the grant path of a sanction contest and the
- * derived-member lift below run these three writes in their own transactions,
+ * derived-member lift below run these three writes in the caller's transaction,
  * so the reactivation scope lives here once. The caller has locked the account
  * row and checked that its enforcement state is the sanction being lifted. A
- * path that changes a sanctioned account's repositories locks the account `for
- * no key update`, never `for update`: a publication holding one of those
- * repository rows still has to take a key-share lock on the accounts it names.
+ * path that changes a sanctioned account's repositories locks every account
+ * first, as a dispute filing does, and `for no key update`, never `for update`:
+ * a publication holding one of those repository rows still has to take a
+ * key-share lock on the accounts it names.
  *
  * The reactivation scope is the prior state's, not one shared scope:
  *
@@ -159,18 +160,9 @@ export async function deactivateSanctionedRepositories(transaction: TransactionC
   `;
 }
 
-/**
- * Lifts, after the owner's own lift and in its transaction, every member whose
- * latest state change cites one of the owner's sanction events and who still
- * holds a sanction, each with one event of its own citing that event, its count
- * untouched. The owner's row is already locked, so the members lock after it.
- */
-export async function liftOwnerDerivedSanctionsInTransaction(
-  transaction: TransactionClient,
-  ownerAccountId: string,
-  input: Pick<SanctionLiftInput, "reason" | "actorId" | "credential" | "contestRequestId">,
-): Promise<string[]> {
-  const candidates = await transaction<{ id: string }[]>`
+/** Locks, after the owner and before any repository row changes, every account an owner's sanction was ever set on. */
+export async function lockOwnerDerivedAccounts(transaction: TransactionClient, ownerAccountId: string): Promise<string[]> {
+  const accounts = await transaction<{ id: string }[]>`
     select id from users where id in (
       select derived.target_user_id from moderation_events as derived
       join moderation_events as cited on cited.id = derived.owner_sanction_event_id
@@ -179,6 +171,21 @@ export async function liftOwnerDerivedSanctionsInTransaction(
     order by id
     for no key update
   `;
+  return accounts.map((account) => account.id);
+}
+
+/**
+ * Lifts, after the owner's own lift and in its transaction, every member whose
+ * latest state change cites one of the owner's sanction events and who still
+ * holds a sanction, each with one event of its own citing that event, its count
+ * untouched. `lockedAccountIds` is what lockOwnerDerivedAccounts returned.
+ */
+export async function liftOwnerDerivedSanctionsInTransaction(
+  transaction: TransactionClient,
+  ownerAccountId: string,
+  lockedAccountIds: readonly string[],
+  input: Pick<SanctionLiftInput, "reason" | "actorId" | "credential" | "contestRequestId">,
+): Promise<string[]> {
   // Re-read under the locks: a state change committed while this waited is the member's own.
   const members = await transaction<{ id: string; enforcement_state: EnforcementState; owner_sanction_event_id: string }[]>`
     select users.id, users.enforcement_state, latest.owner_sanction_event_id
@@ -190,7 +197,7 @@ export async function liftOwnerDerivedSanctionsInTransaction(
       limit 1
     ) as latest
     join moderation_events as cited on cited.id = latest.owner_sanction_event_id
-    where users.id = any(${transaction.array(candidates.map((row) => row.id))}::uuid[])
+    where users.id = any(${transaction.array([...lockedAccountIds])}::uuid[])
       and cited.target_user_id = ${ownerAccountId}
       and users.enforcement_state in ('WARNED', 'RECALIBRATING', 'BANNED')
     order by users.id

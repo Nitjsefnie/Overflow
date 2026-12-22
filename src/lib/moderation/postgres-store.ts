@@ -22,7 +22,9 @@ import {
 import { findMissingCitedRecord, type CitedRecord } from "@/lib/moderation/cited-records";
 import { applyOwnerSanction } from "@/lib/moderation/owner-sanction";
 import { normalizeModeratorGitHubUserIds } from "@/lib/moderation/roles";
-import { deactivateSanctionedRepositories, liftOwnerDerivedSanctionsInTransaction, liftSanctionInTransaction } from "@/lib/moderation/sanction-lift";
+import {
+  deactivateSanctionedRepositories, liftOwnerDerivedSanctionsInTransaction, liftSanctionInTransaction, lockOwnerDerivedAccounts,
+} from "@/lib/moderation/sanction-lift";
 import { deriveSubstantiatedState } from "@/lib/moderation/transitions";
 import { credentialKind, credentialTokenId } from "@/lib/moderation/writer-credential";
 import type { RouteCredentialReference } from "@/lib/security/route-credential";
@@ -338,6 +340,7 @@ export class PostgresModerationStore implements ModerationStore {
       if (audit === undefined) {
         return { kind: "not_found" };
       }
+      const derivedAccountIds = await lockOwnerDerivedAccounts(transaction, target.id);
 
       await transaction`
         update users
@@ -365,7 +368,7 @@ export class PostgresModerationStore implements ModerationStore {
         recalibrationPlan: input.plan,
         credential: input.credential,
       });
-      await liftOwnerDerivedSanctionsInTransaction(transaction, target.id, { ...input, reason: input.plan, contestRequestId: null });
+      await liftOwnerDerivedSanctionsInTransaction(transaction, target.id, derivedAccountIds, { ...input, reason: input.plan, contestRequestId: null });
       return {
         kind: "ok",
         value: {
@@ -415,6 +418,7 @@ export class PostgresModerationStore implements ModerationStore {
       if (audit === undefined) {
         return { kind: "not_found" };
       }
+      const derivedAccountIds = await lockOwnerDerivedAccounts(transaction, target.id);
 
       // The lift itself is the shared reversal core (sanction-lift.ts): the
       // state flip, the flag-scoped reactivation — only the rows the sanction
@@ -433,7 +437,7 @@ export class PostgresModerationStore implements ModerationStore {
         contestRequestId: null,
         ownerSanctionEventId: null,
       });
-      await liftOwnerDerivedSanctionsInTransaction(transaction, target.id, { ...input, contestRequestId: null });
+      await liftOwnerDerivedSanctionsInTransaction(transaction, target.id, derivedAccountIds, { ...input, contestRequestId: null });
       return {
         kind: "ok",
         value: {
