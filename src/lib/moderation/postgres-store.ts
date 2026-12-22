@@ -613,6 +613,7 @@ function enforcementStateForOpenAudit(priorState: EnforcementState): Enforcement
   return isParticipationEligible(priorState) ? "UNDER_AUDIT" : priorState;
 }
 
+/** The caller holds the target's account lock; sanction-lift.ts says why the stamp is taken under it. */
 async function insertModerationEvent(
   sql: TransactionClient,
   input: {
@@ -639,7 +640,8 @@ async function insertModerationEvent(
       cohort_statistics,
       recalibration_plan,
       credential_kind,
-      credential_token_id
+      credential_token_id,
+      created_at
     )
     values (
       ${input.targetUserId},
@@ -652,7 +654,8 @@ async function insertModerationEvent(
       ${input.cohort === null ? sql`default` : sql.json(input.cohort.comparison as unknown as JSONValue)},
       ${input.recalibrationPlan},
       ${credentialKind(input.credential)},
-      ${credentialTokenId(input.credential)}
+      ${credentialTokenId(input.credential)},
+      clock_timestamp()
     )
   `;
 }

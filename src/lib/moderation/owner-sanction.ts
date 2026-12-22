@@ -66,11 +66,11 @@ export async function applyOwnerSanction(
     }
     await transaction`
       insert into moderation_events (
-        target_user_id, actor_id, prior_state, new_state, reason, owner_sanction_event_id, credential_kind, credential_token_id
+        target_user_id, actor_id, prior_state, new_state, reason, owner_sanction_event_id, credential_kind, credential_token_id, created_at
       )
       values (
         ${input.memberAccountId}, ${input.actorId}, ${member.enforcement_state}, ${cited.new_state}, ${input.reason},
-        ${input.ownerSanctionEventId}, ${credentialKind(input.credential)}, ${credentialTokenId(input.credential)}
+        ${input.ownerSanctionEventId}, ${credentialKind(input.credential)}, ${credentialTokenId(input.credential)}, clock_timestamp()
       )
     `;
     return {

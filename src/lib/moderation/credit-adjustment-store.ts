@@ -247,7 +247,7 @@ export class PostgresRecalibrationCreditStore implements RecalibrationCreditStor
         insert into moderation_events (
           target_user_id, actor_id, audit_id, prior_state, new_state, reason,
           cohort_definition, cohort_statistics, recalibration_plan,
-          credential_kind, credential_token_id
+          credential_kind, credential_token_id, created_at
         )
         values (
           ${target.id}, ${input.actorId}, ${audit.id},
@@ -256,7 +256,8 @@ export class PostgresRecalibrationCreditStore implements RecalibrationCreditStor
           ${transaction.json(comparison as unknown as JSONValue)},
           null,
           ${credentialKind(input.credential)},
-          ${credentialTokenId(input.credential)}
+          ${credentialTokenId(input.credential)},
+          clock_timestamp()
         )
         returning id
       `;
@@ -387,13 +388,14 @@ export class PostgresRecalibrationCreditStore implements RecalibrationCreditStor
       const [event] = await transaction<{ id: string }[]>`
         insert into moderation_events (
           target_user_id, actor_id, audit_id, prior_state, new_state, reason,
-          credential_kind, credential_token_id
+          credential_kind, credential_token_id, created_at
         )
         values (
           ${target.id}, ${input.actorId}, ${original.calibration_audit_id},
           ${target.enforcement_state}, ${target.enforcement_state}, ${input.reason},
           ${credentialKind(input.credential)},
-          ${credentialTokenId(input.credential)}
+          ${credentialTokenId(input.credential)},
+          clock_timestamp()
         )
         returning id
       `;

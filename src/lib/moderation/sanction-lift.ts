@@ -34,14 +34,12 @@ import type { RouteCredentialReference } from "@/lib/security/route-credential";
  * 060 invariant — the flag is non-null exactly while the row is
  * sanction-deactivated — true in every committed state.
  *
- * The event is stamped with clock_timestamp(), not the transaction's now():
- * the grant path writes TWO events in one transaction (the decision's
- * same-state record, stamped the same way, then this lift), so a now() stamp
- * would sort the lift before the decision and leave the sanction's state the
- * account's latest. The lift is the later write and the later instant, so
- * eligibility resumes at the lift deterministically. reverseBan's single-event
- * transaction gets the same stamp for free, a few microseconds into its own
- * transaction, where nothing reads the difference.
+ * The event is stamped with clock_timestamp(), not the transaction's now(), as
+ * every moderation event is: the transaction may have started before a change
+ * it then waited for on the account lock, and now() would sort its event before
+ * that one, leaving the older state the account's latest. In a grant it also
+ * sorts the lift after the decision's event, written earlier in the same
+ * transaction and stamped the same way.
  */
 export type SanctionLiftInput = {
   /** The account whose sanction lifts; locked by the caller. */
