@@ -149,7 +149,7 @@ export class PostgresModerationStore implements ModerationStore {
         select id, enforcement_state, confirmed_miscalibration_count
         from users
         where id = ${input.targetAccountId} and deleted_at is null
-        for update
+        for no key update
       `;
       if (target === undefined) {
         return { kind: "not_found" };
