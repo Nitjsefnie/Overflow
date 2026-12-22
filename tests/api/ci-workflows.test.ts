@@ -621,6 +621,8 @@ cp .github/workflows/*.yml .github/workflows-pr/
     const pkg: { engines: { node: string } } = JSON.parse(await readFile(resolve("package.json"), "utf8"));
     // GitHub reads `${{ matrix.node }}` and `${{matrix.node}}` alike; the expected side, built here, holds no quoted string.
     const expression = (value: unknown) => String(value).replace(/\$\{\{(.*?)\}\}/gs, (_, inner: string) => "${{" + inner.replace(/\s/g, "") + "}}");
+    const family = (ref = "") => ref.replace(/^[^/@]+\/[^/@]+/, (name) => name.toLowerCase()), uses = (step: { uses?: string }, prefix: string) => family(step.uses).startsWith(family(prefix));
+    const inputs = (map: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(map).map(([key, value]) => [key.toLowerCase(), value]));
     for (const file of await workflowFiles()) {
       const workflow = await readWorkflow(file);
       for (const [jobName, job] of Object.entries(workflow.jobs)) {
@@ -630,26 +632,26 @@ cp .github/workflows/*.yml .github/workflows-pr/
         // declared output of a job it needs, not followed to the step that writes it.
         if (file === "pr-suite.yml" && jobName === "test") {
           const runtimeAxes = Object.entries(job.strategy!.matrix).filter(([, source]) => {
-            const [, need = "", output = ""] = /^\$\{\{fromJSON\(needs\.([\w-]+)\.outputs\.([\w-]+)\)\}\}$/.exec(expression(source)) ?? [];
-            return [job.needs ?? []].flat().includes(need) && Object.hasOwn(workflow.jobs[need]?.outputs ?? {}, output);
+            const [, fn = "", need = "", output = ""] = /^\$\{\{(\w+)\(needs\.([\w-]+)\.outputs\.([\w-]+)\)\}\}$/.exec(expression(source)) ?? [];
+            return fn.toLowerCase() === "fromjson" && [job.needs ?? []].flat().includes(need) && Object.hasOwn(workflow.jobs[need]?.outputs ?? {}, output);
           });
           expect(runtimeAxes, location).toHaveLength(1);
           version = "${{ matrix." + runtimeAxes[0]![0] + " }}";
-          expect(job.steps.filter((s) => s.uses?.startsWith("actions/setup-node@")), location).toHaveLength(1);
-          expect(job.steps.filter((s) => s.uses?.startsWith("Nitjsefnie-Actions/test-ratchet/run@")), location).toHaveLength(1);
+          expect(job.steps.filter((s) => uses(s, "actions/setup-node@")), location).toHaveLength(1);
+          expect(job.steps.filter((s) => uses(s, "Nitjsefnie-Actions/test-ratchet/run@")), location).toHaveLength(1);
         }
         for (const [index, step] of job.steps.entries()) {
-          if (step.uses?.startsWith("actions/setup-node@")) {
+          if (uses(step, "actions/setup-node@")) {
             // setup-node reads engines.node from the workspace's package.json when it has no volta or devEngines entry;
             // a checkout setting ref, repository or path would hand it another revision's file, or none.
-            const checkouts = job.steps.slice(0, index).filter((s) => s.uses?.startsWith("actions/checkout@"));
-            const readsPackage = step.with?.["node-version-file"] === "package.json" && step.with["node-version"] === undefined
-              && checkouts.length > 0 && checkouts.every((s) => !["ref", "repository", "path"].some((key) => Object.hasOwn(s.with ?? {}, key)))
+            const checkouts = job.steps.slice(0, index).filter((s) => uses(s, "actions/checkout@")), input = inputs(step.with);
+            const readsPackage = String(input["node-version-file"]).replace(/^\.\//, "") === "package.json" && input["node-version"] === undefined
+              && checkouts.length > 0 && checkouts.every((s) => !["ref", "repository", "path"].some((key) => Object.hasOwn(inputs(s.with), key)))
               && !Object.hasOwn(pkg, "volta") && !Object.hasOwn(pkg, "devEngines");
-            expect(readsPackage ? pkg.engines.node : expression(step.with?.["node-version"]), location).toBe(expression(version));
+            expect(readsPackage ? pkg.engines.node : expression(input["node-version"]), location).toBe(expression(version));
           }
           const cell = `ubuntu-latest-node${version}`;
-          if (step.uses?.startsWith("Nitjsefnie-Actions/test-ratchet/plan@")) {
+          if (uses(step, "Nitjsefnie-Actions/test-ratchet/plan@")) {
             // plan reads `cell` as newline-separated names and plans one shard when no named cell
             // records a file its `tests:` globs match (split.has_records), so a cell rename keeps
             // a recorded cell named beside the new one or seeds the new cell's records.
@@ -661,7 +663,7 @@ cp .github/workflows/*.yml .github/workflows-pr/
             expect(names.some((name) => files.some((file) => Object.hasOwn(cells[name] ?? {}, file))),
               `${location}: no cell named in plan's cell: records a file its tests: globs match, so the plan collapses to one`
               + ` shard; name a recorded cell beside ${cell} in cell:, or seed ${cell}'s records in ${String(step.with?.times)}`).toBe(true);
-          } else if (step.uses?.startsWith("Nitjsefnie-Actions/test-ratchet/")) {
+          } else if (uses(step, "Nitjsefnie-Actions/test-ratchet/")) {
             expect(expression(step.with?.cell), `${location} ${step.uses}`).toBe(expression(cell));
           }
         }
@@ -682,20 +684,16 @@ cp .github/workflows/*.yml .github/workflows-pr/
         // Local (`./…`) and container (`docker://…`) refs carry no upstream
         // revision to agree on; only `owner/repo[/subpath]@ref` does.
         if (refPath.startsWith(".") || refPath.includes(":")) continue;
-        const family = refPath.split("/").slice(0, 2).join("/");
+        const family = refPath.split("/").slice(0, 2).join("/").toLowerCase();
         const revisions = revisionsByFamily.get(family) ?? new Map();
         revisions.set(revision, [...(revisions.get(revision) ?? []), `${name}:${index + 1}`]);
         revisionsByFamily.set(family, revisions);
       }
     }
-    expect(revisionsByFamily.size, "no action refs found — the sweep would pass vacuously")
-      .toBeGreaterThan(0);
+    expect(revisionsByFamily.size, "no action refs found — the sweep would pass vacuously").toBeGreaterThan(0);
     for (const [family, revisions] of revisionsByFamily) {
-      expect(
-        [...revisions.keys()],
-        `${family} must run exactly one revision across the workflow files: a bump in only ` +
-          `one of them is a half-applied change — ${[...revisions.values()].flat().join(", ")}`,
-      ).toHaveLength(1);
+      expect([...revisions.keys()], `${family} must run exactly one revision across the workflow files: a bump in only `
+        + `one of them is a half-applied change — ${[...revisions.values()].flat().join(", ")}`).toHaveLength(1);
     }
   });
 
