@@ -323,11 +323,16 @@ describe("PostgreSQL account moderation transitions", () => {
     }],
     ["an owner sanction", "BANNED", "memberId", "memberId", "BANNED", async (owner: OwnerSanctionFixture) => () => owner.apply()],
     ["an owner sanction whose owner the publication names", "BANNED", "memberId", "ownerId", "BANNED", async (owner: OwnerSanctionFixture) => () => owner.apply()],
+    ["a re-registration", "WARNED", "ownerId", "ownerId", "WARNED", async (owner: OwnerSanctionFixture, repositoryId: string) => {
+      const [row] = await sql`update registered_repositories set active = false, unregistered_at = now() where id = ${repositoryId} returning github_repository_id, owner_name`;
+      return () => new PostgresRepositoryStore(sql).createRepository({ githubRepositoryId: Number(row.github_repository_id), ownerName: row.owner_name, sponsorId: owner.ownerId,
+        visibility: "PUBLIC", githubWebhookId: null, registrationMethod: "app", webhookCredential: null, difficultyScheme: difficultyScheme() }).then((created) => ({ kind: created && "ok" }));
+    }],
   ] as const)("lets %s and a running publication of a repository it changes both succeed", async (_label, ownerState, sponsor, named, state, arrange) => {
     const [owner, { repositoryId, store, fold }] = [await ownerSanctionFixture(ownerState), await materializeRepositoryFixture(sql)];
     await sql`update registered_repositories set sponsor_id = ${owner[sponsor]} where id = ${repositoryId}`;
     if (state === "ACTIVE") await sql`update registered_repositories set active = false, sanction_deactivated_at = now() where id = ${repositoryId}`;
-    const [decide, runId] = [await arrange(owner), await store.beginRun(repositoryId)];
+    const [decide, runId] = [await arrange(owner, repositoryId), await store.beginRun(repositoryId)];
     const release = await holding(sql, (tx) => tx`select 1 from issues where repository_id = ${repositoryId} for update`);
     const publication = store.withRepositoryReconciliation(repositoryId, () => store.materialize({ repositoryId, runId,
       fold: { ...fold, issues: fold.issues.map((issue) => ({ ...issue, title: "Retitled" })) },
@@ -339,7 +344,7 @@ describe("PostgreSQL account moderation transitions", () => {
 
     await expect(Promise.all([publication, decision])).resolves.toMatchObject([{}, { kind: "ok" }]);
     expect(await targetState(owner[sponsor])).toMatchObject({ state });
-    expect(await repositoryStates(owner[sponsor])).toContainEqual({ id: repositoryId, active: state === "ACTIVE" });
+    expect(await repositoryStates(owner[sponsor])).toContainEqual({ id: repositoryId, active: isParticipationEligible(state) });
   });
 
   it("locks account and audit transitions, preserves evidence, and applies the account-level enforcement ladder", async () => {
