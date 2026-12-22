@@ -2,7 +2,6 @@ import { createHmac } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
-import postgres from "postgres";
 import { runMigrations } from "../../scripts/migrate";
 import { closeSql, getCoordinationSql, getSql } from "@/lib/db/client";
 import { claimGitHubIdentity, PostgresFoldStore } from "@/lib/fold/postgres-store";
@@ -16,6 +15,7 @@ import { materializeRepositoryFixture } from "../support/materialized-repository
 import { guardedRequests, useTrustedOrigin } from "../support/trusted-origin";
 import { startPostgresContainer } from "../support/postgres-container";
 import { beforeAllSteps } from "../support/hook-steps";
+import { holding } from "../support/team-fixtures";
 
 /**
  * What a lock-wait cancellation (57014) does to each caller path, and the
@@ -52,7 +52,6 @@ describe("statement deadline waiter paths", () => {
   const tokenKey = Buffer.alloc(32, 23).toString("base64url");
 
   let container: StartedTestContainer | undefined;
-  let databaseUrl: string;
   let sql: Sql;
 
   beforeAllSteps(async (step) => {
@@ -63,7 +62,6 @@ describe("statement deadline waiter paths", () => {
       initScripts: [{ name: "661_waiter_own_container.sql", content: "select 1;" }],
     }));
     container = started.container;
-    databaseUrl = started.databaseUrl;
     process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
     process.env.OVERFLOW_TOKEN_ENCRYPTION_KEY = tokenKey;
     sql = getSql() as unknown as Sql;
@@ -103,31 +101,12 @@ describe("statement deadline waiter paths", () => {
     return row?.statement_timeout ?? "";
   }
 
-  /**
-   * Holds one row's lock until released. The holder lifts its own deadline —
-   * it is the simulated long transaction — and the readiness promise resolving
-   * is the proof the row is locked: it runs only after the locking statement
-   * has returned, so no test sequences itself by sleeps.
-   */
-  async function holdRow(table: string, where: string): Promise<{ release: () => Promise<void> }> {
-    const holder = postgres(databaseUrl, { max: 1, onnotice: () => undefined });
-    let lockHeld: () => void = () => {};
-    const held = new Promise<void>((resolve) => { lockHeld = resolve; });
-    let releaseHolder: () => void = () => {};
-    const released = new Promise<void>((resolve) => { releaseHolder = resolve; });
-    const holderDone = (async () => holder.begin(async (tx) => {
+  /** The holder lifts its own deadline: it is the simulated long transaction. */
+  function holdRow(table: string, where: string): Promise<() => Promise<void>> {
+    return holding(sql, async (tx) => {
       await tx`set local statement_timeout = 0`;
       await tx.unsafe(`select id from ${table} where ${where} for update`);
-      lockHeld();
-      await released;
-    }))();
-    await held;
-    return {
-      release: async () => {
-        releaseHolder();
-        await holderDone;
-      },
-    };
+    });
   }
 
   it("requeues a fold whose publication is cancelled behind a repository row held past the deadline", async () => {
@@ -140,7 +119,7 @@ describe("statement deadline waiter paths", () => {
       insert into repository_reconciliation_jobs (repository_id, reason)
       values (${fixture.repositoryId}, 'WEBHOOK') returning id`;
 
-    const lock = await holdRow("registered_repositories", `id = '${fixture.repositoryId}'`);
+    const release = await holdRow("registered_repositories", `id = '${fixture.repositoryId}'`);
     try {
       // The fold's cancelled statement is whichever statement of the fold
       // first queues on the repository row — the publication's row lock or
@@ -162,7 +141,7 @@ describe("statement deadline waiter paths", () => {
       expect(row.run_after.getTime()).toBeGreaterThan(Date.now());
       expect(row.last_failure_at).not.toBeNull();
     } finally {
-      await lock.release();
+      await release();
     }
 
     // Once the lock clears, the same job is picked up and completes: the
@@ -188,7 +167,7 @@ describe("statement deadline waiter paths", () => {
       values (${fixture.repositoryId}, 'WEBHOOK', 'RUNNING', ${leaseToken}, 20000, now() + interval '20 seconds', 1)
       returning id`;
 
-    const lock = await holdRow("repository_reconciliation_jobs", `id = '${job.id}'`);
+    const release = await holdRow("repository_reconciliation_jobs", `id = '${job.id}'`);
     try {
       await expect(
         store.completeReconciliationJob(job.id, leaseToken, 0, null, 1),
@@ -201,7 +180,7 @@ describe("statement deadline waiter paths", () => {
       expect(row.state).toBe("RUNNING");
       expect(row.lease_token).toBe(leaseToken);
     } finally {
-      await lock.release();
+      await release();
     }
 
     expect(await store.completeReconciliationJob(job.id, leaseToken, 0, null, 1)).toBe(true);
@@ -231,7 +210,7 @@ describe("statement deadline waiter paths", () => {
       insert into webhook_deliveries (provider, registration_id, delivery_key, execution_id, event_name, processing_state, processing_lease_token, lease_expires_at)
       values ('github', ${fixture.repositoryId}, ${deliveryId}, 'exec-1', 'pull_request', 'PROCESSED', null, null)`;
 
-    const lock = await holdRow("webhook_deliveries", `delivery_key = '${deliveryId}'`);
+    const release = await holdRow("webhook_deliveries", `delivery_key = '${deliveryId}'`);
     try {
       const response = await POST(deliveryRequest(staged, deliveryId, Number(repoRow.github_repository_id)));
 
@@ -243,7 +222,7 @@ describe("statement deadline waiter paths", () => {
         select processing_state from webhook_deliveries where delivery_key = ${deliveryId}`;
       expect(receiptRow.processing_state).toBe("PROCESSED");
     } finally {
-      await lock.release();
+      await release();
     }
 
     // The redelivery after the lock clears is the retry the 503 promised.
@@ -260,7 +239,7 @@ describe("statement deadline waiter paths", () => {
       insert into users (github_user_id, github_login)
       values (661000002, 'deadline-waiter-target') returning id`;
 
-    const lock = await holdRow("users", `id = '${target.id}'`);
+    const release = await holdRow("users", `id = '${target.id}'`);
     try {
       const response = await moderationHandler(moderator.id)({ targetAccountId: target.id, moderator: true });
       expect(response.status).toBe(502);
@@ -271,7 +250,7 @@ describe("statement deadline waiter paths", () => {
         select role from users where id = ${target.id}`;
       expect(unchanged.role).toBe("MEMBER");
     } finally {
-      await lock.release();
+      await release();
     }
 
     // After the lock clears the same request succeeds.
@@ -289,12 +268,12 @@ describe("statement deadline waiter paths", () => {
     const [repoRow] = await sql<{ github_repository_id: string }[]>`
       select github_repository_id from registered_repositories where id = ${fixture.repositoryId}`;
 
-    const lock = await holdRow("registered_repositories", `id = '${fixture.repositoryId}'`);
+    const release = await holdRow("registered_repositories", `id = '${fixture.repositoryId}'`);
     try {
       await expect(store.enqueueWebhookReconciliation(fixture.repositoryId, waiterDelivery(Number(repoRow.github_repository_id))))
         .rejects.toMatchObject({ code: "57014" });
     } finally {
-      await lock.release();
+      await release();
     }
 
     // The enqueue is retried with the delivery (the route answered 503); after
@@ -310,12 +289,12 @@ describe("statement deadline waiter paths", () => {
       insert into users (github_user_id, github_login)
       values (661000003, 'deadline-waiter-claimant') returning id, github_user_id`;
 
-    const lock = await holdRow("registered_repositories", "true");
+    const release = await holdRow("registered_repositories", "true");
     try {
       await expect(claimGitHubIdentity(getSql(), contributor.id, Number(contributor.github_user_id)))
         .rejects.toMatchObject({ code: "57014" });
     } finally {
-      await lock.release();
+      await release();
     }
 
     // The same claim after the lock clears succeeds: the cancellation is

@@ -14,6 +14,7 @@ import { PostgresSponsorCredentialStore } from "@/lib/fold/sponsor-credential-st
 import { claimGitHubIdentity } from "@/lib/fold/identity-claims";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
 import { startPostgresContainer } from "../support/postgres-container";
+import { finishedUnblocked, holding } from "../support/team-fixtures";
 
 let container: StartedTestContainer | undefined;
 let sql: Sql;
@@ -716,23 +717,10 @@ describe("closed PR dispute decisions", () => {
 
   it("preserves pre-sanction eligibility when the decision began before the sanction", async () => {
     const fixture = await decisionFixture();
-    let markLocked!: (pid: number) => void;
-    let release!: () => void;
-    const locked = new Promise<number>((resolve) => { markLocked = resolve; });
-    const released = new Promise<void>((resolve) => { release = resolve; });
-    const holder = sql.begin(async (transaction) => {
-      await transaction`select id from closed_pr_dispute_requests where id = ${fixture.requestId} for update`;
-      const [backend] = await transaction<{ pid: number }[]>`select pg_backend_pid() as pid`;
-      markLocked(backend.pid);
-      await released;
-    });
-    const holderPid = await locked;
+    const release = await holding(sql, (tx) => tx`select id from closed_pr_dispute_requests where id = ${fixture.requestId} for update`);
     const deciding = store().decideDispute({ ...decision(fixture), decision: "DENIED" });
     try {
-      await waitingOnBackend(holderPid);
-      await vi.waitFor(async () => {
-        expect(await waitingOnBackend(holderPid)).toBe(1);
-      }, { timeout: 5000 });
+      expect(await finishedUnblocked(sql, deciding, 1)).toBe(false);
       const [beforeSanction] = await sql<{ at: string }[]>`select clock_timestamp()::text as at`;
       await sql.begin(async (transaction) => {
         await transaction`update users set enforcement_state = 'BANNED' where id = ${fixture.contributorId}`;
@@ -741,8 +729,7 @@ describe("closed PR dispute decisions", () => {
           values (${fixture.contributorId}, ${fixture.moderatorId}, 'ACTIVE', 'BANNED',
             'Concurrent sanction.', clock_timestamp())`;
       });
-      release();
-      await holder;
+      await release();
       await expect(deciding).resolves.toMatchObject({ kind: "ok" });
       const [eligibility] = await sql<{ eligible: boolean; original_cutoff: boolean }[]>`
         select participation_eligible_at(${fixture.contributorId}, ${beforeSanction.at}::timestamptz) as eligible,
@@ -752,8 +739,8 @@ describe("closed PR dispute decisions", () => {
       expect(eligibility.eligible, "decision changed pre-sanction eligibility").toBe(true);
       expect(eligibility.original_cutoff).toBe(true);
     } finally {
-      release();
-      await Promise.allSettled([holder, deciding]);
+      await release();
+      await Promise.allSettled([deciding]);
     }
   });
 
@@ -770,30 +757,18 @@ describe("closed PR dispute decisions", () => {
       end; $$`);
     await sql.unsafe(`create trigger hold_dispute_history before insert on moderation_events
       for each row execute function hold_dispute_history()`);
-    let markLocked!: (pid: number) => void;
-    let release!: () => void;
-    const locked = new Promise<number>((resolve) => { markLocked = resolve; });
-    const released = new Promise<void>((resolve) => { release = resolve; });
-    const holder = sql.begin(async (transaction) => {
+    const release = await holding(sql, async (transaction) => {
       await transaction`select pg_advisory_xact_lock(hashtext(current_database()), ${gateId})`;
       await transaction`update users set enforcement_state = 'BANNED' where id = ${fixture.contributorId}`;
       await transaction`insert into moderation_events
         (target_user_id, actor_id, prior_state, new_state, reason, created_at)
         values (${fixture.contributorId}, ${fixture.moderatorId}, 'ACTIVE', 'BANNED',
           'Uncommitted sanction.', clock_timestamp())`;
-      const [backend] = await transaction<{ pid: number }[]>`select pg_backend_pid() as pid`;
-      markLocked(backend.pid);
-      await released;
     });
-    const holderPid = await locked;
     const deciding = store().decideDispute({ ...decision(fixture), decision: "DENIED" });
     try {
-      await waitingOnBackend(holderPid);
-      await vi.waitFor(async () => {
-        expect(await waitingOnBackend(holderPid)).toBe(1);
-      }, { timeout: 5000 });
-      release();
-      await holder;
+      expect(await finishedUnblocked(sql, deciding, 1)).toBe(false);
+      await release();
       await expect(deciding).resolves.toMatchObject({ kind: "ok" });
       const [afterDecision] = await sql<{ at: string }[]>`select clock_timestamp()::text as at`;
       const [eligibility] = await sql<{ eligible: boolean }[]>`
@@ -804,8 +779,8 @@ describe("closed PR dispute decisions", () => {
         where dispute_request_id = ${fixture.requestId} and actor_id = ${fixture.moderatorId}`;
       expect(events).toEqual([{ prior_state: "BANNED", new_state: "BANNED" }]);
     } finally {
-      release();
-      await Promise.allSettled([holder, deciding]);
+      await release();
+      await Promise.allSettled([deciding]);
       await sql.unsafe("drop trigger hold_dispute_history on moderation_events");
       await sql.unsafe("drop function hold_dispute_history()");
     }
@@ -1022,29 +997,17 @@ describe("grant financial uniqueness", () => {
     const repeated = await service().fileDispute({ id: fixture.contributorId }, filing(fixture));
     await service().decideDispute(repeated.id, { id: fixture.moderatorId }, { ...decision(fixture), decision: "DENIED" });
     // Exercise the financial constraint independently of the one-OPEN-request gate.
-    let markLocked!: (pid: number) => void;
-    let release!: () => void;
-    const locked = new Promise<number>((resolve) => { markLocked = resolve; });
-    const released = new Promise<void>((resolve) => { release = resolve; });
-    const holder = sql.begin(async (tx) => {
-      await tx`update closed_pr_dispute_requests set decision = 'GRANTED', moderator_figure = 6, awarded_points = 6
-        where id = ${fixture.requestId}`;
-      const [backend] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
-      markLocked(backend.pid);
-      await released;
-    });
-    const pid = await locked;
+    const release = await holding(sql, (tx) => tx`update closed_pr_dispute_requests set decision = 'GRANTED', moderator_figure = 6, awarded_points = 6
+      where id = ${fixture.requestId}`);
     const contender = sql`update closed_pr_dispute_requests set decision = 'GRANTED', moderator_figure = 6, awarded_points = 6
       where id = ${repeated.id}`.then(() => "unexpected second grant", (error: unknown) => error);
     try {
-      await waitingOnBackend(pid);
-      await vi.waitFor(async () => { expect(await waitingOnBackend(pid)).toBe(1); }, { timeout: 1500 });
-      release();
-      await holder;
+      expect(await finishedUnblocked(sql, contender, 1)).toBe(false);
+      await release();
       expect(await contender).toMatchObject({ code: "23505", constraint_name: "closed_pr_dispute_requests_one_grant_per_pull_request" });
     } finally {
-      release();
-      await Promise.allSettled([holder, contender]);
+      await release();
+      await Promise.allSettled([contender]);
     }
   });
 });
@@ -1052,36 +1015,25 @@ describe("grant financial uniqueness", () => {
   it("FINAL-P3 filing must not backdate a concurrent sanction", async () => {
     const fixture = await buildFixture();
     await insertPullRequest(fixture, "MERGED");
-    let markLocked!: (pid: number) => void;
-    let release!: () => void;
-    const locked = new Promise<number>((resolve) => { markLocked = resolve; });
-    const released = new Promise<void>((resolve) => { release = resolve; });
-    const holder = sql.begin(async (transaction) => {
-      await transaction`select id from users where id = ${fixture.contributorId} for update`;
-      const [backend] = await transaction<{ pid: number }[]>`select pg_backend_pid() as pid`;
-      markLocked(backend.pid);
-      await released;
-      await transaction`update users set enforcement_state = 'BANNED' where id = ${fixture.contributorId}`;
-      await transaction`insert into moderation_events
-        (target_user_id, actor_id, prior_state, new_state, reason, created_at)
-        values (${fixture.contributorId}, ${fixture.sponsorId}, 'ACTIVE', 'BANNED',
-          'Concurrent sanction during filing.', clock_timestamp())`;
-    });
-    const holderPid = await locked;
+    const release = await holding(sql, (transaction) => transaction`select id from users where id = ${fixture.contributorId} for update`);
     const filingResult = store().fileDispute(filing(fixture));
     try {
-      await waitingOnBackend(holderPid);
-      await vi.waitFor(async () => { expect(await waitingOnBackend(holderPid)).toBe(1); }, { timeout: 5000 });
+      expect(await finishedUnblocked(sql, filingResult, 1)).toBe(false);
       const [probe] = await sql<{ at: string }[]>`select clock_timestamp()::text as at`;
-      release();
-      await holder;
+      await release(async (transaction) => {
+        await transaction`update users set enforcement_state = 'BANNED' where id = ${fixture.contributorId}`;
+        await transaction`insert into moderation_events
+          (target_user_id, actor_id, prior_state, new_state, reason, created_at)
+          values (${fixture.contributorId}, ${fixture.sponsorId}, 'ACTIVE', 'BANNED',
+            'Concurrent sanction during filing.', clock_timestamp())`;
+      });
       await expect(filingResult).resolves.toMatchObject({ kind: "ok" });
       const [historical] = await sql<{ eligible: boolean }[]>`
         select participation_eligible_at(${fixture.contributorId}, ${probe.at}::timestamptz) as eligible`;
       expect(historical.eligible, "filing backdated the sanction before its actual transition").toBe(true);
     } finally {
-      release();
-      await Promise.allSettled([holder, filingResult]);
+      await release();
+      await Promise.allSettled([filingResult]);
     }
   });
 
@@ -1270,13 +1222,6 @@ async function expectUndecided(requestId: string) {
     where id = ${requestId}`).toEqual([{ state: "OPEN", decision: null, moderator_figure: null, awarded_points: null, decided_by: null }]);
   expect(await sql`select id from moderation_events where dispute_request_id = ${requestId}`).toHaveLength(1);
   expect(await sql`select id from dispute_credit_adjustments where dispute_id = ${requestId}`).toEqual([]);
-}
-async function waitingOnBackend(holderPid: number): Promise<number> {
-  const [activity] = await sql<{ waiting: number }[]>`
-    select count(*)::integer as waiting from pg_stat_activity
-    where datname = current_database() and ${holderPid} = any(pg_blocking_pids(pid))
-  `;
-  return activity.waiting;
 }
 
 describe("recorded PR filing refusal messages", () => {

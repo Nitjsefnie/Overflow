@@ -95,22 +95,23 @@ export async function lockWaiters(sql: Sql, count: number, settled: () => boolea
   }
 }
 
-/** Whether `work` finished, rather than being seen waiting beside the statement a `holding` lock already stopped. */
-export async function finishedUnblocked(sql: Sql, work: Promise<unknown>): Promise<boolean> {
+/** Whether `work` finished, rather than being seen waiting; `waiters` counts the statement a `holding` lock already stopped. */
+export async function finishedUnblocked(sql: Sql, work: Promise<unknown>, waiters = 2, query = "%"): Promise<boolean> {
   let finished = false;
   void work.then(() => { finished = true; }, () => { finished = true; });
-  await lockWaiters(sql, 2, () => finished);
+  await lockWaiters(sql, waiters, () => finished, query);
   return finished;
 }
 
-/** Takes `lock` in a transaction that holds it until the returned release is called. */
-export async function holding(sql: Sql, lock: (tx: Sql) => Promise<unknown>): Promise<() => Promise<void>> {
+/** Takes `lock` in a transaction that holds it until the returned release is called, running `last` before it commits. */
+export async function holding(sql: Sql, lock: (tx: Sql) => Promise<unknown>) {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   let locked!: () => void;
+  let last: ((tx: Sql) => Promise<unknown>) | undefined;
   const taken = new Promise<void>((resolve) => { locked = resolve; });
-  const holder = sql.begin(async (tx) => { await lock(tx as unknown as Sql); locked(); await held; });
+  const holder = sql.begin(async (tx) => { await lock(tx as unknown as Sql); locked(); await held; await last?.(tx as unknown as Sql); });
   // A lock that throws rejects the holder before `taken` resolves: fail at once rather than at the test timeout.
   await Promise.race([taken, holder]);
-  return async () => { release(); await holder; };
+  return async (then?: typeof last) => { last = then; release(); await holder; };
 }
