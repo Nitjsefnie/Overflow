@@ -307,8 +307,8 @@ export class RepositoryCoordinator {
       throw new Error(repositoryCoordinationFailure);
     }
     const publication = this.sql.begin(async (transaction) => {
-      // Orders admission before any snapshot read: an admitted one may outlive its
-      // session, but its successor takes this row next and publishes last.
+      // Orders admission before any snapshot read: an admitted publication may outlive
+      // its session, but its successor takes this row next and publishes last.
       // `for update` would block a webhook's foreign-key insert.
       const repositories = await transaction`
         select id from registered_repositories where id = ${repositoryId} for no key update
