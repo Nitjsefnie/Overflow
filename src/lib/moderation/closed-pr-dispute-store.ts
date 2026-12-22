@@ -59,9 +59,10 @@ export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
     input: ClosedPrDisputeFilingInput & { accountId: string },
   ): Promise<ClosedPrDisputeStoreResult<ClosedPrDisputeRequest>> {
     return this.sql.begin(async (transaction): Promise<ClosedPrDisputeStoreResult<ClosedPrDisputeRequest>> => {
-      // Match contest filing's lock order: account first, then the target.
+      // Match contest filing's lock order: account first, then the target. Not `for update`: the publication this
+      // filing may wait for takes a key-share lock on every account it names.
       const [account] = await transaction<{ id: string; enforcement_state: EnforcementState }[]>`
-        select id, enforcement_state from users where id = ${input.accountId} for update
+        select id, enforcement_state from users where id = ${input.accountId} for no key update
       `;
       if (account === undefined) return { kind: "not_found" };
 

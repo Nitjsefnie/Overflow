@@ -307,11 +307,11 @@ export class RepositoryCoordinator {
       throw new Error(repositoryCoordinationFailure);
     }
     const publication = this.sql.begin(async (transaction) => {
-      // Admission is ordered with every other publication before any snapshot
-      // read. An admitted transaction may finish after session loss, but the
-      // successor holds this same row next and therefore publishes last.
+      // Orders admission before any snapshot read: an admitted one may outlive its
+      // session, but its successor takes this row next and publishes last.
+      // `for update` would block a webhook's foreign-key insert.
       const repositories = await transaction`
-        select id from registered_repositories where id = ${repositoryId} for update
+        select id from registered_repositories where id = ${repositoryId} for no key update
       `;
       await transaction`select pg_stat_clear_snapshot()`;
       // The text cast on backendStart also prevents the driver's timestamptz

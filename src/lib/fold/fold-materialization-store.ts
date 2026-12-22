@@ -2,7 +2,7 @@ import type { JSONValue, ParameterOrFragment } from "postgres";
 import type { IssueState, PullRequestState, SqlClient, TransactionClient } from "@/lib/db/types";
 import { recordNewPolicyViolations } from "@/lib/fold/policy-violation-record";
 import type { ReconciliationCostCharge } from "@/lib/fold/reconciliation-fairness";
-import { DEFAULT_RECONCILIATION_FACT_BYTE_LIMIT, synchronizeReconciliationEvidence } from "@/lib/fold/evidence-facts";
+import { acknowledgeDirtySubjects, DEFAULT_RECONCILIATION_FACT_BYTE_LIMIT, synchronizeReconciliationEvidence } from "@/lib/fold/evidence-facts";
 import { derivedRowsBelowFoldRevision } from "@/lib/fold/fold-revision";
 import type { ReconciliationSynchronization } from "@/lib/fold/reconciliation-evidence";
 import { reResolveIdentityClaims } from "@/lib/fold/identity-claims";
@@ -351,6 +351,7 @@ export class PostgresFoldMaterializationStore {
         `;
         if (completed.length !== 1) throw new Error("Reconciliation publication requires a pending run.");
       }
+      await acknowledgeDirtySubjects(transaction, input.repositoryId, publication.synchronization?.dirtySubjects ?? []);
       return combineDeltas(settlementDeltas, selfWorkDeltas, unwritableClosureDeltas, removalDeltas);
     });
   }

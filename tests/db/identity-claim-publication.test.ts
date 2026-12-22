@@ -8,6 +8,7 @@ import { FOLD_REVISION } from "@/lib/fold/fold-revision";
 import type { FoldResult } from "@/lib/fold/repository-fold";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
 import { startPostgresContainer } from "../support/postgres-container";
+import { finishedUnblocked, holding, lockWaiters } from "../support/team-fixtures";
 
 let container: StartedTestContainer | undefined;
 let sql: Sql;
@@ -238,6 +239,26 @@ describe("identity claims survive republication of a stale fold", () => {
     ).toEqual([]);
   });
 
+  it.each(["github", "gitlab"] as const)("records a webhook while a %s claim is held open in its writes", async (provider) => {
+    const scenario = await createUnclaimedScenario(sql, { provider });
+    await publish(scenario.store, scenario.repositoryId, scenario.fold);
+    const githubId = provider === "github" ? scenario.creditorGitHubId : externalId++;
+    const [contributor] = await sql<{ id: string }[]>`
+      insert into users (github_user_id, github_login) values (${githubId}, ${`contributor-${githubId}`}) returning id
+    `;
+    const release = await holding(sql, (tx) => tx`select id from settlements where creditor_github_user_id = ${scenario.creditorGitHubId} for update`);
+    const claim = provider === "github" ? claimGitHubIdentity(sql, contributor.id, githubId)
+      : linkGitLabIdentity(contributor.id, INSTANCE, scenario.creditorGitHubId);
+    await lockWaiters(sql, 1, () => false, "%update settlements%");
+    const enqueue = scenario.store.enqueueWebhookReconciliation(scenario.repositoryId, { deliveryId: "claim", executionId: "claim", event: "issues",
+      action: "edited", repositoryGitHubId: scenario.repositoryGitHubId, repositoryFullName: "owner/repo", subject: { kind: "ISSUE", id: 1, number: 1 } });
+    const recorded = await finishedUnblocked(sql, enqueue);
+    await release();
+    await Promise.all([claim, enqueue]);
+    expect(recorded).toBe(true);
+    expect(await settlementRows(scenario.repositoryId)).toEqual([expect.objectContaining({ status: "SETTLED", creditor_id: contributor.id })]);
+  });
+
   it("keeps a self-work claim committing between the publication's identity read and its writes", async () => {
     // The sponsor's users row exists from the start, so reResolveIdentityClaims
     // maps the self-work shape itself and the publication writes the claimed
@@ -398,7 +419,7 @@ async function createUnclaimedScenario(
   const store = new PostgresFoldStore(sql);
   const repositoryId = repository.id;
   return {
-    repositoryId, store, fold, sponsor, sponsorGitHubId, creditorGitHubId,
+    repositoryId, repositoryGitHubId, store, fold, sponsor, sponsorGitHubId, creditorGitHubId,
     githubIssueId, githubPullRequestId,
   };
 }
