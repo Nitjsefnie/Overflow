@@ -4674,7 +4674,8 @@
       "tests/lib/dispute-http-surface.test.ts": [
         5.23,
         7.23,
-        3.76
+        3.76,
+        13.53
       ],
       "tests/lib/drain-summary-logger.test.ts": [
         0.01
