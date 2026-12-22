@@ -196,7 +196,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     });
   });
 
-  it("records the acting credential on the apply and reversal events", async () => {
+  it("records the acting credential on the apply and reversal events, each stamped after its transaction's start", async () => {
     const store = new PostgresRecalibrationCreditStore(sql);
     const fixture = await seedActionableCohort();
     await openSubstantiatedAudit(fixture);
@@ -210,12 +210,12 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     });
     expectOk(applied);
     const [applyEvent] = await sql`
-      select events.credential_kind, events.credential_token_id
+      select events.credential_kind, events.credential_token_id, events.created_at > adjustments.created_at as after_start
       from moderation_events as events
       join moderation_credit_adjustments as adjustments on adjustments.moderation_event_id = events.id
       where adjustments.id = ${applied.value.id}
     `;
-    expect(applyEvent).toEqual({ credential_kind: "token", credential_token_id: actingTokenId });
+    expect(applyEvent).toEqual({ credential_kind: "token", credential_token_id: actingTokenId, after_start: true });
 
     const reversal = await store.reverseModerationCreditAdjustment({
       actorId: fixture.moderatorId,
@@ -225,12 +225,12 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     });
     expectOk(reversal);
     const [reversalEvent] = await sql`
-      select events.credential_kind, events.credential_token_id
+      select events.credential_kind, events.credential_token_id, events.created_at > adjustments.created_at as after_start
       from moderation_events as events
       join moderation_credit_adjustments as adjustments on adjustments.moderation_event_id = events.id
       where adjustments.reversal_of = ${applied.value.id}
     `;
-    expect(reversalEvent).toEqual({ credential_kind: "token", credential_token_id: actingTokenId });
+    expect(reversalEvent).toEqual({ credential_kind: "token", credential_token_id: actingTokenId, after_start: true });
   });
 
   it("refuses a drifted snapshot with a conflict and writes nothing", async () => {

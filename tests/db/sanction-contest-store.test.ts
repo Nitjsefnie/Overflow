@@ -152,19 +152,10 @@ describe("sanction contest store", () => {
     expect(filed.decidedReason).toBeNull();
     expect(filed.decidedAt).toBeNull();
 
-    const events = await sql<{
-      target_user_id: string;
-      actor_id: string;
-      audit_id: string | null;
-      prior_state: string;
-      new_state: string;
-      reason: string;
-      contest_request_id: string | null;
-      credential_kind: string | null;
-      credential_token_id: string | null;
-    }[]>`
+    const events = await sql`
       select target_user_id, actor_id, audit_id, prior_state::text, new_state::text,
-             reason, contest_request_id, credential_kind, credential_token_id
+             reason, contest_request_id, credential_kind, credential_token_id,
+             created_at > (select created_at from sanction_contest_requests where id = contest_request_id) as after_start
       from moderation_events
       where contest_request_id = ${filed.id}
     `;
@@ -179,6 +170,7 @@ describe("sanction contest store", () => {
         contest_request_id: filed.id,
         credential_kind: null,
         credential_token_id: null,
+        after_start: true,
       },
     ]);
   }, 60_000);

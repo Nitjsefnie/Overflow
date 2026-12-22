@@ -309,12 +309,7 @@ describe("PostgreSQL account moderation transitions", () => {
     ["a substantiation", "WARNED", "ownerId", "ownerId", "RECALIBRATING", substantiation],
     ["a closed recalibration", "RECALIBRATING", "ownerId", "ownerId", "ACTIVE", async (owner: OwnerSanctionFixture) => () => owner.store.closeRecalibration(decisionOn(owner))],
     ["a reversed ban", "BANNED", "ownerId", "ownerId", "ACTIVE", async (owner: OwnerSanctionFixture) => () => owner.store.reverseBan(decisionOn(owner))],
-    ["a granted contest", "BANNED", "ownerId", "ownerId", "ACTIVE", async (owner: OwnerSanctionFixture) => {
-      const [contests, moderatorAccountId] = [new PostgresSanctionContestStore(sql), await insertUser("MODERATOR")];
-      const filed = await contests.fileSanctionContest({ accountId: owner.ownerId, sanctionEventId: owner.eventId, reason: "Contested." });
-      if (filed.kind !== "ok") throw new Error("Expected the contest to be filed.");
-      return () => contests.decideSanctionContest({ requestId: filed.value.id, moderatorAccountId, decision: "GRANTED", decidedReason: "Granted." });
-    }],
+    ["a granted contest", "BANNED", "ownerId", "ownerId", "ACTIVE", (owner: OwnerSanctionFixture) => contestDecision(owner, "GRANTED")],
     ["a member's derived lift", "BANNED", "memberId", "memberId", "ACTIVE", derivedLift],
     ["an owner sanction", "BANNED", "memberId", "memberId", "BANNED", async (owner: OwnerSanctionFixture) => () => owner.apply()],
     ["an owner sanction whose owner the publication names", "BANNED", "memberId", "ownerId", "BANNED", async (owner: OwnerSanctionFixture) => () => owner.apply()],
@@ -361,6 +356,37 @@ describe("PostgreSQL account moderation transitions", () => {
       await expect(Promise.all([claim, decision])).resolves.toMatchObject([undefined, { kind: "ok" }]);
       expect(await sql`select distinct active from registered_repositories where id in (${highestId}, ${lowestId})`).toEqual([{ active: ownerState === "BANNED" }]);
     });
+
+  // The first side stops at its insert into the held table; the ban starts before that insert and waits for the account it holds.
+  it.each([
+    ["a substantiation", "a reversed ban", async (owner) => [() => owner.store.reverseBan(decisionOn(owner)), await substantiation(owner)]],
+    ["a substantiation", "a denied contest of a reversed ban", async (owner) => {
+      const sides = [await contestDecision(owner, "DENIED"), await substantiation(owner)];
+      await owner.store.reverseBan(decisionOn(owner));
+      return sides;
+    }],
+    ["an owner sanction", "a reversed ban", async (owner) => {
+      const lead = await ownerSanctionFixture("BANNED");
+      await sql`update team_memberships set left_at = now() where user_id = ${owner.ownerId}`;
+      await sql`insert into team_memberships (team_id, user_id) select id, ${owner.ownerId} from teams where lead_id = ${lead.ownerId}`;
+      return [() => owner.store.reverseBan(decisionOn(owner)), () => lead.apply({ memberAccountId: owner.ownerId })];
+    }],
+  ] as [string, string, (owner: OwnerSanctionFixture) => Promise<(() => Promise<{ kind: string }>)[]>][])("bans by %s that waited for %s, as the newest event", async (_ban, _first, arrange) => {
+    const owner = await ownerSanctionFixture("BANNED");
+    const [first, ban] = await arrange(owner);
+    const release = await holding(sql, (tx) => tx`lock table moderation_events in share mode`);
+    const holder = first!();
+    expect(await finishedUnblocked(sql, holder, 1)).toBe(false);
+    const banned = ban!();
+    expect(await finishedUnblocked(sql, banned)).toBe(false);
+    await release();
+
+    await expect(Promise.all([holder, banned])).resolves.toMatchObject([{ kind: "ok" }, { kind: "ok" }]);
+    await expect(sql`select enforcement_state, participation_eligible_at(users.id, clock_timestamp()) as eligible, prior_state, new_state
+      from users join moderation_events as events on target_user_id = users.id where users.id = ${owner.ownerId}
+      order by events.created_at desc, events.id desc limit 1`)
+      .resolves.toEqual([{ enforcement_state: "BANNED", eligible: false, prior_state: "ACTIVE", new_state: "BANNED" }]);
+  });
 
   it("locks account and audit transitions, preserves evidence, and applies the account-level enforcement ladder", async () => {
     const moderatorId = await insertUser("MODERATOR");
@@ -455,12 +481,7 @@ describe("PostgreSQL account moderation transitions", () => {
     ]));
 
     const reopenedForBan = await openAudit(store, openInput);
-    const banned = await store.substantiateAccountAudit({
-      actorId: moderatorId,
-      auditId: reopenedForBan.id,
-      reason: "The third confirmed account-level pattern requires a ban.",
-      credential: null,
-    });
+    const banned = await substantiate(reopenedForBan.id, "The third confirmed account-level pattern requires a ban.");
     expect(banned).toMatchObject({
       kind: "ok",
       value: { targetState: "BANNED", confirmedPatternCount: 3 },
@@ -928,10 +949,9 @@ describe("PostgreSQL account moderation transitions", () => {
     });
 
     const reversalReason = "The flagged pattern was re-reviewed and does not hold.";
-    await expect(store.reverseBan({ actorId: moderatorId, targetAccountId: targetId, reason: reversalReason, credential: null }))
-      .resolves.toEqual({ kind: "invalid_state" });
-    await expect(store.reverseBan({ actorId: moderatorId, targetAccountId: crypto.randomUUID(), reason: reversalReason, credential: null }))
-      .resolves.toEqual({ kind: "not_found" });
+    const reverse = (targetAccountId: string) => store.reverseBan({ actorId: moderatorId, targetAccountId, reason: reversalReason, credential: null });
+    await expect(reverse(targetId)).resolves.toEqual({ kind: "invalid_state" });
+    await expect(reverse(crypto.randomUUID())).resolves.toEqual({ kind: "not_found" });
 
     // The ladder runs through the real transitions: the second substantiation
     // deactivates and flags the registered rows, the third bans the account.
@@ -958,12 +978,7 @@ describe("PostgreSQL account moderation transitions", () => {
     }
     expect(await targetState(targetId)).toEqual({ state: "BANNED", confirmedCount: 3 });
 
-    await expect(store.reverseBan({
-      actorId: moderatorId,
-      targetAccountId: targetId,
-      reason: reversalReason,
-      credential: null,
-    })).resolves.toMatchObject({
+    await expect(reverse(targetId)).resolves.toMatchObject({
       kind: "ok",
       value: {
         targetAccountId: targetId,
@@ -1015,21 +1030,11 @@ describe("PostgreSQL account moderation transitions", () => {
     // refused rather than written without its anchor.
     const anchorlessId = await insertUser("MEMBER");
     await sql`update users set enforcement_state = ${"BANNED"} where id = ${anchorlessId}`;
-    await expect(store.reverseBan({
-      actorId: moderatorId,
-      targetAccountId: anchorlessId,
-      reason: reversalReason,
-      credential: null,
-    })).resolves.toEqual({ kind: "not_found" });
+    await expect(reverse(anchorlessId)).resolves.toEqual({ kind: "not_found" });
 
     // The reversal is one-shot: the account is active now, so a second
     // reversal is refused on the state gate.
-    await expect(store.reverseBan({
-      actorId: moderatorId,
-      targetAccountId: targetId,
-      reason: reversalReason,
-      credential: null,
-    })).resolves.toEqual({ kind: "invalid_state" });
+    await expect(reverse(targetId)).resolves.toEqual({ kind: "invalid_state" });
   });
 
   it("uses immutable merge time for identical account-wide and repository-scoped cohorts across rebuild timestamps", async () => {
@@ -1390,6 +1395,14 @@ function decisionOn({ moderatorId, ownerId }: OwnerSanctionFixture) {
 async function substantiation(owner: OwnerSanctionFixture) {
   const auditId = await owner.openAudit();
   return () => owner.store.substantiateAccountAudit({ ...decisionOn(owner), auditId });
+}
+
+/** Another moderator's decision on a contest the owner has filed against its sanction. */
+async function contestDecision(owner: OwnerSanctionFixture, decision: "GRANTED" | "DENIED") {
+  const [contests, moderatorAccountId] = [new PostgresSanctionContestStore(sql), await insertUser("MODERATOR")];
+  const filed = await contests.fileSanctionContest({ accountId: owner.ownerId, sanctionEventId: owner.eventId, reason: "Contested." });
+  if (filed.kind !== "ok") throw new Error("Expected the contest to be filed.");
+  return () => contests.decideSanctionContest({ requestId: filed.value.id, moderatorAccountId, decision, decidedReason: "Decided." });
 }
 
 /** The reversal of the owner's ban, once the member holds it too. */

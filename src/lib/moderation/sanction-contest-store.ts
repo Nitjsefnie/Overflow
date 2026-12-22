@@ -135,7 +135,8 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
           prior_state,
           new_state,
           reason,
-          contest_request_id
+          contest_request_id,
+          created_at
         )
         values (
           ${input.accountId},
@@ -144,7 +145,8 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
           ${event.new_state},
           ${event.new_state},
           ${input.reason},
-          ${request.id}
+          ${request.id},
+          clock_timestamp()
         )
       `;
 
@@ -260,7 +262,7 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
       }
 
       // The decision is moderation history: the locked account's live state on
-      // both sides leaves eligibility as it was, also where the contested
+      // both sides leaves eligibility as it was, even where the contested
       // sanction has gone. No calibration audit stands behind it. Stamped after
       // the account lock: transaction start may predate a change it waited for.
       await transaction`
