@@ -10,15 +10,12 @@ import type { RouteCredentialReference } from "@/lib/security/route-credential";
  * the scope the prior state owns, and one moderation event records the lift.
  *
  * reverseBan (the ban reversal), the grant path of a sanction contest and the
- * derived-member lift below run these three writes, the grant inside its own
- * decision transaction, so the SQL lives here once — a second copy of the
- * reactivation scope would drift from this one the way a second copy of any
- * invariant does. The caller owns the preconditions: the account row is
- * already locked FOR UPDATE in the caller's transaction, and the caller has
- * checked that the account's enforcement state is the sanction being lifted.
- * What this function adds is the transaction, so each path composes it into
- * larger transactions — the reversal into its own, the grant into the
- * decision's.
+ * derived-member lift below run these three writes in their own transactions,
+ * so the reactivation scope lives here once. The caller has locked the account
+ * row and checked that its enforcement state is the sanction being lifted. A
+ * path that changes a sanctioned account's repositories locks the account `for
+ * no key update`, never `for update`: a publication holding one of those
+ * repository rows still has to take a key-share lock on the accounts it names.
  *
  * The reactivation scope is the prior state's, not one shared scope:
  *
@@ -47,7 +44,7 @@ import type { RouteCredentialReference } from "@/lib/security/route-credential";
  * transaction, where nothing reads the difference.
  */
 export type SanctionLiftInput = {
-  /** The account whose sanction lifts; locked FOR UPDATE by the caller. */
+  /** The account whose sanction lifts; locked by the caller. */
   targetAccountId: string;
   /** The sanction being lifted; selects the reactivation scope. */
   priorState: "WARNED" | "RECALIBRATING" | "BANNED";
@@ -180,7 +177,7 @@ export async function liftOwnerDerivedSanctionsInTransaction(
       where cited.target_user_id = ${ownerAccountId}
     )
     order by id
-    for update
+    for no key update
   `;
   // Re-read under the locks: a state change committed while this waited is the member's own.
   const members = await transaction<{ id: string; enforcement_state: EnforcementState; owner_sanction_event_id: string }[]>`

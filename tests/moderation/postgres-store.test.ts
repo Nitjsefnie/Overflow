@@ -5,7 +5,8 @@ import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { startPostgresContainer } from "../support/postgres-container";
-import { insertAccount, insertSettlement } from "../support/team-fixtures";
+import { materializeRepositoryFixture } from "../support/materialized-repository";
+import { finishedUnblocked, holding, insertAccount, insertSettlement } from "../support/team-fixtures";
 import type { CalibrationPair } from "@/lib/calibration/statistics";
 import { listOpenAudits } from "@/lib/dashboard/settlement-calibration";
 import type { DashboardSql } from "@/lib/dashboard/queries";
@@ -14,6 +15,7 @@ import { isParticipationEligible } from "@/lib/db/types";
 import type { CitedRecord } from "@/lib/moderation/cited-records";
 import type { AccountAudit, ModerationStoreResult, OpenAccountAuditStoreInput } from "@/lib/moderation/service";
 import { PostgresModerationStore } from "@/lib/moderation/postgres-store";
+import { PostgresSanctionContestStore } from "@/lib/moderation/sanction-contest-store";
 import { PostgresRepositoryStore } from "@/lib/repositories/postgres-store";
 import { RepositoryRegistrationEnforcementError } from "@/lib/repositories/register";
 
@@ -300,6 +302,44 @@ describe("PostgreSQL account moderation transitions", () => {
       reason: plan, owner_sanction_event_id: cited, contest_request_id: null, credential_kind: "token", credential_token_id: owner.tokenId });
     await expect(liftsOf([w, r])).resolves.toEqual([lift(r, "RECALIBRATING", recalibrating), lift(w, "WARNED", owner.eventId)]);
     expect([await repositoryStates(w), await repositoryStates(r)]).toEqual([[{ id: owner.repositoryId, active: false }], [{ id: rRepository, active: true }]]);
+  });
+
+  it.each([
+    ["a substantiation", "WARNED", "ownerId", "ownerId", "RECALIBRATING", async (owner: OwnerSanctionFixture) => {
+      const auditId = await owner.openAudit();
+      return () => owner.store.substantiateAccountAudit({ ...decisionOn(owner), auditId });
+    }],
+    ["a closed recalibration", "RECALIBRATING", "ownerId", "ownerId", "ACTIVE", async (owner: OwnerSanctionFixture) => () => owner.store.closeRecalibration(decisionOn(owner))],
+    ["a reversed ban", "BANNED", "ownerId", "ownerId", "ACTIVE", async (owner: OwnerSanctionFixture) => () => owner.store.reverseBan(decisionOn(owner))],
+    ["a granted contest", "BANNED", "ownerId", "ownerId", "ACTIVE", async (owner: OwnerSanctionFixture) => {
+      const [contests, moderatorAccountId] = [new PostgresSanctionContestStore(sql), await insertUser("MODERATOR")];
+      const filed = await contests.fileSanctionContest({ accountId: owner.ownerId, sanctionEventId: owner.eventId, reason: "Contested." });
+      if (filed.kind !== "ok") throw new Error("Expected the contest to be filed.");
+      return () => contests.decideSanctionContest({ requestId: filed.value.id, moderatorAccountId, decision: "GRANTED", decidedReason: "Granted." });
+    }],
+    ["a member's derived lift", "BANNED", "memberId", "memberId", "ACTIVE", async (owner: OwnerSanctionFixture) => {
+      await owner.apply();
+      return () => owner.store.reverseBan(decisionOn(owner));
+    }],
+    ["an owner sanction", "BANNED", "memberId", "memberId", "BANNED", async (owner: OwnerSanctionFixture) => () => owner.apply()],
+    ["an owner sanction, the publication naming the owner", "BANNED", "memberId", "ownerId", "BANNED", async (owner: OwnerSanctionFixture) => () => owner.apply()],
+  ] as const)("lets %s and a running publication of a repository it changes both succeed", async (_label, ownerState, sponsor, named, state, arrange) => {
+    const [owner, { repositoryId, store, fold }] = [await ownerSanctionFixture(ownerState), await materializeRepositoryFixture(sql)];
+    await sql`update registered_repositories set sponsor_id = ${owner[sponsor]} where id = ${repositoryId}`;
+    if (state === "ACTIVE") await sql`update registered_repositories set active = false, sanction_deactivated_at = now() where id = ${repositoryId}`;
+    const [decide, runId] = [await arrange(owner), await store.beginRun(repositoryId)];
+    const release = await holding(sql, (tx) => tx`select 1 from issues where repository_id = ${repositoryId} for update`);
+    const publication = store.withRepositoryReconciliation(repositoryId, () => store.materialize({ repositoryId, runId,
+      fold: { ...fold, issues: fold.issues.map((issue) => ({ ...issue, title: "Retitled" })) },
+      cost: { sponsorId: owner[named], completedAt: new Date(), observedCost: 1, observedResponses: 1, unmeasuredResponses: 0 } }));
+    expect(await finishedUnblocked(sql, publication, 1)).toBe(false);
+    const decision = decide();
+    expect(await finishedUnblocked(sql, decision)).toBe(false);
+    await release();
+
+    await expect(Promise.all([publication, decision])).resolves.toMatchObject([{}, { kind: "ok" }]);
+    expect(await targetState(owner[sponsor])).toMatchObject({ state });
+    expect(await repositoryStates(owner[sponsor])).toContainEqual({ id: repositoryId, active: state === "ACTIVE" });
   });
 
   it("locks account and audit transitions, preserves evidence, and applies the account-level enforcement ladder", async () => {
@@ -1329,6 +1369,11 @@ async function ownerSanctionFixture(ownerState: "WARNED" | "RECALIBRATING" | "BA
     actorId: moderatorId, memberAccountId: memberId, ownerSanctionEventId: event.id, reason, credential: { kind: "token", tokenId }, ...overrides,
   });
   return { store, moderatorId, ownerId, memberId, auditId, eventId: event.id, repositoryId, tokenId, reason, openAudit, apply };
+}
+
+/** What a moderator's decision on the owner itself carries, whichever store method takes it. */
+function decisionOn({ moderatorId, ownerId }: OwnerSanctionFixture) {
+  return { actorId: moderatorId, targetAccountId: ownerId, reason: "Decided.", plan: "Decided.", credential: null };
 }
 
 /** The ladder's rank, which is also the count a substantiation to it follows; ACTIVE and UNDER_AUDIT rank below it. */
