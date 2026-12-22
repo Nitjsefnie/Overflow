@@ -27,25 +27,23 @@ type VerifyJob = {
   steps?: WorkflowStep[];
 };
 
-describe("the verify workflow's package-manager step", () => {
+// Issue 1791: every job that runs pnpm carries both pins.
+describe.each([
+  ["ci.yml", "verify"],
+  ["ci.yml", "test"],
+  ["pr-suite.yml", "test"],
+])("the %s %s job's package-manager pins", (file, name) => {
   let job: VerifyJob | undefined;
 
   beforeAll(async () => {
-    const source = await readFile(resolve(".github/workflows/ci.yml"), "utf8");
-    const workflow = parse(source) as {
-      jobs?: { verify?: VerifyJob };
-    };
-
-    job = workflow.jobs?.verify;
+    const source = await readFile(resolve(".github/workflows", file), "utf8");
+    job = (parse(source) as { jobs?: Record<string, VerifyJob> }).jobs?.[name];
   });
-
-  const packageManager = () =>
-    job?.steps?.filter((step) => step.name === "Enable the pinned package manager") ?? [];
 
   it("pins Corepack and the package registry", () => {
     expect(
-      packageManager(),
-      "the verify job must keep exactly one Enable the pinned package manager step",
+      job?.steps?.filter((step) => step.name === "Enable the pinned package manager") ?? [],
+      `the ${name} job must keep exactly one Enable the pinned package manager step`,
     ).toHaveLength(1);
     // Actions env is step-scoped; dependency-audit.yml pins both at job scope so every pnpm step inherits them.
     expect(job?.env?.COREPACK_ENABLE_PROJECT_SPEC).toBe("0");
