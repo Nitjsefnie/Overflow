@@ -15,10 +15,12 @@ import {
   PostgresRecalibrationCreditStore,
   type CreditAdjustmentLineRecord,
 } from "@/lib/moderation/credit-adjustment-store";
+import { PostgresSanctionContestStore } from "@/lib/moderation/sanction-contest-store";
 import { parseStoredSnapshot } from "@/lib/moderation/snapshot";
 import { PostgresTeamStore } from "@/lib/teams/store";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
 import { startPostgresContainer } from "../support/postgres-container";
+import { finishedUnblocked, holding } from "../support/team-fixtures";
 
 let container: StartedTestContainer | undefined;
 let sql: Sql;
@@ -59,6 +61,39 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     }
   });
 
+  // Each side takes its own locks and then stops at its insert into the held table.
+  it.each([
+    ["a granted contest and a second filing", "moderation_events", "invalid_state", () => contestAgainstFiling("GRANTED")],
+    ["a denied contest and a second filing", "moderation_events", "ok", () => contestAgainstFiling("DENIED")],
+    ["two audits by each other's target", "calibration_audits", "ok", async () => {
+      const [one, two, cited] = [await insertUser("MODERATOR"), await insertUser("MODERATOR"), await seedActionableCohort()];
+      const open = (actorId: string, targetAccountId: string) => () => new PostgresModerationStore(sql).openCitedAccountAudit({
+        actorId, targetAccountId, reason: "Cited.", citedRecords: [{ kind: "settlement", id: cited.outsiderPairs[0]!.settlementId }], credential: null });
+      return [open(one, two), open(two, one)];
+    }],
+    ["two adjustments crediting each other's target", "moderation_events", "ok", async () => {
+      const cohorts = await mutualCohorts();
+      return cohorts.map((cohort) => () => new PostgresRecalibrationCreditStore(sql).applyRecalibrationCreditAdjustment(adjustmentOf(cohort)));
+    }],
+    ["two reversals debiting each other's target", "moderation_events", "ok", async () => {
+      const store = new PostgresRecalibrationCreditStore(sql);
+      return Promise.all((await mutualCohorts()).map(async (cohort) => {
+        const applied = await store.applyRecalibrationCreditAdjustment(adjustmentOf(cohort));
+        expectOk(applied);
+        return () => store.reverseModerationCreditAdjustment({ ...adjustmentOf(cohort), adjustmentId: applied.value.id });
+      }));
+    }],
+  ] as [string, string, string, () => Promise<(() => Promise<{ kind: string }>)[]>][])("lets %s finish beside each other", async (_label, table, kind, arrange) => {
+    const [first, second] = await arrange();
+    const release = await holding(sql, (tx) => tx`lock table ${tx(table)} in share mode`);
+    const one = first!();
+    expect(await finishedUnblocked(sql, one, 1)).toBe(false);
+    const two = second!();
+    expect(await finishedUnblocked(sql, two)).toBe(false);
+    await release();
+    await expect(Promise.all([one, two])).resolves.toMatchObject([{ kind: "ok" }, { kind }]);
+  });
+
   it("previews no figure when the account has no substantiated audit", async () => {
     const store = new PostgresRecalibrationCreditStore(sql);
     const targetId = await insertUser();
@@ -81,10 +116,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     const auditId = await openSubstantiatedAudit(fixture);
 
     const preview = await store.loadRecalibrationPreview(fixture.targetId);
-    expect(preview.kind).toBe("ok");
-    if (preview.kind !== "ok") {
-      throw new Error("Expected the preview to load.");
-    }
+    expectOk(preview);
 
     expect(preview.value.audit).toEqual({ id: auditId, decidedAt: expect.any(String) });
     expect(preview.value.snapshot.targetAccountId).toBe(fixture.targetId);
@@ -109,10 +141,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       actorId: fixture.moderatorId, targetAccountId: fixture.targetId,
       reason: "The stored cohort undercredited outsiders by one point per pair.", credential: null,
     });
-    expect(result.kind).toBe("ok");
-    if (result.kind !== "ok") {
-      throw new Error("Expected the adjustment to apply.");
-    }
+    expectOk(result);
 
     expect(result.value).toMatchObject({
       calibrationAuditId: auditId,
@@ -170,10 +199,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       reason: "The acting bearer credential is recorded on the apply event.",
       credential: { kind: "token", tokenId: actingTokenId },
     });
-    expect(applied.kind).toBe("ok");
-    if (applied.kind !== "ok") {
-      throw new Error("Expected the adjustment to apply.");
-    }
+    expectOk(applied);
     const [applyEvent] = await sql`
       select events.credential_kind, events.credential_token_id
       from moderation_events as events
@@ -188,10 +214,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       reason: "The acting bearer credential is recorded on the reversal event.",
       credential: { kind: "token", tokenId: actingTokenId },
     });
-    expect(reversal.kind).toBe("ok");
-    if (reversal.kind !== "ok") {
-      throw new Error("Expected the reversal to apply.");
-    }
+    expectOk(reversal);
     const [reversalEvent] = await sql`
       select events.credential_kind, events.credential_token_id
       from moderation_events as events
@@ -269,22 +292,10 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     const fixture = await seedActionableCohort();
     await openSubstantiatedAudit(fixture);
 
-    const first = await store.applyRecalibrationCreditAdjustment({
-      actorId: fixture.moderatorId, targetAccountId: fixture.targetId,
-      reason: "The first adjustment compensates the undercredited outsiders.", credential: null,
-    });
+    const first = await store.applyRecalibrationCreditAdjustment(adjustmentOf(fixture));
     expect(first.kind).toBe("ok");
-    await expect(
-      store.applyRecalibrationCreditAdjustment({
-        actorId: fixture.moderatorId, targetAccountId: fixture.targetId,
-        reason: "The second adjustment must lose to the partial unique index.", credential: null,
-      }),
-    ).resolves.toEqual({ kind: "conflict", detail: { cause: "ALREADY_APPLIED" } });
-    await expect(sql<{ count: number }[]>`
-      select count(*)::integer as count
-      from moderation_credit_adjustments
-      where target_account_id = ${fixture.targetId}
-    `).resolves.toEqual([{ count: 1 }]);
+    await expect(store.applyRecalibrationCreditAdjustment(adjustmentOf(fixture))).resolves.toEqual({ kind: "conflict", detail: { cause: "ALREADY_APPLIED" } });
+    expect(await adjustmentCount(fixture.targetId)).toBe(1);
   });
 
   it("reverses the adjustment with mirrored negative lines and confines a second reversal to a conflict", async () => {
@@ -298,10 +309,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       actorId: fixture.moderatorId, targetAccountId: fixture.targetId,
       reason: "The stored cohort undercredited outsiders by one point per pair.", credential: null,
     });
-    expect(applied.kind).toBe("ok");
-    if (applied.kind !== "ok") {
-      throw new Error("Expected the adjustment to apply.");
-    }
+    expectOk(applied);
     const originalDuringApply = await readAdjustmentRow(applied.value.id);
     const ledgerDuringApply = await readLedgerSums(accountIds);
     const expectedDuringApply = new Map(ledgerBefore);
@@ -314,10 +322,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       actorId: fixture.moderatorId, adjustmentId: applied.value.id,
       reason: "The adjustment compensated the wrong cohort window.", credential: null,
     });
-    expect(reversal.kind).toBe("ok");
-    if (reversal.kind !== "ok") {
-      throw new Error("Expected the reversal to apply.");
-    }
+    expectOk(reversal);
 
     expect(reversal.value).toMatchObject({
       calibrationAuditId: auditId,
@@ -365,7 +370,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     await openSubstantiatedAudit(fixture);
     const teams = new PostgresTeamStore(sql);
     const created = await teams.createTeam(fixture.creditorAId, `adjusted team ${nextExternalId()}`);
-    if (created.kind !== "ok") throw new Error("Expected the team to be created.");
+    expectOk(created);
     const teamId = created.value.id;
     await sql`update settlements set team_id = ${teamId} where creditor_id = ${fixture.creditorAId}`;
     const accountIds = [teamId, fixture.creditorAId, fixture.creditorBId];
@@ -374,14 +379,14 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     const applied = await store.applyRecalibrationCreditAdjustment({
       actorId: fixture.moderatorId, targetAccountId: fixture.targetId, reason: "Undercredited outsiders.", credential: null,
     });
-    if (applied.kind !== "ok") throw new Error("Expected the adjustment to apply.");
+    expectOk(applied);
     expect(await readLedgerSums(accountIds)).toEqual(new Map([[teamId, 30], [fixture.creditorBId, 20]]));
     expect(await teams.distributeTeamPoints(fixture.creditorAId, fixture.creditorAId, 30)).toMatchObject({ kind: "ok" });
 
     const reversal = await store.reverseModerationCreditAdjustment({
       actorId: fixture.moderatorId, adjustmentId: applied.value.id, reason: "Wrong cohort window.", credential: null,
     });
-    if (reversal.kind !== "ok") throw new Error("Expected the reversal to apply.");
+    expectOk(reversal);
     expect(await readLedgerSums(accountIds)).toEqual(new Map([[teamId, -6], [fixture.creditorAId, 30], [fixture.creditorBId, 16]]));
     for (const adjustmentId of [applied.value.id, reversal.value.id]) {
       expect(await sql`select creditor_id, team_id, count(*)::integer as lines from moderation_credit_adjustment_lines
@@ -401,18 +406,12 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       actorId: fixture.moderatorId, targetAccountId: fixture.targetId,
       reason: "The stored cohort undercredited outsiders by one point per pair.", credential: null,
     });
-    expect(applied.kind).toBe("ok");
-    if (applied.kind !== "ok") {
-      throw new Error("Expected the adjustment to apply.");
-    }
+    expectOk(applied);
     const reversal = await store.reverseModerationCreditAdjustment({
       actorId: fixture.moderatorId, adjustmentId: applied.value.id,
       reason: "The adjustment compensated the wrong cohort window.", credential: null,
     });
-    expect(reversal.kind).toBe("ok");
-    if (reversal.kind !== "ok") {
-      throw new Error("Expected the reversal to apply.");
-    }
+    expectOk(reversal);
 
     const adjustments = await store.listCreditAdjustments(fixture.targetId);
     expect(adjustments).toHaveLength(2);
@@ -436,28 +435,17 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     await openSubstantiatedAudit(fixture);
 
     const preview = await store.loadRecalibrationPreview(fixture.targetId);
-    expect(preview.kind).toBe("ok");
-    if (preview.kind !== "ok") {
-      throw new Error("Expected the preview to load.");
-    }
+    expectOk(preview);
     expect(preview.value.actionability).toEqual({ actionable: true, reason: "SELF_WORK_UNDERCREDITED_OUTSIDERS" });
     expect(preview.value.figure).toEqual({ gapPerPair: 3 / 130, pairCount: 13, totalAmount: 0 });
     expect(preview.value.lines).toEqual([]);
 
-    await expect(
-      store.applyRecalibrationCreditAdjustment({
-        actorId: fixture.moderatorId, targetAccountId: fixture.targetId,
-        reason: "A zero-point figure compensates nobody.", credential: null,
-      }),
-    ).resolves.toEqual({
+    await expect(store.applyRecalibrationCreditAdjustment(adjustmentOf(fixture))).resolves.toEqual({
       kind: "not_actionable",
       actionability: { actionable: false, reason: "NO_POSITIVE_CALIBRATION_GAP" },
     });
 
-    await expect(sql<{ count: number }[]>`
-      select count(*)::integer as count from moderation_credit_adjustments
-      where target_account_id = ${fixture.targetId}
-    `).resolves.toEqual([{ count: 0 }]);
+    expect(await adjustmentCount(fixture.targetId)).toBe(0);
     await expect(sql<{ count: number }[]>`
       select count(*)::integer as count
       from moderation_events
@@ -565,9 +553,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       await expect(store.applyRecalibrationCreditAdjustment({
         actorId: fixture.moderatorId, targetAccountId: fixture.targetId, reason: "Drifted evidence.", credential: null,
       })).resolves.toEqual({ kind: "conflict", detail: { cause: "SNAPSHOT_DRIFT", description: expect.stringMatching(description) } });
-      await expect(sql<{ count: number }[]>`
-        select count(*)::integer as count from moderation_credit_adjustments where target_account_id = ${fixture.targetId}
-      `).resolves.toEqual([{ count: 0 }]);
+      expect(await adjustmentCount(fixture.targetId)).toBe(0);
     },
   );
 
@@ -590,16 +576,9 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       },
     });
 
-    const result = await store.applyRecalibrationCreditAdjustment({
-      actorId: fixture.moderatorId, targetAccountId: fixture.targetId,
-      reason: "Stored statistics that miscount their own pairs are corrupt evidence.", credential: null,
-    });
+    const result = await store.applyRecalibrationCreditAdjustment(adjustmentOf(fixture));
     expect(result).toEqual({ kind: "conflict", detail: { cause: "SNAPSHOT_DRIFT", description: expect.stringMatching(/counts disagree/) } });
-    await expect(sql<{ count: number }[]>`
-      select count(*)::integer as count
-      from moderation_credit_adjustments
-      where target_account_id = ${fixture.targetId}
-    `).resolves.toEqual([{ count: 0 }]);
+    expect(await adjustmentCount(fixture.targetId)).toBe(0);
   });
 
   it("refuses a snapshot whose stored statistics overstate the gap its pairs support", async () => {
@@ -628,16 +607,9 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       cohortStatistics,
     });
 
-    const result = await store.applyRecalibrationCreditAdjustment({
-      actorId: fixture.moderatorId, targetAccountId: fixture.targetId,
-      reason: "Statistics overstating the gap their pairs support are corrupt evidence.", credential: null,
-    });
+    const result = await store.applyRecalibrationCreditAdjustment(adjustmentOf(fixture));
     expect(result).toEqual({ kind: "conflict", detail: { cause: "SNAPSHOT_DRIFT", description: expect.stringMatching(/no compensable figure/) } });
-    await expect(sql<{ count: number }[]>`
-      select count(*)::integer as count
-      from moderation_credit_adjustments
-      where target_account_id = ${fixture.targetId}
-    `).resolves.toEqual([{ count: 0 }]);
+    expect(await adjustmentCount(fixture.targetId)).toBe(0);
   });
 
   it("computes the figure from the newest substantiated audit's snapshot", async () => {
@@ -662,10 +634,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     await substantiateCitedAudit(newerCohort);
 
     const preview = await store.loadRecalibrationPreview(targetId);
-    expect(preview.kind).toBe("ok");
-    if (preview.kind !== "ok") {
-      throw new Error("Expected the preview to load.");
-    }
+    expectOk(preview);
     expect(preview.value.audit.id).toBe(newerAuditId);
     expect(preview.value.totals).toEqual({ selfSum: 10, selfCount: 10, outSum: -10, outCount: 10 });
     expect(preview.value.figure).toEqual({ gapPerPair: 2, pairCount: 10, totalAmount: 20 });
@@ -674,16 +643,46 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       actorId: newerCohort.moderatorId, targetAccountId: targetId,
       reason: "The adjustment must be computed from the audit the moderator saw last.", credential: null,
     });
-    expect(result.kind).toBe("ok");
-    if (result.kind !== "ok") {
-      throw new Error("Expected the adjustment to apply.");
-    }
+    expectOk(result);
     expect(result.value.calibrationAuditId).toBe(newerAuditId);
     expect(result.value.totalAmount).toBe(20);
     expect(sumLinesFor(result.value.lines, newerCohort.creditorAId)).toBe(12);
     expect(sumLinesFor(result.value.lines, newerCohort.creditorBId)).toBe(8);
   });
 });
+
+function expectOk<R extends { kind: string }>(result: R): asserts result is Extract<R, { kind: "ok" }> {
+  expect(result.kind).toBe("ok");
+}
+
+async function adjustmentCount(targetId: string): Promise<number> {
+  return (await sql`select id from moderation_credit_adjustments where target_account_id = ${targetId}`).length;
+}
+
+function adjustmentOf({ moderatorId, targetId }: CohortFixture) {
+  return { actorId: moderatorId, targetAccountId: targetId, reason: "Undercredited outsiders.", credential: null };
+}
+
+/** Two substantiated cohorts, each with a settlement crediting the other's target. */
+async function mutualCohorts(): Promise<CohortFixture[]> {
+  const one = await seedActionableCohort();
+  const two = await seedActionableCohort(undefined, one.creditorAId);
+  await sql`update settlements set creditor_id = ${one.targetId} where creditor_id = ${two.creditorAId}`;
+  for (const cohort of [one, two]) await openSubstantiatedAudit(cohort);
+  return [one, two];
+}
+
+/** The decision of a filed contest, and a second filing against the same sanction. */
+async function contestAgainstFiling(decision: "GRANTED" | "DENIED") {
+  const [accountId, moderatorAccountId, store] = [await insertUser(), await insertUser("MODERATOR"), new PostgresSanctionContestStore(sql)];
+  await sql`update users set enforcement_state = 'BANNED' where id = ${accountId}`;
+  const [event] = await sql`insert into moderation_events (target_user_id, actor_id, prior_state, new_state, reason)
+    values (${accountId}, ${await insertUser()}, 'ACTIVE', 'BANNED', 'Seed.') returning id`;
+  const file = () => store.fileSanctionContest({ accountId, sanctionEventId: event.id, reason: "Contested." });
+  const filed = await file();
+  expectOk(filed);
+  return [() => store.decideSanctionContest({ requestId: filed.value.id, moderatorAccountId, decision, decidedReason: "Decided." }), file];
+}
 
 type SeededPullRequest = { id: string; githubPullRequestId: number; mergedAt: string; proofSha256: string };
 
@@ -744,13 +743,13 @@ async function seedCohort(input: {
   return { moderatorId, targetId, repositoryId, creditorAId, creditorBId, selfWorkPairs, outsiderPairs };
 }
 
-async function seedActionableCohort(shape?: CohortShape): Promise<CohortFixture> {
+async function seedActionableCohort(shape?: CohortShape, targetId?: string): Promise<CohortFixture> {
   // Self work settles one point above its openings (mean delta 1); outsider
   // settlements land exactly on them (mean delta 0). Ten pairs each keeps both
   // floors met, six/four splits the outsider settlements across two creditors.
   const selfWorkDeltas = Array.from({ length: 10 }, () => [4, 5] as const);
   const outsiderDeltas = Array.from({ length: 10 }, () => [4, 4] as const);
-  return seedCohort({ selfWorkDeltas, outsiderDeltas, shape });
+  return seedCohort({ selfWorkDeltas, outsiderDeltas, shape, targetId });
 }
 
 /**
@@ -884,10 +883,7 @@ async function openSubstantiatedAudit(fixture: CohortFixture): Promise<string> {
       comparison: compareCalibration(fixture.selfWorkPairs, outsiderSettlementPairs),
     },
   } satisfies OpenAccountAuditStoreInput);
-  expect(opened.kind).toBe("ok");
-  if (opened.kind !== "ok") {
-    throw new Error("Expected the audit to open.");
-  }
+  expectOk(opened);
 
   const substantiated = await store.substantiateAccountAudit({
     actorId: fixture.moderatorId,
@@ -895,10 +891,7 @@ async function openSubstantiatedAudit(fixture: CohortFixture): Promise<string> {
     reason: "Independent review confirms the account-level pattern.",
     credential: null,
   });
-  expect(substantiated.kind).toBe("ok");
-  if (substantiated.kind !== "ok") {
-    throw new Error("Expected the audit to substantiate.");
-  }
+  expectOk(substantiated);
   return opened.value.id;
 }
 

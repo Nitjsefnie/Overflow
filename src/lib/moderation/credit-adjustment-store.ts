@@ -198,7 +198,7 @@ export class PostgresRecalibrationCreditStore implements RecalibrationCreditStor
   }): Promise<CreditAdjustmentResult> {
     return this.sql.begin(async (transaction) => {
       const [target] = await transaction<{ id: string; enforcement_state: EnforcementState }[]>`
-        select id, enforcement_state from users where id = ${input.targetAccountId} for update
+        select id, enforcement_state from users where id = ${input.targetAccountId} for no key update
       `;
       if (target === undefined) {
         return { kind: "not_found" };
@@ -375,7 +375,7 @@ export class PostgresRecalibrationCreditStore implements RecalibrationCreditStor
       }
 
       const [target] = await transaction<{ id: string; enforcement_state: EnforcementState }[]>`
-        select id, enforcement_state from users where id = ${original.target_account_id} for update
+        select id, enforcement_state from users where id = ${original.target_account_id} for no key update
       `;
       if (target === undefined) {
         throw new Error("The adjustment's sponsor account no longer exists.");

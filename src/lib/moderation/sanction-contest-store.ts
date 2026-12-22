@@ -229,6 +229,18 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         return { kind: "forbidden_imposer" };
       }
 
+      // Before the request changes: a filing holds this account while its insert waits for that change.
+      const [account] = await transaction<{ id: string; enforcement_state: EnforcementState }[]>`
+        select id, enforcement_state
+        from users
+        where id = ${request.account_id}
+        for no key update
+      `;
+      if (account === undefined) {
+        // The foreign key guarantees existence; the guard narrows the type.
+        return { kind: "not_found" };
+      }
+
       const [row] = await transaction<RequestRow[]>`
         update sanction_contest_requests
         set state = 'DECIDED',
@@ -283,16 +295,6 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
       // sees, so a sanction reversed while the request sat open is read
       // already-gone instead of lifted twice, and a sanction lifted here
       // refuses a later reverseBan on its state gate.
-      const [account] = await transaction<{ id: string; enforcement_state: EnforcementState }[]>`
-        select id, enforcement_state
-        from users
-        where id = ${row.account_id}
-        for no key update
-      `;
-      if (account === undefined) {
-        // The foreign key guarantees existence; the guard narrows the type.
-        return { kind: "not_found" };
-      }
       if (account.enforcement_state !== sanctionEvent.new_state) {
         // The contested sanction is no longer the account's live state — a
         // reversal (or any other move) committed while the request sat open.
