@@ -322,7 +322,7 @@ describe("PostgreSQL account moderation transitions", () => {
       return () => owner.store.reverseBan(decisionOn(owner));
     }],
     ["an owner sanction", "BANNED", "memberId", "memberId", "BANNED", async (owner: OwnerSanctionFixture) => () => owner.apply()],
-    ["an owner sanction, the publication naming the owner", "BANNED", "memberId", "ownerId", "BANNED", async (owner: OwnerSanctionFixture) => () => owner.apply()],
+    ["an owner sanction whose owner the publication names", "BANNED", "memberId", "ownerId", "BANNED", async (owner: OwnerSanctionFixture) => () => owner.apply()],
   ] as const)("lets %s and a running publication of a repository it changes both succeed", async (_label, ownerState, sponsor, named, state, arrange) => {
     const [owner, { repositoryId, store, fold }] = [await ownerSanctionFixture(ownerState), await materializeRepositoryFixture(sql)];
     await sql`update registered_repositories set sponsor_id = ${owner[sponsor]} where id = ${repositoryId}`;
