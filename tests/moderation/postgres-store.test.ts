@@ -12,6 +12,7 @@ import { listOpenAudits } from "@/lib/dashboard/settlement-calibration";
 import type { DashboardSql } from "@/lib/dashboard/queries";
 import { closeSql, getSql } from "@/lib/db/client";
 import { isParticipationEligible } from "@/lib/db/types";
+import { claimGitHubIdentity } from "@/lib/fold/postgres-store";
 import type { CitedRecord } from "@/lib/moderation/cited-records";
 import type { AccountAudit, ModerationStoreResult, OpenAccountAuditStoreInput } from "@/lib/moderation/service";
 import { PostgresModerationStore } from "@/lib/moderation/postgres-store";
@@ -305,10 +306,7 @@ describe("PostgreSQL account moderation transitions", () => {
   });
 
   it.each([
-    ["a substantiation", "WARNED", "ownerId", "ownerId", "RECALIBRATING", async (owner: OwnerSanctionFixture) => {
-      const auditId = await owner.openAudit();
-      return () => owner.store.substantiateAccountAudit({ ...decisionOn(owner), auditId });
-    }],
+    ["a substantiation", "WARNED", "ownerId", "ownerId", "RECALIBRATING", substantiation],
     ["a closed recalibration", "RECALIBRATING", "ownerId", "ownerId", "ACTIVE", async (owner: OwnerSanctionFixture) => () => owner.store.closeRecalibration(decisionOn(owner))],
     ["a reversed ban", "BANNED", "ownerId", "ownerId", "ACTIVE", async (owner: OwnerSanctionFixture) => () => owner.store.reverseBan(decisionOn(owner))],
     ["a granted contest", "BANNED", "ownerId", "ownerId", "ACTIVE", async (owner: OwnerSanctionFixture) => {
@@ -317,10 +315,7 @@ describe("PostgreSQL account moderation transitions", () => {
       if (filed.kind !== "ok") throw new Error("Expected the contest to be filed.");
       return () => contests.decideSanctionContest({ requestId: filed.value.id, moderatorAccountId, decision: "GRANTED", decidedReason: "Granted." });
     }],
-    ["a member's derived lift", "BANNED", "memberId", "memberId", "ACTIVE", async (owner: OwnerSanctionFixture) => {
-      await owner.apply();
-      return () => owner.store.reverseBan(decisionOn(owner));
-    }],
+    ["a member's derived lift", "BANNED", "memberId", "memberId", "ACTIVE", derivedLift],
     ["an owner sanction", "BANNED", "memberId", "memberId", "BANNED", async (owner: OwnerSanctionFixture) => () => owner.apply()],
     ["an owner sanction whose owner the publication names", "BANNED", "memberId", "ownerId", "BANNED", async (owner: OwnerSanctionFixture) => () => owner.apply()],
     ["a re-registration", "WARNED", "ownerId", "ownerId", "WARNED", async (owner: OwnerSanctionFixture, repositoryId: string) => {
@@ -346,6 +341,26 @@ describe("PostgreSQL account moderation transitions", () => {
     expect(await targetState(owner[sponsor])).toMatchObject({ state });
     expect(await repositoryStates(owner[sponsor])).toContainEqual({ id: repositoryId, active: isParticipationEligible(state) });
   });
+
+  // The claim takes every repository by id and stops at the held one, so it still lacks the decision's first-stored repository.
+  it.each([["a substantiation", "WARNED", "ownerId", substantiation], ["a member's derived lift", "BANNED", "memberId", derivedLift]] as const)(
+    "lets %s and an identity claim both succeed over repositories stored against their id order", async (_label, ownerState, lowest, arrange) => {
+      const [owner, suffix] = [await ownerSanctionFixture(ownerState), randomUUID().slice(1)];
+      await sql`vacuum full registered_repositories`; // With no free space left, rows are stored in insertion order.
+      const highestId = await insertRepository(owner.ownerId, `f${suffix}`);
+      const [lowestId, heldId] = [await insertRepository(owner[lowest], `0${suffix}`), await insertRepository(owner.moderatorId, `8${suffix}`)];
+      if (ownerState === "BANNED") await sql`update registered_repositories set active = false, sanction_deactivated_at = now() where id = ${highestId}`;
+      const decide = await arrange(owner);
+      const release = await holding(sql, (tx) => tx`select 1 from registered_repositories where id = ${heldId} for update`);
+      const claim = claimGitHubIdentity(sql, await insertUser("MEMBER"), nextExternalId());
+      expect(await finishedUnblocked(sql, claim, 1)).toBe(false);
+      const decision = decide();
+      expect(await finishedUnblocked(sql, decision)).toBe(false);
+      await release();
+
+      await expect(Promise.all([claim, decision])).resolves.toMatchObject([undefined, { kind: "ok" }]);
+      expect(await sql`select distinct active from registered_repositories where id in (${highestId}, ${lowestId})`).toEqual([{ active: ownerState === "BANNED" }]);
+    });
 
   it("locks account and audit transitions, preserves evidence, and applies the account-level enforcement ladder", async () => {
     const moderatorId = await insertUser("MODERATOR");
@@ -1093,27 +1108,18 @@ describe("PostgreSQL account moderation transitions", () => {
       values (${nextExternalId()}, ${"shared-moderator-login"}, ${"MODERATOR"})
       returning id
     `;
-    const previous = process.env.OVERFLOW_MODERATOR_GITHUB_USER_IDS;
-    process.env.OVERFLOW_MODERATOR_GITHUB_USER_IDS = String(configuredGitHubUserId);
-    try {
-      const roster = await new PostgresModerationStore(sql).listModerators();
-      expect(roster.find((entry) => entry.accountId === configured.id)).toEqual({
-        accountId: configured.id,
-        githubLogin: "shared-moderator-login",
-        isConfigured: true,
-      });
-      expect(roster.find((entry) => entry.accountId === sameLogin.id)).toEqual({
-        accountId: sameLogin.id,
-        githubLogin: "shared-moderator-login",
-        isConfigured: false,
-      });
-    } finally {
-      if (previous === undefined) {
-        delete process.env.OVERFLOW_MODERATOR_GITHUB_USER_IDS;
-      } else {
-        process.env.OVERFLOW_MODERATOR_GITHUB_USER_IDS = previous;
-      }
-    }
+    vi.stubEnv("OVERFLOW_MODERATOR_GITHUB_USER_IDS", String(configuredGitHubUserId));
+    const roster = await new PostgresModerationStore(sql).listModerators();
+    expect(roster.find((entry) => entry.accountId === configured.id)).toEqual({
+      accountId: configured.id,
+      githubLogin: "shared-moderator-login",
+      isConfigured: true,
+    });
+    expect(roster.find((entry) => entry.accountId === sameLogin.id)).toEqual({
+      accountId: sameLogin.id,
+      githubLogin: "shared-moderator-login",
+      isConfigured: false,
+    });
   });
 
   it("does not list a deleted row still carrying MODERATOR", async () => {
@@ -1381,6 +1387,17 @@ function decisionOn({ moderatorId, ownerId }: OwnerSanctionFixture) {
   return { actorId: moderatorId, targetAccountId: ownerId, reason: "Decided.", plan: "Decided.", credential: null };
 }
 
+async function substantiation(owner: OwnerSanctionFixture) {
+  const auditId = await owner.openAudit();
+  return () => owner.store.substantiateAccountAudit({ ...decisionOn(owner), auditId });
+}
+
+/** The reversal of the owner's ban, once the member holds it too. */
+async function derivedLift(owner: OwnerSanctionFixture) {
+  await owner.apply();
+  return () => owner.store.reverseBan(decisionOn(owner));
+}
+
 /** The ladder's rank, which is also the count a substantiation to it follows; ACTIVE and UNDER_AUDIT rank below it. */
 function rank(state: string): number {
   return ["WARNED", "RECALIBRATING", "BANNED"].indexOf(state);
@@ -1588,14 +1605,14 @@ async function insertUser(role: "MEMBER" | "MODERATOR"): Promise<string> {
   return user.id;
 }
 
-async function insertRepository(sponsorId: string): Promise<string> {
+async function insertRepository(sponsorId: string, id: string = randomUUID()): Promise<string> {
   const githubRepositoryId = nextExternalId();
   const [repository] = await sql<{ id: string }[]>`
     insert into registered_repositories (
-      github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme
+      id, github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme
     )
     values (
-      ${githubRepositoryId}, ${`example/repository-${githubRepositoryId}`}, ${sponsorId}, ${"PUBLIC"},
+      ${id}, ${githubRepositoryId}, ${`example/repository-${githubRepositoryId}`}, ${sponsorId}, ${"PUBLIC"},
       ${nextExternalId()}, ${sql.json(difficultyScheme())}
     )
     returning id
