@@ -3676,7 +3676,8 @@
         0.3
       ],
       "tests/components/calibration-panel.test.tsx": [
-        0.39
+        0.39,
+        1.47
       ],
       "tests/components/card-section-styles.test.tsx": [
         0.01
