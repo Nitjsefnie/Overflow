@@ -54,7 +54,7 @@ export async function resolveDisputeTarget(
     number = parsed.number;
   } else if (!z.string().uuid().safeParse(input.pullRequestId).success) return { kind: 'invalid_input' };
 
-  const [recorded] = await sql<DisputeTarget[]>`
+  const findRecorded = () => sql<DisputeTarget[]>`
     select pr.id, pr.author_id, pr.issue_id, pr.repository_id, pr.state,
       repositories.owner_name, repositories.provider, repositories.instance_url, repositories.sponsor_id,
       repositories.github_repository_id
@@ -63,6 +63,7 @@ export async function resolveDisputeTarget(
       or (${input.pullRequestUrl !== undefined} and pr.repository_id = ${repository?.id ?? null}::uuid and pr.pull_request_number = ${number ?? null})
     for update of pr
   `;
+  const [recorded] = await findRecorded();
   if (recorded !== undefined) return { kind: 'ok', value: { pullRequest: recorded, declaredLandingId: null } };
   if (repository === undefined || number === undefined) return { kind: 'pull_request_not_found' };
   if (repository.unregistered_at !== null) return { kind: 'repository_not_registered' };
@@ -84,6 +85,15 @@ export async function resolveDisputeTarget(
   if (input.landedPullRequestUrl === undefined) return { kind: 'unrecorded_landing_required' };
   const landingNumber = landedPullRequestNumber(input.landedPullRequestUrl, repository);
   if (landingNumber === null) return { kind: URL.canParse(input.landedPullRequestUrl) ? 'landing_not_recorded' : 'invalid_input' };
+  const proof = diffFingerprint(await diff());
+
+  // Orders this filing against a publication or an unregistration: everything the insert depends on is read
+  // after this lock, and no forge request runs while it is held.
+  const [registration] = await sql<Pick<Repository, 'unregistered_at'>[]>`
+    select unregistered_at from registered_repositories where id = ${repository.id} for share`;
+  const [published] = await findRecorded();
+  if (published !== undefined) return { kind: 'ok', value: { pullRequest: published, declaredLandingId: null } };
+  if (registration?.unregistered_at !== null) return { kind: 'repository_not_registered' };
   const [landing] = await sql<{ id: string; issue_id: string | null }[]>`select id, issue_id from pull_requests
     where repository_id = ${repository.id} and pull_request_number = ${landingNumber} and state = 'MERGED'`;
   if (landing === undefined) return { kind: 'landing_not_recorded' };
@@ -95,7 +105,7 @@ export async function resolveDisputeTarget(
     (github_pull_request_id, repository_id, issue_id, pull_request_number, url, title, body,
       author_id, author_github_login, author_github_user_id, state, proof_sha256)
     values (${pr.id}, ${repository.id}, ${landing.issue_id}, ${number}, ${pr.url}, ${pr.title}, ${pr.body},
-      ${author.id}, ${pr.authorLogin}, ${pr.authorGitHubUserId}, 'CLOSED', ${diffFingerprint(await diff())}) returning id`;
+      ${author.id}, ${pr.authorLogin}, ${pr.authorGitHubUserId}, 'CLOSED', ${proof}) returning id`;
   if (row === undefined) throw new Error('Closed PR insert returned no row.');
   await sql`insert into pull_request_issues (pull_request_id, issue_id, repository_id)
     values (${row.id}, ${landing.issue_id}, ${repository.id})`;

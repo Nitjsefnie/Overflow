@@ -95,6 +95,14 @@ export async function lockWaiters(sql: Sql, count: number, settled: () => boolea
   }
 }
 
+/** Whether `work` finished, rather than being seen waiting beside the statement a `holding` lock already stopped. */
+export async function finishedUnblocked(sql: Sql, work: Promise<unknown>): Promise<boolean> {
+  let finished = false;
+  void work.then(() => { finished = true; }, () => { finished = true; });
+  await lockWaiters(sql, 2, () => finished);
+  return finished;
+}
+
 /** Takes `lock` in a transaction that holds it until the returned release is called. */
 export async function holding(sql: Sql, lock: (tx: Sql) => Promise<unknown>): Promise<() => Promise<void>> {
   let release!: () => void;

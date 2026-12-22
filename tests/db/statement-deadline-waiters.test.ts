@@ -25,8 +25,8 @@ import { beforeAllSteps } from "../support/hook-steps";
  * registered_repositories row for the whole transaction, and at real scale
  * that transaction outruns a 30 s per-statement deadline (measured on seeded
  * data: 12-93 s against the 30 s default, single statements at milliseconds;
- * production reconciliation runs p95 207 s, max 995 s). Every waiter that
- * queues behind it is cancelled by the server. These tests hold real locks
+ * production reconciliation runs p95 207 s, max 995 s). Every waiter
+ * but a foreign-key insert queues and is cancelled. These tests hold real locks
  * past a tight deadline and pin what each caller does:
  *
  * - the worker requeues the job into retry backoff, and the job refolds once
@@ -38,8 +38,8 @@ import { beforeAllSteps } from "../support/hook-steps";
  *   lock clears succeeds;
  * - the moderation route answers a structured error and changes nothing, and
  *   the same request after the lock clears succeeds;
- * - a webhook enqueue's foreign-key wait on the repository row rejects rather
- *   than hanging;
+ * - a webhook enqueue behind a row held `for update` rejects rather than
+ *   hanging;
  * - an identity claim is cancelled at the deadline and the same claim after
  *   the lock clears succeeds.
  */

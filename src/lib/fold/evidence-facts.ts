@@ -228,7 +228,7 @@ export async function synchronizeReconciliationEvidence(
 ): Promise<void> {
   // Lock a row that exists even before bootstrap so two cold publishers cannot
   // both pass the absence check. The version compare also fences expired workers.
-  await transaction`select id from registered_repositories where id = ${repositoryId} for update`;
+  await transaction`select id from registered_repositories where id = ${repositoryId} for no key update`;
   const [current] = await transaction<{ version: number; last_full_pass_at: Date; last_open_listing_at: Date | null }[]>`
     select version, last_full_pass_at, last_open_listing_at from repository_reconciliation_evidence where repository_id = ${repositoryId}
   `;
@@ -289,10 +289,19 @@ export async function synchronizeReconciliationEvidence(
     await transaction`delete from repository_reconciliation_evidence_facts
       where repository_id = ${repositoryId} and kind = ${kind} and subject_key = ${subjectKey}`;
   }
+}
 
-  // Acknowledge exactly the generations this pass consumed, leaving newer
-  // generations (a webhook that re-enqueued mid-pass) in place.
-  for (const subject of synchronization.dirtySubjects) {
+/**
+ * Acknowledges exactly the generations a pass consumed, leaving newer
+ * generations (a webhook that re-enqueued mid-pass) in place. It is a
+ * publication's last write: a webhook for a deleted row waits for the commit.
+ */
+export async function acknowledgeDirtySubjects(
+  transaction: TransactionClient,
+  repositoryId: string,
+  dirtySubjects: ReconciliationSynchronization["dirtySubjects"],
+): Promise<void> {
+  for (const subject of dirtySubjects) {
     await transaction`delete from repository_reconciliation_dirty_subjects
       where repository_id = ${repositoryId} and kind = ${subject.kind}
         and github_subject_id = ${subject.id} and generation = ${subject.generation}`;

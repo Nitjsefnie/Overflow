@@ -13,6 +13,7 @@ import type { GitHubIssue } from "@/lib/github/types";
 import type { GitHubWebhookDelivery } from "@/lib/github/webhook-schema";
 import { materializeRepositoryFixture } from "../support/materialized-repository";
 import { startPostgresContainer } from "../support/postgres-container";
+import { finishedUnblocked, holding, lockWaiters } from "../support/team-fixtures";
 import { traceTableWrites } from "../support/write-trace";
 
 let container: StartedTestContainer;
@@ -321,6 +322,27 @@ describe("durable reconciliation evidence", () => {
     expect(await store.getDirtyReconciliationSubjects(repositoryId)).toEqual([
       { kind: "ISSUE", id: 101, number: 1, generation: reinserted },
     ]);
+  });
+
+  // Mutants: a publication lock that conflicts with a foreign-key insert; an acknowledgement before the derived writes.
+  it("records a new and a consumed subject while a publication is held open in its derived writes", async () => {
+    const { store, repositoryId, fold } = await materializeRepositoryFixture(sql);
+    const generation = await dirty(repositoryId, 101);
+    await dirty(repositoryId, 102);
+    const dirtySubjects = await store.getDirtyReconciliationSubjects(repositoryId);
+    const [fresh, consumed] = [await delivery(repositoryId, "PULL_REQUEST"), await delivery(repositoryId, "ISSUE")];
+    const release = await holding(sql, (tx) => tx`select id from issues where repository_id = ${repositoryId} for update`);
+    const publication = store.withRepositoryReconciliation(repositoryId, async () => store.materialize({ repositoryId, runId: await store.beginRun(repositoryId),
+      fold: { ...fold, issues: fold.issues.map((issue) => ({ ...issue, settledPoints: 7 })) }, synchronization: { ...synchronization(), dirtySubjects } }));
+    await lockWaiters(sql, 1, () => false, "%insert into issues%");
+    const recorded = [];
+    for (const event of [fresh, consumed]) recorded.push(await finishedUnblocked(sql, store.enqueueWebhookReconciliation(repositoryId, event)));
+    await release();
+    await publication;
+    expect(recorded).toEqual([true, true]);
+    const remaining = await store.getDirtyReconciliationSubjects(repositoryId);
+    expect(remaining.map(({ kind, id }) => `${kind} ${id}`)).toEqual(["ISSUE 101", "PULL_REQUEST 201"]);
+    expect(BigInt(remaining[0]!.generation)).toBeGreaterThan(BigInt(generation));
   });
 
   // Mutants: CACHE_OUTSIDE_TRANSACTION, WATERMARK_BEFORE_MATERIALIZE,

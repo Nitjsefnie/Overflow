@@ -38,7 +38,7 @@ export async function claimGitHubIdentity(
     // hazard. Ordered by id so two concurrent claims serialize without deadlock;
     // a publication takes exactly its one row and waits on nothing else, so no
     // cycle exists with concurrent publications either.
-    await transaction`select id from registered_repositories order by id for update`;
+    await transaction`select id from registered_repositories order by id for no key update`;
     const selfWorkSettlements = await transaction<IdentityClaimSettlementRow[]>`
       select
         settlements.id,
@@ -127,7 +127,7 @@ export async function claimForgeIdentity(
   const instanceUrl = normalizeInstanceUrl(input.instanceUrl);
   await sql.begin(async (transaction) => {
     // The same publication fence claimGitHubIdentity takes.
-    await transaction`select id from registered_repositories order by id for update`;
+    await transaction`select id from registered_repositories order by id for no key update`;
     const selfWorkSettlements = await transaction<IdentityClaimSettlementRow[]>`
       select
         settlements.id,

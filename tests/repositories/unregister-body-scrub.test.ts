@@ -5,6 +5,7 @@ import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { materializeRepositoryFixture } from "../support/materialized-repository";
 import { startPostgresContainer } from "../support/postgres-container";
+import { finishedUnblocked, holding, lockWaiters } from "../support/team-fixtures";
 import { closeSql, getSql } from "@/lib/db/client";
 import { PostgresRepositoryStore } from "@/lib/repositories/postgres-store";
 import { RepositoryCoordinator } from "@/lib/fold/repository-coordination";
@@ -107,6 +108,35 @@ describe("scrubbing free text when a repository is unregistered", () => {
       join registered_repositories repositories on repositories.id = issues.repository_id
       where issues.repository_id = ${fixture.repositoryId} order by issues.github_issue_id
     `).toEqual(fixture.fold.issues.map((issue) => ({ id: String(issue.githubIssueId), done_when: null, active: false })));
+  });
+
+  // The first is held open after its repository lock: a publication on the overrides table, an unregistration on an issue row.
+  it.each([
+    ["publication", (tx: Sql) => tx`lock table settlement_override_requests in access exclusive mode`],
+    ["unregistration", (tx: Sql) => tx`select id from issues for update`],
+  ] as const)("keeps the done-when statement off when an unregistration and a publication overlap, the %s first", async (first, hold) => {
+    const { repositoryId, store: folds, fold } = await materializeRepositoryFixture(sql);
+    const [registration] = await sql<{ ownerName: string; sponsorId: string }[]>`
+      select owner_name as "ownerName", sponsor_id as "sponsorId" from registered_repositories where id = ${repositoryId}`;
+    const runId = await folds.beginRun(repositoryId);
+    const race = [() => folds.materialize({ repositoryId, runId,
+      fold: { ...fold, issues: fold.issues.map((issue) => ({ ...issue, doneWhen: { text: "Done when raced", commentId: "c1" } })) } }),
+    () => store.unregisterRepository(registrationOf(registration!))];
+    if (first === "unregistration") race.reverse();
+    const finished = await folds.withRepositoryReconciliation(repositoryId, async () => {
+      const release = await holding(sql, hold);
+      const holder = race[0]!();
+      await lockWaiters(sql, 1, () => false);
+      const second = race[1]!();
+      const early = await finishedUnblocked(sql, second);
+      await release();
+      await Promise.all([holder, second]);
+      return early;
+    });
+    expect(finished).toBe(false);
+    expect(await sql`select distinct issues.done_when, repositories.active from issues
+      join registered_repositories repositories on repositories.id = issues.repository_id where repository_id = ${repositoryId}`)
+      .toEqual([{ done_when: null, active: false }]);
   });
 
   it("narrows the evidence cache in place: comment bodies become the placeholder, issue bodies vanish, the diff stays byte-identical", async () => {

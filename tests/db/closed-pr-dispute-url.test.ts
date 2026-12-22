@@ -14,7 +14,10 @@ import { PostgresSponsorCredentialStore } from "@/lib/fold/sponsor-credential-st
 import { PostgresForgeIdentityStore } from "@/lib/forge/postgres-identities-store";
 import { ClosedPrDisputeService } from "@/lib/moderation/closed-pr-dispute-service";
 import { PostgresClosedPrDisputeStore } from "@/lib/moderation/closed-pr-dispute-store";
+import { PostgresRepositoryStore } from "@/lib/repositories/postgres-store";
+import { materializeRepositoryFixture } from "../support/materialized-repository";
 import { startPostgresContainer } from "../support/postgres-container";
+import { finishedUnblocked, holding, lockWaiters } from "../support/team-fixtures";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
 import { verifiedRepositoryAt } from "../support/verified-repository";
 
@@ -245,6 +248,56 @@ describe("closed PR URL filing", () => {
     expect(forgeFetch).not.toHaveBeenCalled();
     await absent(f);
     expect(await sql`select * from pull_request_issues where repository_id = ${f.repositoryId}`).toEqual([]);
+  });
+
+  it("refuses an unrecorded PR whose repository is unregistered while the forge answers", async () => {
+    const f = await fixture();
+    const forge = fetch;
+    vi.stubGlobal("fetch", async (...request: Parameters<typeof fetch>) => {
+      if (String(request[0]).endsWith("/pulls/41")) await new PostgresRepositoryStore(sql).unregisterRepository({ ownerName: f.ownerName, sponsorId: f.accountId, provider: "github" });
+      return forge(...request);
+    });
+    expect(await new PostgresClosedPrDisputeStore(sql).fileDispute({ ...filing(f), accountId: f.accountId })).toEqual({ kind: "repository_not_registered" });
+    expect(await sql`select active from registered_repositories where id = ${f.repositoryId}`).toEqual([{ active: false }]);
+    await absent(f);
+  });
+
+  // The landing issue's row holds the first transaction open after its repository lock, until the second waits for it.
+  it.each([
+    { first: "publication", publishes: "nothing", kind: "landing_not_recorded", recorded: [] },
+    { first: "publication", publishes: "the closed PR", kind: "ok", recorded: [41, 42] },
+    { first: "filing", publishes: "nothing", kind: "ok", recorded: [41, 42] },
+  ])("orders a filing and a publication of $publishes, the $first first", async ({ first, publishes, kind, recorded }) => {
+    const f = await fixture();
+    const { fold } = await materializeRepositoryFixture(sql);
+    const [landing] = await sql`select pr.github_pull_request_id::int as pull, issues.github_issue_id::int as issue
+      from pull_requests pr join issues on issues.id = pr.issue_id where pr.id = ${f.landingId}`;
+    const issue = (githubIssueId: number, number: number) => ({ ...fold.issues[0]!, githubIssueId, number, openingSourceEventId: `opening-${githubIssueId}` });
+    const pull = (githubPullRequestId: number, number: number, githubIssueId: number) => ({ ...fold.pullRequests[0]!, githubPullRequestId, number, githubIssueIds: [githubIssueId] });
+    const other = sequence++;
+    const published = { ...fold, issues: [], pullRequests: [], settlements: [], selfWorkCalibrations: [], unwritableClosures: [], ...(publishes === "nothing" ? {} : {
+      issues: [issue(landing.issue, 1), issue(other, 2)],
+      pullRequests: [pull(landing.pull, 42, landing.issue), { ...pull(f.pr.id, 41, other), state: "CLOSED" as const, authorGitHubUserId: f.forgeId,
+        mergedAt: null, mergeCommitOid: null, finalCommitAt: null }] }) };
+    const store = new PostgresFoldStore(sql);
+    const runId = await store.beginRun(f.repositoryId);
+    const outcomes: Record<string, unknown> = {};
+    const work: Record<string, () => Promise<unknown>> = {
+      publication: () => store.withRepositoryReconciliation(f.repositoryId, () => store.materialize({ repositoryId: f.repositoryId, runId, fold: published })).then(() => "published"),
+      filing: () => new PostgresClosedPrDisputeStore(sql).fileDispute({ ...filing(f), accountId: f.accountId }).then((result) => result.kind),
+    };
+    const start = (name: string) => work[name]().catch(String).then((outcome) => { outcomes[name] = outcome; });
+    const release = await holding(sql, (tx) => tx`select id from issues where id = ${f.issueId} for update`);
+    const holder = start(first);
+    await lockWaiters(sql, 1, () => first in outcomes);
+    const second = start(first === "filing" ? "publication" : "filing");
+    const waited = !await finishedUnblocked(sql, second);
+    await release();
+    await Promise.all([holder, second]);
+    expect({ waited, ...outcomes }).toEqual({ waited: true, publication: "published", filing: kind });
+    expect((await sql`select pull_request_number as number from pull_requests where repository_id = ${f.repositoryId} order by 1`).map(({ number }) => number)).toEqual(recorded);
+    expect(await sql`select id from closed_pr_dispute_requests where contributor_id = ${f.accountId}`).toHaveLength(kind === "ok" ? 1 : 0);
+    if (kind !== "ok") await absent(f);
   });
 
   it("names a missing GitLab merge request", async () => {
