@@ -1,5 +1,5 @@
 import { getSql } from "@/lib/db/client";
-import type { EnforcementState, SqlClient } from "@/lib/db/types";
+import type { EnforcementState, SqlClient, TransactionClient } from "@/lib/db/types";
 import { liftOwnerDerivedSanctionsInTransaction, liftSanctionInTransaction, lockLift } from "@/lib/moderation/sanction-lift";
 import type {
   FileableSanction,
@@ -30,12 +30,12 @@ type RequestRow = {
  *
  * Every authorization here is a database read, not a claim from the caller:
  * the filing transaction locks the account and the named event, and refuses
- * unless the event is the account's own and its state is the sanction the
- * account is living under right now. The one-open-per-sanction rule is the
- * partial unique index's (migration 061), whose violation this store maps onto
- * the same invalid_state every other non-live-sanction refusal carries, the
- * way the settlement override store maps its index's violation onto a
- * conflict.
+ * unless the event is one of the account's live sanctions (liveSanctions
+ * below, which the list and the grant read too). The one-open-per-sanction
+ * rule is the partial unique index's (migration 061), whose violation this
+ * store maps onto the same invalid_state every other non-live-sanction refusal
+ * carries, the way the settlement override store maps its index's violation
+ * onto a conflict.
  *
  * The decision transaction enforces the deciding-moderator rule server-side:
  * the imposer is the actor on the request's sanction event, and where another
@@ -45,8 +45,8 @@ type RequestRow = {
  * decision also lifts the contested sanction in the same transaction — the
  * shared reversal core (src/lib/moderation/sanction-lift.ts) under the
  * user-row lock, an ACTIVE state and a reversal event citing the request's
- * id — unless the account's state moved on while the request sat open, in
- * which case the grant is recorded and the store answers already_gone.
+ * id — unless that sanction is no longer in force, in which case the grant
+ * is recorded and the store answers already_gone.
  */
 export class PostgresSanctionContestStore implements SanctionContestStore {
   public constructor(private readonly sql: SqlClient = getSql()) {}
@@ -87,24 +87,13 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         return { kind: "not_found" };
       }
 
-      const [event] = await transaction<{ id: string; target_user_id: string; new_state: EnforcementState }[]>`
-        select id, target_user_id, new_state
-        from moderation_events
-        where id = ${input.sanctionEventId}
-        for update
+      const [event] = await transaction<{ id: string }[]>`
+        select id from moderation_events where id = ${input.sanctionEventId} for update
       `;
       if (event === undefined) {
         return { kind: "not_found" };
       }
-      if (event.target_user_id !== input.accountId) {
-        return { kind: "invalid_state" };
-      }
-      // A contest targets the LIVE sanction: the event must be a sanction
-      // (RECALIBRATING or BANNED — never WARNED or UNDER_AUDIT) and it must be
-      // the state the account is still in. A reversal changed the account's
-      // state and left the event behind as history, so its state no longer
-      // qualifies.
-      if (!isSanctionState(event.new_state) || event.new_state !== account.enforcement_state) {
+      if (!(await isLiveSanction(transaction, account.id, event.id))) {
         return { kind: "invalid_state" };
       }
 
@@ -142,8 +131,8 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
           ${input.accountId},
           ${input.accountId},
           null,
-          ${event.new_state},
-          ${event.new_state},
+          ${account.enforcement_state},
+          ${account.enforcement_state},
           ${input.reason},
           ${request.id},
           clock_timestamp()
@@ -292,13 +281,11 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         return { kind: "ok", value: toRequest(row) };
       }
 
-      // The grant's lift runs here, in the decision's own transaction, on the
-      // state read under the user-row lock above: a sanction reversed while the
-      // request sat open is read already-gone instead of lifted twice, and a
+      // The grant's lift runs here, in the decision's own transaction, on what
+      // is read under the user-row lock above: a sanction reversed while the
+      // request sat open is not lifted, nor a later one nobody contested, and a
       // sanction lifted here refuses a later reverseBan on its state gate.
-      if (account.enforcement_state !== sanctionEvent.new_state) {
-        // The contested sanction is no longer the account's live state — a
-        // reversal (or any other move) committed while the request sat open.
+      if (!(await isLiveSanction(transaction, account.id, request.sanction_event_id))) {
         // The grant itself is recorded above; only the lift is skipped, and
         // the distinct result kind tells the route to journal it that way.
         return { kind: "already_gone", value: toRequest(row) };
@@ -336,17 +323,7 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
   }
 
   public async listFileableSanctions(accountId: string): Promise<FileableSanction[]> {
-    const rows = await this.sql<
-      { id: string; new_state: EnforcementState; reason: string; created_at: string | Date }[]
-    >`
-      select events.id, events.new_state, events.reason, events.created_at
-      from moderation_events as events
-      join users on users.id = events.target_user_id
-      where events.target_user_id = ${accountId}
-        and users.enforcement_state = events.new_state
-        and events.new_state in ('RECALIBRATING', 'BANNED')
-      order by events.created_at desc, events.id desc
-    `;
+    const rows = await liveSanctions(this.sql, accountId);
     return rows.map((row) => ({
       id: row.id,
       newState: row.new_state,
@@ -393,6 +370,33 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
       filedAt: toTimestamp(row.created_at),
     }));
   }
+}
+
+type LiveSanctionRow = { id: string; new_state: EnforcementState; reason: string; created_at: string | Date };
+
+/**
+ * The account's live sanctions, newest first: its events in the RECALIBRATING
+ * or BANNED state it is in now, which no later state change replaced.
+ */
+async function liveSanctions(sql: SqlClient | TransactionClient, accountId: string): Promise<LiveSanctionRow[]> {
+  return sql<LiveSanctionRow[]>`
+    select events.id, events.new_state, events.reason, events.created_at
+    from moderation_events as events
+    join users on users.id = events.target_user_id and users.enforcement_state = events.new_state
+    where events.target_user_id = ${accountId}
+      and events.new_state in ('RECALIBRATING', 'BANNED')
+      and not exists (
+        select 1 from moderation_events as later
+        where later.target_user_id = events.target_user_id and later.prior_state <> later.new_state
+          and (later.created_at, later.id) > (events.created_at, events.id)
+      )
+    order by events.created_at desc, events.id desc
+  `;
+}
+
+/** Whether the event is one of the account's live sanctions; the caller holds the account's lock. */
+async function isLiveSanction(transaction: TransactionClient, accountId: string, eventId: string): Promise<boolean> {
+  return (await liveSanctions(transaction, accountId)).some((sanction) => sanction.id === eventId);
 }
 
 function isSanctionState(state: EnforcementState): state is "RECALIBRATING" | "BANNED" {
