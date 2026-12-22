@@ -259,11 +259,10 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         throw new Error("Sanction contest decision update returned no row.");
       }
 
-      // The decision is moderation history: the sanction's state on both
-      // sides keeps the decision event a same-state record for every
-      // eligibility reader, and audit_id stays null — no calibration audit
-      // stands behind a contest decision. What the grant DOES to the sanction
-      // is the branch below, in the same transaction.
+      // The decision is moderation history: the locked account's live state on
+      // both sides leaves eligibility as it was, also where the contested
+      // sanction has gone. No calibration audit stands behind it. Stamped after
+      // the account lock: transaction start may predate a change it waited for.
       await transaction`
         insert into moderation_events (
           target_user_id,
@@ -272,16 +271,18 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
           prior_state,
           new_state,
           reason,
-          contest_request_id
+          contest_request_id,
+          created_at
         )
         values (
           ${row.account_id},
           ${input.moderatorAccountId},
           null,
-          ${sanctionEvent.new_state},
-          ${sanctionEvent.new_state},
+          ${account.enforcement_state},
+          ${account.enforcement_state},
           ${input.decidedReason},
-          ${row.id}
+          ${row.id},
+          clock_timestamp()
         )
       `;
 

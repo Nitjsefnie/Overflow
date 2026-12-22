@@ -36,11 +36,10 @@ import type { RouteCredentialReference } from "@/lib/security/route-credential";
  *
  * The event is stamped with clock_timestamp(), not the transaction's now():
  * the grant path writes TWO events in one transaction (the decision's
- * same-state record, then this lift), and the fold's timeline orders
- * same-instant events by id — random uuids — so a now() stamp would make the
- * read of the account's enforcement state depend on uuid order. The lift is
- * the later write, and clock_timestamp() is the later instant, so eligibility
- * resumes at the lift deterministically. reverseBan's single-event
+ * same-state record, stamped the same way, then this lift), so a now() stamp
+ * would sort the lift before the decision and leave the sanction's state the
+ * account's latest. The lift is the later write and the later instant, so
+ * eligibility resumes at the lift deterministically. reverseBan's single-event
  * transaction gets the same stamp for free, a few microseconds into its own
  * transaction, where nothing reads the difference.
  */
