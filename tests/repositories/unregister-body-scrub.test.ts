@@ -139,8 +139,15 @@ describe("scrubbing free text when a repository is unregistered", () => {
       .toEqual([{ done_when: null, active: false }]);
   });
 
-  it("narrows the evidence cache in place: comment bodies become the placeholder, issue bodies vanish, the diff stays byte-identical", async () => {
+  it.each([
+    ["", false],
+    [" once a fresh merge already carries its settlement", true],
+  ] as const)("narrows the evidence cache in place%s: comment bodies become the placeholder, issue bodies vanish, the diff stays byte-identical", async (_, settledMerge) => {
     const repository = await registeredRepository();
+    if (settledMerge) {
+      const { issueId, pullRequestId } = await materializedRows(repository.repositoryId, { mergedAt: new Date(Date.now() - 5 * 60 * 1000) });
+      await insertSettlement(repository.repositoryId, pullRequestId, issueId);
+    }
     const before = await seedWideEvidenceCache(repository.repositoryId);
 
     await store.unregisterRepository(registrationOf(repository));
@@ -163,59 +170,28 @@ describe("scrubbing free text when a repository is unregistered", () => {
     expect(after.pullRequestsRaw).toBe(before.pullRequestsRaw);
   });
 
-  it.each(["PENDING", "RUNNING"] as const)(
-    "leaves the evidence cache untouched while a %s job could still fold the repository",
-    async (state) => {
-      const repository = await registeredRepository();
-      await materializedRows(repository.repositoryId);
-      const before = await seedWideEvidenceCache(repository.repositoryId);
-      await insertReconciliationJob(repository.repositoryId, state);
-
-      await store.unregisterRepository(registrationOf(repository));
-
-      const after = await evidenceCache(repository.repositoryId);
-      expect(after.issuesRaw).toBe(before.issuesRaw);
-      expect(after.pullRequestsRaw).toBe(before.pullRequestsRaw);
-      // The body columns carry no reader, so they are scrubbed regardless.
-      expect(await issueBodies(repository.repositoryId)).toEqual([{ body: null }]);
-      expect(await pullRequestBodies(repository.repositoryId)).toEqual([{ body: null }]);
-      // The job is neither cancelled nor deleted.
-      expect(await rowCount("repository_reconciliation_jobs", repository.repositoryId)).toBe(1);
-    },
-  );
-
-  it("leaves the evidence cache untouched while a fresh merge is inside the settlement evidence window", async () => {
+  it.each([
+    ["a PENDING job could still fold the repository", "PENDING", undefined],
+    ["a RUNNING job could still fold the repository", "RUNNING", undefined],
+    ["a fresh merge is inside the settlement evidence window", null, 5 * 60 * 1000],
+  ] as const)("leaves the evidence cache untouched while %s", async (_, job, mergedAgo) => {
     const repository = await registeredRepository();
-    await materializedRows(repository.repositoryId, {
-      mergedAt: new Date(Date.now() - 5 * 60 * 1000),
-    });
+    await materializedRows(repository.repositoryId, mergedAgo ? { mergedAt: new Date(Date.now() - mergedAgo) } : {});
     const before = await seedWideEvidenceCache(repository.repositoryId);
+    if (job) await insertReconciliationJob(repository.repositoryId, job);
 
     await store.unregisterRepository(registrationOf(repository));
 
     const after = await evidenceCache(repository.repositoryId);
     expect(after.issuesRaw).toBe(before.issuesRaw);
     expect(after.pullRequestsRaw).toBe(before.pullRequestsRaw);
+    // The body columns carry no reader, so they are scrubbed regardless.
+    expect(await issueBodies(repository.repositoryId)).toEqual([{ body: null }]);
+    expect(await pullRequestBodies(repository.repositoryId)).toEqual([{ body: null }]);
+    // A job is neither cancelled nor deleted.
+    expect(await rowCount("repository_reconciliation_jobs", repository.repositoryId)).toBe(job ? 1 : 0);
   });
 
-  it("scrubs the evidence cache once the fresh merge already carries its settlement", async () => {
-    const repository = await registeredRepository();
-    const { issueId, pullRequestId } = await materializedRows(repository.repositoryId, {
-      mergedAt: new Date(Date.now() - 5 * 60 * 1000),
-    });
-    await insertSettlement(repository.repositoryId, pullRequestId, issueId);
-    const before = await seedWideEvidenceCache(repository.repositoryId);
-
-    await store.unregisterRepository(registrationOf(repository));
-
-    const after = await evidenceCache(repository.repositoryId);
-    const [cachedIssue] = after.issues;
-    expect(after.issues).toEqual(narrowCachedIssueBodies(before.issues));
-    expect(Object.hasOwn(cachedIssue!, "body")).toBe(false);
-    expect(cachedIssue!.comments.map(({ body }) => body)).toEqual([
-      CACHED_COMMENT_BODY_PLACEHOLDER, "",
-    ]);
-  });
 });
 
 function registrationOf(repository: { ownerName: string; sponsorId: string }): {

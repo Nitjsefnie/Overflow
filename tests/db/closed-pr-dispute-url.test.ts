@@ -300,19 +300,11 @@ describe("closed PR URL filing", () => {
     if (kind !== "ok") await absent(f);
   });
 
-  it("names a missing GitLab merge request", async () => {
-    const f = await fixture("gitlab");
-    vi.spyOn(GitLabGateway.prototype, "getPullRequest").mockRejectedValue(new GitLabApiError(404));
-    await expect(service().fileDispute({ id: f.accountId }, filing(f))).rejects.toMatchObject({
-      message: "The pull request URL could not be resolved on the forge.", code: "CONFLICT",
-    });
-    await absent(f);
-  });
-
-  it.each(["Repository", "PullRequest"])("names a definitively missing forge %s", async (object) => {
-    const f = await fixture();
-    vi.stubGlobal("fetch", async () => Response.json({ data: { repository: null }, errors: [
-      { type: "NOT_FOUND", message: `Could not resolve to a ${object} with the number of 41.` },
+  it.each(["GitLab merge request", "forge Repository", "forge PullRequest"])("names a definitively missing %s", async (object) => {
+    const f = await fixture(object.startsWith("GitLab") ? "gitlab" : "github");
+    if (object.startsWith("GitLab")) vi.spyOn(GitLabGateway.prototype, "getPullRequest").mockRejectedValue(new GitLabApiError(404));
+    else vi.stubGlobal("fetch", async () => Response.json({ data: { repository: null }, errors: [
+      { type: "NOT_FOUND", message: `Could not resolve to a ${object.slice("forge ".length)} with the number of 41.` },
     ] }));
     await expect(service().fileDispute({ id: f.accountId }, filing(f))).rejects.toMatchObject({
       message: "The pull request URL could not be resolved on the forge.", code: "CONFLICT",
