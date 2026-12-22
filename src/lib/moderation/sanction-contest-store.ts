@@ -289,12 +289,10 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         return { kind: "ok", value: toRequest(row) };
       }
 
-      // The grant's lift runs here, in the decision's own transaction, under
-      // the user-row lock: whatever a concurrent reversal or another grant
-      // commits before this transaction takes the lock is what this decision
-      // sees, so a sanction reversed while the request sat open is read
-      // already-gone instead of lifted twice, and a sanction lifted here
-      // refuses a later reverseBan on its state gate.
+      // The grant's lift runs here, in the decision's own transaction, on the
+      // state read under the user-row lock above: a sanction reversed while the
+      // request sat open is read already-gone instead of lifted twice, and a
+      // sanction lifted here refuses a later reverseBan on its state gate.
       if (account.enforcement_state !== sanctionEvent.new_state) {
         // The contested sanction is no longer the account's live state — a
         // reversal (or any other move) committed while the request sat open.
