@@ -401,7 +401,8 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
           where id = ${repository.sponsorId}
             and enforcement_state::text = any(${this.sql.array([...participationEligibleEnforcementStates])})
             and deleted_at is null
-          for update
+          -- Not for update: a publication holding the repository row takes a key-share lock on the sponsor.
+          for no key update
         ),
         inserted as (
           insert into registered_repositories (
