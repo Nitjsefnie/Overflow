@@ -912,8 +912,8 @@
     8619
   ],
   "src/lib/moderation/sanction-contest-store.ts": [
-    4582,
-    13069
+    4573,
+    13376
   ],
   "src/lib/moderation/sanction-lift.ts": [
     2654,
@@ -1276,8 +1276,8 @@
     21428
   ],
   "tests/db/identity-claim-publication.test.ts": [
-    5388,
-    21662
+    3972,
+    21325
   ],
   "tests/db/pipelined-query-after-build-failure.test.ts": [
     1700,
@@ -1324,8 +1324,8 @@
     4506
   ],
   "tests/db/statement-deadline-waiters.test.ts": [
-    2763,
-    16104
+    2581,
+    15611
   ],
   "tests/db/types-fetch-failure-child.ts": [
     1419,
