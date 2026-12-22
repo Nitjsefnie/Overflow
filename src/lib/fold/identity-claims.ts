@@ -36,8 +36,8 @@ export async function claimGitHubIdentity(
     // fence's scope is every repository; row locks release at COMMIT/ROLLBACK, so
     // unlike the per-repository advisory locks there is no session-lock pool
     // hazard. Ordered by id so two concurrent claims serialize without deadlock;
-    // a publication takes exactly its one row and waits on nothing else, so no
-    // cycle exists with concurrent publications either.
+    // a publication takes only one of these rows, so no cycle exists with
+    // concurrent publications either.
     await transaction`select id from registered_repositories order by id for no key update`;
     const selfWorkSettlements = await transaction<IdentityClaimSettlementRow[]>`
       select
