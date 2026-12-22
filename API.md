@@ -1010,9 +1010,10 @@ the sanction it is living under to be contested, and a moderator decides.
 Over HTTP the sanctioned side is `POST /api/contests` and
 `GET /api/contests` — the account's own requests only, both open and
 decided. A contest targets the account's LIVE sanction: the named moderation
-event must be the account's own, its state must be `RECALIBRATING` or
-`BANNED`, and it must be the enforcement state the account is still in. The
-filing is itself a moderation event, and one OPEN request per sanction is
+event must be one that put the account under `RECALIBRATING` or `BANNED`, or
+banned it again, and no later change of the account's state may have replaced
+it. An audit's opening, a credit adjustment or an earlier contest's own events
+do not qualify. The filing is itself a moderation event, and one OPEN request per sanction is
 held by a partial unique index, the same shape the settlement-correction
 section describes.
 
