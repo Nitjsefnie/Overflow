@@ -49,11 +49,10 @@ export type SanctionContestRequest = {
 };
 
 /**
- * A sanction the account could file against right now: the enforcement state
- * it is living under is that event's own state, and that state is a sanction.
- * The page offers these as the form's choices, newest first — repeated
- * entries into the same state can leave several, and each is a live sanction
- * the account can name.
+ * A sanction the account could file against right now: an event that imposed
+ * the sanction it is still living under. The page offers these as the form's
+ * choices, newest first — a ban of an account already banned leaves several,
+ * and each is a live sanction the account can name.
  */
 export type FileableSanction = {
   id: string;

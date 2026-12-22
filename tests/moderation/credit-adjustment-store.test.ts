@@ -86,11 +86,7 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     }],
     ["two dispute decisions by each other's contributor", "closed_pr_dispute_requests", "ok", async () => {
       const [one, two, { outsiderPairs }] = [await insertUser("MODERATOR"), await insertUser("MODERATOR"), await seedActionableCohort()];
-      return Promise.all(([[one, two], [two, one]] as const).map(async ([contributorId, moderatorAccountId], index) => {
-        const [request] = await sql`insert into closed_pr_dispute_requests (contributor_id, pull_request_id, issue_id, landed_commit_url, request_reason)
-          select ${contributorId}, id, issue_id, 'https://example.test/commit/1', 'Seed.' from pull_requests where id = ${outsiderPairs[index]!.pullRequest.id} returning id`;
-        return () => new PostgresClosedPrDisputeStore(sql).decideDispute({ requestId: request.id, moderatorAccountId, decision: "DENIED", decidedReason: "Denied." });
-      }));
+      return Promise.all([disputeDenial(one, two, outsiderPairs[0]!), disputeDenial(two, one, outsiderPairs[1]!)]);
     }],
   ] as [string, string, string, () => Promise<(() => Promise<{ kind: string }>)[]>][])("lets %s finish beside each other", async (_label, table, kind, arrange) => {
     const [first, second] = await arrange();
@@ -101,6 +97,43 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     expect(await finishedUnblocked(sql, two)).toBe(false);
     await release();
     await expect(Promise.all([one, two])).resolves.toMatchObject([{ kind: "ok" }, { kind }]);
+  });
+
+  // Every event written holds BANNED on both sides, the second ban's included; `laterBans` holds the reasons of the bans among them.
+  it.each([
+    ["a contest filed and denied", 2, [], async ({ targetId }, banId) => {
+      const contests = new PostgresSanctionContestStore(sql);
+      const filed = await contests.fileSanctionContest({ accountId: targetId, sanctionEventId: banId, reason: "Contested." });
+      expectOk(filed);
+      return contests.decideSanctionContest({
+        requestId: filed.value.id, moderatorAccountId: await insertUser("MODERATOR"), decision: "DENIED", decidedReason: "Denied." });
+    }],
+    ["a denied dispute", 1, [], async ({ targetId, moderatorId, outsiderPairs }) => (await disputeDenial(targetId, moderatorId, outsiderPairs[0]!))()],
+    ["an audit still open", 1, [], openCitedAudit],
+    ["a dismissed audit", 2, [], async (cohort) => new PostgresModerationStore(sql).dismissAccountAudit({
+      actorId: cohort.moderatorId, auditId: await openCitedAudit(cohort), reason: "Dismissed.", credential: null })],
+    ["an adjustment applied and reversed", 2, [], async (cohort) => {
+      const store = new PostgresRecalibrationCreditStore(sql);
+      const applied = await store.applyRecalibrationCreditAdjustment(adjustmentOf(cohort));
+      expectOk(applied);
+      return store.reverseModerationCreditAdjustment({ ...adjustmentOf(cohort), adjustmentId: applied.value.id });
+    }],
+    ["a second ban", 2, ["Confirmed."], substantiateCitedAudit],
+  ] as [string, number, string[], (cohort: CohortFixture, banId: string) => Promise<unknown>][])("offers and accepts for contest only a banned account's bans beside %s", async (_label, written, laterBans, write) => {
+    const [cohort, contests] = [await seedActionableCohort(), new PostgresSanctionContestStore(sql)];
+    await sql`update users set confirmed_miscalibration_count = 2 where id = ${cohort.targetId}`;
+    const auditId = await openSubstantiatedAudit(cohort);
+    const [ban] = await sql`select id from moderation_events where audit_id = ${auditId} and new_state = 'BANNED'`;
+    await write(cohort, ban.id);
+
+    const events = await sql`select id, reason from moderation_events where target_user_id = ${cohort.targetId} and new_state = 'BANNED'`;
+    expect(events).toHaveLength(written + 1);
+    const bans = [...laterBans, "Independent review confirms the account-level pattern."];
+    expect((await contests.listFileableSanctions(cohort.targetId)).map(({ reason }) => reason)).toEqual(bans);
+    for (const { id, reason } of events) {
+      await expect(contests.fileSanctionContest({ accountId: cohort.targetId, sanctionEventId: id, reason: "Contested again." }))
+        .resolves.toMatchObject({ kind: bans.includes(reason) ? "ok" : "invalid_state" });
+    }
   });
 
   it("previews no figure when the account has no substantiated audit", async () => {
@@ -672,6 +705,13 @@ async function mutualCohorts(): Promise<CohortFixture[]> {
   return [one, two];
 }
 
+/** The denial of a contributor's dispute over the pair's pull request. */
+async function disputeDenial(contributorId: string, moderatorAccountId: string, { pullRequest }: SeededPair) {
+  const [request] = await sql`insert into closed_pr_dispute_requests (contributor_id, pull_request_id, issue_id, landed_commit_url, request_reason)
+    select ${contributorId}, id, issue_id, 'https://example.test/commit/1', 'Seed.' from pull_requests where id = ${pullRequest.id} returning id`;
+  return () => new PostgresClosedPrDisputeStore(sql).decideDispute({ requestId: request.id, moderatorAccountId, decision: "DENIED", decidedReason: "Denied." });
+}
+
 /** The decision of a filed contest, and a second filing against the same sanction. */
 async function contestAgainstFiling(decision: "GRANTED" | "DENIED") {
   const [accountId, moderatorAccountId, store] = [await insertUser(), await insertUser("MODERATOR"), new PostgresSanctionContestStore(sql)];
@@ -895,13 +935,16 @@ async function openSubstantiatedAudit(fixture: CohortFixture): Promise<string> {
   return opened.value.id;
 }
 
+async function openCitedAudit(fixture: CohortFixture): Promise<string> {
+  const opened = await new PostgresModerationStore(sql).openCitedAccountAudit({ actorId: fixture.moderatorId, targetAccountId: fixture.targetId,
+    reason: "Cited evidence.", citedRecords: [{ kind: "settlement", id: fixture.outsiderPairs[0]!.settlementId }], credential: null });
+  expectOk(opened);
+  return opened.value.id;
+}
+
 async function substantiateCitedAudit(fixture: CohortFixture): Promise<void> {
-  const store = new PostgresModerationStore(sql);
-  const opened = await store.openCitedAccountAudit({ actorId: fixture.moderatorId, targetAccountId: fixture.targetId, reason: "Cited evidence.",
-    citedRecords: [{ kind: "settlement", id: fixture.outsiderPairs[0]!.settlementId }], credential: null });
-  expect(opened.kind).toBe("ok");
-  await expect(store.substantiateAccountAudit({
-    actorId: fixture.moderatorId, auditId: opened.kind === "ok" ? opened.value.id : "", reason: "Confirmed.", credential: null,
+  await expect(new PostgresModerationStore(sql).substantiateAccountAudit({
+    actorId: fixture.moderatorId, auditId: await openCitedAudit(fixture), reason: "Confirmed.", credential: null,
   })).resolves.toMatchObject({ kind: "ok" });
 }
 
