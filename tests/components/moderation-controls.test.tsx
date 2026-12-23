@@ -19,11 +19,54 @@ const { redirect, refresh } = vi.hoisted(() => ({ redirect: vi.fn(), refresh: vi
 vi.mock("next/navigation", () => ({ redirect, useRouter: () => ({ refresh }) }));
 
 const auditId = "00000000-0000-4000-8000-000000000004";
+const accountId = "00000000-0000-4000-8000-000000000007";
+const reversalTargetId = "00000000-0000-4000-8000-000000000008";
+const plan = "Review ten completed contributions before new sponsorship.";
+const reversalReason = "The flagged pattern was re-reviewed and does not hold.";
 
 afterEach(() => {
   refresh.mockClear();
   vi.unstubAllGlobals();
 });
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+const refusal = (message: string) => json({ error: { code: "CONFLICT", message } }, 409);
+
+function stubFetch(answer: (url: string) => Response | Promise<Response>) {
+  const fetchMock = vi.fn<typeof fetch>(async (input) => answer(String(input)));
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+/** Stubs a request that stays in flight until `answer` is called. */
+function holdFetch() {
+  let answer: (response: Response) => void = () => undefined;
+  const response = new Promise<Response>((resolve) => { answer = resolve; });
+  return { fetchMock: stubFetch(() => response), answer };
+}
+
+function submit(label: string, text: string, button: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value: text } });
+  fireEvent.click(screen.getByRole("button", { name: button }));
+}
+
+function decideAudit(button: string, reason: string) {
+  render(<ModerationControls auditId={auditId} targetLogin="mira" />);
+  submit("Reason for audit decision", reason, button);
+}
+
+function closeRecalibration() {
+  render(<RecalibrationPlanControl targetAccountId="account-7" targetLogin="mira" />);
+  submit("Recalibration plan for mira", plan, "Reactivate account");
+}
+
+function reverseBan() {
+  render(<BanReversalControl targetAccountId={reversalTargetId} targetLogin="mira" />);
+  submit("Reversal reason for mira", reversalReason, "Reverse ban");
+}
 
 describe("moderation audit controls", () => {
   it("caps the audit decision reason and the recalibration plan at the length the API accepts", () => {
@@ -35,130 +78,62 @@ describe("moderation audit controls", () => {
   });
 
   it("requires a nonblank reason before a moderator decision is sent", () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    render(<ModerationControls auditId={auditId} targetLogin="mira" />);
-
-    fireEvent.change(screen.getByLabelText("Reason for audit decision"), { target: { value: "   " } });
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss audit" }));
+    const fetchMock = stubFetch(() => json({}));
+    decideAudit("Dismiss audit", "   ");
 
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a nonblank reason before recording an audit decision.");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("shows pending and success feedback for a permitted dismissal", async () => {
-    let resolveResponse: ((response: Response) => void) | undefined;
-    const fetchMock = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveResponse = resolve;
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    render(<ModerationControls auditId={auditId} targetLogin="mira" />);
+  it.each([
+    ["dismiss", "Dismiss audit", "dismissal", "dismissed"],
+    ["substantiate", "Substantiate audit", "substantiation", "substantiated"],
+  ])("shows a %s decision pending, then keeps its success feedback and refreshes the queue once", async (action, button, pending, done) => {
+    const { fetchMock, answer } = holdFetch();
+    decideAudit(button, "The paired evidence settles this audit.");
 
-    fireEvent.change(screen.getByLabelText("Reason for audit decision"), {
-      target: { value: "The paired evidence does not support this audit." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss audit" }));
-
-    expect(screen.getByRole("status")).toHaveTextContent("Recording dismissal for mira…");
-    expect(screen.getByRole("button", { name: "Dismiss audit" })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent(`Recording ${pending} for mira…`);
+    expect(screen.getByRole("button", { name: button })).toBeDisabled();
     expect(fetchMock).toHaveBeenCalledWith(`/api/moderation/${auditId}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({ action: "dismiss", reason: "The paired evidence does not support this audit." }),
+      body: JSON.stringify({ action, reason: "The paired evidence settles this audit." }),
     });
 
-    resolveResponse?.(new Response(JSON.stringify({ audit: { state: "DISMISSED" } }), { status: 200 }));
+    answer(json({ audit: { state: done.toUpperCase() } }));
 
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("Audit for mira was dismissed.");
-    });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(`Audit for mira was ${done}.`));
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the structured API error after a substantiation is rejected", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ error: { code: "CONFLICT", message: "This audit was already resolved." } }), {
-        status: 409,
-        headers: { "content-type": "application/json" },
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    render(<ModerationControls auditId={auditId} targetLogin="mira" />);
+  it.each([
+    ["an audit decision", () => decideAudit("Substantiate audit", "The evidence is sufficient."), "This audit was already resolved."],
+    ["a recalibration closure", closeRecalibration, "This account is not recalibrating."],
+    ["a ban reversal", reverseBan, "This account is not banned."],
+  ])("shows the structured API error and does not refresh when %s is refused", async (_label, send, message) => {
+    stubFetch(() => refusal(message));
+    send();
 
-    fireEvent.change(screen.getByLabelText("Reason for audit decision"), { target: { value: "The evidence is sufficient." } });
-    fireEvent.click(screen.getByRole("button", { name: "Substantiate audit" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent("This audit was already resolved.");
-    });
-    expect(fetchMock).toHaveBeenCalledWith(`/api/moderation/${auditId}`, expect.objectContaining({
-      body: JSON.stringify({ action: "substantiate", reason: "The evidence is sufficient." }),
-    }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("requires and submits a moderator recalibration plan before reactivation", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ recalibration: { targetState: "ACTIVE" } }), { status: 200 }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubFetch(() => json({ recalibration: { targetState: "ACTIVE" } }));
     render(<RecalibrationPlanControl targetAccountId="account-7" targetLogin="mira" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Reactivate account" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a nonblank recalibration plan");
     expect(fetchMock).not.toHaveBeenCalled();
 
-    fireEvent.change(screen.getByLabelText("Recalibration plan for mira"), {
-      target: { value: "Review ten completed contributions before new sponsorship." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Reactivate account" }));
+    submit("Recalibration plan for mira", plan, "Reactivate account");
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("mira was reactivated"));
     expect(fetchMock).toHaveBeenCalledWith("/api/moderation", expect.objectContaining({
       method: "PATCH",
-      body: JSON.stringify({
-        targetAccountId: "account-7",
-        plan: "Review ten completed contributions before new sponsorship.",
-      }),
+      body: JSON.stringify({ targetAccountId: "account-7", plan }),
     }));
-  });
-
-  it("refreshes the moderation queue once after a successful dismissal and keeps the success feedback", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ audit: { state: "DISMISSED" } }), { status: 200 }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    render(<ModerationControls auditId={auditId} targetLogin="mira" />);
-
-    fireEvent.change(screen.getByLabelText("Reason for audit decision"), {
-      target: { value: "The paired evidence does not support this audit." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss audit" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("Audit for mira was dismissed.");
-    });
-    expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("refreshes the moderation queue once after a successful substantiation", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ audit: { state: "SUBSTANTIATED" } }), { status: 200 }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    render(<ModerationControls auditId={auditId} targetLogin="mira" />);
-
-    fireEvent.change(screen.getByLabelText("Reason for audit decision"), {
-      target: { value: "The evidence is sufficient." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Substantiate audit" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("Audit for mira was substantiated.");
-    });
-    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -167,59 +142,11 @@ describe("moderation audit controls", () => {
     ["an account its team owner's sanction keeps down", { recalibration: { targetState: "RECALIBRATING" } },
       "mira's own recalibration ended with the recorded plan, but a sanction through the team owner keeps the account recalibrating."],
   ])("refreshes the recalibration list once after a closure answering %s, and says what it left", async (_label, body, feedback) => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationPlanControl targetAccountId="account-7" targetLogin="mira" />);
-
-    fireEvent.change(screen.getByLabelText("Recalibration plan for mira"), {
-      target: { value: "Review ten completed contributions before new sponsorship." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Reactivate account" }));
+    stubFetch(() => json(body));
+    closeRecalibration();
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(feedback));
     expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not refresh the moderation queue when a decision is refused", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ error: { code: "CONFLICT", message: "This audit was already resolved." } }),
-        { status: 409, headers: { "content-type": "application/json" } },
-      ),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    render(<ModerationControls auditId={auditId} targetLogin="mira" />);
-
-    fireEvent.change(screen.getByLabelText("Reason for audit decision"), {
-      target: { value: "The evidence is sufficient." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Substantiate audit" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent("This audit was already resolved.");
-    });
-    expect(refresh).not.toHaveBeenCalled();
-  });
-
-  it("does not refresh the recalibration list when the reactivation is refused", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ error: { code: "CONFLICT", message: "This account is not recalibrating." } }),
-        { status: 409, headers: { "content-type": "application/json" } },
-      ),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationPlanControl targetAccountId="account-7" targetLogin="mira" />);
-
-    fireEvent.change(screen.getByLabelText("Recalibration plan for mira"), {
-      target: { value: "Review ten completed contributions before new sponsorship." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Reactivate account" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent("This account is not recalibrating.");
-    });
-    expect(refresh).not.toHaveBeenCalled();
   });
 });
 
@@ -234,8 +161,7 @@ describe("ban reversal control", () => {
   });
 
   it("requires a nonblank reason before a reversal is sent", () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubFetch(() => json({}));
     render(<BanReversalControl targetAccountId={reversalTargetId} targetLogin="mira" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Reverse ban" }));
@@ -245,50 +171,27 @@ describe("ban reversal control", () => {
   });
 
   it("sends the reversal with the entered reason and refreshes once on success", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ reversal: { targetState: "ACTIVE" } }), { status: 200 }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    render(<BanReversalControl targetAccountId={reversalTargetId} targetLogin="mira" />);
-
-    fireEvent.change(screen.getByLabelText("Reversal reason for mira"), {
-      target: { value: "The flagged pattern was re-reviewed and does not hold." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Reverse ban" }));
+    const fetchMock = stubFetch(() => json({ reversal: { targetState: "ACTIVE" } }));
+    reverseBan();
 
     await waitFor(() => {
       expect(refresh).toHaveBeenCalledTimes(1);
     });
     expect(fetchMock).toHaveBeenCalledWith("/api/moderation/reversal", expect.objectContaining({
       method: "PATCH",
-      body: JSON.stringify({
-        targetAccountId: reversalTargetId,
-        reason: "The flagged pattern was re-reviewed and does not hold.",
-      }),
+      body: JSON.stringify({ targetAccountId: reversalTargetId, reason: reversalReason }),
     }));
     expect(screen.getByRole("status")).toBeInTheDocument();
   });
 
   it("keeps the reversal button disabled while the request is in flight", async () => {
-    let resolveResponse: ((response: Response) => void) | undefined;
-    const fetchMock = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveResponse = resolve;
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    render(<BanReversalControl targetAccountId={reversalTargetId} targetLogin="mira" />);
-
-    fireEvent.change(screen.getByLabelText("Reversal reason for mira"), {
-      target: { value: "The flagged pattern was re-reviewed and does not hold." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Reverse ban" }));
+    const { answer } = holdFetch();
+    reverseBan();
 
     expect(screen.getByRole("button", { name: "Reverse ban" })).toBeDisabled();
     expect(screen.getByRole("status")).toBeInTheDocument();
 
-    resolveResponse?.(new Response(JSON.stringify({ reversal: { targetState: "ACTIVE" } }), { status: 200 }));
+    answer(json({ reversal: { targetState: "ACTIVE" } }));
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Reverse ban" })).toBeEnabled();
     });
@@ -306,49 +209,16 @@ describe("ban reversal control", () => {
     reactivated,
     expectedFeedback,
   ) => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ reversal: { targetState, reactivatedRepositories: reactivated } }), {
-        status: 200,
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    render(<BanReversalControl targetAccountId={reversalTargetId} targetLogin="mira" />);
-
-    fireEvent.change(screen.getByLabelText("Reversal reason for mira"), {
-      target: { value: "The flagged pattern was re-reviewed and does not hold." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Reverse ban" }));
+    stubFetch(() => json({ reversal: { targetState, reactivatedRepositories: reactivated } }));
+    reverseBan();
 
     await waitFor(() => {
       expect(refresh).toHaveBeenCalledTimes(1);
     });
     expect(screen.getByRole("status")).toHaveTextContent(expectedFeedback);
   });
-
-  it("shows the structured API error and does not refresh when the reversal is refused", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ error: { code: "CONFLICT", message: "This account is not banned." } }),
-        { status: 409, headers: { "content-type": "application/json" } },
-      ),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    render(<BanReversalControl targetAccountId={reversalTargetId} targetLogin="mira" />);
-
-    fireEvent.change(screen.getByLabelText("Reversal reason for mira"), {
-      target: { value: "The flagged pattern was re-reviewed and does not hold." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Reverse ban" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent("This account is not banned.");
-    });
-    expect(refresh).not.toHaveBeenCalled();
-  });
 });
 
-const accountId = "00000000-0000-4000-8000-000000000007";
-const reversalTargetId = "00000000-0000-4000-8000-000000000008";
 const previewUrl = `/api/moderation/recalibration?targetAccountId=${accountId}`;
 
 const actionablePreview = {
@@ -389,15 +259,17 @@ function adjustmentRecord(overrides: Partial<Record<string, unknown>> = {}) {
   };
 }
 
-function previewResponse(preview: unknown, status = 200) {
-  return new Response(JSON.stringify({ preview }), { status, headers: { "content-type": "application/json" } });
+/** Renders the credit control over `preview`; `writes` answers the POST each of its keys names. */
+function renderFigure(preview: unknown, writes: Record<string, () => Response> = {}) {
+  const fetchMock = stubFetch((url) => writes[url]?.() ?? json({ preview }));
+  render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
+  return fetchMock;
 }
 
 describe("recalibration credit adjustment controls", () => {
   it("caps the apply and reversal reasons at the length the API accepts", async () => {
     const applied = { ...actionablePreview, adjustments: [adjustmentRecord()] };
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(previewResponse(applied))));
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
+    renderFigure(applied);
 
     const reversalLabel = "Reason for reversing adjustment 00000000-0000-4000-8000-0000000000c9";
     await waitFor(() => {
@@ -408,9 +280,7 @@ describe("recalibration credit adjustment controls", () => {
   });
 
   it("renders the stored figure: both cohort counts, the gap, the proposed total and the per-creditor preview", async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(previewResponse(actionablePreview)));
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
+    renderFigure(actionablePreview);
 
     await waitFor(() => {
       expect(screen.getByText("Self-work pairs sampled: 7")).toBeInTheDocument();
@@ -425,9 +295,7 @@ describe("recalibration credit adjustment controls", () => {
   });
 
   it("renders the refusal reason in place of the figure when the stored comparison is not actionable", async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(previewResponse(gaplessPreview)));
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
+    renderFigure(gaplessPreview);
 
     await waitFor(() => {
       expect(screen.getByText(/Not actionable/)).toBeInTheDocument();
@@ -441,9 +309,7 @@ describe("recalibration credit adjustment controls", () => {
   });
 
   it("sends no apply request while the verdict is not actionable, whatever the reason says", async () => {
-    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(previewResponse(gaplessPreview)));
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
+    const fetchMock = renderFigure(gaplessPreview);
 
     await waitFor(() => {
       expect(screen.getByText(/Not actionable/)).toBeInTheDocument();
@@ -462,9 +328,7 @@ describe("recalibration credit adjustment controls", () => {
       ...actionablePreview,
       figure: { gapPerPair: 0.04, pairCount: 12, totalAmount: 0 },
     };
-    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(previewResponse(zeroFigurePreview)));
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
+    const fetchMock = renderFigure(zeroFigurePreview);
 
     await waitFor(() => {
       expect(screen.getByText(/Proposed adjustment total:/)).toBeInTheDocument();
@@ -479,9 +343,7 @@ describe("recalibration credit adjustment controls", () => {
   });
 
   it("requires a nonblank reason before a credit adjustment is applied", async () => {
-    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(previewResponse(actionablePreview)));
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
+    const fetchMock = renderFigure(actionablePreview);
 
     await waitFor(() => {
       expect(screen.getByText(/Proposed adjustment total:/)).toBeInTheDocument();
@@ -493,17 +355,9 @@ describe("recalibration credit adjustment controls", () => {
   });
 
   it("applies the adjustment with the entered reason and reloads the figure afterwards", async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/moderation/recalibration/adjustment") {
-        return Promise.resolve(
-          new Response(JSON.stringify({ adjustment: { id: "adj-1", totalAmount: 104 } }), { status: 201 }),
-        );
-      }
-      return Promise.resolve(previewResponse(actionablePreview));
+    const fetchMock = renderFigure(actionablePreview, {
+      "/api/moderation/recalibration/adjustment": () => json({ adjustment: { id: "adj-1", totalAmount: 104 } }, 201),
     });
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
 
     await waitFor(() => {
       expect(screen.getByText(/Proposed adjustment total:/)).toBeInTheDocument();
@@ -526,20 +380,9 @@ describe("recalibration credit adjustment controls", () => {
   });
 
   it("shows the structured API error and does not refresh when the apply POST is refused", async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/moderation/recalibration/adjustment") {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({ error: { code: "CONFLICT", message: "The proposed figure is stale; reload the comparison." } }),
-            { status: 409, headers: { "content-type": "application/json" } },
-          ),
-        );
-      }
-      return Promise.resolve(previewResponse(actionablePreview));
+    renderFigure(actionablePreview, {
+      "/api/moderation/recalibration/adjustment": () => refusal("The proposed figure is stale; reload the comparison."),
     });
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
 
     await waitFor(() => {
       expect(screen.getByText(/Proposed adjustment total:/)).toBeInTheDocument();
@@ -564,9 +407,7 @@ describe("recalibration credit adjustment controls", () => {
         adjustmentRecord({ id: "00000000-0000-4000-8000-0000000000d2", reversalOf: "00000000-0000-4000-8000-0000000000c9", createdAt: "2026-09-06T09:30:00.000Z" }),
       ],
     };
-    const fetchMock = vi.fn(() => Promise.resolve(previewResponse(reversed)));
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
+    renderFigure(reversed);
 
     await waitFor(() => {
       expect(screen.getByText("Reversed")).toBeInTheDocument();
@@ -577,17 +418,9 @@ describe("recalibration credit adjustment controls", () => {
 
   it("reverses an applied adjustment with the entered reason and reloads the figure afterwards", async () => {
     const applied = { ...actionablePreview, adjustments: [adjustmentRecord()] };
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/moderation/adjustments/reversal") {
-        return Promise.resolve(
-          new Response(JSON.stringify({ reversal: { id: "rev-1" } }), { status: 201 }),
-        );
-      }
-      return Promise.resolve(previewResponse(applied));
+    const fetchMock = renderFigure(applied, {
+      "/api/moderation/adjustments/reversal": () => json({ reversal: { id: "rev-1" } }, 201),
     });
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
 
     await waitFor(() => {
       expect(screen.getByLabelText("Reason for reversing adjustment 00000000-0000-4000-8000-0000000000c9")).toBeInTheDocument();
@@ -610,20 +443,9 @@ describe("recalibration credit adjustment controls", () => {
 
   it("shows the structured API error and does not refresh when the reversal POST is refused", async () => {
     const applied = { ...actionablePreview, adjustments: [adjustmentRecord()] };
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/moderation/adjustments/reversal") {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({ error: { code: "CONFLICT", message: "This adjustment was already reversed." } }),
-            { status: 409, headers: { "content-type": "application/json" } },
-          ),
-        );
-      }
-      return Promise.resolve(previewResponse(applied));
+    renderFigure(applied, {
+      "/api/moderation/adjustments/reversal": () => refusal("This adjustment was already reversed."),
     });
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
 
     await waitFor(() => {
       expect(screen.getByLabelText("Reason for reversing adjustment 00000000-0000-4000-8000-0000000000c9")).toBeInTheDocument();
