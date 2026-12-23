@@ -3990,7 +3990,8 @@
         0.11
       ],
       "tests/db/fold-revision.test.ts": [
-        1.01
+        1.01,
+        2.23
       ],
       "tests/db/forge-identities.test.ts": [
         0.21,
