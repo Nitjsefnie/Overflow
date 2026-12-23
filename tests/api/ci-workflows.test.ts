@@ -27,6 +27,14 @@ tar -xzf "$tarball" actionlint
 ./actionlint --version
 `;
 const ZIZMOR_INSTALL = "python -m pip install --require-hashes --only-binary=:all: --retries 8 --timeout 60 -r .github/requirements-zizmor.txt";
+const ZIZMOR_RUN = `for attempt in 1 2 3; do
+  status=0
+  zizmor --no-progress .github/workflows-pr/*.yml || status=$?
+  if [ "$status" -ne 1 ] || [ "$attempt" -eq 3 ]; then exit "$status"; fi
+  echo "attempt $attempt: zizmor exited 1, an audit error; retrying"
+  sleep $(( attempt * 15 ))
+done
+`;
 
 type Workflow = {
   on: Record<
@@ -539,7 +547,7 @@ git ls-tree -z --name-only refs/remotes/pr/head:.github/workflows/ |
           name: "zizmor",
           if: "${{ !cancelled() && steps.install_zizmor.outcome == 'success' }}",
           env: { GH_TOKEN: "${{ github.token }}" },
-          run: "zizmor --no-progress .github/workflows-pr/*.yml",
+          run: ZIZMOR_RUN,
         },
         {
           name: "Base freshness",
@@ -595,7 +603,7 @@ cp .github/workflows/*.yml .github/workflows-pr/
           name: "zizmor",
           if: "${{ !cancelled() && steps.install_zizmor.outcome == 'success' }}",
           env: { GH_TOKEN: "${{ github.token }}" },
-          run: "zizmor --no-progress .github/workflows-pr/*.yml",
+          run: ZIZMOR_RUN,
         },
       ],
     });
@@ -1210,7 +1218,7 @@ exit 1
       expect(install!.run?.trim()).toBe(ZIZMOR_INSTALL);
       expect(install!.run).not.toContain("upgrade pip");
       expect(install!.run).not.toContain("pip install zizmor");
-      const zizmor = steps.find((step) => step.run === "zizmor --no-progress .github/workflows-pr/*.yml");
+      const zizmor = steps.find((step) => step.run === ZIZMOR_RUN);
       expect(zizmor, `${file} must run zizmor over the extracted workflow copies`).toBeDefined();
       expect(zizmor!.if).toBe("${{ !cancelled() && steps.install_zizmor.outcome == 'success' }}");
     }
