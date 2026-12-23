@@ -1,5 +1,5 @@
 import type { JSONValue } from "postgres";
-import type { TransactionClient } from "@/lib/db/types";
+import type { EnforcementState, SqlClient, TransactionClient } from "@/lib/db/types";
 import type { CalibrationCohortSnapshot } from "@/lib/moderation/service";
 import { credentialKind, credentialTokenId } from "@/lib/moderation/writer-credential";
 import type { RouteCredentialReference } from "@/lib/security/route-credential";
@@ -11,9 +11,10 @@ import type { RouteCredentialReference } from "@/lib/security/route-credential";
  *
  * reverseBan (the ban reversal), the grant path of a sanction contest and the
  * derived-member lift below run these three writes in the caller's transaction,
- * so the reactivation scope lives here once. The caller has locked the account
- * row and checked that its enforcement state is the sanction being lifted. A
- * path that changes a sanctioned account's repositories locks every account
+ * so the reactivation scope lives here once; a derived member that keeps its
+ * state for a sanction of its own gets the event alone. The caller has locked
+ * the account row and checked that its enforcement state is the sanction being
+ * lifted. A path that changes a sanctioned account's repositories locks every account
  * first, as a dispute filing does, and `for no key update`, never `for update`:
  * a publication holding one of those repository rows still has to take a
  * key-share lock on the accounts it names.
@@ -105,6 +106,12 @@ export async function liftSanctionInTransaction(
           returning id
         `;
 
+  await insertLiftEvent(transaction, input, "ACTIVE");
+
+  return reactivatedRepositories.map((row) => row.id);
+}
+
+async function insertLiftEvent(transaction: TransactionClient, input: SanctionLiftInput, newState: EnforcementState): Promise<void> {
   await transaction`
     insert into moderation_events (
       target_user_id,
@@ -127,7 +134,7 @@ export async function liftSanctionInTransaction(
       ${input.actorId},
       ${input.auditId},
       ${input.priorState},
-      ${"ACTIVE"},
+      ${newState},
       ${input.reason},
       ${transaction`clock_timestamp()`},
       ${input.cohort === null ? transaction`default` : transaction.json(input.cohort as unknown as JSONValue)},
@@ -139,8 +146,6 @@ export async function liftSanctionInTransaction(
       ${input.ownerSanctionEventId}
     )
   `;
-
-  return reactivatedRepositories.map((row) => row.id);
 }
 
 /**
@@ -171,13 +176,62 @@ export async function deactivateSanctionedRepositories(transaction: TransactionC
   `;
 }
 
-type DerivedSanction = { id: string; enforcement_state: SanctionLiftInput["priorState"]; owner_sanction_event_id: string };
+type LiveSanctionRow = { id: string; new_state: EnforcementState; reason: string; created_at: string | Date };
+
+/**
+ * The account's live sanctions, newest first: its events in the RECALIBRATING
+ * or BANNED state it is in now, which no later state change replaced, which no
+ * granted contest lifted and which impose that state. A same-state event does
+ * so only as a re-ban by substantiating an audit, not as its opening (before
+ * the decision) or as a credit adjustment (citing it after). A derived sanction
+ * has also ended once a later same-state event cites the same owner event.
+ */
+export async function liveSanctions(sql: SqlClient | TransactionClient, accountId: string): Promise<LiveSanctionRow[]> {
+  return sql<LiveSanctionRow[]>`
+    select events.id, events.new_state, events.reason, events.created_at
+    from moderation_events as events
+    join users on users.id = events.target_user_id and users.enforcement_state = events.new_state
+    where events.target_user_id = ${accountId}
+      and events.new_state in ('RECALIBRATING', 'BANNED')
+      and not exists (
+        select 1 from moderation_events as later
+        where later.target_user_id = events.target_user_id and later.prior_state <> later.new_state
+          and (later.created_at, later.id) > (events.created_at, events.id)
+      )
+      and not exists (
+        select 1 from moderation_events as ended
+        where ended.target_user_id = events.target_user_id and ended.prior_state = ended.new_state
+          and ended.owner_sanction_event_id = events.owner_sanction_event_id
+          and (ended.created_at, ended.id) > (events.created_at, events.id)
+      )
+      and not exists (
+        select 1 from sanction_contest_requests as granted
+        where granted.sanction_event_id = events.id and granted.decision = 'GRANTED'
+      )
+      and (events.prior_state <> events.new_state or exists (
+        select 1 from calibration_audits as audits
+        where audits.id = events.audit_id and audits.state = 'SUBSTANTIATED' and events.created_at >= audits.decided_at
+      ) and not exists (select 1 from moderation_credit_adjustments where moderation_event_id = events.id))
+    order by events.created_at desc, events.id desc
+  `;
+}
+
+type DerivedSanction = {
+  id: string;
+  enforcement_state: SanctionLiftInput["priorState"];
+  owner_sanction_event_id: string;
+  /** The member's derived sanction, its latest state change. */
+  event_id: string;
+  /** A sanction of its own stands beside the derived one. */
+  keepsState: boolean;
+};
 
 /**
  * Takes, before a lift's first write and with the owner already locked, every
- * lock the lift needs: the members' accounts, then all the repositories. Returns
- * the members it lifts: those whose latest state change cites one of the owner's
- * sanction events and who still hold a sanction.
+ * lock the lift needs: the members' accounts, then the repositories of the
+ * owner and of the members it reactivates. Returns the members whose derived
+ * sanction the lift ends: their latest state change cites one of the owner's
+ * sanction events and, under RECALIBRATING or BANNED, is still live.
  */
 export async function lockLift(transaction: TransactionClient, ownerAccountId: string): Promise<DerivedSanction[]> {
   const candidates = await transaction<{ id: string }[]>`
@@ -190,11 +244,11 @@ export async function lockLift(transaction: TransactionClient, ownerAccountId: s
     for no key update
   `;
   // Re-read under the locks: a state change committed while this waited is the member's own.
-  const members = await transaction<DerivedSanction[]>`
-    select users.id, users.enforcement_state, latest.owner_sanction_event_id
+  const members = await transaction<Omit<DerivedSanction, "keepsState">[]>`
+    select users.id, users.enforcement_state, latest.id as event_id, latest.owner_sanction_event_id
     from users
     cross join lateral (
-      select owner_sanction_event_id from moderation_events
+      select id, owner_sanction_event_id from moderation_events
       where target_user_id = users.id and prior_state <> new_state
       order by created_at desc, id desc
       limit 1
@@ -205,23 +259,34 @@ export async function lockLift(transaction: TransactionClient, ownerAccountId: s
       and users.enforcement_state in ('WARNED', 'RECALIBRATING', 'BANNED')
     order by users.id
   `;
-  const reactivated = members.filter((member) => member.enforcement_state !== "WARNED").map((member) => member.id);
+  const derived: DerivedSanction[] = [];
+  for (const member of members) {
+    // A WARNED account's own warning is a state change, so none stands beside a derived one.
+    if (member.enforcement_state === "WARNED") {
+      derived.push({ ...member, keepsState: false });
+      continue;
+    }
+    const live = await liveSanctions(transaction, member.id);
+    if (live.some((sanction) => sanction.id === member.event_id)) derived.push({ ...member, keepsState: live.length > 1 });
+  }
+  const reactivated = derived.filter((member) => member.enforcement_state !== "WARNED" && !member.keepsState).map((member) => member.id);
   await lockSponsoredRepositories(transaction, [ownerAccountId, ...reactivated]);
-  return members;
+  return derived;
 }
 
 /**
- * Lifts, after the owner's own lift and in its transaction, the members
- * lockLift returned, each with one event of its own citing the owner's sanction
- * event, its count untouched.
+ * Ends, after the owner's own lift and in its transaction, the derived sanction
+ * of each member lockLift returned, with one event citing the owner's sanction
+ * event and its count untouched: the member returns to ACTIVE, or keeps its
+ * state where a sanction of its own stands.
  */
 export async function liftOwnerDerivedSanctionsInTransaction(
   transaction: TransactionClient,
   members: readonly DerivedSanction[],
   input: Pick<SanctionLiftInput, "reason" | "actorId" | "credential" | "contestRequestId">,
-): Promise<string[]> {
+): Promise<void> {
   for (const member of members) {
-    await liftSanctionInTransaction(transaction, {
+    const lift: SanctionLiftInput = {
       targetAccountId: member.id,
       priorState: member.enforcement_state,
       reason: input.reason,
@@ -231,7 +296,8 @@ export async function liftOwnerDerivedSanctionsInTransaction(
       credential: input.credential,
       contestRequestId: input.contestRequestId,
       ownerSanctionEventId: member.owner_sanction_event_id,
-    });
+    };
+    if (member.keepsState) await insertLiftEvent(transaction, lift, member.enforcement_state);
+    else await liftSanctionInTransaction(transaction, lift);
   }
-  return members.map((member) => member.id);
 }

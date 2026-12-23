@@ -285,6 +285,48 @@ describe("PostgreSQL account moderation transitions", () => {
     await expect(owner.apply({ memberAccountId: a, ownerSanctionEventId: rebanned })).resolves.toMatchObject({ kind: "ok" });
   });
 
+  it.each([
+    ["a reversed ban", "BANNED", "neither", reversal],
+    ["a closed recalibration", "RECALIBRATING", "neither", closure],
+    ["a granted contest", "BANNED", "neither", grant],
+    ["a granted contest", "RECALIBRATING", "neither", grant],
+    ["a reversed ban", "BANNED", "derived", reversal],
+    ["a reversed ban", "BANNED", "own", reversal],
+  ] as const)("ends only the derived sanction on %s of a %s owner, with %s of the member's granted away", async (_route, state, ended, arrange) => {
+    const owner = await ownerSanctionFixture(state);
+    const [member, contests] = [owner.memberId, new PostgresSanctionContestStore(sql)];
+    await owner.apply();
+    await sql`update users set confirmed_miscalibration_count = ${rank(state)} where id = ${member}`;
+    const audit = await (await auditOpener(owner.store, "cited", owner.moderatorId, member)).open();
+    await owner.store.substantiateAccountAudit({ ...decisionOn(owner), auditId: audit.id });
+    const listed = async () => (await contests.listFileableSanctions(member)).map(({ id }) => id);
+    const [own, derived] = await listed();
+    const contestMember = async (eventId: string) => (await contestDecision(owner, "GRANTED", member, eventId))();
+    if (ended !== "neither") await contestMember({ own, derived }[ended]);
+    const history = () => sql`
+      select actor_id, audit_id, prior_state, new_state, reason, owner_sanction_event_id, contest_request_id, credential_kind, credential_token_id
+      from moderation_events where target_user_id = ${member} order by created_at, id
+    `;
+    const before = await history();
+
+    await expect((await arrange(owner))()).resolves.toMatchObject({ kind: "ok" });
+
+    const [freed, after] = [ended === "own", ended === "own" ? "ACTIVE" : state];
+    const [request] = await sql`select id, decided_by from sanction_contest_requests where account_id = ${owner.ownerId}`;
+    expect((await history()).slice(before.length)).toEqual(ended === "derived" ? [] : [{
+      actor_id: request?.decided_by ?? owner.moderatorId, audit_id: null, prior_state: state, new_state: after, reason: "Decided.",
+      owner_sanction_event_id: owner.eventId, contest_request_id: request?.id ?? null,
+      credential_kind: request ? null : "token", credential_token_id: request ? null : owner.tokenId,
+    }]);
+    expect(await targetState(member)).toEqual({ state: after, confirmedCount: rank(state) + 1 });
+    await expect(sql`select participation_eligible_at(${member}, clock_timestamp()) as eligible`).resolves.toEqual([{ eligible: freed }]);
+    expect(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: freed }]);
+    expect(await listed()).toEqual(freed ? [] : [own]);
+    if (freed) return;
+    await expect(contestMember(own)).resolves.toMatchObject({ kind: "ok" });
+    expect(await targetState(member)).toEqual({ state: "ACTIVE", confirmedCount: rank(state) + 1 });
+  });
+
   it("lifts with a closed recalibration its derived members, bringing back no repository for a warned one", async () => {
     const owner = await ownerSanctionFixture("WARNED");
     const [w, r] = [owner.memberId, await joinOwnerTeam(owner)];
@@ -632,25 +674,9 @@ describe("PostgreSQL account moderation transitions", () => {
       const moderatorId = await insertUser("MODERATOR");
       const targetId = await insertUser("MEMBER");
       const repositoryId = await insertRepository(targetId);
-      const pairs = await insertCalibrationPairs({ targetId, repositoryId, count: 10 });
       const store = new PostgresModerationStore(sql);
-      const input = auditInput({
-        actorId: moderatorId,
-        targetAccountId: targetId,
-        repositoryId,
-        sampleStartedAt: "2020-01-01T00:00:00.000Z",
-        sampleEndedAt: "2030-01-01T00:00:00.000Z",
-        ...pairs,
-      });
-      for (const count of [1, 2]) {
-        const audit = await openAudit(store, input);
-        await expect(store.substantiateAccountAudit({
-          actorId: moderatorId,
-          auditId: audit.id,
-          reason: `Independent review confirms pattern ${count}.`,
-          credential: null,
-        })).resolves.toMatchObject({ kind: "ok", value: { confirmedPatternCount: count } });
-      }
+      const input = await cohortInput(moderatorId, targetId, repositoryId);
+      await confirmPatterns(store, input, [1, 2]);
       expect(await targetState(targetId)).toEqual({ state: "RECALIBRATING", confirmedCount: 2 });
       expect(await repositoryStates(targetId)).toEqual([{ id: repositoryId, active: false }]);
 
@@ -703,25 +729,9 @@ describe("PostgreSQL account moderation transitions", () => {
     // Closing a recalibration does not re-mint, so the webhook credential must survive both steps.
     const credential = await storeWebhookCredential(moderatedRepositoryId);
     const storedCredential = await credentialState(moderatedRepositoryId);
-    const pairs = await insertCalibrationPairs({ targetId, repositoryId: moderatedRepositoryId, count: 10 });
     const store = new PostgresModerationStore(sql);
-    const input = auditInput({
-      actorId: moderatorId,
-      targetAccountId: targetId,
-      repositoryId: moderatedRepositoryId,
-      sampleStartedAt: "2020-01-01T00:00:00.000Z",
-      sampleEndedAt: "2030-01-01T00:00:00.000Z",
-      ...pairs,
-    });
-    for (const count of [1, 2]) {
-      const audit = await openAudit(store, input);
-      await expect(store.substantiateAccountAudit({
-        actorId: moderatorId,
-        auditId: audit.id,
-        reason: `Independent review confirms pattern ${count}.`,
-        credential: null,
-      })).resolves.toMatchObject({ kind: "ok", value: { confirmedPatternCount: count } });
-    }
+    const input = await cohortInput(moderatorId, targetId, moderatedRepositoryId);
+    await confirmPatterns(store, input, [1, 2]);
     expect(await targetState(targetId)).toEqual({ state: "RECALIBRATING", confirmedCount: 2 });
     expect(await repositoryStates(targetId)).toEqual(expectedRepositoryStates([
       { id: moderatedRepositoryId, active: false },
@@ -776,25 +786,9 @@ describe("PostgreSQL account moderation transitions", () => {
       where id = ${repositoryId}
     `;
 
-    const pairs = await insertCalibrationPairs({ targetId, repositoryId, count: 10 });
     const store = new PostgresModerationStore(sql);
-    const input = auditInput({
-      actorId: moderatorId,
-      targetAccountId: targetId,
-      repositoryId,
-      sampleStartedAt: "2020-01-01T00:00:00.000Z",
-      sampleEndedAt: "2030-01-01T00:00:00.000Z",
-      ...pairs,
-    });
-    for (const count of [1, 2]) {
-      const audit = await openAudit(store, input);
-      await expect(store.substantiateAccountAudit({
-        actorId: moderatorId,
-        auditId: audit.id,
-        reason: `Independent review confirms pattern ${count}.`,
-        credential: null,
-      })).resolves.toMatchObject({ kind: "ok", value: { confirmedPatternCount: count } });
-    }
+    const input = await cohortInput(moderatorId, targetId, repositoryId);
+    await confirmPatterns(store, input, [1, 2]);
     // The second substantiation is the transition whose deactivation this test pins.
     expect(await targetState(targetId)).toEqual({ state: "RECALIBRATING", confirmedCount: 2 });
 
@@ -836,25 +830,9 @@ describe("PostgreSQL account moderation transitions", () => {
       provider: "github",
     })).resolves.toMatchObject({ kind: "UNREGISTERED" });
 
-    const pairs = await insertCalibrationPairs({ targetId, repositoryId: recalibrationRepositoryId, count: 10 });
     const store = new PostgresModerationStore(sql);
-    const input = auditInput({
-      actorId: moderatorId,
-      targetAccountId: targetId,
-      repositoryId: recalibrationRepositoryId,
-      sampleStartedAt: "2020-01-01T00:00:00.000Z",
-      sampleEndedAt: "2030-01-01T00:00:00.000Z",
-      ...pairs,
-    });
-    for (const count of [1, 2]) {
-      const audit = await openAudit(store, input);
-      await expect(store.substantiateAccountAudit({
-        actorId: moderatorId,
-        auditId: audit.id,
-        reason: `Independent review confirms pattern ${count}.`,
-        credential: null,
-      })).resolves.toMatchObject({ kind: "ok", value: { confirmedPatternCount: count } });
-    }
+    const input = await cohortInput(moderatorId, targetId, recalibrationRepositoryId);
+    await confirmPatterns(store, input, [1, 2]);
     // The second substantiation is the transition whose deactivation this test pins.
     expect(await targetState(targetId)).toEqual({ state: "RECALIBRATING", confirmedCount: 2 });
     expect(await repositoryStates(targetId)).toEqual(expectedRepositoryStates([
@@ -937,16 +915,8 @@ describe("PostgreSQL account moderation transitions", () => {
       where id = ${otherReasonInactiveRepositoryId}
     `;
 
-    const pairs = await insertCalibrationPairs({ targetId, repositoryId: sanctionedRepositoryId, count: 10 });
     const store = new PostgresModerationStore(sql);
-    const input = auditInput({
-      actorId: moderatorId,
-      targetAccountId: targetId,
-      repositoryId: sanctionedRepositoryId,
-      sampleStartedAt: "2020-01-01T00:00:00.000Z",
-      sampleEndedAt: "2030-01-01T00:00:00.000Z",
-      ...pairs,
-    });
+    const input = await cohortInput(moderatorId, targetId, sanctionedRepositoryId);
 
     const reversalReason = "The flagged pattern was re-reviewed and does not hold.";
     const reverse = (targetAccountId: string) => store.reverseBan({ actorId: moderatorId, targetAccountId, reason: reversalReason, credential: null });
@@ -955,27 +925,18 @@ describe("PostgreSQL account moderation transitions", () => {
 
     // The ladder runs through the real transitions: the second substantiation
     // deactivates and flags the registered rows, the third bans the account.
-    for (const count of [1, 2, 3]) {
-      const audit = await openAudit(store, input);
-      await expect(store.substantiateAccountAudit({
-        actorId: moderatorId,
-        auditId: audit.id,
-        reason: `Independent review confirms pattern ${count}.`,
-        credential: null,
-      })).resolves.toMatchObject({ kind: "ok", value: { confirmedPatternCount: count } });
-      if (count === 2) {
-        expect(await targetState(targetId)).toEqual({ state: "RECALIBRATING", confirmedCount: 2 });
-        // The sponsor leaves one sanctioned row after the sanction stamped it:
-        // the flag keeps the sanction's instant, the departure owns the
-        // inactivity, and the reversal below must not reactivate the row.
-        const unregisterStore = new PostgresRepositoryStore(sql);
-        await expect(unregisterStore.unregisterRepository({
-          ownerName: `example/repository-${await githubRepositoryIdFor(unregisteredAfterStampRepositoryId)}`,
-          sponsorId: targetId,
-          provider: "github",
-        })).resolves.toMatchObject({ kind: "UNREGISTERED" });
-      }
-    }
+    await confirmPatterns(store, input, [1, 2]);
+    expect(await targetState(targetId)).toEqual({ state: "RECALIBRATING", confirmedCount: 2 });
+    // The sponsor leaves one sanctioned row after the sanction stamped it:
+    // the flag keeps the sanction's instant, the departure owns the
+    // inactivity, and the reversal below must not reactivate the row.
+    const unregisterStore = new PostgresRepositoryStore(sql);
+    await expect(unregisterStore.unregisterRepository({
+      ownerName: `example/repository-${await githubRepositoryIdFor(unregisteredAfterStampRepositoryId)}`,
+      sponsorId: targetId,
+      provider: "github",
+    })).resolves.toMatchObject({ kind: "UNREGISTERED" });
+    await confirmPatterns(store, input, [3]);
     expect(await targetState(targetId)).toEqual({ state: "BANNED", confirmedCount: 3 });
 
     await expect(reverse(targetId)).resolves.toMatchObject({
@@ -1360,10 +1321,24 @@ async function auditOpener(store: PostgresModerationStore, evidence: "cohort" | 
     const reason = "The cited records support an account-level review.";
     return { citedRecords, open: async () => opened(await store.openCitedAccountAudit({ actorId, targetAccountId: targetId, reason, citedRecords, credential: null })) };
   }
-  const repositoryId = await insertRepository(targetId);
-  const pairs = await insertCalibrationPairs({ targetId, repositoryId, count: 10 });
-  const input = auditInput({ actorId, targetAccountId: targetId, repositoryId, sampleStartedAt: "2020-01-01T00:00:00.000Z", sampleEndedAt: "2030-01-01T00:00:00.000Z", ...pairs });
+  const input = await cohortInput(actorId, targetId, await insertRepository(targetId));
   return { citedRecords: null, open: () => openAudit(store, input) };
+}
+
+/** An audit input over ten fresh pairs on `repositoryId`. */
+async function cohortInput(actorId: string, targetAccountId: string, repositoryId: string) {
+  const pairs = await insertCalibrationPairs({ targetId: targetAccountId, repositoryId, count: 10 });
+  return auditInput({ actorId, targetAccountId, repositoryId, sampleStartedAt: "2020-01-01T00:00:00.000Z", sampleEndedAt: "2030-01-01T00:00:00.000Z", ...pairs });
+}
+
+/** Substantiates one audit of `input` for each count, which that confirmation reaches. */
+async function confirmPatterns(store: PostgresModerationStore, input: OpenAccountAuditStoreInput, counts: readonly number[]) {
+  for (const count of counts) {
+    const audit = await openAudit(store, input);
+    await expect(store.substantiateAccountAudit({
+      actorId: input.actorId, auditId: audit.id, reason: `Independent review confirms pattern ${count}.`, credential: null,
+    })).resolves.toMatchObject({ kind: "ok", value: { confirmedPatternCount: count } });
+  }
 }
 
 type OwnerSanctionFixture = Awaited<ReturnType<typeof ownerSanctionFixture>>;
@@ -1397,12 +1372,17 @@ async function substantiation(owner: OwnerSanctionFixture) {
 }
 
 /** Another moderator's decision on a contest the owner has filed against its sanction. */
-async function contestDecision(owner: OwnerSanctionFixture, decision: "GRANTED" | "DENIED") {
+async function contestDecision(owner: OwnerSanctionFixture, decision: "GRANTED" | "DENIED", accountId = owner.ownerId, sanctionEventId = owner.eventId) {
   const [contests, moderatorAccountId] = [new PostgresSanctionContestStore(sql), await insertUser("MODERATOR")];
-  const filed = await contests.fileSanctionContest({ accountId: owner.ownerId, sanctionEventId: owner.eventId, reason: "Contested." });
+  const filed = await contests.fileSanctionContest({ accountId, sanctionEventId, reason: "Contested." });
   if (filed.kind !== "ok") throw new Error("Expected the contest to be filed.");
   return () => contests.decideSanctionContest({ requestId: filed.value.id, moderatorAccountId, decision, decidedReason: "Decided." });
 }
+
+const byToken = (owner: OwnerSanctionFixture) => ({ ...decisionOn(owner), credential: { kind: "token" as const, tokenId: owner.tokenId } });
+const reversal = async (owner: OwnerSanctionFixture) => () => owner.store.reverseBan(byToken(owner));
+const closure = async (owner: OwnerSanctionFixture) => () => owner.store.closeRecalibration(byToken(owner));
+const grant = (owner: OwnerSanctionFixture) => contestDecision(owner, "GRANTED");
 
 /** The reversal of the owner's ban, once the member holds it too. */
 async function derivedLift(owner: OwnerSanctionFixture) {

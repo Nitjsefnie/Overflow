@@ -1,6 +1,6 @@
 import { getSql } from "@/lib/db/client";
-import type { EnforcementState, SqlClient, TransactionClient } from "@/lib/db/types";
-import { liftOwnerDerivedSanctionsInTransaction, liftSanctionInTransaction, lockLift } from "@/lib/moderation/sanction-lift";
+import type { EnforcementState, SqlClient } from "@/lib/db/types";
+import { liftOwnerDerivedSanctionsInTransaction, liftSanctionInTransaction, liveSanctions, lockLift } from "@/lib/moderation/sanction-lift";
 import type {
   FileableSanction,
   OpenContestRequestProjection,
@@ -30,8 +30,8 @@ type RequestRow = {
  *
  * Every authorization here is a database read, not a claim from the caller:
  * the filing transaction locks the account and the named event, and refuses
- * unless the event is one of the account's live sanctions (liveSanctions
- * below, which the list and the grant read too). The one-open-per-sanction
+ * unless the event is one of the account's live sanctions (liveSanctions in
+ * sanction-lift.ts, which the list and the grant read too). The one-open-per-sanction
  * rule is the partial unique index's (migration 061), whose violation this
  * store maps onto the same invalid_state every other non-live-sanction refusal
  * carries, the way the settlement override store maps its index's violation
@@ -376,39 +376,6 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
       filedAt: toTimestamp(row.created_at),
     }));
   }
-}
-
-type LiveSanctionRow = { id: string; new_state: EnforcementState; reason: string; created_at: string | Date };
-
-/**
- * The account's live sanctions, newest first: its events in the RECALIBRATING
- * or BANNED state it is in now, which no later state change replaced, which no
- * granted contest lifted and which impose that state. A same-state event does
- * so only as a re-ban by substantiating an audit, not as its opening (before
- * the decision) or as a credit adjustment (citing it after).
- */
-async function liveSanctions(sql: SqlClient | TransactionClient, accountId: string): Promise<LiveSanctionRow[]> {
-  return sql<LiveSanctionRow[]>`
-    select events.id, events.new_state, events.reason, events.created_at
-    from moderation_events as events
-    join users on users.id = events.target_user_id and users.enforcement_state = events.new_state
-    where events.target_user_id = ${accountId}
-      and events.new_state in ('RECALIBRATING', 'BANNED')
-      and not exists (
-        select 1 from moderation_events as later
-        where later.target_user_id = events.target_user_id and later.prior_state <> later.new_state
-          and (later.created_at, later.id) > (events.created_at, events.id)
-      )
-      and not exists (
-        select 1 from sanction_contest_requests as granted
-        where granted.sanction_event_id = events.id and granted.decision = 'GRANTED'
-      )
-      and (events.prior_state <> events.new_state or exists (
-        select 1 from calibration_audits as audits
-        where audits.id = events.audit_id and audits.state = 'SUBSTANTIATED' and events.created_at >= audits.decided_at
-      ) and not exists (select 1 from moderation_credit_adjustments where moderation_event_id = events.id))
-    order by events.created_at desc, events.id desc
-  `;
 }
 
 function isSanctionState(state: EnforcementState): state is "RECALIBRATING" | "BANNED" {
