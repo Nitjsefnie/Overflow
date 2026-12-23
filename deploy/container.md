@@ -278,7 +278,7 @@ Keep key files outside the tracked source and build context too.
 
 **The image builds in-image on the `node` base the Dockerfile pins.** The same base
 that compiles the bundle serves it — both `FROM` lines pinned by digest — and
-the image's Node base can receive non-major updates within Node 24, while `engines` in
+the image's Node base can receive non-major updates within Node 26, while `engines` in
 `package.json` pins the Node version CI and the host deployment use. Copying the
 built release out of the image (the host path's release directories) was
 rejected because it reintroduces the artifact-out-of-band problem the

@@ -133,7 +133,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.24.0"
+          node-version: "26.15.1"
 
       # Push: the pushed commit enters only as git objects, fetched onto
       # FETCH_HEAD; the event value reaches the shell through env:, never
