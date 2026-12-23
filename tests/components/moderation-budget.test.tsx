@@ -136,6 +136,24 @@ describe("moderation budget integration", () => {
     expect(row.querySelector("pre")).toHaveTextContent(/record-a[\s\S]*record-b/);
   });
 
+  it.each([
+    ["recalibrating", "recalibrating-heading", "Reactivate account", 1],
+    ["banned", "banned-heading", "Reverse ban", 0],
+  ] as const)("offers the lift of a %s account only where the sanction is its own, and otherwise names the owner", async (list, heading, lift, adjustments) => {
+    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise(() => {}));
+    loaders[list].mockResolvedValueOnce([
+      { id: "account-1", githubLogin: "own", confirmedPatternCount: 2, ownSanction: true, ownerLogins: ["lead"] },
+      { id: "account-2", githubLogin: "derived", confirmedPatternCount: 1, ownSanction: false, ownerLogins: ["lead"] },
+    ] as never);
+    const { default: ModerationPage } = await import("@/app/moderation/page");
+    const { container } = render(await ModerationPage());
+    const rows = [...container.querySelectorAll<HTMLElement>(`[aria-labelledby="${heading}"] li`)];
+    expect(rows.map((row) => within(row).queryAllByRole("button", { name: lift }).length)).toEqual([1, 0]);
+    expect(rows.map((row) => within(row).queryAllByText("lead").length)).toEqual([0, 1]);
+    expect(rows.map((row) => within(row).queryAllByRole("region", { name: /credit adjustment/ }).length)).toEqual([adjustments, adjustments]);
+    expect(rows[1]).toHaveTextContent("derived · 1 confirmed patterns");
+  });
+
   it("expires a hold using the clock of each page render", async () => {
     const { default: ModerationPage } = await import("@/app/moderation/page");
     render(await ModerationPage());

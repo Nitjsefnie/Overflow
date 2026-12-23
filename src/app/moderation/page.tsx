@@ -214,7 +214,9 @@ export default async function ModerationPage() {
             {recalibratingAccounts.map((account) => (
               <li key={account.id}>
                 <p><strong>{account.githubLogin}</strong> · {account.confirmedPatternCount} confirmed patterns</p>
-                <RecalibrationPlanControl targetAccountId={account.id} targetLogin={account.githubLogin} />
+                {account.ownSanction
+                  ? <RecalibrationPlanControl targetAccountId={account.id} targetLogin={account.githubLogin} />
+                  : <OwnerSanctionNotice sanction="recalibration" ownerLogins={account.ownerLogins} />}
                 <RecalibrationCreditAdjustmentControl targetAccountId={account.id} targetLogin={account.githubLogin} />
               </li>
             ))}
@@ -232,7 +234,9 @@ export default async function ModerationPage() {
             {bannedAccounts.map((account) => (
               <li key={account.id}>
                 <p><strong>{account.githubLogin}</strong> · {account.confirmedPatternCount} confirmed patterns</p>
-                <BanReversalControl targetAccountId={account.id} targetLogin={account.githubLogin} />
+                {account.ownSanction
+                  ? <BanReversalControl targetAccountId={account.id} targetLogin={account.githubLogin} />
+                  : <OwnerSanctionNotice sanction="ban" ownerLogins={account.ownerLogins} />}
               </li>
             ))}
           </ol>
@@ -374,6 +378,16 @@ export default async function ModerationPage() {
         ))}
       </section>
     </AppShell>
+  );
+}
+
+/** Stands in for the lift, which is refused for a sanction that is not the account's own. */
+function OwnerSanctionNotice({ sanction, ownerLogins }: { sanction: "ban" | "recalibration"; ownerLogins: readonly string[] }) {
+  return (
+    <p>
+      This account holds its {sanction} only through its team owner <strong>{ownerLogins.join(", ")}</strong>, and
+      lifting the owner’s own sanction ends it.
+    </p>
   );
 }
 

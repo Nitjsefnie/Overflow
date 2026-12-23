@@ -1345,6 +1345,9 @@ describe("dashboard projections", () => {
           confirmed_miscalibration_count: 3,
         },
       ],
+      [{ enforcement_state: "RECALIBRATING", id: "event-2", prior_state: "ACTIVE", new_state: "RECALIBRATING",
+        owner_sanction_event_id: "event-1", owner_id: "account-4", owner_login: "lead", confirmed_audit_id: null, contested_event_id: null }],
+      [{ enforcement_state: "BANNED", id: null }],
     ]);
 
     const [audits, history, recalibrating, banned] = await Promise.all([
@@ -1361,8 +1364,8 @@ describe("dashboard projections", () => {
       sampleEndedAt: "2026-02-01T00:00:00.000Z",
     });
     expect(history[0]).toMatchObject({ targetLogin: "mira", newState: "UNDER_AUDIT" });
-    expect(recalibrating[0]).toEqual({ id: "account-2", githubLogin: "quinn", confirmedPatternCount: 2 });
-    expect(banned[0]).toEqual({ id: "account-3", githubLogin: "riley", confirmedPatternCount: 3 });
+    expect(recalibrating[0]).toEqual({ id: "account-2", githubLogin: "quinn", confirmedPatternCount: 2, ownSanction: false, ownerLogins: ["lead"] });
+    expect(banned[0]).toEqual({ id: "account-3", githubLogin: "riley", confirmedPatternCount: 3, ownSanction: true, ownerLogins: [] });
     expect(captures.map((capture) => capture.text).join("\n").toLowerCase()).not.toMatch(
       /encrypted_oauth_token|access_token|webhook_secret|credential/,
     );
