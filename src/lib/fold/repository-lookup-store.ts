@@ -41,10 +41,16 @@ type UserRow = {
 };
 
 export class PostgresRepositoryLookupStore {
+  private readonly sql: SqlClient;
+  private readonly coordinator: RepositoryCoordinator;
+
   public constructor(
-    private readonly sql: SqlClient,
-    private readonly coordinator: RepositoryCoordinator,
-  ) {}
+    sql: SqlClient,
+    coordinator: RepositoryCoordinator,
+  ) {
+    this.sql = sql;
+    this.coordinator = coordinator;
+  }
 
   public async findForgeIdentitiesByForgeUserIds(
     repositoryId: string,

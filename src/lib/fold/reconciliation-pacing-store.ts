@@ -13,10 +13,16 @@ import type { GitHubGraphqlBudgetAssessment } from "@/lib/github/rate-limit-budg
 import type { GitHubSubject } from "@/lib/github/types";
 
 export class PostgresReconciliationPacingStore {
+  private readonly sql: SqlClient;
+  private readonly coordinator: RepositoryCoordinator;
+
   public constructor(
-    private readonly sql: SqlClient,
-    private readonly coordinator: RepositoryCoordinator,
-  ) {}
+    sql: SqlClient,
+    coordinator: RepositoryCoordinator,
+  ) {
+    this.sql = sql;
+    this.coordinator = coordinator;
+  }
 
   public async getReconciliationEvidence(repositoryId: string): Promise<ReconciliationEvidence | null> {
     // The document is reassembled from the facts storage by the same module

@@ -4,8 +4,11 @@ import { readEnv } from "@/lib/env";
 export { formatSweepWindow, readSweepWindowMs } from "@/lib/fold/sweep-window";
 
 export class SweepBudgetSpent extends Error {
-  public constructor(public readonly resetAt: Date) {
+  public readonly resetAt: Date;
+
+  public constructor(resetAt: Date) {
     super("Reconciliation held for the sweep request budget.");
+    this.resetAt = resetAt;
   }
 }
 

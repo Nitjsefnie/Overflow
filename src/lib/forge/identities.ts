@@ -17,11 +17,14 @@ export type ForgeIdentityView = {
 };
 
 export class ForgeIdentityError extends Error {
+  public readonly code: "INVALID_INPUT" | "UNVERIFIED" | "NOT_FOUND" | "FORBIDDEN" | "UPSTREAM_FAILURE";
+
   public constructor(
-    public readonly code: "INVALID_INPUT" | "UNVERIFIED" | "NOT_FOUND" | "FORBIDDEN" | "UPSTREAM_FAILURE",
+    code: "INVALID_INPUT" | "UNVERIFIED" | "NOT_FOUND" | "FORBIDDEN" | "UPSTREAM_FAILURE",
     message: string,
   ) {
     super(message);
+    this.code = code;
     this.name = "ForgeIdentityError";
   }
 }

@@ -6,9 +6,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { RedirectSignal, mocks } = vi.hoisted(() => {
   class RedirectSignal extends Error {
-    constructor(readonly target: string) {
-      super(`redirect to ${target}`);
-    }
+    readonly target: string;
+    constructor(target: string) { super(`redirect to ${target}`); this.target = target; }
   }
   return {
     RedirectSignal,

@@ -64,11 +64,15 @@ type WebhookCredentialRow = {
 };
 
 export class PostgresRepositoryStore implements RepositoryRegistrationStore {
-  public constructor(
-    private readonly sql: SqlClient = getSql(),
-    private readonly tokenEncryptionKey: string | undefined = readEnv("TOKEN_ENCRYPTION_KEY"),
-    private readonly previousTokenEncryptionKey: string | undefined = readEnv("TOKEN_ENCRYPTION_KEY_PREVIOUS"),
-  ) {}
+  private readonly sql: SqlClient;
+  private readonly tokenEncryptionKey: string | undefined;
+  private readonly previousTokenEncryptionKey: string | undefined;
+
+  public constructor(sql: SqlClient = getSql(), tokenEncryptionKey: string | undefined = readEnv("TOKEN_ENCRYPTION_KEY"), previousTokenEncryptionKey: string | undefined = readEnv("TOKEN_ENCRYPTION_KEY_PREVIOUS")) {
+    this.sql = sql;
+    this.tokenEncryptionKey = tokenEncryptionKey;
+    this.previousTokenEncryptionKey = previousTokenEncryptionKey;
+  }
 
   private tokenKeys(): TokenKeySet {
     return tokenKeySetFrom(this.tokenEncryptionKey, this.previousTokenEncryptionKey);

@@ -116,11 +116,14 @@ export type OpenContestRequestProjection = {
 export type SanctionContestErrorCode = "NOT_FOUND" | "CONFLICT" | "INVALID_INPUT" | "FORBIDDEN";
 
 export class SanctionContestError extends Error {
+  public readonly code: SanctionContestErrorCode;
+
   public constructor(
-    public readonly code: SanctionContestErrorCode,
+    code: SanctionContestErrorCode,
     message: string,
   ) {
     super(message);
+    this.code = code;
     this.name = "SanctionContestError";
   }
 }
@@ -132,7 +135,11 @@ export class SanctionContestError extends Error {
  * deciding-moderator rule the store enforces.
  */
 export class SanctionContestService {
-  public constructor(private readonly store: SanctionContestStore) {}
+  private readonly store: SanctionContestStore;
+
+  public constructor(store: SanctionContestStore) {
+    this.store = store;
+  }
 
   public async fileSanctionContest(
     account: { id: string },

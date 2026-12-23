@@ -6,10 +6,16 @@ type Round = { window_start: Date; spent: number; rotation_cursor: string | null
 
 /** The sweep's durable round, one row per sponsor. */
 export class PostgresSponsorSweepRoundStore {
+  private readonly connection?: SqlClient;
+  private readonly windowMs: number;
+
   public constructor(
-    private readonly connection?: SqlClient,
-    private readonly windowMs: number = readSweepWindowMs(process.env),
-  ) {}
+    connection?: SqlClient,
+    windowMs: number = readSweepWindowMs(process.env),
+  ) {
+    this.connection = connection;
+    this.windowMs = windowMs;
+  }
   private get sql(): SqlClient { return this.connection ?? getSql(); }
 
   private async round(transaction: TransactionClient, sponsorId: string, now: Date): Promise<Round> {

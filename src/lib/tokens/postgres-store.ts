@@ -52,7 +52,11 @@ export type ApiTokenStatus = ApiTokenSummary & { expired: boolean };
  * argument, and a resolved account carries just the fields an actor needs.
  */
 export class PostgresApiTokenStore {
-  public constructor(private readonly sql: SqlClient = getSql()) {}
+  private readonly sql: SqlClient;
+
+  public constructor(sql: SqlClient = getSql()) {
+    this.sql = sql;
+  }
 
   public async issueToken(userId: string, tokenHash: Buffer): Promise<ApiTokenSummary> {
     const [row] = await this.sql<{ created_at: Date; expires_at: Date; confirmed_at: Date | null }[]>`

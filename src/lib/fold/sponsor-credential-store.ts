@@ -2,11 +2,19 @@ import type { SqlClient, TransactionClient } from "@/lib/db/types";
 import { credentialBinding, decryptToken, tokenKeySetFrom } from "@/lib/security/token-cipher";
 
 export class PostgresSponsorCredentialStore {
+  private readonly sql: SqlClient | TransactionClient;
+  private readonly tokenEncryptionKey: string | undefined;
+  private readonly previousTokenEncryptionKey: string | undefined;
+
   public constructor(
-    private readonly sql: SqlClient | TransactionClient,
-    private readonly tokenEncryptionKey: string | undefined,
-    private readonly previousTokenEncryptionKey: string | undefined,
-  ) {}
+    sql: SqlClient | TransactionClient,
+    tokenEncryptionKey: string | undefined,
+    previousTokenEncryptionKey: string | undefined,
+  ) {
+    this.sql = sql;
+    this.tokenEncryptionKey = tokenEncryptionKey;
+    this.previousTokenEncryptionKey = previousTokenEncryptionKey;
+  }
 
   public async getGitHubAccessToken(userId: string): Promise<string | null> {
     const [row] = await this.sql<{ github_user_id: string | number; encrypted_oauth_token: Buffer | null }[]>`

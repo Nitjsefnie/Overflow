@@ -9,12 +9,14 @@ import type { GitLabRestResponse } from "@/lib/gitlab/client";
  */
 export class GitLabApiError extends Error {
   public readonly body: string | null;
+  public readonly status: number;
 
   public constructor(
-    public readonly status: number,
+    status: number,
     body: string | null = null,
   ) {
     super(`GitLab API request failed with status ${status}.`);
+    this.status = status;
     this.name = "GitLabApiError";
     this.body = body === null ? null : body.slice(0, 500);
   }

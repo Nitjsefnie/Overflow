@@ -33,19 +33,25 @@ export class PostgresFoldStore implements ReconciliationStore, WebhookDeliverySt
   private readonly reconciliationPacing: PostgresReconciliationPacingStore;
   private readonly materialization: PostgresFoldMaterializationStore;
   private readonly repositorySizes: PostgresRepositorySizeStore;
+  private readonly sql: SqlClient;
+  private readonly coordinationSql?: SqlClient;
+  private readonly options: { reconciliationFactByteLimit?: number };
 
   public constructor(
-    private readonly sql: SqlClient = getSql(),
+    sql: SqlClient = getSql(),
     tokenEncryptionKey: string | undefined = readEnv("TOKEN_ENCRYPTION_KEY"),
-    private readonly coordinationSql?: SqlClient,
+    coordinationSql?: SqlClient,
     previousTokenEncryptionKey: string | undefined = readEnv("TOKEN_ENCRYPTION_KEY_PREVIOUS"),
     /**
      * Store-level tuning, injectable for tests. The only knob today is the
      * per-fact byte limit the evidence cache omits facts over (default 64 MiB,
      * shared with the write-batch byte budget).
      */
-    private readonly options: { reconciliationFactByteLimit?: number } = {},
+    options: { reconciliationFactByteLimit?: number } = {},
   ) {
+    this.sql = sql;
+    this.coordinationSql = coordinationSql;
+    this.options = options;
     this.coordinator = new RepositoryCoordinator(sql, coordinationSql);
     this.materialization = new PostgresFoldMaterializationStore(sql, this.coordinator, this.options);
     this.repositoryLookup = new PostgresRepositoryLookupStore(sql, this.coordinator);

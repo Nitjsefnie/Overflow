@@ -47,7 +47,8 @@ vi.mock("@/lib/fold/sweep-catchup", () => ({ sweepReconciliationCatchups: catchu
 vi.mock("@/lib/fold/reconciliation-job-store", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/fold/reconciliation-job-store")>()),
   PostgresReconciliationJobStore: class {
-    constructor(public sql: unknown) {}
+    public sql: unknown;
+    constructor(sql: unknown) { this.sql = sql; }
     async enqueueReconciliationJob(repositoryId: string, reason: string) {
       jobs.push({ repositoryId, reason, sql: this.sql });
     }

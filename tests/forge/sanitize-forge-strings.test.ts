@@ -11,7 +11,7 @@ describe("sanitizeForgeStrings", () => {
 
   it("preserves values outside plain objects and arrays by identity", () => {
     const date = new Date("2026-09-08T10:00:00Z");
-    class Named { constructor(readonly name: string) {} }
+    class Named { readonly name: string; constructor(name: string) { this.name = name; } }
     const instance = new Named("x\u0000y");
     const unchanged = "plain text";
     const input = { date, instance, unchanged, nil: null, missing: undefined, count: 3, flag: false };

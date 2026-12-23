@@ -81,11 +81,15 @@ export type RepositoryRederivationRequest = {
 };
 
 export class PostgresFoldMaterializationStore {
-  public constructor(
-    private readonly sql: SqlClient,
-    private readonly coordinator: RepositoryCoordinator,
-    private readonly options: { reconciliationFactByteLimit?: number },
-  ) {}
+  private readonly sql: SqlClient;
+  private readonly coordinator: RepositoryCoordinator;
+  private readonly options: { reconciliationFactByteLimit?: number };
+
+  public constructor(sql: SqlClient, coordinator: RepositoryCoordinator, options: { reconciliationFactByteLimit?: number }) {
+    this.sql = sql;
+    this.coordinator = coordinator;
+    this.options = options;
+  }
 
   public async hasDerivedRowsBelowFoldRevision(repositoryId: string, revision: number): Promise<boolean> {
     const [row] = await this.sql<{ stale: boolean }[]>`

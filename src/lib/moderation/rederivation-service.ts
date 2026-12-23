@@ -49,10 +49,16 @@ export type RederivationStore = {
 };
 
 export class RepositoryRederivationService {
+  private readonly store: RederivationStore;
+  private readonly now: () => Date;
+
   public constructor(
-    private readonly store: RederivationStore,
-    private readonly now: () => Date = () => new Date(),
-  ) {}
+    store: RederivationStore,
+    now: () => Date = () => new Date(),
+  ) {
+    this.store = store;
+    this.now = now;
+  }
 
   public async listRederivationStatus(actor: ModerationActor): Promise<RederivationOverview> {
     requireModerator(actor);

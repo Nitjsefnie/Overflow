@@ -55,7 +55,11 @@ type CalibrationPairRow = {
 };
 
 export class PostgresModerationStore implements ModerationStore {
-  public constructor(private readonly sql: SqlClient = getSql()) {}
+  private readonly sql: SqlClient;
+
+  public constructor(sql: SqlClient = getSql()) {
+    this.sql = sql;
+  }
 
   public async loadCalibrationCohort(input: {
     targetAccountId: string;

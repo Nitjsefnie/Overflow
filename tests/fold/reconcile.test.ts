@@ -2242,7 +2242,8 @@ function deferredCall() {
 }
 
 class StatefulSettlementMaterializer {
-  public constructor(private state: Map<number, string>) {}
+  private state: Map<number, string>;
+  public constructor(state: Map<number, string>) { this.state = state; }
 
   public async materialize(input: { fold: FoldResult }): Promise<ReconciliationDeltas> {
     const desired = new Map(
