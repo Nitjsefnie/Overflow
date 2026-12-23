@@ -27,8 +27,8 @@ const ownerSanctionSchema = z
   .strict();
 
 /**
- * Sets a member of a team the owner leads to the owner's current sanction,
- * named by the owner's substantiated sanction event, as one moderation event
+ * Sets a member of a team the owner leads to the owner's own sanction, named
+ * by the owner's substantiated sanction event, as one moderation event
  * that leaves the member's confirmed-pattern count untouched.
  */
 export function createModerationOwnerSanctionPatchHandler(dependencies: ModerationRouteDependencies) {

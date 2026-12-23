@@ -4,11 +4,11 @@ import type { EnforcementState } from "@/lib/db/types";
  * The sanction half of the disputes framework: a sanctioned
  * account asks for its sanction to be contested, and a moderator decides.
  *
- * The store refuses anything but the account's live sanction — a contest
- * targets the sanction the account is under now, not one history recorded —
- * and the filing is itself a moderation event, linked back to the request
- * through moderation_events' contest_request_id column, with the sanction's
- * state on both sides so the fold's participation history is unchanged by it.
+ * The store refuses anything but a recalibration or a ban still in force on
+ * the account, also beneath a higher one, and the filing is itself a
+ * moderation event, linked to the request through moderation_events'
+ * contest_request_id column, with the account's state on both sides so the
+ * fold's participation history is unchanged by it.
  *
  * The deciding half lives beside it here: the store enforces the
  * deciding-moderator rule server-side (the imposer decides only where no
@@ -50,7 +50,7 @@ export type SanctionContestRequest = {
 
 /**
  * A sanction the account could file against right now: an event that imposed
- * the sanction it is still living under. The page offers these as the form's
+ * a sanction still in force on it. The page offers these as the form's
  * choices, newest first — a ban of an account already banned leaves several,
  * and each is a live sanction the account can name.
  */
