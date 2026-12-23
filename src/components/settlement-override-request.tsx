@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import type { SettlementOverrideTarget } from "@/lib/overrides/service";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
@@ -60,7 +61,7 @@ export function SettlementOverrideRequestForm({ target }: SettlementOverrideRequ
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The report could not be recorded. Try again.",
+          message: body?.error?.message ?? unknownOutcome("the report was recorded", "the correction history"),
         });
         return;
       }

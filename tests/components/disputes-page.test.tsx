@@ -88,7 +88,7 @@ describe("closed PR dispute page and filing", () => {
   it.each([
     ["a refusal's message", 409, { error: { code: "CONFLICT", message: "This PR already has an open dispute." } }, "This PR already has an open dispute."],
     ["an unknown outcome for a proxy's page", 504, "<html><body><h1>504 Gateway Time-out</h1></body></html>",
-      "Overflow did not say whether the dispute was recorded. Reload this page and check your disputes before filing again."],
+      "Overflow did not say whether the dispute was recorded. Reload this page and check your disputes before trying again."],
   ])("renders %s instead of refreshing", async (_label, status, body, message) => {
     mockResponse(body, status);
     renderPage(); enterFiling();

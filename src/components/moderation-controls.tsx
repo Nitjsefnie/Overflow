@@ -6,6 +6,7 @@ import { enforcementStateLabel } from "@/lib/dashboard/labels";
 import { isParticipationEligible, type EnforcementState } from "@/lib/db/types";
 import { formatSigned } from "@/lib/format-signed";
 import { formatInstant } from "@/lib/format-instant";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
@@ -61,7 +62,7 @@ export function ModerationControls({ auditId, targetLogin }: ModerationControlsP
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The audit decision could not be recorded. Check the audit state and try again.",
+          message: body?.error?.message ?? unknownOutcome("the audit decision was recorded", "whether the audit is still open"),
         });
         return;
       }
@@ -152,7 +153,7 @@ export function RecalibrationPlanControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The recalibration could not be closed. Check the account state and try again.",
+          message: body?.error?.message ?? unknownOutcome("the recalibration was closed", "the enforcement history"),
         });
         return;
       }
@@ -224,7 +225,7 @@ export function BanReversalControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The ban could not be reversed. Check the account state and try again.",
+          message: body?.error?.message ?? unknownOutcome("the ban was reversed", "the enforcement history"),
         });
         return;
       }
@@ -415,7 +416,7 @@ export function RecalibrationCreditAdjustmentControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The credit adjustment could not be applied. Check the account state and try again.",
+          message: body?.error?.message ?? unknownOutcome("the credit adjustment was applied", "the applied credit adjustments"),
         });
         return;
       }
@@ -457,7 +458,7 @@ export function RecalibrationCreditAdjustmentControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The credit adjustment could not be reversed. Check the adjustment state and try again.",
+          message: body?.error?.message ?? unknownOutcome("the credit adjustment was reversed", "the applied credit adjustments"),
         });
         return;
       }

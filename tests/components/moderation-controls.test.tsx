@@ -2,12 +2,17 @@
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { ClosedPrDisputeDecisionControl } from "@/components/closed-pr-dispute-decision";
 import {
   BanReversalControl,
   ModerationControls,
   RecalibrationCreditAdjustmentControl,
   RecalibrationPlanControl,
 } from "@/components/moderation-controls";
+import { SanctionContestDecisionControl } from "@/components/sanction-contest-decision";
+import { SanctionContestRequestForm } from "@/components/sanction-contest-request";
+import { SettlementOverrideDecision } from "@/components/settlement-override-decision";
+import { SettlementOverrideRequestForm } from "@/components/settlement-override-request";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
 // Rebind cached consumers to this file's mocks when workers are shared.
@@ -490,5 +495,40 @@ describe("recalibration credit adjustment controls", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("The recalibration figure could not reach Overflow. Check your connection and try again.");
     });
+  });
+});
+
+describe("answers that carry no message", () => {
+  const sanction = { id: auditId, newState: "BANNED", reason: "A confirmed pattern.", occurredAt: "2026-09-01T09:00:00.000Z" } as const;
+  it.each([
+    ["Dismiss audit", "Reason for audit decision", <ModerationControls auditId={auditId} targetLogin="mira" />,
+      "Overflow did not say whether the audit decision was recorded. Reload this page and check whether the audit is still open before trying again."],
+    ["Reactivate account", "Recalibration plan for mira", <RecalibrationPlanControl targetAccountId={accountId} targetLogin="mira" />,
+      "Overflow did not say whether the recalibration was closed. Reload this page and check the enforcement history before trying again."],
+    ["Reverse ban", "Reversal reason for mira", <BanReversalControl targetAccountId={accountId} targetLogin="mira" />,
+      "Overflow did not say whether the ban was reversed. Reload this page and check the enforcement history before trying again."],
+    ["Apply credit adjustment", "Reason for crediting mira", <RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />,
+      "Overflow did not say whether the credit adjustment was applied. Reload this page and check the applied credit adjustments before trying again."],
+    ["Reverse adjustment", "Reason for reversing adjustment 00000000-0000-4000-8000-0000000000c9", <RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />,
+      "Overflow did not say whether the credit adjustment was reversed. Reload this page and check the applied credit adjustments before trying again."],
+    ["Deny the dispute", "Reason for the dispute decision", <ClosedPrDisputeDecisionControl requestId={auditId} />,
+      "Overflow did not say whether the dispute decision was recorded. Reload this page and check the closed PR dispute requests before trying again."],
+    ["Deny the contest", "Reason for the contest decision", <SanctionContestDecisionControl requestId={auditId} accountLogin="mira" sanctionState="BANNED" />,
+      "Overflow did not say whether the contest decision was recorded. Reload this page and check whether the contest is still open before trying again."],
+    ["Request the contest", "Why should this sanction be contested?", <SanctionContestRequestForm sanctions={[sanction]} />,
+      "Overflow did not say whether the contest was recorded. Reload this page and check your contest requests before trying again."],
+    ["Report this settlement as incorrect", "Why is this settlement wrong?", <SettlementOverrideRequestForm target={{ kind: "settlement", settlementId: auditId }} />,
+      "Overflow did not say whether the report was recorded. Reload this page and check the correction history before trying again."],
+    ["Decline correction", "Reason for the decision", <SettlementOverrideDecision requestId={auditId} issueNumber={44} />,
+      "Overflow did not say whether the correction decision was recorded. Reload this page and check whether the correction is still waiting before trying again."],
+  ])("names the outcome unknown and does not refresh when a proxy's page answers %j", async (button, field, control, message) => {
+    stubFetch((url) => url === previewUrl ? json({ preview: { ...actionablePreview, adjustments: [adjustmentRecord()] } })
+      : new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504, headers: { "content-type": "text/html" } }));
+    render(control);
+    await screen.findByLabelText(field);
+    submit(field, "The evidence was reviewed.", button);
+
+    expect((await screen.findByRole("alert")).textContent).toBe(message);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

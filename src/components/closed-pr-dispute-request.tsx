@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
 export function ClosedPrDisputeRequestForm() {
@@ -31,7 +32,7 @@ export function ClosedPrDisputeRequestForm() {
       const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
       if (!response.ok) {
         setFeedback({ kind: "error", message: body?.error?.message
-          ?? "Overflow did not say whether the dispute was recorded. Reload this page and check your disputes before filing again." });
+          ?? unknownOutcome("the dispute was recorded", "your disputes") });
         return;
       }
       setFeedback({ kind: "success", message: "A moderator will review this dispute." });

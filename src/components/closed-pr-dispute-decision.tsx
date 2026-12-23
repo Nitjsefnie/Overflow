@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
 export function ClosedPrDisputeDecisionControl({ requestId }: { requestId: string }) {
@@ -30,7 +31,7 @@ export function ClosedPrDisputeDecisionControl({ requestId }: { requestId: strin
       });
       const body = await response.json().catch(() => null) as { error?: { message?: string }; request?: { awardedPoints: number | null } } | null;
       if (!response.ok) {
-        setFeedback({ kind: "error", message: body?.error?.message ?? "The decision could not be recorded. Try again." });
+        setFeedback({ kind: "error", message: body?.error?.message ?? unknownOutcome("the dispute decision was recorded", "the closed PR dispute requests") });
         return;
       }
       setFeedback({ kind: "success", message: decision === "GRANTED"
