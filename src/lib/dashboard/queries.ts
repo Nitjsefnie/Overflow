@@ -2,6 +2,7 @@ import { outsideGitlabClaims, reservationGroups, RESERVATION_TOTALS, type Gitlab
 import { getSql } from "@/lib/db/client";
 import type { UnwritableClosure } from "@/lib/fold/repository-fold";
 import type { ReconciliationJobState } from "@/lib/fold/reconciliation-jobs";
+import { sanctionSources, type SanctionSources } from "@/lib/moderation/standing-sanctions";
 
 /** A deliberately small SQL boundary that keeps dashboard projections easy to exercise without a database; `unsafe` is the unnamed-statement escape hatch the board read serves through. */
 export type DashboardSql = {
@@ -127,7 +128,7 @@ export type RecalibratingAccountProjection = {
   id: string;
   githubLogin: string;
   confirmedPatternCount: number;
-};
+} & SanctionSources;
 
 export type ModerationRepositoryProjection = {
   id: string;
@@ -563,18 +564,20 @@ export async function listEnforcementHistory(
 export async function listRecalibratingAccounts(
   dependencies: Pick<DashboardQueryDependencies, "sql"> = {},
 ): Promise<RecalibratingAccountProjection[]> {
-  const sql = resolveSql(dependencies);
-  const rows = await sql<RecalibratingAccountRow[]>`
-    select id, github_login, confirmed_miscalibration_count
-    from users
-    where enforcement_state = 'RECALIBRATING'
-    order by github_login, id
-  `;
-  return rows.map((row) => ({
-    id: readText(row.id, "Recalibrating account identifier"),
-    githubLogin: readText(row.github_login, "Recalibrating account login"),
-    confirmedPatternCount: readNumber(row.confirmed_miscalibration_count, "Confirmed pattern count"),
-  }));
+  return defaultSnapshotScope(resolveSql(dependencies))(async (sql) => {
+    const rows = await sql<RecalibratingAccountRow[]>`
+      select id, github_login, confirmed_miscalibration_count
+      from users
+      where enforcement_state = 'RECALIBRATING'
+      order by github_login, id
+    `;
+    return Promise.all(rows.map(async (row) => ({
+      id: readText(row.id, "Recalibrating account identifier"),
+      githubLogin: readText(row.github_login, "Recalibrating account login"),
+      confirmedPatternCount: readNumber(row.confirmed_miscalibration_count, "Confirmed pattern count"),
+      ...await sanctionSources(sql, row.id, "RECALIBRATING"),
+    })));
+  });
 }
 
 export async function listModerationRepositories(

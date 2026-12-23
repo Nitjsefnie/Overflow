@@ -1,3 +1,4 @@
+import type { DashboardSql } from "@/lib/dashboard/queries";
 import type { EnforcementState, SqlClient, TransactionClient } from "@/lib/db/types";
 import { deriveSubstantiatedState, type SubstantiatedEnforcementState } from "@/lib/moderation/transitions";
 
@@ -6,12 +7,16 @@ export type StandingSanction = {
   eventId: string | null;
   /** The account itself, or the team owner it derives from. */
   source: string;
+  /** Null for the account's own sanction. */
+  ownerLogin: string | null;
   ownerSanctionEventId: string | null;
   /** Its own level, which its event does not record beneath a higher sanction. */
   state: SubstantiatedEnforcementState;
   reason: string;
   createdAt: string | Date;
 };
+
+export type SanctionSources = { ownSanction: boolean; ownerLogins: string[] };
 
 // Nothing ranks below ACTIVE and UNDER_AUDIT: neither is a sanction.
 export const LADDER_RANK: Record<EnforcementState, number> = { ACTIVE: 0, UNDER_AUDIT: 0, WARNED: 1, RECALIBRATING: 2, BANNED: 3 };
@@ -26,6 +31,7 @@ type HistoryRow = {
   created_at: string | Date;
   owner_sanction_event_id: string | null;
   owner_id: string | null;
+  owner_login: string | null;
   /** Set on an own audit's confirmation and on a later closure or reversal. */
   confirmed_audit_id: string | null;
   contested_event_id: string | null;
@@ -40,10 +46,11 @@ export async function standingSanctions(sql: SqlClient | TransactionClient, acco
   const rows = await sql<HistoryRow[]>`
     select users.enforcement_state, users.confirmed_miscalibration_count,
       events.id, events.prior_state, events.new_state, events.reason, events.created_at, events.owner_sanction_event_id,
-      cited.target_user_id as owner_id, audits.id as confirmed_audit_id, granted.sanction_event_id as contested_event_id
+      cited.target_user_id as owner_id, owners.github_login as owner_login, audits.id as confirmed_audit_id, granted.sanction_event_id as contested_event_id
     from users
     left join moderation_events as events on events.target_user_id = users.id
     left join moderation_events as cited on cited.id = events.owner_sanction_event_id
+    left join users as owners on owners.id = cited.target_user_id
     left join calibration_audits as audits on audits.id = events.audit_id and audits.account_id = users.id
       and audits.state = 'SUBSTANTIATED' and events.created_at >= audits.decided_at
       and not exists (select 1 from moderation_credit_adjustments where moderation_event_id = events.id)
@@ -58,7 +65,7 @@ export async function standingSanctions(sql: SqlClient | TransactionClient, acco
     if (row.id === null) break;
     standing = alignedTo(standing, row.prior_state, accountId);
     const raised = isSanction(row.new_state) && LADDER_RANK[row.new_state] > LADDER_RANK[stateInForce(standing)] ? row.new_state : null;
-    const imposed = { eventId: row.id, ownerSanctionEventId: row.owner_sanction_event_id, reason: row.reason, createdAt: row.created_at };
+    const imposed = { eventId: row.id, ownerLogin: row.owner_login, ownerSanctionEventId: row.owner_sanction_event_id, reason: row.reason, createdAt: row.created_at };
     if (row.confirmed_audit_id !== null) {
       // Its count then: today's less the confirmations still to come.
       standing = unconfirmed.delete(row.confirmed_audit_id)
@@ -75,6 +82,15 @@ export async function standingSanctions(sql: SqlClient | TransactionClient, acco
     standing = ruledOutAbove(standing, row.new_state);
   }
   return rows[0] === undefined ? [] : alignedTo(standing, rows[0].enforcement_state, accountId);
+}
+
+/** Where the account's sanctions at `level` come from; a closure or a reversal ends only its own. */
+export async function sanctionSources(sql: DashboardSql, accountId: string, level: SubstantiatedEnforcementState): Promise<SanctionSources> {
+  const atLevel = (await standingSanctions(sql as unknown as SqlClient, accountId)).filter(({ state }) => state === level);
+  return {
+    ownSanction: atLevel.some(({ source }) => source === accountId),
+    ownerLogins: atLevel.flatMap(({ ownerLogin }) => ownerLogin ?? []),
+  };
 }
 
 /** The one place an account's state comes from; an open audit hides a warning. */
@@ -98,7 +114,7 @@ function alignedTo(standing: readonly StandingSanction[], recorded: EnforcementS
   const kept = ruledOutAbove(standing, recorded);
   if (!isSanction(recorded) || LADDER_RANK[recorded] <= LADDER_RANK[stateInForce(kept)]) return kept;
   // Appended, never imposed: the event after a granted contest still records the state that contest ended.
-  return [...kept, { eventId: null, source: accountId, ownerSanctionEventId: null, state: recorded, reason: "", createdAt: new Date(0) }];
+  return [...kept, { eventId: null, source: accountId, ownerLogin: null, ownerSanctionEventId: null, state: recorded, reason: "", createdAt: new Date(0) }];
 }
 
 function isSanction(state: EnforcementState): state is SubstantiatedEnforcementState {

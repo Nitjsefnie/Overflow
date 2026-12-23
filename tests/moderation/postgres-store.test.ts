@@ -9,10 +9,11 @@ import { materializeRepositoryFixture } from "../support/materialized-repository
 import { finishedUnblocked, holding, insertAccount, insertSettlement } from "../support/team-fixtures";
 import type { CalibrationPair } from "@/lib/calibration/statistics";
 import { listOpenAudits } from "@/lib/dashboard/settlement-calibration";
-import type { DashboardSql } from "@/lib/dashboard/queries";
+import { listRecalibratingAccounts, type DashboardSql } from "@/lib/dashboard/queries";
 import { closeSql, getSql } from "@/lib/db/client";
 import { isParticipationEligible } from "@/lib/db/types";
 import { claimGitHubIdentity } from "@/lib/fold/postgres-store";
+import { listBannedAccounts } from "@/lib/moderation/banned-accounts";
 import type { CitedRecord } from "@/lib/moderation/cited-records";
 import type { AccountAudit, ModerationStoreResult, OpenAccountAuditStoreInput } from "@/lib/moderation/service";
 import { PostgresModerationStore } from "@/lib/moderation/postgres-store";
@@ -382,21 +383,35 @@ describe("PostgreSQL account moderation transitions", () => {
     expect(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: true }]);
   });
 
-  it.each([["RECALIBRATING", "closeRecalibration", { reactivatedRepositoryCount: 0 }], ["BANNED", "reverseBan", { reactivatedRepositories: [] }]] as const)(
-    "ends only the member's own %s on its %s, and the derived one with the owner's", async (state, lift, nothingBack) => {
+  it.each([
+    ["RECALIBRATING", "closeRecalibration", listRecalibratingAccounts, { reactivatedRepositoryCount: 0 }],
+    ["BANNED", "reverseBan", listBannedAccounts, { reactivatedRepositories: [] }],
+  ] as const)(
+    "lists as its own and ends only the member's own %s on its %s, and the derived one with the owner's", async (state, lift, list, nothingBack) => {
       const owner = await ownerSanctionFixture(state);
       const member = owner.memberId;
       await owner.apply();
       const [derived] = await fileable(member);
+      const end = (targetAccountId: string) => owner.store[lift]({ ...decisionOn(owner), targetAccountId });
+      const listed = async (accountId: string) => (await list()).find(({ id }) => id === accountId);
+      const [{ ownerLogin }] = await sql<{ ownerLogin: string }[]>`select github_login as "ownerLogin" from users where id = ${owner.ownerId}`;
+      const [derivedOnly, besideDerived] = [false, true].map((ownSanction) => ({ ownSanction, ownerLogins: [ownerLogin] }));
+      expect(await listed(owner.ownerId)).toMatchObject({ ownSanction: true, ownerLogins: [] });
+      expect(await listed(member)).toMatchObject(derivedOnly);
+      await expect(end(member)).resolves.toEqual({ kind: "not_found" });
+      await escalate(owner, member);
+      expect(await listed(member)).toMatchObject(derivedOnly);
+      await expect(end(member)).resolves.toEqual({ kind: "invalid_state" });
       await sql`update users set confirmed_miscalibration_count = ${rank(state)} where id = ${member}`;
       const through = { memberAccountId: await joinTeamOf(member), ownerSanctionEventId: await escalate(owner, member) };
       expect(await fileable(member)).toHaveLength(2);
       await expect(owner.apply(through)).resolves.toMatchObject({ kind: "ok", value: { targetState: state } });
 
-      const end = (targetAccountId: string) => owner.store[lift]({ ...decisionOn(owner), targetAccountId });
+      expect(await listed(member)).toMatchObject(besideDerived);
       await expect(end(member)).resolves.toMatchObject({ kind: "ok", value: { priorState: state, targetState: state, ...nothingBack } });
       expect(await fileable(member)).toEqual([derived]);
       expect(await targetState(through.memberAccountId)).toEqual({ state: "ACTIVE", confirmedCount: 0 });
+      expect(await listed(member)).toMatchObject(derivedOnly);
       await expect(end(member)).resolves.toEqual({ kind: "invalid_state" });
       await expect(end(owner.ownerId)).resolves.toMatchObject({ kind: "ok" });
       expect(await targetState(member)).toEqual({ state: "ACTIVE", confirmedCount: rank(state) + 1 });

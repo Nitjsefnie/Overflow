@@ -1,18 +1,19 @@
 import type { DashboardSql } from "@/lib/dashboard/queries";
-import { readNumber, readText } from "@/lib/dashboard/queries";
-import { getSql } from "@/lib/db/client";
+import { defaultSnapshotScope, readNumber, readText, resolveSql } from "@/lib/dashboard/queries";
+import { sanctionSources, type SanctionSources } from "@/lib/moderation/standing-sanctions";
 
 /**
  * One account whose enforcement state is BANNED — the moderation page's
- * reversal section renders one reversal control per entry. The shape mirrors
- * the dashboard's recalibrating-account projection: the confirmed-pattern
- * count is context for the moderator, never reset by a reversal.
+ * reversal section renders one row per entry, with a reversal control where the
+ * ban is the account's own. The shape mirrors the dashboard's
+ * recalibrating-account projection: the confirmed-pattern count is context for
+ * the moderator, never reset by a reversal.
  */
 export type BannedAccountProjection = {
   id: string;
   githubLogin: string;
   confirmedPatternCount: number;
-};
+} & SanctionSources;
 
 type BannedAccountRow = {
   id: string;
@@ -29,16 +30,18 @@ type BannedAccountRow = {
 export async function listBannedAccounts(
   dependencies: { sql?: DashboardSql } = {},
 ): Promise<BannedAccountProjection[]> {
-  const sql = dependencies.sql ?? (getSql() as unknown as DashboardSql);
-  const rows = await sql<BannedAccountRow[]>`
-    select id, github_login, confirmed_miscalibration_count
-    from users
-    where enforcement_state = 'BANNED'
-    order by github_login, id
-  `;
-  return rows.map((row) => ({
-    id: readText(row.id, "Banned account identifier"),
-    githubLogin: readText(row.github_login, "Banned account login"),
-    confirmedPatternCount: readNumber(row.confirmed_miscalibration_count, "Confirmed pattern count"),
-  }));
+  return defaultSnapshotScope(resolveSql(dependencies))(async (sql) => {
+    const rows = await sql<BannedAccountRow[]>`
+      select id, github_login, confirmed_miscalibration_count
+      from users
+      where enforcement_state = 'BANNED'
+      order by github_login, id
+    `;
+    return Promise.all(rows.map(async (row) => ({
+      id: readText(row.id, "Banned account identifier"),
+      githubLogin: readText(row.github_login, "Banned account login"),
+      confirmedPatternCount: readNumber(row.confirmed_miscalibration_count, "Confirmed pattern count"),
+      ...await sanctionSources(sql, row.id, "BANNED"),
+    })));
+  });
 }
