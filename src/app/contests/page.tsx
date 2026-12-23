@@ -80,7 +80,7 @@ export function SanctionContestsContent({
           <SanctionContestRequestForm sanctions={availableSanctions} />
         ) : (
           <p className="mono-meta">
-            One open request at a time; this one is still with a moderator. A decided request allows a
+            One open request at a time; this one is still with a moderator. A denied request allows a
             fresh one on the same sanction.
           </p>
         )}

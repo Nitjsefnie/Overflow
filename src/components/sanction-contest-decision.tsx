@@ -65,7 +65,7 @@ export function SanctionContestDecisionControl({
           ? ""
           : body?.sanctionAlreadyGone === true
             ? " The sanction had already been lifted."
-            : " The sanction is lifted.";
+            : " The contested sanction is lifted.";
       setFeedback({
         kind: "success",
         message: `Contest for ${accountLogin} was ${decision === "GRANTED" ? "granted" : "denied"}.${outcome}`,
