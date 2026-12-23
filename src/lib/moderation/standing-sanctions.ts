@@ -1,7 +1,5 @@
 import type { EnforcementState, SqlClient, TransactionClient } from "@/lib/db/types";
-import { deriveSubstantiatedState } from "@/lib/moderation/transitions";
-
-export type SanctionState = "WARNED" | "RECALIBRATING" | "BANNED";
+import { deriveSubstantiatedState, type SubstantiatedEnforcementState } from "@/lib/moderation/transitions";
 
 export type StandingSanction = {
   /** Null where no event explains it. */
@@ -10,7 +8,7 @@ export type StandingSanction = {
   source: string;
   ownerSanctionEventId: string | null;
   /** Its own level, which its event does not record beneath a higher sanction. */
-  state: SanctionState;
+  state: SubstantiatedEnforcementState;
   reason: string;
   createdAt: string | Date;
 };
@@ -103,6 +101,6 @@ function alignedTo(standing: readonly StandingSanction[], recorded: EnforcementS
   return [...kept, { eventId: null, source: accountId, ownerSanctionEventId: null, state: recorded, reason: "", createdAt: new Date(0) }];
 }
 
-function isSanction(state: EnforcementState): state is SanctionState {
+function isSanction(state: EnforcementState): state is SubstantiatedEnforcementState {
   return LADDER_RANK[state] > 0;
 }
