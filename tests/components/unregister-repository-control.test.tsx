@@ -195,47 +195,24 @@ describe("unregister repository control", () => {
     expect(screen.getByRole("button", { name: "Unregister co-op/harbour" })).toBeVisible();
   });
 
-  it.each([403, 404, 502])("shows an HTTP %s response's error message verbatim", async (status) => {
-    const message = "No registration holds the GitHub path co-op/harbour, so there is nothing to unregister.";
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json(
-      { error: { code: "NOT_FOUND", message } },
-      { status },
-    )));
-    render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm unregister" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
-    expect(refresh).not.toHaveBeenCalled();
-  });
-
+  const message = "No registration holds the GitHub path co-op/harbour, so there is nothing to unregister.";
+  const refusal = (status: number) => async () => Response.json({ error: { code: "NOT_FOUND", message } }, { status });
+  const unknown = "Overflow did not say whether the repository was unregistered. Reload this page and check whether the repository is still active before trying again.";
   it.each([
-    ["an unexpected shape", Response.json({ unexpected: "shape" }, { status: 500 })],
-    ["a proxy's page", new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 })],
-  ])("names the outcome unknown when the failure carries %s", async (_label, response) => {
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(response));
+    ["an HTTP 403 refusal", refusal(403), message],
+    ["an HTTP 404 refusal", refusal(404), message],
+    ["an HTTP 502 refusal", refusal(502), message],
+    ["an unexpected shape", async () => Response.json({ unexpected: "shape" }, { status: 500 }), unknown],
+    ["a proxy's page", async () => new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 }), unknown],
+    ["no answer", async () => { throw new Error("offline"); }, "The unregister request could not reach Overflow. Check your connection and try again."],
+  ])("says what is known, and does not refresh, after %s", async (_label, answer, feedback) => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(answer));
     render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm unregister" }));
 
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Overflow did not say whether the repository was unregistered. Reload this page and check whether the repository is still active before trying again.",
-    );
-    expect(refresh).not.toHaveBeenCalled();
-  });
-
-  it("says the request could not reach Overflow when fetch itself fails", async () => {
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockRejectedValue(new Error("offline")));
-    render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm unregister" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The unregister request could not reach Overflow. Check your connection and try again.",
-    );
+    expect((await screen.findByRole("alert")).textContent).toBe(feedback);
     expect(refresh).not.toHaveBeenCalled();
   });
 
