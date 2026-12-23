@@ -3663,6 +3663,9 @@
         1.53,
         5.09
       ],
+      "tests/ci/zizmor-retry.test.ts": [
+        0.67
+      ],
       "tests/components/account-controls-panel.test.tsx": [
         0.55
       ],
@@ -3940,7 +3943,8 @@
         2.76,
         4.16,
         6.83,
-        14.12
+        14.12,
+        17.86
       ],
       "tests/db/closed-pr-disputes-schema.test.ts": [
         1.42,
@@ -4830,7 +4834,8 @@
       ],
       "tests/moderation/postgres-store.test.ts": [
         4.17,
-        6.97
+        6.97,
+        10.09
       ],
       "tests/moderation/service.test.ts": [
         0.04
@@ -4883,7 +4888,8 @@
       ],
       "tests/scripts/check-legal-revisions.test.ts": [
         2.01,
-        4.0
+        4.0,
+        5.24
       ],
       "tests/scripts/check-page-geometry-board.test.ts": [
         0.27
