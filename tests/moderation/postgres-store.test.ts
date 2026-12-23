@@ -249,7 +249,7 @@ describe("PostgreSQL account moderation transitions", () => {
   it("ends with a reversed ban every sanction derived from the owner that still stands, each member through its own state's scope", async () => {
     // A and B derive from the owner alone, C also from another owner; D has a warning of its own beneath; E holds its own ban; F's was ended by hand.
     const [owner, other] = [await ownerSanctionFixture("RECALIBRATING"), await ownerSanctionFixture("BANNED")];
-    const [a, b, c, d, e, f] = [owner.memberId, ...await Promise.all([1, 2, 3, 4, 5].map(() => joinOwnerTeam(owner)))];
+    const [a, b, c, d, e, f] = [owner.memberId, ...await Promise.all([1, 2, 3, 4, 5].map(() => joinTeamOf(owner.ownerId)))];
     const [aIdle, bIdle] = [await insertRepository(a), await insertRepository(b)];
     await sql`update registered_repositories set active = false where id in (${aIdle}, ${bIdle})`;
     for (const member of [b, c]) {
@@ -389,12 +389,14 @@ describe("PostgreSQL account moderation transitions", () => {
       await owner.apply();
       const [derived] = await fileable(member);
       await sql`update users set confirmed_miscalibration_count = ${rank(state)} where id = ${member}`;
-      await escalate(owner, member);
+      const through = { memberAccountId: await joinTeamOf(member), ownerSanctionEventId: await escalate(owner, member) };
       expect(await fileable(member)).toHaveLength(2);
+      await expect(owner.apply(through)).resolves.toMatchObject({ kind: "ok", value: { targetState: state } });
 
       const end = (targetAccountId: string) => owner.store[lift]({ ...decisionOn(owner), targetAccountId });
       await expect(end(member)).resolves.toMatchObject({ kind: "ok", value: { priorState: state, targetState: state, ...nothingBack } });
       expect(await fileable(member)).toEqual([derived]);
+      expect(await targetState(through.memberAccountId)).toEqual({ state: "ACTIVE", confirmedCount: 0 });
       await expect(end(member)).resolves.toEqual({ kind: "invalid_state" });
       await expect(end(owner.ownerId)).resolves.toMatchObject({ kind: "ok" });
       expect(await targetState(member)).toEqual({ state: "ACTIVE", confirmedCount: rank(state) + 1 });
@@ -427,8 +429,7 @@ describe("PostgreSQL account moderation transitions", () => {
     const lead = await ownerSanctionFixture("BANNED");
     await lead.apply();
     const own = await escalate(lead, lead.memberId);
-    await sql`insert into teams (lead_id, name) values (${lead.memberId}, ${lead.memberId})`;
-    const memberId = await joinOwnerTeam({ ...lead, ownerId: lead.memberId });
+    const memberId = await joinTeamOf(lead.memberId);
 
     await expect(lead.apply({ memberAccountId: memberId, ownerSanctionEventId: own })).resolves.toMatchObject({ kind: "ok", value: { targetState: "WARNED" } });
     expect([await targetState(lead.memberId), await targetState(memberId)]).toEqual([{ state: "BANNED", confirmedCount: 1 }, { state: "WARNED", confirmedCount: 0 }]);
@@ -438,7 +439,7 @@ describe("PostgreSQL account moderation transitions", () => {
 
   it("lifts with a closed recalibration its derived members, bringing back no repository for a warned one", async () => {
     const owner = await ownerSanctionFixture("WARNED");
-    const [w, r] = [owner.memberId, await joinOwnerTeam(owner)];
+    const [w, r] = [owner.memberId, await joinTeamOf(owner.ownerId)];
     const rRepository = await insertRepository(r);
     await sql`update registered_repositories set active = false where id = ${owner.repositoryId}`;
     await owner.apply();
@@ -1518,10 +1519,11 @@ async function ownerEvent(owner: OwnerSanctionFixture, auditId: string | null): 
   return event.id;
 }
 
-/** A fresh account joined to the team the owner leads. */
-async function joinOwnerTeam(owner: OwnerSanctionFixture): Promise<string> {
+/** A fresh account joined to the team `leadId` leads, which starts here when it has none. */
+async function joinTeamOf(leadId: string): Promise<string> {
   const memberId = await insertUser("MEMBER");
-  await sql`insert into team_memberships (team_id, user_id) select id, ${memberId} from teams where lead_id = ${owner.ownerId}`;
+  await sql`insert into teams (lead_id, name) values (${leadId}, ${leadId}) on conflict (lead_id) do nothing`;
+  await sql`insert into team_memberships (team_id, user_id) select id, ${memberId} from teams where lead_id = ${leadId}`;
   return memberId;
 }
 
