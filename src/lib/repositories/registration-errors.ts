@@ -1,10 +1,14 @@
+import type { RegistrationRefusalKind } from "@/lib/stats/registration-attempts";
+
+type RegistrationErrorCode = "CONFLICT" | "FORBIDDEN" | "GITHUB_ACCESS" | "GITHUB_CREDENTIALS" | "GITHUB_RATE_LIMITED" | "INVALID_INPUT" | "NOT_FOUND" | "ROLLBACK_INCOMPLETE" | "UPSTREAM_FAILURE";
+
 export class RepositoryRegistrationError extends Error {
-  public readonly code: "CONFLICT" | "FORBIDDEN" | "GITHUB_ACCESS" | "GITHUB_CREDENTIALS" | "GITHUB_RATE_LIMITED" | "INVALID_INPUT" | "NOT_FOUND" | "ROLLBACK_INCOMPLETE" | "UPSTREAM_FAILURE";
-  public readonly refusal?: import("@/lib/stats/registration-attempts").RegistrationRefusalKind | null;
+  public readonly code: RegistrationErrorCode;
+  public readonly refusal?: RegistrationRefusalKind | null;
 
   public constructor(
-    code: "CONFLICT" | "FORBIDDEN" | "GITHUB_ACCESS" | "GITHUB_CREDENTIALS" | "GITHUB_RATE_LIMITED" | "INVALID_INPUT" | "NOT_FOUND" | "ROLLBACK_INCOMPLETE" | "UPSTREAM_FAILURE",
-    message: string, cause?: unknown, refusal?: import("@/lib/stats/registration-attempts").RegistrationRefusalKind | null,
+    code: RegistrationErrorCode,
+    message: string, cause?: unknown, refusal?: RegistrationRefusalKind | null,
   ) {
     // The message is the submitter's; the cause is what the wrap was handed. Omitted installs none.
     super(message, cause === undefined ? undefined : { cause });
