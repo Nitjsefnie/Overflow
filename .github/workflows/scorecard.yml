@@ -6,11 +6,9 @@ name: scorecard
 
 on:
   schedule:
-    # Saturday 03:23 UTC: off the hour and off Monday deliberately, and offset
-    # from all three of this repository's other weekly slots — dependency-audit
-    # Monday 06:37, secret-scan Wednesday 04:41 and code-scanning Wednesday
-    # 05:43 UTC — so no two of them ever queue behind one another.
-    - cron: '23 3 * * 6'
+    # Saturday 02:23 UTC, the slot the sibling repositories use, off the top
+    # of the hour where the Actions queue is busiest.
+    - cron: '23 2 * * 6'
   workflow_dispatch:
 
 permissions:
