@@ -14,9 +14,9 @@ import type { EnforcementState } from "@/lib/db/types";
  * deciding-moderator rule server-side (the imposer decides only where no
  * other live moderator exists, and the row records a sole-moderator
  * decision), and a decision writes its own moderation event. A GRANTED
- * decision lifts the contested sanction in the same transaction, running the
- * reversal core (src/lib/moderation/sanction-lift.ts) only if no other is in
- * force; the outcome's effect tells the caller which of the three
+ * decision ends the contested sanction in the same transaction, running the
+ * lift (src/lib/moderation/sanction-lift.ts) if the account's state changes;
+ * the outcome's effect tells the caller which of the three
  * shapes landed — the sanction lifted, the grant recorded over a sanction
  * already gone, or a denial recorded. A DENIED decision moves nothing.
  *

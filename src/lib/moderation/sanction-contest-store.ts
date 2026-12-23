@@ -1,6 +1,6 @@
 import { getSql } from "@/lib/db/client";
 import type { EnforcementState, SqlClient } from "@/lib/db/types";
-import { liftOwnerDerivedSanctionsInTransaction, liftSanctionInTransaction, liveSanctions, lockLift } from "@/lib/moderation/sanction-lift";
+import { liftSanctions } from "@/lib/moderation/sanction-lift";
 import type {
   FileableSanction,
   OpenContestRequestProjection,
@@ -10,6 +10,7 @@ import type {
   SanctionContestStore,
   SanctionContestStoreResult,
 } from "@/lib/moderation/sanction-contest-service";
+import { LADDER_RANK, standingSanctions, stateInForce, type StandingSanction } from "@/lib/moderation/standing-sanctions";
 
 type RequestRow = {
   id: string;
@@ -30,24 +31,23 @@ type RequestRow = {
  *
  * Every authorization here is a database read, not a claim from the caller:
  * the filing transaction locks the account and the named event, and refuses
- * unless the event is one of the account's live sanctions (liveSanctions in
- * sanction-lift.ts, which the list and the grant read too). The one-open-per-sanction
- * rule is the partial unique index's (migration 061), whose violation this
- * store maps onto the same invalid_state every other non-live-sanction refusal
- * carries, the way the settlement override store maps its index's violation
- * onto a conflict.
+ * unless the event imposed one of the account's recalibrations or bans still
+ * standing (standing-sanctions.ts), also beneath a higher one. The
+ * one-open-per-sanction rule is the partial unique index's (migration 061),
+ * whose violation this store maps onto the same invalid_state every other
+ * non-live-sanction refusal carries, the way the settlement override store maps
+ * its index's violation onto a conflict.
  *
  * The decision transaction enforces the deciding-moderator rule server-side:
  * the imposer is the actor on the request's sanction event, and where another
  * live moderator exists that imposer is refused (forbidden_imposer); alone,
  * they decide and the row records decided_by_sole_moderator. A decision
  * records outcome and reason and writes its own moderation event. A GRANTED
- * decision also lifts the contested sanction in the same transaction — the
- * shared reversal core (src/lib/moderation/sanction-lift.ts) under the
- * user-row lock, an ACTIVE state and a reversal event citing the request's
- * id — unless that sanction is no longer in force, in which case the grant
- * is recorded and the store answers already_gone. Another live sanction keeps
- * the account and its members sanctioned.
+ * decision also ends the contested sanction: the account falls to what else
+ * stands, through the shared lift (src/lib/moderation/sanction-lift.ts) in the
+ * same transaction, with an event citing the request's id. Where the state does
+ * not change the decision's event alone records it, and where the sanction no
+ * longer stands the store answers already_gone.
  */
 export class PostgresSanctionContestStore implements SanctionContestStore {
   public constructor(private readonly sql: SqlClient = getSql()) {}
@@ -94,7 +94,7 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
       if (event === undefined) {
         return { kind: "not_found" };
       }
-      if (!(await liveSanctions(transaction, account.id)).some((sanction) => sanction.id === event.id)) {
+      if (!fileableSanctions(await standingSanctions(transaction, account.id)).some((sanction) => sanction.eventId === event.id)) {
         return { kind: "invalid_state" };
       }
 
@@ -187,25 +187,19 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
       }
 
       // The imposer is the actor on the sanction event. A plain read, not a
-      // lock: actor_id and new_state are immutable (the migration 007
-      // trigger), so they cannot move under this decision, and taking the
-      // event's row lock would invert the filing path's lock order
-      // (account, then event) against this one (request, then event read)
-      // and open a deadlock window between a filing and a decision.
-      const [sanctionEvent] = await transaction<{ actor_id: string; new_state: EnforcementState }[]>`
-        select actor_id, new_state::text as new_state
+      // lock: actor_id is immutable (the migration 007 trigger), so it cannot
+      // move under this decision, and taking the event's row lock would invert
+      // the filing path's lock order (account, then event) against this one
+      // (request, then event read) and open a deadlock window between a filing
+      // and a decision.
+      const [sanctionEvent] = await transaction<{ actor_id: string }[]>`
+        select actor_id
         from moderation_events
         where id = ${request.sanction_event_id}
       `;
       if (sanctionEvent === undefined) {
         // The foreign key guarantees existence; the guard narrows the type.
         return { kind: "not_found" };
-      }
-      if (!isSanctionState(sanctionEvent.new_state)) {
-        // The filing validated the event as the account's live sanction and
-        // the migration 007 trigger holds its state immutable, so this reads
-        // only a corrupt row; the guard narrows the lift's prior state.
-        return { kind: "invalid_state" };
       }
 
       // The roster's live-only semantics, read fresh in the same transaction:
@@ -234,7 +228,7 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
       }
 
       // Under the account lock, so two grants serialize, and before this grant is written.
-      const live = await liveSanctions(transaction, account.id);
+      const standing = await standingSanctions(transaction, account.id);
 
       const [row] = await transaction<RequestRow[]>`
         update sanction_contest_requests
@@ -288,28 +282,25 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
       // The lift runs in the decision's own transaction: a sanction reversed
       // while the request sat open is not lifted, nor a later one nobody
       // contested, and one lifted here refuses a later reverseBan.
-      if (!live.some((sanction) => sanction.id === request.sanction_event_id)) {
+      const remaining = standing.filter((sanction) => sanction.eventId !== request.sanction_event_id);
+      if (remaining.length === standing.length) {
         // The grant itself is recorded above; only the lift is skipped, and
         // the distinct result kind tells the route to journal it that way.
         return { kind: "already_gone", value: toRequest(row) };
       }
-      if (live.length > 1) {
-        return { kind: "ok", value: toRequest(row) };
+      if (stateInForce(remaining) !== account.enforcement_state) {
+        await liftSanctions(transaction, {
+          account,
+          remaining,
+          reason: input.decidedReason,
+          actorId: input.moderatorAccountId,
+          auditId: null,
+          cohort: null,
+          recalibrationPlan: null,
+          credential: null,
+          contestRequestId: row.id,
+        });
       }
-      const derived = await lockLift(transaction, account.id);
-      await liftSanctionInTransaction(transaction, {
-        targetAccountId: account.id,
-        priorState: sanctionEvent.new_state,
-        reason: input.decidedReason,
-        actorId: input.moderatorAccountId,
-        auditId: null,
-        cohort: null,
-        credential: null,
-        contestRequestId: row.id,
-        ownerSanctionEventId: null,
-      });
-      const lift = { reason: input.decidedReason, actorId: input.moderatorAccountId, credential: null, contestRequestId: row.id };
-      await liftOwnerDerivedSanctionsInTransaction(transaction, derived, lift);
 
       return { kind: "ok", value: toRequest(row) };
     });
@@ -329,19 +320,18 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
   }
 
   public async listFileableSanctions(accountId: string): Promise<FileableSanction[]> {
-    const rows = await liveSanctions(this.sql, accountId);
-    return rows.map((row) => ({
-      id: row.id,
-      newState: row.new_state,
-      reason: row.reason,
-      occurredAt: toTimestamp(row.created_at),
+    return fileableSanctions(await standingSanctions(this.sql, accountId)).reverse().map((sanction) => ({
+      id: sanction.eventId,
+      newState: sanction.state,
+      reason: sanction.reason,
+      occurredAt: toTimestamp(sanction.createdAt),
     }));
   }
 
   /**
    * The moderation queue's read: every OPEN contest request with the account
-   * name, the sanction's state, the filed reason and the filed date, oldest
-   * first so the queue drains in filing order.
+   * name, the sanction's own state while it stands, the filed reason and the
+   * filed date, oldest first so the queue drains in filing order.
    */
   public async listOpenContestRequests(): Promise<OpenContestRequestProjection[]> {
     const rows = await this.sql<
@@ -349,7 +339,8 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         request_id: string;
         account_id: string;
         github_login: string;
-        sanction_state: EnforcementState;
+        sanction_event_id: string;
+        event_state: EnforcementState;
         request_reason: string;
         created_at: string | Date;
       }[]
@@ -358,7 +349,8 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         requests.id as request_id,
         requests.account_id,
         users.github_login,
-        events.new_state::text as sanction_state,
+        requests.sanction_event_id,
+        events.new_state::text as event_state,
         requests.request_reason,
         requests.created_at
       from sanction_contest_requests as requests
@@ -367,19 +359,22 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
       where requests.state = 'OPEN'
       order by requests.created_at asc, requests.id asc
     `;
-    return rows.map((row) => ({
+    return Promise.all(rows.map(async (row) => ({
       requestId: row.request_id,
       accountId: row.account_id,
       accountLogin: row.github_login,
-      sanctionState: row.sanction_state,
+      // An event can record a higher state than the sanction it imposed beneath another.
+      sanctionState: (await standingSanctions(this.sql, row.account_id)).find(({ eventId }) => eventId === row.sanction_event_id)?.state ?? row.event_state,
       requestReason: row.request_reason,
       filedAt: toTimestamp(row.created_at),
-    }));
+    })));
   }
 }
 
-function isSanctionState(state: EnforcementState): state is "RECALIBRATING" | "BANNED" {
-  return state === "RECALIBRATING" || state === "BANNED";
+/** The standing sanctions the account can contest: a recalibration or a ban an event imposed. */
+function fileableSanctions(standing: readonly StandingSanction[]): (StandingSanction & { eventId: string })[] {
+  return standing.filter((sanction): sanction is StandingSanction & { eventId: string } => (
+    sanction.eventId !== null && LADDER_RANK[sanction.state] >= LADDER_RANK.RECALIBRATING));
 }
 
 function toRequest(row: RequestRow): SanctionContestRequest {

@@ -31,11 +31,11 @@ const reverseBanSchema = z
   .strict();
 
 /**
- * Reverses a ban: the account returns to ACTIVE, exactly the
- * repositories the sanction flagged are reactivated with the flag cleared, and
- * the moderator's stated reason rides the BANNED → ACTIVE event. The
- * confirmed-pattern count is deliberately untouched — a later substantiated
- * audit re-bans on its own figures.
+ * Reverses an account's own ban: the account takes the highest sanction left on
+ * it, or ACTIVE. Below RECALIBRATING, exactly the repositories the sanction
+ * flagged come back, unflagged. The reason rides the event. The
+ * confirmed-pattern count is untouched: a later substantiated audit re-bans on
+ * its own figures.
  */
 export function createModerationReversalPatchHandler(dependencies: ModerationRouteDependencies) {
   return async function patchModerationReversal(request: Request): Promise<Response> {
