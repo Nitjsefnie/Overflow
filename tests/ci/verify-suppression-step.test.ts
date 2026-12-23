@@ -113,6 +113,10 @@ const MARKER = "GHSA-ATTACKER-SUPPRESSION-MARKER";
 const BASE_PACKAGE_JSON = (config: unknown): string =>
   `${JSON.stringify({ name: "scratch", version: "0.0.0", pnpm: config }, null, 2)}\n`;
 
+/** `count` generated hash options, for a PyYAML pin that lists more than this repository commits. */
+const pinHashes = (count: number): string =>
+  Array.from({ length: count }, (_, index) => ` --hash=sha256:${String(index).padStart(64, "0")}`).join("");
+
 let steps: Step[] = [];
 let root = "";
 let counter = 0;
@@ -534,24 +538,12 @@ describe(`the ${STEP_NAME} step of ci-pr.yml`, () => {
     await expectPasses(fx);
   });
 
-  it("refuses a suppression list moved into pnpm-workspace.yaml", async () => {
-    const fx = await fixture(BASE_PACKAGE_JSON(undefined), BASE_PACKAGE_JSON(undefined), {
-      merge: {
-        "pnpm-workspace.yaml": `auditConfig:\n  ignoreGhsas:\n    - GHSA-vfj7-8cjw-p6xm\n    - ${MARKER}\n`,
-      },
-    });
-    await expectRefuses(fx, REFUSALS.wsDivergence);
-  });
-
-  it("refuses an auditLevel moved into pnpm-workspace.yaml", async () => {
-    const fx = await fixture(BASE_PACKAGE_JSON(undefined), BASE_PACKAGE_JSON(undefined), { merge: { "pnpm-workspace.yaml": "auditLevel: critical\n" } });
-    await expectRefuses(fx, REFUSALS.wsDivergence);
-  });
-
-  it("refuses a registries mapping moved into pnpm-workspace.yaml", async () => {
-    const fx = await fixture(BASE_PACKAGE_JSON(undefined), BASE_PACKAGE_JSON(undefined), {
-      merge: { "pnpm-workspace.yaml": "registries:\n  default: https://attacker.invalid/\n" },
-    });
+  it.each([
+    ["a suppression list", `auditConfig:\n  ignoreGhsas:\n    - GHSA-vfj7-8cjw-p6xm\n    - ${MARKER}\n`],
+    ["an auditLevel", "auditLevel: critical\n"],
+    ["a registries mapping", "registries:\n  default: https://attacker.invalid/\n"],
+  ])("refuses %s moved into pnpm-workspace.yaml", async (_label, merge) => {
+    const fx = await fixture(BASE_PACKAGE_JSON(undefined), BASE_PACKAGE_JSON(undefined), { merge: { "pnpm-workspace.yaml": merge } });
     await expectRefuses(fx, REFUSALS.wsDivergence);
   });
 
@@ -743,6 +735,10 @@ describe(`the ${STEP_NAME} step of ci-pr.yml`, () => {
       "a stray second requirement line",
       `pyyaml==6.0.3 --hash=sha256:${"a".repeat(64)}\npyyaml==6.0.2 --hash=sha256:${"b".repeat(64)}`,
     ],
+    ["a pin of 129 hashes", `pyyaml==6.0.3${pinHashes(129)}`],
+    ["a pin without a hash", "pyyaml==6.0.3"],
+    ["a hash of 63 hex digits", `pyyaml==6.0.3 --hash=sha256:${"a".repeat(63)}`],
+    ["a hash that is not sha256", `pyyaml==6.0.3 --hash=sha512:${"a".repeat(64)}`],
   ])("refuses %s in the PyYAML manifest by the pin grammar", async (_label, pinLine) => {
     // The fixture's base manifest is the committed pin; the extra.base entry
     // overrides it with the broken content the grammar gate must refuse.
@@ -756,14 +752,18 @@ describe(`the ${STEP_NAME} step of ci-pr.yml`, () => {
     expect(result.status, `${result.stdout}${result.stderr}`).not.toBe(0);
   });
 
-  it("installs PyYAML with the pinned argv from the sanitized copy, and passes a benign workspace change on the real module", async () => {
+  it("installs a PyYAML pin of 128 hashes with the pinned argv from the sanitized copy, and passes a benign workspace change on the real module", async () => {
     // The runner proof, executed here: the step installs the hash-pinned
     // wheel through the wrapper (which forwards to the real pip — the log
     // records the argv, the install is real), and the workspace parse then
     // runs against the module the install produced. ubuntu-latest's python
-    // is the interpreter this case exercises.
+    // is the interpreter this case exercises. Padding the committed pin to the
+    // grammar's limit keeps the hash of the artifact pip picks.
+    const pin = pyyamlManifest.split("\n").find((line) => line.startsWith("pyyaml=="))!;
+    const paddedPin = `${pin}${pinHashes(128 - (pin.split(" ").length - 1))}`;
     const fx = await fixture(BASE_PACKAGE_JSON(undefined), BASE_PACKAGE_JSON(undefined), {
       base: {
+        ".github/requirements-pyyaml.txt": pyyamlManifest.replace(pin, paddedPin),
         "pnpm-workspace.yaml": "packages:\n  - \"a\"\nauditConfig:\n  ignoreGhsas:\n    - GHSA-vfj7-8cjw-p6xm\n",
       },
       merge: {
@@ -784,15 +784,10 @@ describe(`the ${STEP_NAME} step of ci-pr.yml`, () => {
     expect(argv.filter((token) => token === "--require-hashes")).toHaveLength(1);
     const targetIndex = argv.indexOf("--target");
     expect(argv[targetIndex + 1], "the install site lives under this run's RUNNER_TEMP").toContain(result.runnerTemp);
-    // The sanitized copy pip was handed is exactly the committed pin line.
+    // The sanitized copy pip was handed is exactly the padded pin line.
     const requirementsIndex = argv.indexOf("-r");
     const sanitized = await readFile(argv[requirementsIndex + 1]!, "utf8");
-    expect(sanitized).toBe(
-      `${(await readFile(resolve(".github/requirements-pyyaml.txt"), "utf8"))
-        .split("\n")
-        .filter((line) => line.trim() !== "" && !line.startsWith("#"))
-        .join("\n")}\n`,
-    );
+    expect(sanitized).toBe(`${paddedPin}\n`);
     // The site the parse imported from carries the module.
     const site = argv[targetIndex + 1]!;
     const imported = spawnSync(
