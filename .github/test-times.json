@@ -3939,7 +3939,8 @@
       "tests/db/closed-pr-dispute-url.test.ts": [
         2.76,
         4.16,
-        6.83
+        6.83,
+        14.12
       ],
       "tests/db/closed-pr-disputes-schema.test.ts": [
         1.42,
@@ -4433,7 +4434,8 @@
         5.62
       ],
       "tests/fold/reconciliation-budget-hold.test.ts": [
-        1.13
+        1.13,
+        2.22
       ],
       "tests/fold/reconciliation-cooldown.test.ts": [
         0.31
