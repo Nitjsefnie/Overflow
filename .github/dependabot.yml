@@ -246,5 +246,6 @@ updates:
       timezone: "Etc/UTC"
     open-pull-requests-limit: 5
     commit-message:
-      prefix: "build"
+      # `ci`: both requirements files in this directory install CI tooling only.
+      prefix: "ci"
       include: "scope"
