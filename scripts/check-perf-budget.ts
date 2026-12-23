@@ -86,9 +86,7 @@ function main(): void {
     // Keep the workflow command plain Node; production modules use @/ imports,
     // so run that import graph with the repo's loader.
     const result = spawnSync(process.execPath, [
-      "--import", fileURLToPath(new URL("./perf-node-setup.mjs", import.meta.url)),
-      "--import",
-      fileURLToPath(new URL("./register-path-aliases.ts", import.meta.url)),
+      "--import", fileURLToPath(new URL("./register-path-aliases.ts", import.meta.url)),
       fileURLToPath(new URL("./perf-workloads.ts", import.meta.url)),
     ], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
     if (result.error) throw result.error;
