@@ -61,29 +61,29 @@ export type AccountAudit = {
 export type RecalibrationClosure = {
   targetAccountId: string;
   priorState: "RECALIBRATING";
-  targetState: "ACTIVE";
+  targetState: EnforcementState;
   confirmedPatternCount: number;
   reactivatedRepositoryCount: number;
 };
 
 /**
- * The result of a moderator reversing a ban. The closure payload
- * mirrors `RecalibrationClosure` with two deliberate differences: the prior
- * state is BANNED, and the reactivated repositories are returned as the ids
- * themselves rather than a count — the reversal's scope is narrower (only rows
- * the sanction flagged), so the caller sees exactly which repositories came
- * back. `confirmedPatternCount` is reported, never reset: a later substantiated
- * audit re-bans on its own figures.
+ * The result of a moderator reversing a ban; `targetState` is the highest
+ * sanction left, or ACTIVE. The closure payload mirrors `RecalibrationClosure`
+ * with two differences: the prior state is BANNED, and the reactivated
+ * repositories are returned as ids rather than a count — the reversal's scope is
+ * narrower (only rows the sanction flagged), so the caller sees which
+ * came back. `confirmedPatternCount` is reported, never reset: a
+ * later substantiated audit re-bans on its own figures.
  */
 export type BanReversal = {
   targetAccountId: string;
   priorState: "BANNED";
-  targetState: "ACTIVE";
+  targetState: EnforcementState;
   confirmedPatternCount: number;
   reactivatedRepositories: readonly string[];
 };
 
-/** A team member set to its owner's live sanction; the count is the member's own, untouched. */
+/** A team member set to its owner's own standing sanction; the count is the member's own, untouched. */
 export type OwnerSanction = {
   memberAccountId: string;
   ownerAccountId: string;
@@ -432,12 +432,11 @@ export class AccountModerationService {
   }
 
   /**
-   * Reverses a ban. The reason is the moderator's stated
-   * justification and is normalized like every moderation reason; the store
-   * scopes the reactivation to rows the sanction flagged and anchors the
-   * BANNED → ACTIVE event on the latest SUBSTANTIATED audit. The confirmed
-   * pattern count is deliberately untouched — a later substantiated audit
-   * re-bans on its own figures.
+   * Reverses the account's own ban; one held through its team owner stands.
+   * The reason is normalized like every moderation reason; the store scopes the
+   * reactivation to rows the sanction flagged and anchors the event on the
+   * latest SUBSTANTIATED audit. The confirmed pattern count is untouched — a
+   * later substantiated audit re-bans on its own figures.
    */
   public async reverseBan(
     actor: ModerationActor,
@@ -457,7 +456,7 @@ export class AccountModerationService {
   }
 
   /**
-   * Sets a member of a team the owner leads to the owner's current sanction, on
+   * Sets a member of a team the owner leads to the owner's own sanction, on
    * the moderator's request naming the owner's substantiated sanction event.
    * Nothing propagates without that request.
    */

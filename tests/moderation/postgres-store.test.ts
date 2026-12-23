@@ -244,8 +244,8 @@ describe("PostgreSQL account moderation transitions", () => {
     expect(await sanctionDeactivationFlags(owner.memberId)).toEqual([{ id: owner.repositoryId, active: true, sanctionDeactivated: false }]);
   });
 
-  it("lifts with a reversed ban every member whose latest state change cites the owner, each through its own state's scope", async () => {
-    // A and B derive from the owner; C's latest change cites another owner, D's is its own; E holds its own ban; F a state no event records.
+  it("ends with a reversed ban every sanction derived from the owner that still stands, each member through its own state's scope", async () => {
+    // A and B derive from the owner alone, C also from another owner; D has a warning of its own beneath; E holds its own ban; F's was ended by hand.
     const [owner, other] = [await ownerSanctionFixture("RECALIBRATING"), await ownerSanctionFixture("BANNED")];
     const [a, b, c, d, e, f] = [owner.memberId, ...await Promise.all([1, 2, 3, 4, 5].map(() => joinOwnerTeam(owner)))];
     const [aIdle, bIdle] = [await insertRepository(a), await insertRepository(b)];
@@ -263,8 +263,8 @@ describe("PostgreSQL account moderation transitions", () => {
     await sql`update team_memberships set left_at = now() where user_id = ${c}`;
     await sql`insert into team_memberships (team_id, user_id) select id, ${c} from teams where lead_id = ${other.ownerId}`;
     await other.apply({ memberAccountId: c });
-    const dAudit = await (await auditOpener(owner.store, "cited", owner.moderatorId, d)).open();
-    await owner.store.substantiateAccountAudit({ actorId: owner.moderatorId, auditId: dAudit.id, reason: "D's own pattern.", credential: null });
+    await escalate(owner, d);
+    expect(await targetState(d)).toEqual({ state: "BANNED", confirmedCount: 1 });
     await sql`update users set enforcement_state = 'ACTIVE' where id = ${f}`;
     await sql`insert into moderation_events (target_user_id, actor_id, prior_state, new_state, reason) values (${e}, ${owner.moderatorId}, 'ACTIVE', 'BANNED', 'Its own ban.')`;
     await sql`update users set enforcement_state = 'BANNED' where id = ${e}`;
@@ -325,6 +325,113 @@ describe("PostgreSQL account moderation transitions", () => {
     if (freed) return;
     await expect(contestMember(own)).resolves.toMatchObject({ kind: "ok" });
     expect(await targetState(member)).toEqual({ state: "ACTIVE", confirmedCount: rank(state) + 1 });
+  });
+
+  it("gives a member its own recalibration back when the owner's ban above it is reversed, until that is closed", async () => {
+    const owner = await ownerSanctionFixture("BANNED");
+    const member = owner.memberId;
+    await escalate(owner, member);
+    const own = await escalate(owner, member);
+    await owner.apply();
+    expect(await targetState(member)).toEqual({ state: "BANNED", confirmedCount: 2 });
+
+    await expect(owner.store.reverseBan(decisionOn(owner))).resolves.toMatchObject({ kind: "ok", value: { targetState: "ACTIVE" } });
+    expect(await targetState(member)).toEqual({ state: "RECALIBRATING", confirmedCount: 2 });
+    expect(await sanctionDeactivationFlags(member)).toEqual([{ id: owner.repositoryId, active: false, sanctionDeactivated: true }]);
+    expect(await fileable(member)).toEqual([[own, "RECALIBRATING"]]);
+    await expect(owner.store.closeRecalibration({ ...decisionOn(owner), targetAccountId: member }))
+      .resolves.toMatchObject({ kind: "ok", value: { targetState: "ACTIVE", reactivatedRepositoryCount: 1 } });
+    expect(await targetState(member)).toEqual({ state: "ACTIVE", confirmedCount: 2 });
+    expect(await sanctionDeactivationFlags(member)).toEqual([{ id: owner.repositoryId, active: true, sanctionDeactivated: false }]);
+  });
+
+  it.each([["before", "WARNED", "ACTIVE"], ["after", "UNDER_AUDIT", "UNDER_AUDIT"]] as const)(
+    "ends a member's derived warning with the owner's sanction when an audit of the member is dismissed %s it", async (when, prior, lifted) => {
+      const owner = await ownerSanctionFixture("WARNED");
+      const member = owner.memberId;
+      await owner.apply();
+      const { id: auditId } = await (await auditOpener(owner.store, "cited", owner.moderatorId, member)).open();
+      const dismiss = () => owner.store.dismissAccountAudit({ ...decisionOn(owner), auditId });
+      if (when === "before") await expect(dismiss()).resolves.toMatchObject({ kind: "ok", value: { targetState: "WARNED" } });
+      await escalate(owner);
+
+      await expect(owner.store.closeRecalibration(decisionOn(owner))).resolves.toMatchObject({ kind: "ok" });
+      expect(await targetState(member)).toEqual({ state: lifted, confirmedCount: 0 });
+      await expect(sql`select prior_state, new_state from moderation_events where target_user_id = ${member} and owner_sanction_event_id = ${owner.eventId} order by created_at offset 1`)
+        .resolves.toEqual([{ prior_state: prior, new_state: lifted }]);
+      if (when === "after") await expect(dismiss()).resolves.toMatchObject({ kind: "ok", value: { targetState: "ACTIVE" } });
+      expect(await targetState(member)).toEqual({ state: "ACTIVE", confirmedCount: 0 });
+    });
+
+  it("keeps a member's derived ban over its first own audit, whose warning alone is left when the owner's ban is reversed", async () => {
+    const owner = await ownerSanctionFixture("BANNED");
+    const member = owner.memberId;
+    await owner.apply();
+    const [derived] = await fileable(member);
+    await escalate(owner, member);
+
+    expect(await targetState(member)).toEqual({ state: "BANNED", confirmedCount: 1 });
+    expect(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: false }]);
+    await expect(sql`select participation_eligible_at(${member}, clock_timestamp()) as eligible`).resolves.toEqual([{ eligible: false }]);
+    expect(await fileable(member)).toEqual([derived]);
+    await expect(owner.store.reverseBan({ ...decisionOn(owner), targetAccountId: member })).resolves.toEqual({ kind: "invalid_state" });
+    await expect(owner.store.reverseBan(decisionOn(owner))).resolves.toMatchObject({ kind: "ok" });
+    expect(await targetState(member)).toEqual({ state: "WARNED", confirmedCount: 1 });
+    expect(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: true }]);
+  });
+
+  it.each([["RECALIBRATING", "closeRecalibration", { reactivatedRepositoryCount: 0 }], ["BANNED", "reverseBan", { reactivatedRepositories: [] }]] as const)(
+    "ends only the member's own %s on its %s, and the derived one with the owner's", async (state, lift, nothingBack) => {
+      const owner = await ownerSanctionFixture(state);
+      const member = owner.memberId;
+      await owner.apply();
+      const [derived] = await fileable(member);
+      await sql`update users set confirmed_miscalibration_count = ${rank(state)} where id = ${member}`;
+      await escalate(owner, member);
+      expect(await fileable(member)).toHaveLength(2);
+
+      const end = (targetAccountId: string) => owner.store[lift]({ ...decisionOn(owner), targetAccountId });
+      await expect(end(member)).resolves.toMatchObject({ kind: "ok", value: { priorState: state, targetState: state, ...nothingBack } });
+      expect(await fileable(member)).toEqual([derived]);
+      await expect(end(member)).resolves.toEqual({ kind: "invalid_state" });
+      await expect(end(owner.ownerId)).resolves.toMatchObject({ kind: "ok" });
+      expect(await targetState(member)).toEqual({ state: "ACTIVE", confirmedCount: rank(state) + 1 });
+      expect(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: true }]);
+    });
+
+  it.each([["own", "BANNED", "ACTIVE"], ["derived", "RECALIBRATING", "RECALIBRATING"]] as const)(
+    "ends the %s one of a derived ban and the recalibration beneath it when its contest is granted", async (contested, granted, reversed) => {
+      const owner = await ownerSanctionFixture("BANNED");
+      const member = owner.memberId;
+      await owner.apply();
+      const [[derived]] = await fileable(member);
+      await sql`update users set confirmed_miscalibration_count = 1 where id = ${member}`;
+      const own = await escalate(owner, member);
+      const standing = [[own, "RECALIBRATING"], [derived, "BANNED"]];
+      expect(await fileable(member)).toEqual(standing);
+      const decide = await contestDecision(owner, "GRANTED", member, { own, derived }[contested]);
+      const queued = (await new PostgresSanctionContestStore(sql).listOpenContestRequests()).filter(({ accountId }) => accountId === member);
+      expect(queued).toMatchObject([{ sanctionState: contested === "own" ? "RECALIBRATING" : "BANNED" }]);
+
+      await expect(decide()).resolves.toMatchObject({ kind: "ok" });
+      expect(await targetState(member)).toEqual({ state: granted, confirmedCount: 2 });
+      expect(await fileable(member)).toEqual(standing.filter(([id]) => id !== { own, derived }[contested]));
+      await expect(owner.store.reverseBan(decisionOn(owner))).resolves.toMatchObject({ kind: "ok" });
+      expect(await targetState(member)).toEqual({ state: reversed, confirmedCount: 2 });
+      expect(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: contested === "own" }]);
+    });
+
+  it("sets a member to the warning its owner holds on its own, not to the ban above it, and only once", async () => {
+    const lead = await ownerSanctionFixture("BANNED");
+    await lead.apply();
+    const own = await escalate(lead, lead.memberId);
+    await sql`insert into teams (lead_id, name) values (${lead.memberId}, ${lead.memberId})`;
+    const memberId = await joinOwnerTeam({ ...lead, ownerId: lead.memberId });
+
+    await expect(lead.apply({ memberAccountId: memberId, ownerSanctionEventId: own })).resolves.toMatchObject({ kind: "ok", value: { targetState: "WARNED" } });
+    expect([await targetState(lead.memberId), await targetState(memberId)]).toEqual([{ state: "BANNED", confirmedCount: 1 }, { state: "WARNED", confirmedCount: 0 }]);
+    await (await auditOpener(lead.store, "cited", lead.moderatorId, memberId)).open();
+    await expect(lead.apply({ memberAccountId: memberId, ownerSanctionEventId: own })).resolves.toEqual({ kind: "invalid_state" });
   });
 
   it("lifts with a closed recalibration its derived members, bringing back no repository for a warned one", async () => {
@@ -1416,14 +1523,17 @@ async function joinOwnerTeam(owner: OwnerSanctionFixture): Promise<string> {
   return memberId;
 }
 
-/** Substantiates one more cited audit on the owner and returns the sanction event that raised it. */
-async function escalate(owner: OwnerSanctionFixture): Promise<string> {
-  const auditId = await owner.openAudit();
+/** Substantiates one more cited audit on the account, by default the owner, and returns the event that confirmed it. */
+async function escalate(owner: OwnerSanctionFixture, accountId = owner.ownerId): Promise<string> {
+  const { id: auditId } = await (await auditOpener(owner.store, "cited", owner.moderatorId, accountId)).open();
   await owner.store.substantiateAccountAudit({ actorId: owner.moderatorId, auditId, reason: "The cited records hold again.", credential: null });
-  const [event] = await sql<{ id: string }[]>`
-    select id from moderation_events where audit_id = ${auditId} and new_state = (select enforcement_state from users where id = ${owner.ownerId})
-  `;
+  const [event] = await sql<{ id: string }[]>`select id from moderation_events where audit_id = ${auditId} order by created_at desc, id desc limit 1`;
   return event.id;
+}
+
+/** The id and level of each sanction the account can contest, newest first. */
+async function fileable(accountId: string) {
+  return (await new PostgresSanctionContestStore(sql).listFileableSanctions(accountId)).map(({ id, newState }) => [id, newState]);
 }
 
 /** Every event that set one of `members` ACTIVE, ordered by the state it lifted. */

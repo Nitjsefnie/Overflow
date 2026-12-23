@@ -3,7 +3,6 @@ import type { JSONValue } from "postgres";
 import type { CalibrationPair } from "@/lib/calibration/statistics";
 import { getSql } from "@/lib/db/client";
 import type { EnforcementState, SqlClient, TransactionClient } from "@/lib/db/types";
-import { isParticipationEligible } from "@/lib/db/types";
 import {
   type AccountAudit,
   type BanReversal,
@@ -22,7 +21,8 @@ import {
 import { findMissingCitedRecord, type CitedRecord } from "@/lib/moderation/cited-records";
 import { applyOwnerSanction } from "@/lib/moderation/owner-sanction";
 import { normalizeModeratorGitHubUserIds } from "@/lib/moderation/roles";
-import { deactivateSanctionedRepositories, liftOwnerDerivedSanctionsInTransaction, liftSanctionInTransaction, lockLift } from "@/lib/moderation/sanction-lift";
+import { deactivateSanctionedRepositories, liftSanctions } from "@/lib/moderation/sanction-lift";
+import { standingSanctions, stateInForce } from "@/lib/moderation/standing-sanctions";
 import { deriveSubstantiatedState } from "@/lib/moderation/transitions";
 import { credentialKind, credentialTokenId } from "@/lib/moderation/writer-credential";
 import type { RouteCredentialReference } from "@/lib/security/route-credential";
@@ -174,7 +174,7 @@ export class PostgresModerationStore implements ModerationStore {
         throw new Error("Calibration audit insert returned no row.");
       }
 
-      const newState = enforcementStateForOpenAudit(target.enforcement_state);
+      const newState = stateInForce(await standingSanctions(transaction, target.id), true);
       await transaction`
         update users
         set enforcement_state = ${newState}, updated_at = now()
@@ -214,9 +214,7 @@ export class PostgresModerationStore implements ModerationStore {
         return { kind: "conflict" };
       }
 
-      const newState = target.enforcement_state === enforcementStateForOpenAudit(audit.prior_enforcement_state)
-        ? audit.prior_enforcement_state
-        : target.enforcement_state;
+      const newState = stateInForce(await standingSanctions(transaction, target.id), audit.prior_enforcement_state === "UNDER_AUDIT");
       await transaction`
         update calibration_audits
         set state = ${"DISMISSED"}, decision = ${input.reason}, moderator_id = ${input.actorId}, decided_at = now()
@@ -267,7 +265,7 @@ export class PostgresModerationStore implements ModerationStore {
       }
 
       const confirmedPatternCount = toSafeInteger(target.confirmed_miscalibration_count) + 1;
-      const newState = deriveSubstantiatedState(confirmedPatternCount);
+      const newState = stateInForce([...await standingSanctions(transaction, target.id), { state: deriveSubstantiatedState(confirmedPatternCount) }]);
       await transaction`
         update users
         set
@@ -313,71 +311,10 @@ export class PostgresModerationStore implements ModerationStore {
     plan: string;
     credential: RouteCredentialReference | null;
   }): Promise<ModerationStoreResult<RecalibrationClosure>> {
-    return this.sql.begin(async (transaction) => {
-      const [target] = await transaction<UserRow[]>`
-        select id, enforcement_state, confirmed_miscalibration_count
-        from users
-        where id = ${input.targetAccountId}
-        for no key update
-      `;
-      if (target === undefined) {
-        return { kind: "not_found" };
-      }
-      if (target.enforcement_state !== "RECALIBRATING") {
-        return { kind: "invalid_state" };
-      }
-
-      const [audit] = await transaction<AuditRow[]>`
-        select id, account_id, repository_id, state, prior_enforcement_state, cohort_definition, cohort_statistics, cited_records
-        from calibration_audits
-        where account_id = ${target.id} and state = ${"SUBSTANTIATED"}
-        order by decided_at desc nulls last, id desc
-        limit 1
-        for update
-      `;
-      if (audit === undefined) {
-        return { kind: "not_found" };
-      }
-      const derived = await lockLift(transaction, target.id);
-
-      await transaction`
-        update users
-        set enforcement_state = ${"ACTIVE"}, updated_at = now()
-        where id = ${target.id}
-      `;
-      // Clearing the flag here keeps the invariant two-sided: a row the
-      // closure reactivates leaves with no sanction flag, so a later ban
-      // reversal re-stamps it fresh at the next deactivation.
-      const reactivatedRepositories = await transaction<{ id: string }[]>`
-        update registered_repositories
-        set active = true, sanction_deactivated_at = null, updated_at = now()
-        where sponsor_id = ${target.id} and active = false and unregistered_at is null
-        returning id
-      `;
-      const cohort = toCohortSnapshot(audit);
-      await insertModerationEvent(transaction, {
-        targetUserId: target.id,
-        actorId: input.actorId,
-        auditId: audit.id,
-        priorState: "RECALIBRATING",
-        newState: "ACTIVE",
-        reason: input.plan,
-        cohort,
-        recalibrationPlan: input.plan,
-        credential: input.credential,
-      });
-      await liftOwnerDerivedSanctionsInTransaction(transaction, derived, { ...input, reason: input.plan, contestRequestId: null });
-      return {
-        kind: "ok",
-        value: {
-          targetAccountId: target.id,
-          priorState: "RECALIBRATING",
-          targetState: "ACTIVE",
-          confirmedPatternCount: toSafeInteger(target.confirmed_miscalibration_count),
-          reactivatedRepositoryCount: reactivatedRepositories.length,
-        },
-      };
-    }) as Promise<ModerationStoreResult<RecalibrationClosure>>;
+    const result = await this.endOwnSanction("RECALIBRATING", { ...input, reason: input.plan, recalibrationPlan: input.plan });
+    if (result.kind !== "ok") return result;
+    const { reactivatedRepositories, ...closure } = result.value;
+    return { kind: "ok", value: { ...closure, reactivatedRepositoryCount: reactivatedRepositories.length } };
   }
 
   public async reverseBan(input: {
@@ -386,6 +323,17 @@ export class PostgresModerationStore implements ModerationStore {
     reason: string;
     credential: RouteCredentialReference | null;
   }): Promise<ModerationStoreResult<BanReversal>> {
+    return this.endOwnSanction("BANNED", { ...input, recalibrationPlan: null });
+  }
+
+  /** Ends the account's own sanctions at the level it is in; one derived from a team owner stands until the owner's is lifted. */
+  private async endOwnSanction<Level extends "RECALIBRATING" | "BANNED">(level: Level, input: {
+    actorId: string;
+    targetAccountId: string;
+    reason: string;
+    recalibrationPlan: string | null;
+    credential: RouteCredentialReference | null;
+  }): Promise<ModerationStoreResult<Omit<BanReversal, "priorState"> & { priorState: Level }>> {
     return this.sql.begin(async (transaction) => {
       const [target] = await transaction<UserRow[]>`
         select id, enforcement_state, confirmed_miscalibration_count
@@ -396,15 +344,12 @@ export class PostgresModerationStore implements ModerationStore {
       if (target === undefined) {
         return { kind: "not_found" };
       }
-      if (target.enforcement_state !== "BANNED") {
+      if (target.enforcement_state !== level) {
         return { kind: "invalid_state" };
       }
 
-      // A BANNED account always has a SUBSTANTIATED audit — the ban requires a
-      // third substantiation — so the event anchors on the latest one, locked
-      // like closeRecalibration locks its closure's audit. Its absence is an
-      // impossible shape the store refuses rather than writes without an
-      // anchor.
+      // The event anchors on the latest substantiated audit; without one the
+      // store refuses rather than writes an event with no anchor.
       const [audit] = await transaction<AuditRow[]>`
         select id, account_id, repository_id, state, prior_enforcement_state, cohort_definition, cohort_statistics, cited_records
         from calibration_audits
@@ -416,37 +361,32 @@ export class PostgresModerationStore implements ModerationStore {
       if (audit === undefined) {
         return { kind: "not_found" };
       }
-      const derived = await lockLift(transaction, target.id);
+      const standing = await standingSanctions(transaction, target.id);
+      if (!standing.some(({ source, state }) => source === target.id && state === level)) {
+        return { kind: "invalid_state" };
+      }
 
-      // The lift itself is the shared reversal core (sanction-lift.ts): the
-      // state flip, the flag-scoped reactivation — only the rows the sanction
-      // flagged come back, so a row inactive for any other reason, and a row
-      // the sponsor left after the sanction, stay exactly as they were — and
-      // the BANNED → ACTIVE event. The grant path of a sanction contest runs
-      // the same core inside its own decision transaction.
-      const reactivatedRepositories = await liftSanctionInTransaction(transaction, {
-        targetAccountId: target.id,
-        priorState: "BANNED",
+      const lifted = await liftSanctions(transaction, {
+        account: target,
+        remaining: standing.filter(({ source }) => source !== target.id),
         reason: input.reason,
         actorId: input.actorId,
         auditId: audit.id,
         cohort: toCohortSnapshot(audit),
+        recalibrationPlan: input.recalibrationPlan,
         credential: input.credential,
         contestRequestId: null,
-        ownerSanctionEventId: null,
       });
-      await liftOwnerDerivedSanctionsInTransaction(transaction, derived, { ...input, contestRequestId: null });
       return {
         kind: "ok",
         value: {
           targetAccountId: target.id,
-          priorState: "BANNED",
-          targetState: "ACTIVE",
+          priorState: level,
           confirmedPatternCount: toSafeInteger(target.confirmed_miscalibration_count),
-          reactivatedRepositories,
+          ...lifted,
         },
       };
-    }) as Promise<ModerationStoreResult<BanReversal>>;
+    }) as Promise<ModerationStoreResult<Omit<BanReversal, "priorState"> & { priorState: Level }>>;
   }
 
   public async applyOwnerSanction(input: OwnerSanctionStoreInput): Promise<ModerationStoreResult<OwnerSanction>> {
@@ -606,10 +546,6 @@ export class PostgresModerationStore implements ModerationStore {
   private repositoryPredicate(repositoryId: string | null) {
     return repositoryId === null ? this.sql`` : this.sql`and repositories.id = ${repositoryId}`;
   }
-}
-
-function enforcementStateForOpenAudit(priorState: EnforcementState): EnforcementState {
-  return isParticipationEligible(priorState) ? "UNDER_AUDIT" : priorState;
 }
 
 /** The caller holds the target's account lock; sanction-lift.ts says why the stamp is taken under it. */
