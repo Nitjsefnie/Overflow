@@ -1560,8 +1560,9 @@ versions in them differ.
    revision the second block's URL fetches. After a `git fetch origin main` in
    the tree, `git show FETCH_HEAD:package.json` prints the Node and pnpm
    versions, and `git show FETCH_HEAD:ci/corepack/package-lock.json` the
-   corepack release and its hash. The files in `/srv/overflow` are the previous
-   revision's until the deploy fast-forwards the tree.
+   corepack release and its hash. The files in `/srv/overflow`, this guide among
+   them, are the previous revision's until the deploy fast-forwards the tree, so
+   take section 3's blocks from `git show FETCH_HEAD:deploy/README.md`.
 2. If `engines.node` changed, run section 3's first command block with that
    version in place of every Node version the block spells. Its checksum line
    must print the tarball's name followed by `OK`; on anything else, stop
