@@ -680,8 +680,8 @@
     1455
   ],
   "src/lib/disputes.ts": [
-    6082,
-    6832
+    6080,
+    6830
   ],
   "src/lib/domain/claim-path.ts": [
     2264,
@@ -908,12 +908,12 @@
     1080
   ],
   "src/lib/moderation/sanction-contest-service.ts": [
-    3777,
-    8583
+    3775,
+    8581
   ],
   "src/lib/moderation/sanction-contest-store.ts": [
-    4573,
-    13376
+    4250,
+    12772
   ],
   "src/lib/moderation/sanction-lift.ts": [
     2654,
