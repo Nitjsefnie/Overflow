@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import type { FileableSanction } from "@/lib/moderation/sanction-contest-service";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 import { formatInstant } from "@/lib/format-instant";
@@ -66,7 +67,7 @@ export function SanctionContestRequestForm({ sanctions }: SanctionContestRequest
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The filing could not be recorded. Try again.",
+          message: body?.error?.message ?? unknownOutcome("the contest was recorded", "your contest requests"),
         });
         return;
       }

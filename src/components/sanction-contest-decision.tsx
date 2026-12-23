@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
 type Feedback = { kind: "error" | "success"; message: string } | null;
@@ -56,7 +57,7 @@ export function SanctionContestDecisionControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The decision could not be recorded. Try again.",
+          message: body?.error?.message ?? unknownOutcome("the contest decision was recorded", "whether the contest is still open"),
         });
         return;
       }

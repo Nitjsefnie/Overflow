@@ -329,6 +329,7 @@ src/lib/github/*
 src/lib/http/*
 !src/lib/http/request-body.ts
 !src/lib/http/error-response.ts
+!src/lib/http/unknown-outcome.ts
 !src/lib/logging/
 src/lib/logging/*
 !src/lib/logging/*.ts

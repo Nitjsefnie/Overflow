@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
@@ -79,7 +80,7 @@ export function SettlementOverrideDecision({ requestId, issueNumber }: Settlemen
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The correction decision could not be recorded.",
+          message: body?.error?.message ?? unknownOutcome("the correction decision was recorded", "whether the correction is still waiting"),
         });
         return;
       }
