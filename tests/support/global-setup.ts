@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { GenericContainer, type StartedTestContainer } from "testcontainers";
-import { POSTGRES_IMAGE, postgresWaitStrategy, publishPostgresOnLoopback, startedPostgresEndpoint, type ParkedSharedPostgresFailure, type SharedPostgresFacts } from "./postgres-container";
+import { POSTGRES_IMAGE, postgresWaitStrategy, publishPostgresOnLoopback, startedPostgresEndpoint, startWithFailureReport, type ParkedSharedPostgresFailure, type SharedPostgresFacts } from "./postgres-container";
 import { runNeedsSharedPostgres } from "./shared-postgres-need";
 
 /**
@@ -78,7 +78,7 @@ export async function setup(vitest: GlobalSetupVitest): Promise<void> {
       .withExposedPorts(5432)
       .withWaitStrategy(postgresWaitStrategy({ database: SHARED.database, user: SHARED.user }));
     publishPostgresOnLoopback(built, "0");
-    const started = await built.start();
+    const started = await startWithFailureReport(built);
 
     container = started;
     const endpoint = await startedPostgresEndpoint(started);

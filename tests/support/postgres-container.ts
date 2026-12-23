@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, writeSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
+import type { Readable } from "node:stream";
 import { inject } from "vitest";
 import { parse } from "yaml";
 import { GenericContainer, Wait, getContainerRuntimeClient, type StartedTestContainer, type StoppedTestContainer, type WaitStrategy } from "testcontainers";
@@ -288,6 +289,38 @@ export function postgresWaitStrategy({ database, user }: Pick<PostgresContainerO
   ]);
 }
 
+/** Starts the container; a failure carries the timings and the container's log, which the library's cleanup deletes. */
+export async function startWithFailureReport(container: GenericContainer): Promise<StartedTestContainer> {
+  const startedAt = performance.now();
+  let runningAt: number | undefined;
+  let logStream: Readable | undefined;
+  let log = "";
+  container.withLogConsumer((stream) => {
+    const running = performance.now();
+    runningAt = running;
+    logStream = stream;
+    stream.on("data", (chunk: string) => {
+      const stamp = `+${Math.round(performance.now() - running)}ms `;
+      // A chunk can end inside a line, so only a line's first chunk stamps it.
+      log += (log === "" || log.endsWith("\n") ? stamp : "") + chunk.replace(/\n(?!$)/g, `\n${stamp}`);
+    });
+    // Without a listener a broken log connection would crash the run.
+    stream.on("error", () => {});
+  });
+  try {
+    return await container.start();
+  } catch (error) {
+    const failedAt = performance.now();
+    const reason = error instanceof Error ? error.message : String(error);
+    const report = runningAt === undefined
+      ? `the start failed after ${Math.round(failedAt - startedAt)}ms, before the container was running`
+      : `create and start took ${Math.round(runningAt - startedAt)}ms; the readiness wait, with the failed container's removal, ran ${Math.round(failedAt - runningAt)}ms; container log:\n${log}`;
+    throw new Error(`${reason}\n${report}`, { cause: error });
+  } finally {
+    logStream?.destroy();
+  }
+}
+
 export async function startPostgresContainer(options: PostgresContainerOptions): Promise<StartedPostgres> {
   const { database, user, initScripts = [] } = options;
   const password = options.password ?? randomBytes(24).toString("hex");
@@ -375,7 +408,7 @@ async function startPrivatePostgres({ database, user, password, initScripts = []
     }
 
     try {
-      const started = await container.start();
+      const started = await startWithFailureReport(container);
       const endpoint = await startedPostgresEndpoint(started);
       return {
         container: started,
