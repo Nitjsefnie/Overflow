@@ -10,7 +10,8 @@
 
 FROM node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS deps
 WORKDIR /app
-RUN corepack enable
+COPY ci/corepack /opt/corepack/
+RUN npm ci --prefix /opt/corepack && ln -sf /opt/corepack/node_modules/corepack/dist/corepack.js "$(dirname "$(command -v node)")/corepack" && corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches ./patches
 RUN pnpm install --frozen-lockfile

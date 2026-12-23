@@ -480,6 +480,8 @@ jobs:
 
       - name: Enable the pinned package manager
         run: |
+          npm ci --prefix ci/corepack
+          ln -sf "$PWD/ci/corepack/node_modules/corepack/dist/corepack.js" "$(dirname "$(command -v node)")/corepack"
           corepack enable
           attempts=3
           for attempt in $(seq 1 "$attempts"); do

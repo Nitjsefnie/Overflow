@@ -17,7 +17,9 @@ const otherShellShapes = [
   /^tar -xJf node-v\d+\.\d+\.\d+-linux-x64\.tar\.xz -C \/usr\/local\/lib\/nodejs$/,
   /^mv \/usr\/local\/lib\/nodejs\/node-v(\d+\.\d+\.\d+)-linux-x64 \/usr\/local\/lib\/nodejs\/node-v\1$/,
   /^ln -sfn \/usr\/local\/lib\/nodejs\/node-v\d+\.\d+\.\d+\/bin\/node \/usr\/local\/bin\/node$/,
-  /^ln -sfn \/usr\/local\/lib\/nodejs\/node-v\d+\.\d+\.\d+\/bin\/corepack \/usr\/local\/sbin\/corepack$/,
+  /^curl -fsSLO --create-dirs --output-dir \/usr\/local\/lib\/nodejs\/node-v\d+\.\d+\.\d+\/lib\/overflow-corepack "https:\/\/raw\.githubusercontent\.com\/Nitjsefnie\/Overflow\/main\/ci\/corepack\/\{package,package-lock\}\.json"$/,
+  /^\/usr\/local\/lib\/nodejs\/node-v(\d+\.\d+\.\d+)\/bin\/npm ci --prefix \/usr\/local\/lib\/nodejs\/node-v\1\/lib\/overflow-corepack$/,
+  /^ln -sfn \/usr\/local\/lib\/nodejs\/node-v\d+\.\d+\.\d+\/lib\/overflow-corepack\/node_modules\/corepack\/dist\/corepack\.js \/usr\/local\/sbin\/corepack$/,
   /^for path in \/root\/overflow\.service\.pre-hardening \/root\/overflow \/root\/\.nvm\/versions\/node\/v\d+\.\d+\.\d+\/bin\/pnpm ; do$/,
 ];
 
@@ -33,6 +35,7 @@ const otherShellLines = new Set([
   "mkdir -p /usr/local/lib/nodejs",
   "/usr/local/bin/node --version",
   "corepack enable --install-directory /usr/local/sbin",
+  "corepack --version",
   "install -d -o root -g root -m 0700 /etc/overflow",
   "[ -e /etc/overflow/overflow.env ]   || install -o root -g root -m 0600 /dev/null /etc/overflow/overflow.env",
   "chown root:root /etc/overflow/overflow.env",
