@@ -35,6 +35,24 @@ const ZIZMOR_RUN = `for attempt in 1 2 3; do
 done
 `;
 
+type DependabotUpdate = {
+  "package-ecosystem": string;
+  directory: string;
+  schedule: unknown;
+  "open-pull-requests-limit": number;
+  "commit-message"?: { prefix?: string; "prefix-development"?: string; include?: string };
+  ignore?: Array<{ "dependency-name": string; "update-types"?: string[] }>;
+  groups?: Record<
+    string,
+    { "applies-to"?: string; "update-types"?: string[]; patterns?: string[]; "exclude-patterns"?: string[] }
+  >;
+};
+
+async function readDependabot() {
+  const text = await readFile(resolve(".github/dependabot.yml"), "utf8");
+  return parse(text) as { version: number; updates: DependabotUpdate[] };
+}
+
 type Workflow = {
   on: Record<
     string,
@@ -895,15 +913,7 @@ exit 1
   });
 
   it("keeps the dependabot update policy excluding the locally patched postgres", async () => {
-    const config = parse(await readFile(resolve(".github/dependabot.yml"), "utf8")) as {
-      version: number;
-      updates: Array<{
-        "package-ecosystem": string;
-        directory: string;
-        "open-pull-requests-limit": number;
-        ignore?: Array<{ "dependency-name": string }>;
-      }>;
-    };
+    const config = await readDependabot();
 
     expect(config.version).toBe(2);
     const npm = config.updates.find((update) => update["package-ecosystem"] === "npm");
@@ -917,25 +927,10 @@ exit 1
   });
 
   it("adds the github-actions, docker, docker-compose, and CI Dockerfile lanes to the weekly dependabot schedule", async () => {
-    const config = parse(await readFile(resolve(".github/dependabot.yml"), "utf8")) as {
-      updates: Array<{
-        "package-ecosystem": string;
-        directory: string;
-        "open-pull-requests-limit": number;
-        ignore?: Array<{ "dependency-name": string; "update-types"?: string[] }>;
-        groups?: Record<
-          string,
-          {
-            "applies-to"?: string;
-            "update-types"?: string[];
-            patterns?: string[];
-            "exclude-patterns"?: string[];
-          }
-        >;
-      }>;
-    };
+    const config = await readDependabot();
 
     expect(config.updates.map((update) => update["package-ecosystem"])).toEqual([
+      "npm",
       "npm",
       "github-actions",
       "docker",
@@ -952,8 +947,7 @@ exit 1
       const update = config.updates.find((u) => u["package-ecosystem"] === ecosystem)!;
       expect(update.directory, ecosystem).toBe(expectedDirectories[ecosystem]);
       // Per-entry cap: each updates entry opens at most five pull requests a
-      // week (the npm lane included), so four entries could reach twenty —
-      // no single lane floods, but the cap does not pool across ecosystems.
+      // week, so no single lane floods; the cap does not pool across entries.
       expect(update["open-pull-requests-limit"], ecosystem).toBe(5);
     }
     // Only the Docker Node major is declined until it reaches LTS; keep that
@@ -996,34 +990,22 @@ exit 1
     });
   });
 
-  it("pins the pip ecosystem to the hash-pinned zizmor requirements file", async () => {
-    const config = parse(await readFile(resolve(".github/dependabot.yml"), "utf8")) as { updates: Array<Record<string, unknown>> };
-    // The whole entry, so an added key (a group, an ignore) fails as well.
-    expect(config.updates.filter((update) => update["package-ecosystem"] === "pip")).toEqual([{
-      "package-ecosystem": "pip",
-      directory: "/.github/",
+  it("pins the ci/corepack and pip ecosystem entries whole", async () => {
+    const config = await readDependabot();
+    // The whole entries, so a removed lane, a moved directory or an added key (a group, an ignore) fails.
+    const pinned = config.updates.filter((u) => u.directory === "/ci/corepack" || u["package-ecosystem"] === "pip");
+    const lanes = [["npm", "/ci/corepack", "build"], ["pip", "/.github/", "ci"]];
+    expect(pinned).toEqual(lanes.map(([ecosystem, directory, prefix]) => ({
+      "package-ecosystem": ecosystem,
+      directory,
       schedule: WEEKLY_SLOT,
       "open-pull-requests-limit": 5,
-      "commit-message": { prefix: "ci", include: "scope" },
-    }]);
+      "commit-message": { prefix, include: "scope" },
+    })));
   });
 
   it("collects every workflow action into one version and one security dependabot group", async () => {
-    const config = parse(await readFile(resolve(".github/dependabot.yml"), "utf8")) as {
-      updates: Array<{
-        "package-ecosystem": string;
-        directory: string;
-        groups?: Record<
-          string,
-          {
-            "applies-to"?: string;
-            "update-types"?: string[];
-            patterns?: string[];
-            "exclude-patterns"?: string[];
-          }
-        >;
-      }>;
-    };
+    const config = await readDependabot();
 
     // Read every shipped job and trigger. Missing keys must fail the inventory.
     const files = await workflowFiles();
@@ -1116,9 +1098,7 @@ exit 1
   });
 
   it("runs every dependabot lane in the one weekly slot, which no weekday-pinned workflow cron takes", async () => {
-    const config = parse(await readFile(resolve(".github/dependabot.yml"), "utf8")) as {
-      updates: Array<{ "package-ecosystem": string; directory: string; schedule: unknown }>;
-    };
+    const config = await readDependabot();
     // The whole list, not a `find` by ecosystem, which would reach only the first docker lane.
     for (const update of config.updates) {
       expect(update.schedule, `${update["package-ecosystem"]} at ${update.directory}`).toEqual(WEEKLY_SLOT);
@@ -1177,12 +1157,7 @@ exit 1
   });
 
   it("groups the React family so dependabot bumps it in lockstep", async () => {
-    const config = parse(await readFile(resolve(".github/dependabot.yml"), "utf8")) as {
-      updates: Array<{
-        "package-ecosystem": string;
-        groups?: Record<string, Record<string, unknown> & { patterns?: string[] }>;
-      }>;
-    };
+    const config = await readDependabot();
     const manifest = JSON.parse(await readFile(resolve("package.json"), "utf8")) as {
       dependencies: Record<string, string>;
       devDependencies: Record<string, string>;
@@ -1229,12 +1204,7 @@ exit 1
   });
 
   it("gives every dependabot lane a Conventional Commits prefix", async () => {
-    const config = parse(await readFile(resolve(".github/dependabot.yml"), "utf8")) as {
-      updates: Array<{
-        "package-ecosystem": string;
-        "commit-message"?: { prefix?: string; "prefix-development"?: string; include?: string };
-      }>;
-    };
+    const config = await readDependabot();
     // Dependabot appends `(deps)` or `(deps-dev)` for `include: scope`, then `: `, so a prefix
     // carrying its own colon or scope would break the `type(scope): subject` shape.
     const conventionalTypes = [
