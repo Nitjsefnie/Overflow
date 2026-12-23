@@ -1324,8 +1324,8 @@
     4506
   ],
   "tests/db/statement-deadline-waiters.test.ts": [
-    2581,
-    15611
+    2539,
+    15569
   ],
   "tests/db/types-fetch-failure-child.ts": [
     1419,
