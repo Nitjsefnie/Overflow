@@ -109,10 +109,10 @@ updates:
       include: "scope"
     ignore:
       # A Node runtime major is not taken before its LTS date in nodejs/Release
-      # schedule.json. Node 26's was 2026-10-28, so that condition is met for it;
-      # this entry keeps Dependabot from proposing it until the maintainer takes
-      # it. To take it, remove the entry and move `engines.node` and the workflows'
-      # Node version (see above) to the same major as the image.
+      # schedule.json; this entry keeps Dependabot from proposing one. A major is
+      # taken by hand, in one change moving both `FROM node:` lines, `engines.node`
+      # and the workflows' Node version and cells to it. The entry stays when a
+      # major is taken, so the next one is held too.
       - dependency-name: "node"
         update-types: ["version-update:semver-major"]
 

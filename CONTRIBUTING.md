@@ -65,7 +65,7 @@ its own PostgreSQL database, and nothing in this codebase moves balances,
 settlements or calibration between deployments, so a local instance starts empty
 and stays private to itself.
 
-Node and pnpm are pinned in `package.json`. `engines` names Node `24.24.0` and
+Node and pnpm are pinned in `package.json`. `engines` names Node `26.15.1` and
 pnpm `12.23.0`, and `packageManager` names `pnpm@12.23.0`, which is what CI
 installs through corepack. Use those versions; the lockfile is installed frozen,
 so a different pnpm is the first thing that will argue with you.

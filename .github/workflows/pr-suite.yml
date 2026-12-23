@@ -98,8 +98,8 @@ jobs:
             tests/**/*.test.tsx
           times: .github/test-times.json
           cell: |
+            ubuntu-latest-node26.15.1
             ubuntu-latest-node24.24.0
-            ubuntu-latest-node24.22.3
           max-minutes: 10
 
   # One shard of the suite with coverage measured over src/.
@@ -219,7 +219,7 @@ jobs:
       - uses: Nitjsefnie-Actions/test-ratchet/report@2f597ef7ce2a66f28095434d7642ccf8a2bf1025 # v2.7.0
         with:
           github-token: ${{ github.token }}
-          cell: ubuntu-latest-node24.24.0
+          cell: ubuntu-latest-node26.15.1
           times: .github/test-times.json
           precision: '2'
           gate-raised-floors: 'true'
@@ -269,7 +269,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.24.0"
+          node-version: "26.15.1"
 
       # The interpreter actionlint.yml installs zizmor with, pinned the same way:
       # full commit SHA plus the release comment. A floating tag would let this

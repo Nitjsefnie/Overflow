@@ -73,7 +73,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.24.0"
+          node-version: "26.15.1"
 
       # Bind the pull request by owner:branch and the exact repository/SHA.
       # Read the triggering run from the API and re-read the selected PR so a
@@ -811,7 +811,7 @@ jobs:
         uses: Nitjsefnie-Actions/test-ratchet/report@2f597ef7ce2a66f28095434d7642ccf8a2bf1025 # v2.7.0
         with:
           github-token: ${{ github.token }}
-          cell: ubuntu-latest-node24.24.0
+          cell: ubuntu-latest-node26.15.1
           times: .github/test-times.json
           run-id: ${{ steps.suite.outputs.run_id }}
           workflow-run-gate: 'true'
@@ -865,7 +865,7 @@ jobs:
       - uses: Nitjsefnie-Actions/test-ratchet/report@2f597ef7ce2a66f28095434d7642ccf8a2bf1025 # v2.7.0
         with:
           github-token: ${{ github.token }}
-          cell: ubuntu-latest-node24.24.0
+          cell: ubuntu-latest-node26.15.1
           times: .github/test-times.json
           run-id: ${{ github.event.workflow_run.id }}
           precision: '2'

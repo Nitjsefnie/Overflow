@@ -177,7 +177,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.24.0"
+          node-version: "26.15.1"
 
       # Head content enters only as git objects in refs/remotes/pr/head.
       # Values from the event reach the shell through env:, never through
@@ -336,7 +336,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.24.0"
+          node-version: "26.15.1"
 
       - name: Enable the pinned package manager
         run: |

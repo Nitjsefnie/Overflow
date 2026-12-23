@@ -23,7 +23,7 @@ Containing and scoping an incident, preserving evidence and recording the mainta
 Screening the contributor scoring for data-protection impact — the activities, the human-review routes and the dated conclusion — [dpia-screening.md](dpia-screening.md).
 
 Values used throughout: deployment tree `/srv/overflow`, service account
-`overflow:overflow`, Node 24.24.0 at `/usr/local/lib/nodejs/node-v24.24.0`,
+`overflow:overflow`, Node 26.15.1 at `/usr/local/lib/nodejs/node-v26.15.1`,
 secrets in `/etc/overflow/overflow.env`, listener `127.0.0.1:3000` behind nginx.
 
 The unit assumes the database is local. It carries `Requires=postgresql.service`
@@ -72,17 +72,17 @@ pinned version system-wide and symlink the binary the unit names.
 
 ```bash
 cd /tmp
-curl -fsSLO https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz
-curl -fsSLO https://nodejs.org/dist/v24.24.0/SHASUMS256.txt
-grep node-v24.24.0-linux-x64.tar.xz SHASUMS256.txt | sha256sum --check
+curl -fsSLO https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz
+curl -fsSLO https://nodejs.org/dist/v26.15.1/SHASUMS256.txt
+grep node-v26.15.1-linux-x64.tar.xz SHASUMS256.txt | sha256sum --check
 mkdir -p /usr/local/lib/nodejs
-tar -xJf node-v24.24.0-linux-x64.tar.xz -C /usr/local/lib/nodejs
-mv /usr/local/lib/nodejs/node-v24.24.0-linux-x64 /usr/local/lib/nodejs/node-v24.24.0
-ln -sfn /usr/local/lib/nodejs/node-v24.24.0/bin/node /usr/local/bin/node
+tar -xJf node-v26.15.1-linux-x64.tar.xz -C /usr/local/lib/nodejs
+mv /usr/local/lib/nodejs/node-v26.15.1-linux-x64 /usr/local/lib/nodejs/node-v26.15.1
+ln -sfn /usr/local/lib/nodejs/node-v26.15.1/bin/node /usr/local/bin/node
 /usr/local/bin/node --version
 ```
 
-The last command must print `v24.24.0`.
+The last command must print `v26.15.1`.
 
 The package manager is needed for installs, migrations and builds, all of which
 run as root. The service never runs it, so the corepack shims go in
@@ -96,9 +96,9 @@ repository is not cloned yet, so the block fetches that file and the
 an artifact whose hash differs from the lockfile's.
 
 ```bash
-curl -fsSLO --create-dirs --output-dir /usr/local/lib/nodejs/node-v24.24.0/lib/overflow-corepack "https://raw.githubusercontent.com/Nitjsefnie/Overflow/main/ci/corepack/{package,package-lock}.json"
-/usr/local/lib/nodejs/node-v24.24.0/bin/npm ci --prefix /usr/local/lib/nodejs/node-v24.24.0/lib/overflow-corepack
-ln -sfn /usr/local/lib/nodejs/node-v24.24.0/lib/overflow-corepack/node_modules/corepack/dist/corepack.js /usr/local/sbin/corepack
+curl -fsSLO --create-dirs --output-dir /usr/local/lib/nodejs/node-v26.15.1/lib/overflow-corepack "https://raw.githubusercontent.com/Nitjsefnie/Overflow/main/ci/corepack/{package,package-lock}.json"
+/usr/local/lib/nodejs/node-v26.15.1/bin/npm ci --prefix /usr/local/lib/nodejs/node-v26.15.1/lib/overflow-corepack
+ln -sfn /usr/local/lib/nodejs/node-v26.15.1/lib/overflow-corepack/node_modules/corepack/dist/corepack.js /usr/local/sbin/corepack
 corepack enable --install-directory /usr/local/sbin
 corepack prepare pnpm@12.23.0 --activate
 corepack --version
