@@ -1,4 +1,4 @@
-// Preload for performance children: verifies which database a migration child is about to change.
+// Preload for the performance migration child: verifies which database it is about to change.
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
