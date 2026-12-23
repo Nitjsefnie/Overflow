@@ -482,7 +482,7 @@ describe("reconciliation budget holds under the repository lock", () => {
 
   it.each(["null result", "non-callable check"])("contains native admission TypeError from %s in strict Node", (mode) => {
     const child = spawnSync(process.execPath, [
-      "--experimental-transform-types", "--unhandled-rejections=strict",
+      "--unhandled-rejections=strict",
       "--import", "./scripts/register-path-aliases.ts", "--input-type=module", "--eval", `
         import { reconciliationBudgetHoldUntil } from './src/lib/fold/reconciliation-budget.ts';
         let hookCalls = 0, observations = 0;
@@ -509,7 +509,7 @@ describe("reconciliation budget holds under the repository lock", () => {
     { mode: "sync", brokenStream: true }, { mode: "async", brokenStream: true },
   ])("preserves admission under $mode hook inspection failure (stream fault: $brokenStream)", ({ mode, brokenStream }) => {
     const child = spawnSync(process.execPath, [
-      "--no-warnings", "--experimental-transform-types", "--unhandled-rejections=strict",
+      "--no-warnings", "--unhandled-rejections=strict",
       "--import", "./scripts/register-path-aliases.ts", "--input-type=module", "--eval", `
         import { reconciliationBudgetHoldUntil, createReconciliationBudgetGate } from './src/lib/fold/reconciliation-budget.ts';
         import { createGitHubGraphqlBudgetStore } from './src/lib/github/rate-limit-budget.ts';

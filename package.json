@@ -20,9 +20,9 @@
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
     "release:switch": "node scripts/release.ts switch",
     "release:prune": "node scripts/release.ts prune",
-    "reconcile": "node --experimental-transform-types --import ./scripts/register-path-aliases.ts scripts/reconcile.ts",
-    "webhooks:upgrade": "node --experimental-transform-types --import ./scripts/register-path-aliases.ts scripts/upgrade-webhooks.ts",
-    "credentials:reencrypt": "node --experimental-transform-types --import ./scripts/register-path-aliases.ts scripts/reencrypt-credentials.ts"
+    "reconcile": "node --import ./scripts/register-path-aliases.ts scripts/reconcile.ts",
+    "webhooks:upgrade": "node --import ./scripts/register-path-aliases.ts scripts/upgrade-webhooks.ts",
+    "credentials:reencrypt": "node --import ./scripts/register-path-aliases.ts scripts/reencrypt-credentials.ts"
   },
   "dependencies": {
     "next": "16.5.3",

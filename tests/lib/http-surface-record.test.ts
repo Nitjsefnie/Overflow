@@ -25,7 +25,7 @@ export async function GET(): Promise<Response> {
 function probe(root: string, count: number) {
   const env = { ...process.env };
   delete env.OVERFLOW_DATABASE_URL;
-  return spawnSync(process.execPath, ["--experimental-transform-types", "--import",
+  return spawnSync(process.execPath, ["--import",
     join(root, "scripts/register-path-aliases.ts"), "--input-type=module"], {
     cwd: root, env, encoding: "utf8", timeout: 90_000,
     input: `import { deriveHttpSurfaceRecord } from "./scripts/http-surface-record.ts";

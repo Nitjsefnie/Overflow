@@ -174,7 +174,7 @@ describe("documented reconciliation CLI commands", () => {
       }));
       const shell = join(fixture, "inject-node-options.sh");
       writeFileSync(shell, [
-        "#!/bin/sh", "export NODE_OPTIONS=--experimental-transform-types", 'exec /bin/sh "$@"', "",
+        "#!/bin/sh", "export NODE_OPTIONS=--no-warnings", 'exec /bin/sh "$@"', "",
       ].join("\n"), { mode: 0o755 });
       const pnpmfile = join(fixture, "global-pnpmfile.cjs");
       writeFileSync(pnpmfile, `module.exports = {
@@ -190,7 +190,7 @@ describe("documented reconciliation CLI commands", () => {
       if (control.error) throw control.error;
       expect(control.signal).toBeNull();
       expect(control.status, control.stderr).toBe(0);
-      expect(JSON.parse(control.stdout)).toBe("--experimental-transform-types");
+      expect(JSON.parse(control.stdout)).toBe("--no-warnings");
 
       const isolated = runCommand("pnpm --silent run inspect-options", undefined, fixture);
       expect(isolated.status, isolated.stderr).toBe(0);
@@ -207,7 +207,7 @@ describe("documented reconciliation CLI commands", () => {
     const previousConfigHome = process.env.XDG_CONFIG_HOME;
     try {
       mkdirSync(join(parentConfig, "pnpm"));
-      writeFileSync(join(parentConfig, "pnpm/rc"), "node-options=--experimental-transform-types\n");
+      writeFileSync(join(parentConfig, "pnpm/rc"), "node-options=--no-warnings\n");
       process.env.XDG_CONFIG_HOME = parentConfig;
       const { status, stdout, stderr } = runCommand("pnpm exec node -p 'JSON.stringify(process.env.NODE_OPTIONS ?? null)'");
       expect(status, stderr).toBe(0);

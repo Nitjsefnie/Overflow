@@ -18,7 +18,7 @@ describe("server version", () => {
       `src/lib/version.ts SERVER_VERSION ${JSON.stringify(SERVER_VERSION)} does not equal ` +
         `src/lib/mcp/protocol.ts MCP_SERVER_VERSION ${JSON.stringify(MCP_SERVER_VERSION)}. ` +
         "One version covers the HTTP API and the MCP endpoint (policy in API.md); move both together by running " +
-        "`node --experimental-transform-types --import ./scripts/register-path-aliases.ts scripts/update-mcp-surface-snapshot.ts --version <next>` " +
+        "`node --import ./scripts/register-path-aliases.ts scripts/update-mcp-surface-snapshot.ts --version <next>` " +
         "and setting SERVER_VERSION in src/lib/version.ts to the same value in the same change.",
     ).toBe(MCP_SERVER_VERSION);
   });

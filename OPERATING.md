@@ -510,12 +510,12 @@ On the deployment host, with the deployment's `OVERFLOW_DATABASE_URL` loaded:
 ```bash
 cd /srv/overflow
 . /srv/overflow/scripts/systemd-env-file.sh; export_env_file /etc/overflow/overflow.env
-node --experimental-transform-types --import ./scripts/register-path-aliases.ts scripts/account.ts export --github-user-id <github-user-id>
-node --experimental-transform-types --import ./scripts/register-path-aliases.ts scripts/account.ts delete --github-user-id <github-user-id>
-node --experimental-transform-types --import ./scripts/register-path-aliases.ts scripts/account.ts delete --github-user-id <github-user-id> --confirm
-node --experimental-transform-types --import ./scripts/register-path-aliases.ts scripts/account.ts export-forge --provider <provider> --instance-url <forge-origin> --forge-id <forge-id>
-node --experimental-transform-types --import ./scripts/register-path-aliases.ts scripts/account.ts remove-forge --provider <provider> --instance-url <forge-origin> --forge-id <forge-id>
-node --experimental-transform-types --import ./scripts/register-path-aliases.ts scripts/account.ts remove-forge --provider <provider> --instance-url <forge-origin> --forge-id <forge-id> --confirm
+node --import ./scripts/register-path-aliases.ts scripts/account.ts export --github-user-id <github-user-id>
+node --import ./scripts/register-path-aliases.ts scripts/account.ts delete --github-user-id <github-user-id>
+node --import ./scripts/register-path-aliases.ts scripts/account.ts delete --github-user-id <github-user-id> --confirm
+node --import ./scripts/register-path-aliases.ts scripts/account.ts export-forge --provider <provider> --instance-url <forge-origin> --forge-id <forge-id>
+node --import ./scripts/register-path-aliases.ts scripts/account.ts remove-forge --provider <provider> --instance-url <forge-origin> --forge-id <forge-id>
+node --import ./scripts/register-path-aliases.ts scripts/account.ts remove-forge --provider <provider> --instance-url <forge-origin> --forge-id <forge-id> --confirm
 ```
 
 Each command writes its JSON document to standard output and reports its

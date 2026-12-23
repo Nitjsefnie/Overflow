@@ -6,8 +6,7 @@
 //
 // Run against the benchmark container (NOT production):
 //
-//   DATABASE_URL=postgresql://... node --experimental-transform-types \
-//     scripts/seed-board-benchmark.ts
+//   DATABASE_URL=postgresql://... node scripts/seed-board-benchmark.ts
 //
 // Flags: --repositories --open-issues --sponsors --settlements-per-sponsor
 // --underwater-repos --database-url, plus --mint-session (prints the session
@@ -673,7 +672,7 @@ export function parseSeedArgs(argv: readonly string[]): SeedOptions {
   return parsed;
 }
 
-const USAGE = `usage: node --experimental-transform-types scripts/seed-board-benchmark.ts [flags]
+const USAGE = `usage: node scripts/seed-board-benchmark.ts [flags]
 
 Seeds the issue 691 benchmark world into DATABASE_URL (or --database-url).
 Flags:

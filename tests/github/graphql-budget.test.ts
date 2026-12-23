@@ -322,7 +322,6 @@ describe("GitHubGraphqlClient budget recording", () => {
     // A separate Node process has no Vitest rejection listener. Its exit status
     // catches unhandled rejections, and a pending recorder catches accidental await.
     const child = spawnSync(process.execPath, [
-      "--experimental-transform-types",
       "--unhandled-rejections=strict",
       "--import", "./scripts/register-path-aliases.ts",
       "--input-type=module",

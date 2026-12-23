@@ -123,7 +123,7 @@ describe("HTTP surface snapshot", () => {
       recordedSurface(snapshot),
       "scripts/http-surface-snapshot.json does not record the derived HTTP surface (the error envelope, a " +
         "route's success status or its failure answers changed, or a route shape changed). Record it: " +
-        "node --experimental-transform-types --import ./scripts/register-path-aliases.ts " +
+        "node --import ./scripts/register-path-aliases.ts " +
         "scripts/update-http-surface-snapshot.ts",
     ).toEqual(await derivedSurface());
   });
@@ -131,7 +131,7 @@ describe("HTTP surface snapshot", () => {
   it("suppresses fixture audit lines while preserving the production logger afterwards", () => {
     const env = { ...process.env };
     delete env.OVERFLOW_DATABASE_URL;
-    const result = spawnSync(process.execPath, ["--experimental-transform-types", "--import",
+    const result = spawnSync(process.execPath, ["--import",
       "./scripts/register-path-aliases.ts", "--input-type=module"], { cwd: repoRoot, encoding: "utf8", env,
       input: `import { deriveHttpSurfaceRecord } from "./scripts/http-surface-record.ts";
 import { logPrivilegedAction } from "./src/lib/security/privileged-action-log.ts";

@@ -68,7 +68,6 @@ it("measures all real workloads twice deterministically without touching the par
 
 it("runs the workflow's plain Node command against an isolated migrated database", () => {
   const gate = spawnSync(process.execPath, ["scripts/check-perf-budget.ts"], { cwd: root, encoding: "utf8", env: { ...process.env, OVERFLOW_DATABASE_URL: databaseUrl } });
-  expect(gate.stderr).not.toContain("Transform Types is an experimental feature");
   expect(gate.status, `${gate.stdout}\n${gate.stderr}`).toBe(0);
   expect(gate.stdout).toContain("performance budget check: 0 violation(s)");
 });

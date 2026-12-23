@@ -41,7 +41,7 @@ function fixture(changed: boolean = true): string {
 function run(root: string, script: string, version?: string) {
   const env = { ...process.env };
   delete env.OVERFLOW_DATABASE_URL;
-  return spawnSync(process.execPath, ["--experimental-transform-types", "--import",
+  return spawnSync(process.execPath, ["--import",
     join(root, "scripts/register-path-aliases.ts"), join(root, "scripts", script),
     ...(version === undefined ? [] : ["--version", version]),
   ], { cwd: root, env, encoding: "utf8", timeout: 60_000 });
