@@ -31,11 +31,13 @@ export async function applyOwnerSanction(
     const [owner] = await transaction<{ enforcement_state: EnforcementState }[]>`
       select enforcement_state from users where id = ${cited.owner_id} for no key update
     `;
-    // Under the owner's lock, in the lift's order: a later state change means the cited sanction is no longer in force.
+    // Under the owner's lock, in the lift's order: a later state change or a granted contest ends the cited sanction.
     const [superseded] = await transaction`
       select 1 from moderation_events as later join moderation_events as cited on cited.id = ${input.ownerSanctionEventId}
       where later.target_user_id = ${cited.owner_id} and later.prior_state <> later.new_state
         and (later.created_at, later.id) > (cited.created_at, cited.id)
+      union all
+      select 1 from sanction_contest_requests where sanction_event_id = ${input.ownerSanctionEventId} and decision = 'GRANTED'
       limit 1
     `;
     if (cited.substantiated !== true || owner?.enforcement_state !== cited.new_state || superseded !== undefined) {
