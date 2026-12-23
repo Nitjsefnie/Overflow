@@ -78,6 +78,7 @@ function claimAssignee(object: GitLabIssueObject): {
   login: string | null;
   gitHubUserId: number | null;
 } {
+  // The client throws GitLabApiError first. This fallback protects direct callers of toGitHubIssue.
   if (hasMalformedAssignee(object)) {
     return { login: null, gitHubUserId: null };
   }
