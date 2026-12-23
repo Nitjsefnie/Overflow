@@ -20,6 +20,7 @@
 !Dockerfile
 !.dockerignore
 !.gitleaksignore
+!.gitleaks.toml
 
 !.github/
 .github/*
