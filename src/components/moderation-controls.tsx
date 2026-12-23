@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { enforcementStateLabel } from "@/lib/dashboard/labels";
+import { isParticipationEligible, type EnforcementState } from "@/lib/db/types";
 import { formatSigned } from "@/lib/format-signed";
 import { formatInstant } from "@/lib/format-instant";
 import { plural } from "@/lib/plural";
@@ -19,11 +21,19 @@ type ModerationResponse = {
   error?: { message?: string };
 };
 
+type RecalibrationClosureResponse = ModerationResponse & { recalibration?: { targetState?: EnforcementState } };
+
 /** The ban reversal's 200 body, whose reactivated ids the feedback repeats as a count. */
 type BanReversalResponse = {
-  reversal?: { reactivatedRepositories?: readonly string[] };
+  reversal?: { targetState?: EnforcementState; reactivatedRepositories?: readonly string[] };
   error?: { message?: string };
 };
+
+function liftFeedback(targetLogin: string, sanction: string, record: string, targetState: EnforcementState | undefined): string {
+  return targetState === undefined || isParticipationEligible(targetState)
+    ? `${targetLogin} was reactivated with the recorded ${record}.`
+    : `${targetLogin}'s own ${sanction} ended with the recorded ${record}, but a sanction through the team owner keeps the account ${enforcementStateLabel(targetState).toLowerCase()}.`;
+}
 
 export function ModerationControls({ auditId, targetLogin }: ModerationControlsProps) {
   const router = useRouter();
@@ -138,7 +148,7 @@ export function RecalibrationPlanControl({
         credentials: "same-origin",
         body: JSON.stringify({ targetAccountId, plan: normalizedPlan }),
       });
-      const body = (await response.json().catch(() => null)) as ModerationResponse | null;
+      const body = (await response.json().catch(() => null)) as RecalibrationClosureResponse | null;
       if (!response.ok) {
         setFeedback({
           kind: "error",
@@ -146,7 +156,7 @@ export function RecalibrationPlanControl({
         });
         return;
       }
-      setFeedback({ kind: "success", message: `${targetLogin} was reactivated with the recorded plan.` });
+      setFeedback({ kind: "success", message: liftFeedback(targetLogin, "recalibration", "plan", body?.recalibration?.targetState) });
       router.refresh();
     } catch {
       setFeedback({ kind: "error", message: "The recalibration control could not reach Overflow. Try again." });
@@ -228,7 +238,7 @@ export function BanReversalControl({
       setFeedback({
         kind: "success",
         message:
-          `${targetLogin} was reactivated with the recorded reversal reason.` +
+          liftFeedback(targetLogin, "ban", "reversal reason", body?.reversal?.targetState) +
           (count === null ? "" : ` ${count} ${plural(count, "repository", "repositories")} reactivated.`),
       });
       router.refresh();

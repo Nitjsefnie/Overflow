@@ -161,10 +161,13 @@ describe("moderation audit controls", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("refreshes the recalibration list once after a successful reactivation", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ recalibration: { targetState: "ACTIVE" } }), { status: 200 }),
-    );
+  it.each([
+    ["an active account", { recalibration: { targetState: "ACTIVE" } }, "mira was reactivated with the recorded plan."],
+    ["no account state", {}, "mira was reactivated with the recorded plan."],
+    ["an account its team owner's sanction keeps down", { recalibration: { targetState: "RECALIBRATING" } },
+      "mira's own recalibration ended with the recorded plan, but a sanction through the team owner keeps the account recalibrating."],
+  ])("refreshes the recalibration list once after a closure answering %s, and says what it left", async (_label, body, feedback) => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     render(<RecalibrationPlanControl targetAccountId="account-7" targetLogin="mira" />);
 
@@ -173,7 +176,7 @@ describe("moderation audit controls", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Reactivate account" }));
 
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("mira was reactivated"));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(feedback));
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -221,6 +224,9 @@ describe("moderation audit controls", () => {
 });
 
 describe("ban reversal control", () => {
+  const reversed = "mira was reactivated with the recorded reversal reason.";
+  const stillDown = "mira's own ban ended with the recorded reversal reason, but a sanction through the team owner keeps the account";
+
   it("caps the reversal reason at the length the API accepts", () => {
     render(<BanReversalControl targetAccountId={reversalTargetId} targetLogin="mira" />);
 
@@ -289,16 +295,19 @@ describe("ban reversal control", () => {
   });
 
   it.each([
-    ["two repositories reactivated for the account", ["r-1", "r-2"], "2 repositories reactivated"],
-    ["one repository reactivated for the account", ["r-1"], "1 repository reactivated"],
-    ["no repository came back for the account", [], "0 repositories reactivated"],
-  ] as const)("states the reactivated repository count in the success feedback when %s", async (
+    ["two repositories reactivated for the account", "ACTIVE", ["r-1", "r-2"], `${reversed} 2 repositories reactivated.`],
+    ["one repository reactivated for the account", "WARNED", ["r-1"], `${reversed} 1 repository reactivated.`],
+    ["no repository came back for the account", "ACTIVE", [], `${reversed} 0 repositories reactivated.`],
+    ["the team owner's ban keeps the account down", "BANNED", [], `${stillDown} banned. 0 repositories reactivated.`],
+    ["the team owner's recalibration keeps the account down", "RECALIBRATING", [], `${stillDown} recalibrating. 0 repositories reactivated.`],
+  ] as const)("states the account's state and the reactivated repository count in the success feedback when %s", async (
     _label,
+    targetState,
     reactivated,
-    expectedCount,
+    expectedFeedback,
   ) => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ reversal: { targetState: "ACTIVE", reactivatedRepositories: reactivated } }), {
+      new Response(JSON.stringify({ reversal: { targetState, reactivatedRepositories: reactivated } }), {
         status: 200,
       }),
     );
@@ -313,7 +322,7 @@ describe("ban reversal control", () => {
     await waitFor(() => {
       expect(refresh).toHaveBeenCalledTimes(1);
     });
-    expect(screen.getByRole("status")).toHaveTextContent(expectedCount);
+    expect(screen.getByRole("status")).toHaveTextContent(expectedFeedback);
   });
 
   it("shows the structured API error and does not refresh when the reversal is refused", async () => {
