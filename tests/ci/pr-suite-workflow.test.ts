@@ -482,14 +482,12 @@ describe("the pull request suite workflow", () => {
     }
   });
 
-  // The zizmor manifest's whole purpose is that `pip install --require-hashes`
-  // rejects content matching no allowed hash — but on a PULL REQUEST that check
-  // has no other home. actionlint.yml is the only other place it runs, and that leg is
-  // pull_request_target with no `ref:`, so it installs MAIN's manifest, never
-  // the pull request's. Without this step a Dependabot bump carrying the previous
-  // release's hashes passes every other pull-request check and goes red only on
-  // the push to main. This step is the pre-merge home, and it is here
-  // because pr-suite is the one workflow that runs the request's own tree.
+  // Stale hashes in the zizmor manifest must go red before the merge. The
+  // pull-request actionlint job cannot see them: it is pr-gates.yml's, under
+  // pull_request_target with no `ref:`, so it installs MAIN's manifest, never the
+  // pull request's. Two checks can: this step, on the request's own tree, and
+  // ci-pr.yml's verify job, from main's definition
+  // (tests/ci/verify-zizmor-step.test.ts).
   it("binds the zizmor manifest's hashes to its version, on the pull request's own tree", () => {
     const step = stepRunning("--require-hashes");
     // The check is the download against PyPI, not an install: it resolves the

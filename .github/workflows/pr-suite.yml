@@ -276,54 +276,17 @@ jobs:
         with:
           python-version: "3.15"
 
-      # Binds .github/requirements-zizmor.txt's hashes to the version on its pin
-      # line, on the PULL REQUEST's own tree. `--require-hashes`
-      # makes pip resolve `zizmor==<version>` from the index and refuse any
-      # artifact whose sha256 is not in the file, so a manifest that kept the
-      # previous release's hashes under a bumped version fails here — before the
-      # merge, in the one workflow that checks out and runs the request's bytes.
+      # Binds the hashes in this pull request's .github/requirements-zizmor.txt to
+      # the version on its pin line: pip resolves that version from the index and
+      # refuses an artifact whose sha256 the file does not list. It is a download
+      # of one wheel, so nothing is installed or executed. ci-pr.yml's verify job
+      # runs the same check from main's definition. Without the two, stale hashes
+      # would redden actionlint on main after the merge, the first run to install
+      # the changed file.
       #
-      # actionlint.yml is the only other place the flag is used, and its
-      # pull_request_target leg checks out main's tip with no `ref:` (its
-      # `actions/checkout` step), so it installs MAIN's manifest and cannot see
-      # the request's. Without this step a Dependabot bump with stale hashes
-      # merges green and reddens the required `actionlint` context on the push
-      # to main instead. Dependabot-core's own hash refresh does not fire on
-      # this file either — the manifest's header comment naming the old version
-      # is what its declaration scan matches first — so the arrival is reliably
-      # stale and this is the only pre-merge catcher.
-      #
-      # `pip download`, not an install: nothing is executed and no package is
-      # placed on the runner, only resolved and checksummed. `--no-deps` keeps it
-      # to the one pin. Unconditional on purpose — the manifest is not
-      # application code, so nothing may skip it.
-      # Reads no secret and needs no token: PyPI is anonymous, and the hash
-      # pinning is what makes the download trustworthy.
-      #
-      # SCOPE, stated rather than left to be assumed: with no --platform flag pip
-      # resolves the artifact for THIS runner, so what is verified here is the
-      # platform's entry against the version — the case that actually occurs (a
-      # bump carrying the whole previous hash set). It is not
-      # proof that all eleven entries belong to the version: a manifest stale in
-      # only some other platform's wheel would pass here. Verified, not assumed —
-      # a manifest with this platform's wheel correct and the other ten entries
-      # from 1.29.0 still exits 0. The test file's own hash assertions do not
-      # close that either, and are not asked to; see the dependabot pip lane.
-      #
-      # What WOULD close it is not a matrix: pip resolves cross-platform from one
-      # runner, so a loop over the published filenames checks every WHEEL from
-      # here — `--only-binary=:all: --platform <tag> --python-version 3.15
-      # --implementation cp --abi cp315`, one iteration per wheel (measured:
-      # rc=0 on the correct macOS arm64 digest, rc=1 on 1.29.0's). Every wheel,
-      # NOT every entry: `--only-binary=:all:` means pip never fetches the sdist,
-      # so that eleventh hash needs its own `--no-binary=:all:` pass, without the
-      # `--platform` flags (measured both ways — the sdist loop as written exits
-      # 0 on a stale sdist digest, and the `--no-binary=:all:` arm exits 1). Left
-      # open because it costs one download per artifact per pull request — ten
-      # wheels plus that sdist pass, against the one this step runs — and the
-      # arrival this branch exists to catch is wholesale, which one download
-      # already catches. A future change that wants the stronger guarantee should
-      # loop; nothing about the current step prevents it.
+      # pip checks only the artifact it takes for this runner, so an entry that is
+      # stale for another platform passes. A loop over the published artifacts
+      # would close that.
       - name: Verify the zizmor pin's hashes match its version
         run: |
           pip download --no-deps --require-hashes \

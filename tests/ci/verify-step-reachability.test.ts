@@ -539,7 +539,7 @@ describe("superseded cancelled suite step selection", () => {
 });
 
 /**
- * The ONE sanctioned package-manager invocation on this leg. The
+ * The first of the two sanctioned pip invocations on this leg. The
  * base-defined zizmor gate resolves the pull request's pin against PyPI — with
  * the strict pre-parse standing between the pull request's bytes and pip, and
  * with NO token mapped (PyPI is anonymous). Sanctioned by exact step name and
