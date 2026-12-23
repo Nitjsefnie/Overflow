@@ -157,22 +157,19 @@ describe("moderation dispute list and decisions", () => {
     expect(screen.getByRole("alert")).toBeVisible();
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it("renders insufficient evidence readably and keeps the decision open", async () => {
-    const message = "Stored review evidence is required to grant this dispute.";
-    mockResponse({ error: { code: "INSUFFICIENT_EVIDENCE", message } }, 422);
+  it.each([
+    ["insufficient evidence", "Grant the dispute", "Stored review evidence is required to grant this dispute.",
+      (message: string) => mockResponse({ error: { code: "INSUFFICIENT_EVIDENCE", message } }, 422)],
+    ["an unreachable server", "Deny the dispute", "The decision could not reach Overflow.",
+      () => vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")))],
+  ])("renders %s readably and keeps the decision open", async (_label, button, message, answer) => {
+    answer(message);
     render(<ClosedPrDisputeDecisionControl requestId={requestId} />); enterDecision();
     fireEvent.change(screen.getByLabelText("Figure (1–10)"), { target: { value: "5" } });
-    fireEvent.click(screen.getByRole("button", { name: "Grant the dispute" }));
+    fireEvent.click(screen.getByRole("button", { name: button }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
     expect(refresh).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Deny the dispute" })).toBeEnabled();
-  });
-  it("handles unreachable decisions", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
-    render(<ClosedPrDisputeDecisionControl requestId={requestId} />); enterDecision();
-    fireEvent.click(screen.getByRole("button", { name: "Deny the dispute" }));
-    await waitFor(() => expect(screen.getByRole("alert")).toBeVisible());
-    expect(refresh).not.toHaveBeenCalled();
   });
 });
 
