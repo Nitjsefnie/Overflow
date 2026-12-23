@@ -100,18 +100,17 @@ as `owner-sanction.apply` in the privileged-action log. (Route recorded
 
 **Ban and recalibration reversal.** A moderator can reverse a recalibration
 or a ban inside the product: `closeRecalibration` and `reverseBan` in
-`src/lib/moderation/postgres-store.ts` return the account to ACTIVE and
-write the moderation event, and both lift the deactivation the sanction
-applied — the closure reactivates the account's whole still-registered
+`src/lib/moderation/postgres-store.ts` end the account's own sanction, set the
+account to the highest one still in force on it (ACTIVE when there is none) and
+write the moderation event, and below RECALIBRATING both lift the deactivation
+the sanction applied — the closure reactivates the account's whole still-registered
 inactive set, the ban reversal only the rows migration 060's
 `sanction_deactivated_at` flag records as sanction-deactivated. A granted
-sanction contest lifts only the sanction it names, and the account returns to
-ACTIVE when no other is in force. Both reversals, and a grant that returns the
-account to ACTIVE, end the derived sanction of every member account whose last
-state change was one citing one of the account's events, with one moderation
-event of its own: that member returns to ACTIVE, through its own state's
-scope, unless a sanction of its own is still in force
-(`liftOwnerDerivedSanctionsInTransaction` in
+sanction contest lifts only the sanction it names, with the same effect on the
+account's state. Both reversals, and a grant that changes the account's state
+and leaves no sanction of its own, end every sanction another account still
+holds through it, with one moderation event each: that account takes the
+highest sanction left on it, through its own state's scope (`liftSanctions` in
 `src/lib/moderation/sanction-lift.ts`). The ban route is
 `src/app/api/moderation/reversal/route.ts`, which journals the action as
 `ban.reverse` in the privileged-action log. The recalibration closure is
