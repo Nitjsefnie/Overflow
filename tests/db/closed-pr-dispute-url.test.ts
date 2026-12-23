@@ -69,6 +69,8 @@ async function fixture(provider = "github") {
     repositoryNameWithOwner: ownerName };
   vi.spyOn(PostgresSponsorCredentialStore.prototype, "getGitHubAccessToken").mockResolvedValue("test-token");
   vi.spyOn(PostgresForgeIdentityStore.prototype, "getForgeToken").mockResolvedValue({ token: "test-token", identityId: randomUUID() });
+  vi.spyOn(GitLabGateway.prototype, "getPullRequest").mockResolvedValue({ ...pr, sourceSha: null, squashCommitSha: null });
+  vi.spyOn(GitLabGateway.prototype, "getPullRequestDiff").mockResolvedValue(rawDiff);
   vi.stubGlobal("fetch", async (input: unknown, init?: RequestInit) => {
     const request = new Request(input as RequestInfo, init);
     if (request.url === 'https://api.github.com/graphql') {
@@ -117,26 +119,6 @@ async function absent(f: Awaited<ReturnType<typeof fixture>>) {
 }
 
 describe("closed PR URL filing", () => {
-  it("refuses an already credited landing issue before persisting an unrecorded PR", async () => {
-    const f = await fixture();
-    const [other] = await sql<{ id: string }[]>`insert into users (github_user_id, github_login)
-      values (${sequence++}, 'prior-contributor') returning id`;
-    const [priorPr] = await sql<{ id: string }[]>`insert into pull_requests
-      (github_pull_request_id, repository_id, issue_id, pull_request_number, title, body, url, author_id, state)
-      values (${sequence++}, ${f.repositoryId}, ${f.issueId}, 43, 'Prior contribution', '',
-        ${f.url.replace('/41', '/43')}, ${other.id}, 'CLOSED') returning id`;
-    await sql`insert into closed_pr_dispute_requests
-      (contributor_id, pull_request_id, issue_id, landed_pull_request_id, request_reason,
-       state, decision, decided_by, decided_reason, decided_at, moderator_figure, awarded_points)
-      values (${other.id}, ${priorPr.id}, ${f.issueId}, ${f.landingId}, 'Prior claim',
-        'DECIDED', 'GRANTED', ${other.id}, 'Prior grant', now(), 1, 0)`;
-    await expect(service().fileDispute({ id: f.accountId }, filing(f))).rejects.toMatchObject({
-      code: 'CONFLICT', message: 'this issue has already been credited through a granted dispute',
-    });
-    await absent(f);
-    expect(await sql`select * from pull_request_issues where repository_id = ${f.repositoryId}`).toEqual([]);
-  });
-
   it.each([
     { provider: 'github', kind: 'healthy', cached: false, leg: 'reviews' },
     { provider: 'github', kind: '404', cached: false, leg: 'reviews' },
@@ -156,12 +138,8 @@ describe("closed PR URL filing", () => {
     const available = kind === 'healthy';
     const fatal = ['server', 'transport', 'rate limit', 'closing 404'].includes(kind);
     const f = await fixture(provider);
-    if (provider === 'gitlab') {
-      await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login, verified_at)
-        values (${f.accountId}, 'gitlab', ${f.origin}, ${f.forgeId}, 'author', now())`;
-      vi.spyOn(GitLabGateway.prototype, 'getPullRequest').mockResolvedValue({ ...f.pr, sourceSha: null, squashCommitSha: null });
-      vi.spyOn(GitLabGateway.prototype, 'getPullRequestDiff').mockResolvedValue(f.rawDiff);
-    }
+    if (provider === 'gitlab') await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login, verified_at)
+      values (${f.accountId}, 'gitlab', ${f.origin}, ${f.forgeId}, 'author', now())`;
     const request = await service().fileDispute({ id: f.accountId }, filing(f));
     const evidence = () => sql`select payload from repository_reconciliation_evidence_facts
       where repository_id = ${f.repositoryId} and kind = 'pull_request' and subject_key = ${String(f.pr.id)}`;
@@ -260,19 +238,6 @@ describe("closed PR URL filing", () => {
     issue.closingPullRequests = [landing];
     expect(await sweep()).toMatchObject({ skipped: false });
     expect(await evidence()).toEqual([expect.objectContaining({ payload: expect.objectContaining({ reviews, rawDiff }) })]);
-  });
-
-  it("refuses an unrecorded PR after sponsor unregistration before fetching the forge", async () => {
-    const f = await fixture();
-    await sql`update registered_repositories set active = false, unregistered_at = now() where id = ${f.repositoryId}`;
-    const forgeFetch = vi.fn(fetch);
-    vi.stubGlobal("fetch", forgeFetch);
-    await expect(service().fileDispute({ id: f.accountId }, filing(f))).rejects.toMatchObject({
-      code: "CONFLICT", message: "The pull request repository is not registered with Overflow.",
-    });
-    expect(forgeFetch).not.toHaveBeenCalled();
-    await absent(f);
-    expect(await sql`select * from pull_request_issues where repository_id = ${f.repositoryId}`).toEqual([]);
   });
 
   it("refuses an unrecorded PR whose repository is unregistered while the forge answers", async () => {
@@ -383,18 +348,6 @@ describe("closed PR URL filing", () => {
     expect(await sql`select active from registered_repositories where id = ${f.repositoryId}`).toEqual([{ active: true }]);
   });
 
-  it.each(["GitLab merge request", "forge Repository", "forge PullRequest"])("names a definitively missing %s", async (object) => {
-    const f = await fixture(object.startsWith("GitLab") ? "gitlab" : "github");
-    if (object.startsWith("GitLab")) vi.spyOn(GitLabGateway.prototype, "getPullRequest").mockRejectedValue(new GitLabApiError(404));
-    else vi.stubGlobal("fetch", async () => Response.json({ data: { repository: null }, errors: [
-      { type: "NOT_FOUND", message: `Could not resolve to a ${object.slice("forge ".length)} with the number of 41.` },
-    ] }));
-    await expect(service().fileDispute({ id: f.accountId }, filing(f))).rejects.toMatchObject({
-      message: "The pull request URL could not be resolved on the forge.", code: "CONFLICT",
-    });
-    await absent(f);
-  });
-
   it.each([true, false])("persists an unreferenced closed PR while registration stands, including moderation inactivity (active=%s)", async (active) => {
     const f = await fixture();
     await sql`update registered_repositories set active = ${active} where id = ${f.repositoryId}`;
@@ -410,10 +363,7 @@ describe("closed PR URL filing", () => {
     const exported = await exportAccount(sql, f.forgeId);
     expect(exported?.authoredPullRequests).toEqual(expect.arrayContaining([expect.objectContaining({ id: pr.id })]));
   });
-  it.each([
-    { identifier: "url", unregistered: false }, { identifier: "uuid", unregistered: false },
-    { identifier: "url", unregistered: true }, { identifier: "uuid", unregistered: true },
-  ])("keeps recorded PR filing and automatic landing unchanged ($identifier, unregistered=$unregistered)", async ({ identifier, unregistered }) => {
+  it.each(["url", "uuid"].flatMap((identifier) => [false, true].map((unregistered) => ({ identifier, unregistered }))))("keeps recorded PR filing and automatic landing unchanged ($identifier, unregistered=$unregistered)", async ({ identifier, unregistered }) => {
     const f = await fixture();
     if (unregistered) await sql`update registered_repositories set active = false, unregistered_at = now() where id = ${f.repositoryId}`;
     const [pr] = await sql<{ id: string }[]>`insert into pull_requests
@@ -424,39 +374,55 @@ describe("closed PR URL filing", () => {
     expect(await service().fileDispute({ id: f.accountId }, { ...input, reason: "My work landed." }))
       .toMatchObject({ pullRequestId: pr.id, issueId: f.issueId, landedPullRequestId: f.landingId });
   });
-  it.each([
-    ['unregistered repository', 'The pull request repository is not registered with Overflow.'],
-    ['open PR', 'The pull request is not closed.'],
-    ['merged PR', 'The pull request has already been merged.'],
-    ['unlinked author', 'The pull request author has no linked Overflow account.'],
-    ['different author', 'The pull request was not authored by this account.'],
-    ['missing landing', 'A landed pull request URL is required for an unrecorded pull request.'],
-    ['commit landing', 'A commit URL cannot identify an issue for an unrecorded pull request; supply a landed pull request URL.'],
-    ['missing landed PR', 'The landed pull request URL does not resolve to a recorded merged pull request.'],
-    ['open landed PR', 'The landed pull request URL does not resolve to a recorded merged pull request.'],
-    ['closed landed PR', 'The landed pull request URL does not resolve to a recorded merged pull request.'],
-    ['landing without issue', 'The landed pull request has no recorded issue.'],
-    ['both landing URLs', 'Supply only one landing evidence URL.'],
-  ])("names the refusal: %s", async (cause, message) => {
-    const f = await fixture();
+  const missingOnGitHub = (object: string) => () => vi.stubGlobal("fetch", async () => Response.json({ data: { repository: null }, errors: [
+    { type: "NOT_FOUND", message: `Could not resolve to a ${object} with the number of 41.` },
+  ] }));
+  it.each<[string, string, string, (f: Awaited<ReturnType<typeof fixture>>, input: Record<string, string>) => unknown, string?]>([
+    ['GitLab merge request missing', 'CONFLICT', 'The pull request URL could not be resolved on the forge.', () => vi.spyOn(GitLabGateway.prototype, "getPullRequest").mockRejectedValue(new GitLabApiError(404)), 'gitlab'],
+    ['GitHub repository missing', 'CONFLICT', 'The pull request URL could not be resolved on the forge.', missingOnGitHub("Repository")],
+    ['GitHub pull request missing', 'CONFLICT', 'The pull request URL could not be resolved on the forge.', missingOnGitHub("PullRequest")],
+    ['unregistered repository', 'CONFLICT', 'The pull request repository is not registered with Overflow.', (_f, input) => { input.pullRequestUrl = 'https://github.com/unregistered/repo/pull/41'; }],
+    ['repository its sponsor unregistered, before any forge request', 'CONFLICT', 'The pull request repository is not registered with Overflow.', async (f) => {
+      await sql`update registered_repositories set active = false, unregistered_at = now() where id = ${f.repositoryId}`;
+      vi.stubGlobal("fetch", () => { throw new Error("An unregistered repository must not fetch the forge"); });
+    }],
+    ['open PR', 'CONFLICT', 'The pull request is not closed.', (f) => { f.pr.state = 'OPEN'; }],
+    ['merged PR', 'CONFLICT', 'The pull request has already been merged.', (f) => { f.pr.state = 'MERGED'; }],
+    ['unlinked author', 'FORBIDDEN', 'The pull request author has no linked Overflow account.', (f) => { f.pr.authorGitHubUserId = sequence++; }],
+    ['different author', 'FORBIDDEN', 'The pull request was not authored by this account.', (f) => {
+      f.pr.authorGitHubUserId = sequence++;
+      return sql`insert into users (github_user_id, github_login) values (${f.pr.authorGitHubUserId}, 'other-author')`;
+    }],
+    ['missing landing', 'INVALID_INPUT', 'A landed pull request URL is required for an unrecorded pull request.', (_f, input) => { delete input.landedPullRequestUrl; }],
+    ['commit landing', 'INVALID_INPUT', 'A commit URL cannot identify an issue for an unrecorded pull request; supply a landed pull request URL.', (f, input) => {
+      delete input.landedPullRequestUrl;
+      input.landedCommitUrl = `https://github.com/${f.ownerName}/commit/${'a'.repeat(40)}`;
+    }],
+    ['missing landed PR', 'INVALID_INPUT', 'The landed pull request URL does not resolve to a recorded merged pull request.', (f, input) => { input.landedPullRequestUrl = `https://github.com/${f.ownerName}/pull/99`; }],
+    ['open landed PR', 'INVALID_INPUT', 'The landed pull request URL does not resolve to a recorded merged pull request.', (f) => sql`update pull_requests set state = 'OPEN' where id = ${f.landingId}`],
+    ['closed landed PR', 'INVALID_INPUT', 'The landed pull request URL does not resolve to a recorded merged pull request.', (f) => sql`update pull_requests set state = 'CLOSED' where id = ${f.landingId}`],
+    ['landing without issue', 'CONFLICT', 'The landed pull request has no recorded issue.', (f) => sql`update pull_requests set issue_id = null where id = ${f.landingId}`],
+    ['landing issue already credited', 'CONFLICT', 'this issue has already been credited through a granted dispute', async (f) => {
+      const [other] = await sql<{ id: string }[]>`insert into users (github_user_id, github_login)
+        values (${sequence++}, 'prior-contributor') returning id`;
+      const [priorPr] = await sql<{ id: string }[]>`insert into pull_requests
+        (github_pull_request_id, repository_id, issue_id, pull_request_number, title, body, url, author_id, state)
+        values (${sequence++}, ${f.repositoryId}, ${f.issueId}, 43, 'Prior contribution', '',
+          ${f.url.replace('/41', '/43')}, ${other.id}, 'CLOSED') returning id`;
+      await sql`insert into closed_pr_dispute_requests
+        (contributor_id, pull_request_id, issue_id, landed_pull_request_id, request_reason,
+         state, decision, decided_by, decided_reason, decided_at, moderator_figure, awarded_points)
+        values (${other.id}, ${priorPr.id}, ${f.issueId}, ${f.landingId}, 'Prior claim',
+          'DECIDED', 'GRANTED', ${other.id}, 'Prior grant', now(), 1, 0)`;
+    }],
+    ['both landing URLs', 'INVALID_INPUT', 'Supply only one landing evidence URL.', (f, input) => { input.landedCommitUrl = `https://github.com/${f.ownerName}/commit/${'a'.repeat(40)}`; }],
+  ])("names the refusal: %s", async (_cause, code, message, prepare, provider) => {
+    const f = await fixture(provider);
     const input: Record<string, string> = filing(f);
-    if (cause === 'unregistered repository') input.pullRequestUrl = 'https://github.com/unregistered/repo/pull/41';
-    if (cause === 'open PR') f.pr.state = 'OPEN';
-    if (cause === 'merged PR') f.pr.state = 'MERGED';
-    if (cause === 'unlinked author') f.pr.authorGitHubUserId = sequence++;
-    if (cause === 'different author') {
-      const id = sequence++;
-      await sql`insert into users (github_user_id, github_login) values (${id}, 'other-author')`;
-      f.pr.authorGitHubUserId = id;
-    }
-    if (cause === 'missing landing' || cause === 'commit landing') delete input.landedPullRequestUrl;
-    if (cause === 'commit landing' || cause === 'both landing URLs') input.landedCommitUrl = `https://github.com/${f.ownerName}/commit/${'a'.repeat(40)}`;
-    if (cause === 'missing landed PR') input.landedPullRequestUrl = `https://github.com/${f.ownerName}/pull/99`;
-    if (cause === 'open landed PR') await sql`update pull_requests set state = 'OPEN' where id = ${f.landingId}`;
-    if (cause === 'closed landed PR') await sql`update pull_requests set state = 'CLOSED' where id = ${f.landingId}`;
-    if (cause === 'landing without issue') await sql`update pull_requests set issue_id = null where id = ${f.landingId}`;
-    await expect(service().fileDispute({ id: f.accountId }, input as ReturnType<typeof filing>)).rejects.toMatchObject({ message });
+    await prepare(f, input);
+    await expect(service().fileDispute({ id: f.accountId }, input as ReturnType<typeof filing>)).rejects.toMatchObject({ code, message });
     await absent(f);
+    expect(await sql`select * from pull_request_issues where repository_id = ${f.repositoryId}`).toEqual([]);
   });
   it("rolls back the PR and link when dispute insertion fails", async () => {
     const f = await fixture();
@@ -473,8 +439,6 @@ describe("closed PR URL filing", () => {
   });
   it.each(['gitlab', 'other-instance', 'other-provider'])("scopes GitLab numeric authorship to provider and instance (%s)", async (identity) => {
     const f = await fixture('gitlab');
-    vi.spyOn(GitLabGateway.prototype, 'getPullRequest').mockResolvedValue({ ...f.pr, sourceSha: null, squashCommitSha: null });
-    vi.spyOn(GitLabGateway.prototype, 'getPullRequestDiff').mockResolvedValue(f.rawDiff);
     if (identity !== 'other-provider') await sql`insert into user_forge_identities
       (user_id, provider, instance_url, forge_user_id, forge_login, encrypted_token, verified_at)
       values (${f.accountId}, 'gitlab', ${identity === 'gitlab' ? f.origin : 'https://elsewhere.example.test'}, ${f.forgeId}, 'author', null, now())`;
