@@ -14,11 +14,12 @@ import { PostgresFoldStore } from "@/lib/fold/postgres-store";
 import { reconcileRepository } from "@/lib/fold/reconcile";
 import type { FoldResult, FoldSettlement } from "@/lib/fold/repository-fold";
 import type { GitHubIssue, GitHubPullRequest } from "@/lib/github/types";
+import { PostgresModerationStore } from "@/lib/moderation/postgres-store";
 import { PostgresSettlementOverrideStore } from "@/lib/overrides/postgres-store";
 import { PostgresTeamStore } from "@/lib/teams/store";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
 import { startPostgresContainer } from "../support/postgres-container";
-import { balancesOf, holding, insertSettlement, lockWaiters } from "../support/team-fixtures";
+import { balancesOf, finishedUnblocked, holding, insertSettlement, lockWaiters } from "../support/team-fixtures";
 import { verifiedRepositoryAt } from "../support/verified-repository";
 
 let container: StartedTestContainer | undefined;
@@ -515,6 +516,24 @@ describe("an operator's erasure that releases the lead's team", () => {
         ? { githubUserId: lead.githubId } : { provider: "github", instanceUrl: "https://github.com", forgeId: lead.githubId }, reason, teams });
     }
     expect(await stateOf(teamId, lead)).toEqual(before);
+  });
+
+  it("releases the team to a member whose moderator role the lead is changing", async () => {
+    const [sponsor, lead, member] = await Promise.all(Array.from({ length: 3 }, account));
+    const teamId = await team(lead, [member, "2026-08-01T00:00:00Z"]);
+    const repo = await repository(sponsor);
+    await reconcile(repo, [closedIssue(repo, pullRequest(repo, lead))]);
+    await sql`update users set role = 'MODERATOR' where id = ${lead.id}`;
+    // Stops the role change at its insert, holding the member's row, until the deletion holds the lead's and names the member.
+    const release = await holding(sql, (tx) => tx`lock table moderator_role_changes in share mode`);
+    const change = new PostgresModerationStore(sql).setModeratorRole({ actorId: lead.id, targetAccountId: member.id, moderator: true, credential: null });
+    expect(await finishedUnblocked(sql, change, 1)).toBe(false);
+    const deletion = erase("deletion", lead, true, [[member, 6]]);
+    await finishedUnblocked(sql, deletion);
+    await release();
+    expect(await Promise.allSettled([change, deletion])).toMatchObject([{ value: { kind: "ok" } }, { value: { kind: "DELETED" } }]);
+    expect(await balancesOf(sql, teamId, member.id)).toEqual([0, 6]);
+    expect(await sql`select role from users where id = ${member.id}`).toEqual([{ role: "MODERATOR" }]);
   });
 
   it("rolls the release back whole when a credit lands on the team after its balance read", async () => {

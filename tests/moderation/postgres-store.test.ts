@@ -1269,9 +1269,8 @@ describe("PostgreSQL account moderation transitions", () => {
       await sql`drop function if exists overflow_test_role_sleep()`;
     }
 
-    // A rejection entry is the 40P01 deadlock (each revocation holds the other's
-    // actor row FOR UPDATE while its audit insert wants a KEY SHARE on it), or
-    // both revocations committing and leaving zero moderators.
+    // Two `ok` entries are both revocations committing on a count that missed the
+    // other's uncommitted one, leaving zero moderators.
     const kinds = outcomes.map((outcome) =>
       outcome.status === "fulfilled" ? outcome.value.kind : `rejected: ${String(outcome.reason)}`,
     );

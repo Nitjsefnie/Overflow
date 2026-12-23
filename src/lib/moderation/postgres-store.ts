@@ -475,14 +475,13 @@ export class PostgresModerationStore implements ModerationStore {
   }): Promise<ModerationStoreResult<ModeratorRoleChange>> {
     return this.sql.begin(async (transaction) => {
       // Serialization boundary, taken before any row lock: every moderator role
-      // change queues on one transaction-scoped advisory lock, so two mutual
-      // revocations cannot each hold the other's actor row FOR UPDATE while
-      // their audit inserts wait for a KEY SHARE on it (a 40P01 deadlock that
-      // surfaces as a 502), and the survivor count below is evaluated against a
-      // settled predecessor rather than an uncommitted one.
+      // change queues on one transaction-scoped advisory lock, so the survivor
+      // count below is evaluated against a settled predecessor rather than an
+      // uncommitted one, and two mutual revocations cannot both pass it.
       await transaction`select pg_advisory_xact_lock(hashtext('overflow:moderator-role-changes'))`;
+      // Not `for update`: a deletion of the actor may hold the actor's row and need a key-share lock on the target's.
       const [target] = await transaction<{ id: string; github_login: string; role: "MEMBER" | "MODERATOR"; deleted_at: Date | null }[]>`
-        select id, github_login, role, deleted_at from users where id = ${input.targetAccountId} for update
+        select id, github_login, role, deleted_at from users where id = ${input.targetAccountId} for no key update
       `;
       // A deleted account answers not_found on both paths: a grant onto its
       // row would re-create the retired shape (a deleted row carrying
