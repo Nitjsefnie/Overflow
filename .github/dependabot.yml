@@ -45,6 +45,23 @@ updates:
           - "@types/react"
           - "@types/react-dom"
 
+  # Covers corepack's hash-pinned release in ci/corepack: the workflows' setup
+  # steps, the Dockerfile and the host setup install from that lockfile, and
+  # pr-suite.yml tries a bump before the merge. Each merged bump also needs the
+  # host step in deploy/README.md, "Moving an existing host to a revision's Node
+  # and pnpm", before the next deploy.
+  - package-ecosystem: "npm"
+    directory: "/ci/corepack"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+      time: "04:30"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
   # Workflow actions are SHA-pinned; dependabot proposes their bumps as SHA
   # updates (the intended behavior for the Nitjsefnie-Actions workflows,
   # which stay SHA-pinned by maintainer decision). Every action therefore
