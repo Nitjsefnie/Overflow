@@ -4212,7 +4212,8 @@
       ],
       "tests/deploy/account-cli.test.ts": [
         4.46,
-        6.05
+        6.05,
+        3.27
       ],
       "tests/deploy/alert-units.test.ts": [
         0.05
