@@ -172,11 +172,9 @@ updates:
   #
   # Dependabot rewrites every mention of the old version, but refreshes the hashes
   # only when the first mention is the pin itself; a comment carries no hashes.
-  # - zizmor: the header names no version, so a bump arrives with its hashes
-  #   refreshed. Keep the version out of that header.
-  # - PyYAML: the header names the pinned version, so a bump arrives with the old
-  #   release's hashes. Regenerate them on the branch before merging, by the
-  #   recipe in that file.
+  # Neither file's header names the version, so that a bump arrives with its
+  # hashes refreshed. Keep it out. Hashes that miss their version are
+  # regenerated on the branch before merging.
   #
   # Stale hashes are red on the pull request:
   # - zizmor: the step "Verify the zizmor pin's hashes match its version" downloads

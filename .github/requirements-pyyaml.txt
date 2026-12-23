@@ -19,15 +19,15 @@
 # sha256 does not match, so tampered or attacker-served wheel content fails
 # the install, never the parse.
 #
-# pyyaml==6.0.4 has no transitive runtime dependencies on PyPI, so the file is
+# PyYAML has no transitive runtime dependencies on PyPI, so the file is
 # the one pin. Three hashes: the manylinux_2_17 x86_64 wheels for the runner's
 # CPython 3.12 (ubuntu-latest) and for the CPython 3.15 the suite sets up, and
 # the sdist, which covers every other CPython — pip falls back to it wherever no
 # pinned wheel resolves, so the install works on any interpreter and still fails
 # closed on unexpected content.
 #
-# Regenerate by hand when bumping pyyaml: a Dependabot bump of this file moves
-# the version only. Take the hashes from the index's own record for the new
+# Keep the version out of every comment above the pin: Dependabot then leaves
+# the old hashes in its bump. To regenerate hashes that miss their version, take the hashes from the index's own record for the new
 # version, exactly the three artifacts this file pins:
 #   curl -s https://pypi.org/pypi/pyyaml/<version>/json | jq -r '
 #     .urls[] | select(.filename | test("cp31[25]-cp31[25]-manylinux.*x86_64\\.whl$|tar\\.gz$"))
