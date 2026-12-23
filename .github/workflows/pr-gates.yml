@@ -117,7 +117,7 @@ jobs:
             status=0
             zizmor --no-progress .github/workflows-pr/*.yml || status=$?
             if [ "$status" -ne 1 ] || [ "$attempt" -eq 3 ]; then exit "$status"; fi
-            echo "attempt $attempt: zizmor exited 1, an audit error; retrying"
+            echo "attempt $attempt: zizmor exited 1, an error of its own; retrying"
             sleep $(( attempt * 15 ))
           done
 
