@@ -167,10 +167,12 @@ describe("PostgreSQL account moderation transitions", () => {
     await expect(open([{ kind: "pull_request", id: pullRequest.toUpperCase() }])).resolves.toMatchObject({ kind: "ok" });
   });
 
-  it.each((["WARNED", "RECALIBRATING", "BANNED"] as const).flatMap((ownerState) => (
-    ["ACTIVE", "UNDER_AUDIT", "WARNED", "RECALIBRATING", "BANNED"] as const).map((memberState) => [ownerState, memberState] as const),
-  ))("sets a member to its owner's live %s only when that raises its %s, as one event that leaves its count alone", async (ownerState, memberState) => {
+  it.each([...(["WARNED", "RECALIBRATING", "BANNED"] as const).flatMap((ownerState) => (
+    ["ACTIVE", "UNDER_AUDIT", "WARNED", "RECALIBRATING", "BANNED"] as const).map((memberState) => ["live", ownerState, memberState] as const),
+  ), ["audited", "WARNED", "ACTIVE"] as const])("sets a member to its owner's %s %s only when that raises its %s, as one event that leaves its count alone", async (owned, ownerState, memberState) => {
     const owner = await ownerSanctionFixture(ownerState);
+    if (owned === "audited") await owner.openAudit();
+    expect((await targetState(owner.ownerId)).state).toBe(owned === "audited" ? "UNDER_AUDIT" : ownerState);
     await sql`update users set enforcement_state = ${memberState} where id = ${owner.memberId}`;
     const raised = rank(ownerState) > rank(memberState);
     const deactivated = raised && ownerState !== "WARNED";
