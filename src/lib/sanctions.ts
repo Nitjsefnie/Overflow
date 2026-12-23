@@ -37,8 +37,8 @@
  *     merges that fell inside the sanction.
  *   - reversal by a moderator inside the product, recorded as a moderation
  *     event: closeRecalibration and reverseBan in
- *     src/lib/moderation/postgres-store.ts return the account to ACTIVE and
- *     write the moderation event, behind moderator routes
+ *     src/lib/moderation/postgres-store.ts set the account to its highest
+ *     sanction left or ACTIVE, behind moderator routes
  *     (src/app/api/moderation/reversal/route.ts for the ban).
  */
 export const SANCTION_EFFECT_RULES = [
