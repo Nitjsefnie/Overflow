@@ -17,7 +17,7 @@ function probe(extra = "") {
     writeFileSync(route, `${source}\n${extra}\n`);
     const env = { ...process.env };
     delete env.OVERFLOW_DATABASE_URL;
-    return spawnSync(process.execPath, ["--experimental-transform-types", "--import",
+    return spawnSync(process.execPath, ["--import",
       join(root, "scripts/register-path-aliases.ts"), "--input-type=module"], {
       cwd: root, env, encoding: "utf8", timeout: 90_000,
       input: `import { deriveHttpSurfaceRecord } from "./scripts/http-surface-record.ts";
@@ -32,7 +32,7 @@ describe("recorded non-envelope HTTP failure answers", () => {
   it("restores the error logger and emits only the real post-derivation error after concurrent calls", () => {
     const env = { ...process.env };
     delete env.OVERFLOW_DATABASE_URL;
-    const result = spawnSync(process.execPath, ["--experimental-transform-types", "--import",
+    const result = spawnSync(process.execPath, ["--import",
       join(repoRoot, "scripts/register-path-aliases.ts"), "--input-type=module"], {
       cwd: repoRoot, env, encoding: "utf8", timeout: 90_000,
       input: `import { deriveHttpSurfaceRecord } from "./scripts/http-surface-record.ts";

@@ -204,7 +204,7 @@ describe("account CLI grammar", () => {
 // working, so the runbook cannot drift from the script.
 // ---------------------------------------------------------------------------
 
-const accountScriptPrefix = "node --experimental-transform-types --import ./scripts/register-path-aliases.ts scripts/account.ts";
+const accountScriptPrefix = "node --import ./scripts/register-path-aliases.ts scripts/account.ts";
 
 function extractAccountCommands(markdown: string): string[] {
   const section = markdown.split(/^## Account deletion and export\r?$/m)[1]?.split(/^## /m)[0] ?? "";

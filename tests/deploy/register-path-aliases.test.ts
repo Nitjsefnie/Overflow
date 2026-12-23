@@ -9,7 +9,7 @@ function importOutsideRepositoryRoot(source: string) {
   delete environment.NODE_OPTIONS;
   delete environment.NODE_PATH;
   const result = spawnSync(process.execPath, [
-    "--experimental-transform-types", "--import", hookPath, "--input-type=module", "--eval", source,
+    "--import", hookPath, "--input-type=module", "--eval", source,
   ], {
     // A real directory inside the package still allows ordinary package resolution,
     // but makes a hook incorrectly anchored at process.cwd() look in tests/src/.

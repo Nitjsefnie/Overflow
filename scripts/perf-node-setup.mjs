@@ -1,17 +1,6 @@
-// Runtime setup for performance measurement and migration children.
+// Preload for performance children: verifies which database a migration child is about to change.
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
-// Retain Node's existing warning handlers, including their formatting/stack
-// behavior. Only this known transform notice is handled; all others pass through.
-for (const handler of process.rawListeners("warning")) {
-  process.removeListener("warning", handler);
-  process.on("warning", function (warning) {
-    if (warning.name === "ExperimentalWarning"
-      && warning.message === "Transform Types is an experimental feature and might change at any time") return;
-    handler.call(this, warning);
-  });
-}
 
 // NODE_OPTIONS reaches pnpm too. Guard only the actual migration entry point,
 // and inspect the singleton client that migrate.ts subsequently uses.

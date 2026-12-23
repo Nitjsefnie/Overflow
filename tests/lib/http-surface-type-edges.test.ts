@@ -35,7 +35,7 @@ describe("HTTP failure walk and native Node module edges", () => {
     const root = edgeFixture(declaration);
     const env = { ...process.env };
     delete env.OVERFLOW_DATABASE_URL;
-    const result = spawnSync(process.execPath, ["--experimental-transform-types", "--import",
+    const result = spawnSync(process.execPath, ["--import",
       join(root, "scripts/register-path-aliases.ts"), "--input-type=module"], {
       cwd: root, env, encoding: "utf8", timeout: 90_000,
       input: `import { deriveHttpSurfaceRecord } from "./scripts/http-surface-record.ts";

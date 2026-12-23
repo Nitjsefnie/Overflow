@@ -45,9 +45,9 @@ import type { Sql } from "postgres";
  * afterwards is the source of truth, and reports "matched":0 once the
  * prunable rows are gone.
  *
- *   node --env-file-if-exists=.env --experimental-transform-types --import ./scripts/register-path-aliases.ts \
+ *   node --env-file-if-exists=.env --import ./scripts/register-path-aliases.ts \
  *     scripts/prune-noop-reconciliation-changes.ts              # dry run: counts only
- *   node --env-file-if-exists=.env --experimental-transform-types --import ./scripts/register-path-aliases.ts \
+ *   node --env-file-if-exists=.env --import ./scripts/register-path-aliases.ts \
  *     scripts/prune-noop-reconciliation-changes.ts --execute             # delete in batches
  *   ... --execute --batch-size 2000   # rows per page (default 10000)
  *
@@ -144,7 +144,7 @@ function usage(): string {
     "Prunes the no-op reconciliation CHANGE rows recorded by the issue 659 bug (issue 665).",
     "",
     "Usage, from the repository root (DATABASE_URL in the environment or .env):",
-    "  node --env-file-if-exists=.env --experimental-transform-types \\",
+    "  node --env-file-if-exists=.env \\",
     "    --import ./scripts/register-path-aliases.ts scripts/prune-noop-reconciliation-changes.ts",
     "    [--execute] [--batch-size N]",
     "",
