@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { formatInstant } from "@/lib/format-instant";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 type ForgeIdentityRow = {
   id: string;
@@ -64,7 +65,7 @@ export function ForgeIdentitiesPanel() {
         });
         const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
         if (!response.ok) {
-          setFeedback({ kind: "error", message: body?.error?.message ?? "The identity could not be linked. Try again." });
+          setFeedback({ kind: "error", message: body?.error?.message ?? unknownOutcome("the identity was linked", "the linked identities") });
           return;
         }
       } catch {
@@ -102,7 +103,8 @@ export function ForgeIdentitiesPanel() {
         setIdentities((current) => (current ?? []).filter((identity) => identity.id !== id));
         router.refresh();
       } else {
-        setFeedback({ kind: "error", message: "The identity could not be unlinked. Try again." });
+        const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+        setFeedback({ kind: "error", message: body?.error?.message ?? unknownOutcome("the identity was unlinked", "the linked identities") });
       }
     } catch {
       setFeedback({ kind: "error", message: "The unlink request could not reach Overflow. Check your connection and try again." });

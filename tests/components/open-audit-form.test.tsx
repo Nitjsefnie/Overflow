@@ -561,19 +561,11 @@ describe("open audit form", () => {
     ["INSUFFICIENT_SAMPLES", `At least ${MINIMUM_CALIBRATION_SAMPLE_SIZE} self-work and ${MINIMUM_CALIBRATION_SAMPLE_SIZE} outsider-settlement pairs are required. Widen the sample window or choose all repositories, then preview again.`],
     ["INVALID_INPUT", "Check the audit target, repository, sample window bounds, and reason, then try again."],
     ["INTERNAL_ERROR", "Unable to process moderation request."],
-  ])("explains the route's sanitized %s error when the ledger refuses the audit", async (code, message) => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          error: {
-            code,
-            message: "Unable to process moderation request.",
-          },
-        }),
-        { status: code === "INTERNAL_ERROR" ? 500 : 422, headers: { "content-type": "application/json" } },
-      ),
-    );
-    vi.stubGlobal("fetch", fetchMock);
+    [null, "Overflow did not say whether the audit was opened. Reload this page and check the open audits before trying again."],
+  ])("explains a %s answer, null being a proxy's page, when the audit is not opened", async (code, message) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(code === null
+      ? new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 })
+      : Response.json({ error: { code, message: "Unable to process moderation request." } }, { status: code === "INTERNAL_ERROR" ? 500 : 422 })));
     render(<OpenAuditForm candidates={candidates} repositories={repositories} />);
 
     chooseTarget(miraId);

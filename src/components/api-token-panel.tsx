@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { formatInstant } from "@/lib/format-instant";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { API_TOKEN_DELIVERY_WINDOW_MINUTES, API_TOKEN_LIFETIME_DAYS } from "@/lib/tokens/lifetime";
 // Type-only, so erased at build time: the store's database client never
 // reaches this client bundle.
@@ -116,7 +117,7 @@ export function ApiTokenPanel({ summary, reauthenticateAction }: ApiTokenPanelPr
       const response = await fetch("/api/tokens", { method: "POST", credentials: "same-origin" });
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
-        setError({ message: body?.error?.message ?? "Unable to issue an API token.", code: body?.error?.code });
+        setError({ message: body?.error?.message ?? unknownOutcome("an API token was issued", "when your token was generated"), code: body?.error?.code });
         return;
       }
       const body = await response.json() as { token: string } & ApiTokenSummary;

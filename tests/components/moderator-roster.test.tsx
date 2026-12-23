@@ -79,21 +79,18 @@ describe("moderator roster", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("hopper is now a moderator.");
   });
 
-  it("surfaces the reason a change was refused", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ error: { message: "The requested moderation transition is not available." } }), {
-        status: 409,
-        headers: { "content-type": "application/json" },
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
+  it.each([
+    ["the reason a change was refused", Response.json({ error: { message: "The requested moderation transition is not available." } }, { status: 409 }),
+      "The requested moderation transition is not available."],
+    ["an unknown outcome for a proxy's page", new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 }),
+      "Overflow did not say whether the moderator change was made. Reload this page and check the moderator list before trying again."],
+  ])("surfaces %s", async (_label, response, message) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
     render(<ModeratorRoster moderators={moderators} currentAccountId="self-id" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Revoke grace" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The requested moderation transition is not available.",
-    );
+    expect((await screen.findByRole("alert")).textContent).toBe(message);
   });
 
   it("refreshes the roster once after a successful change and keeps the success feedback", async () => {

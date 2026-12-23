@@ -7,6 +7,7 @@ import type { ModerationRepositoryProjection } from "@/lib/dashboard/queries";
 import type { AuditCandidateProjection } from "@/lib/dashboard/settlement-calibration";
 import { formatSigned } from "@/lib/format-signed";
 import { parseDateTimeLocalAsUtc } from "@/lib/format-instant";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
@@ -316,7 +317,7 @@ function describeOpenAuditError(error: OpenAuditResponse["error"]): string {
     case "INVALID_INPUT":
       return "Check the audit target, repository, sample window bounds, and reason, then try again.";
     default:
-      return error?.message ?? "The audit could not be opened. Check the cohort and try again.";
+      return error?.message ?? unknownOutcome("the audit was opened", "the open audits");
   }
 }
 

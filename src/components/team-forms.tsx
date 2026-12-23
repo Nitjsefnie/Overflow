@@ -3,17 +3,21 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { formatInstant } from "@/lib/format-instant";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import type { TeamMember } from "@/lib/teams/store";
 
 type Feedback = { kind: "error" | "success"; message: string };
 
-/** One JSON request to a team route: true when it succeeded, with the page refreshed to show the change. */
+/**
+ * One JSON request to a team route: true when it succeeded, with the page refreshed to show the change.
+ * `unknown` is shown when a failed answer carries no message.
+ */
 function useTeamRequest() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
 
-  async function send(method: "POST" | "DELETE", url: string, body: unknown, done: string): Promise<boolean> {
+  async function send(method: "POST" | "DELETE", url: string, body: unknown, done: string, unknown: string): Promise<boolean> {
     setFeedback(null);
     setPending(true);
     try {
@@ -22,7 +26,7 @@ function useTeamRequest() {
       });
       if (!response.ok) {
         const refusal = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-        setFeedback({ kind: "error", message: refusal?.error?.message ?? "The request could not be completed. Try again." });
+        setFeedback({ kind: "error", message: refusal?.error?.message ?? unknown });
         return false;
       }
       setFeedback({ kind: "success", message: done });
@@ -57,7 +61,8 @@ export function CreateTeamForm() {
           onChange={(event) => setName(event.target.value)} />
       </label>
       <button className="action-button" type="button" disabled={pending || name.trim() === ""}
-        onClick={() => void send("POST", "/api/teams", { name: name.trim() }, "The team is created.")}>
+        onClick={() => void send("POST", "/api/teams", { name: name.trim() }, "The team is created.",
+          unknownOutcome("the team was created", "whether you have a team"))}>
         Create the team
       </button>
       <FeedbackLine feedback={feedback} />
@@ -69,7 +74,8 @@ export function AddMemberForm() {
   const { pending, feedback, send } = useTeamRequest();
   const [login, setLogin] = useState("");
   async function add() {
-    if (await send("POST", "/api/teams/members", { githubLogin: login.trim() }, "The member is added.")) setLogin("");
+    if (await send("POST", "/api/teams/members", { githubLogin: login.trim() }, "The member is added.",
+      unknownOutcome("the member was added", "the member list"))) setLogin("");
   }
   return (
     <div className="override-request">
@@ -102,7 +108,8 @@ export function TeamMemberList({ members, leadId, isLead }: { members: readonly 
             <p className="mono-meta">Joined {formatInstant(member.joinedAt)}</p>
             {isLead && member.userId !== leadId ? (
               <button className="quiet-button" type="button" disabled={pending} aria-label={`Remove ${member.githubLogin}`}
-                onClick={() => void send("DELETE", "/api/teams/members", { memberId: member.userId }, `${member.githubLogin} is removed.`)}>
+                onClick={() => void send("DELETE", "/api/teams/members", { memberId: member.userId }, `${member.githubLogin} is removed.`,
+                  unknownOutcome("the member was removed", "the member list"))}>
                 Remove
               </button>
             ) : null}
@@ -126,7 +133,8 @@ export function DistributeForm({ members }: { members: readonly TeamMember[] }) 
   }, [members, memberId]);
   const whole = /^[1-9][0-9]*$/.test(points.trim());
   async function distribute() {
-    if (await send("POST", "/api/teams/distributions", { memberId, points: Number(points) }, "The points are distributed.")) {
+    if (await send("POST", "/api/teams/distributions", { memberId, points: Number(points) }, "The points are distributed.",
+      unknownOutcome("the points were distributed", "the distributions"))) {
       setPoints("");
     }
   }

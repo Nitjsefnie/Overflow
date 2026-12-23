@@ -261,7 +261,8 @@ describe("Forge identities panel", () => {
   it.each([
     ["rejects", () => Promise.reject(new TypeError("Failed to fetch")), /link request could not reach Overflow/i],
     ["returns non-2xx", () => Promise.resolve(Response.json({ error: { message: "Token rejected by GitLab." } }, { status: 422 })), /token rejected by GitLab/i],
-    ["returns non-2xx without JSON", () => Promise.resolve(new Response("Unavailable", { status: 503 })), /identity could not be linked/i],
+    ["returns a proxy's page", () => Promise.resolve(new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 })),
+      "Overflow did not say whether the identity was linked. Reload this page and check the linked identities before trying again."],
   ])("keeps mutation failure behavior when the POST %s", async (_failure, postResponse, message) => {
     fetchMock
       .mockResolvedValueOnce(Response.json({ identities: [existingIdentity] }))
@@ -279,6 +280,20 @@ describe("Forge identities panel", () => {
     expect(screen.getByRole("list")).toHaveTextContent("ada");
     expect(refresh).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["a refusal's message", Response.json({ error: { message: "Sign in is required." } }, { status: 401 }), "Sign in is required."],
+    ["an unknown outcome for a proxy's page", new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 }),
+      "Overflow did not say whether the identity was unlinked. Reload this page and check the linked identities before trying again."],
+  ])("shows %s when an unlink fails, and keeps the identity listed", async (_label, response, message) => {
+    fetchMock.mockResolvedValueOnce(Response.json({ identities: [existingIdentity] })).mockResolvedValueOnce(response);
+    render(<ForgeIdentitiesPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: /unlink ada/i }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(message);
+    expect(screen.getByRole("list")).toHaveTextContent("ada");
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("names the read_api scope where the token is asked for", async () => {

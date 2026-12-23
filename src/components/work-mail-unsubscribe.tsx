@@ -52,7 +52,7 @@ export function WorkMailUnsubscribe() {
           {outcome === "received" ? (
             <p className="feedback success">Received. If the link is valid, the address is deleted.</p>
           ) : outcome === "failed" ? (
-            <p className="feedback error">The request did not go through. Try again.</p>
+            <p className="feedback error">Overflow did not confirm the request. You can safely press Unsubscribe again.</p>
           ) : null}
         </div>
       </section>

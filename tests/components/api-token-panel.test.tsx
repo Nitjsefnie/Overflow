@@ -505,14 +505,17 @@ describe("API token panel", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("does not refresh the server projection when minting is refused", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
-      Response.json({ error: { code: "UPSTREAM_FAILURE", message: "Unable to issue an API token." } }, { status: 502 }),
-    ));
+  it.each([
+    ["the route refuses to mint", Response.json({ error: { code: "UPSTREAM_FAILURE", message: "Unable to issue an API token." } }, { status: 502 }),
+      "Unable to issue an API token."],
+    ["a proxy's page leaves the outcome unknown", new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 }),
+      "Overflow did not say whether an API token was issued. Reload this page and check when your token was generated before trying again."],
+  ])("does not refresh the server projection when %s", async (_label, response, message) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
     render(<ApiTokenPanel summary={null} />);
     fireEvent.click(screen.getByRole("button", { name: "Generate token" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Unable to issue an API token.");
+    expect((await screen.findByRole("alert")).textContent).toBe(message);
     expect(refresh).not.toHaveBeenCalled();
   });
 
