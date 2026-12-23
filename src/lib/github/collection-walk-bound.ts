@@ -71,8 +71,11 @@ export const MAX_WALK_PAGES = 200;
 export class CollectionWalkBound<T> {
   private pages = 0;
   private readonly rows: T[] = [];
+  private readonly collection: string;
 
-  public constructor(private readonly collection: string) {}
+  public constructor(collection: string) {
+    this.collection = collection;
+  }
 
   /**
    * Records one fetched page, or throws once the walk is out of budget.

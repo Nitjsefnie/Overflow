@@ -59,7 +59,11 @@ type OpenRequestRow = RequestRow & {
  * belongs to, and a row's requests are only listed for those same accounts.
  */
 export class PostgresSettlementOverrideStore implements SettlementOverrideStore {
-  public constructor(private readonly sql: SqlClient = getSql()) {}
+  private readonly sql: SqlClient;
+
+  public constructor(sql: SqlClient = getSql()) {
+    this.sql = sql;
+  }
 
   public async createRequest(input: {
     requesterId: string;

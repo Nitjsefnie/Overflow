@@ -1,8 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 export class GraphqlBudgetHeld extends Error {
-  public constructor(public readonly resetAt: Date) {
+  public readonly resetAt: Date;
+
+  public constructor(resetAt: Date) {
     super("Reconciliation GraphQL budget is below reserve.");
+    this.resetAt = resetAt;
   }
 }
 

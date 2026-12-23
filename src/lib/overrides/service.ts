@@ -127,11 +127,14 @@ export type SettlementOverrideModerator = { id: string; role: UserRole };
 export type SettlementOverrideErrorCode = "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "INVALID_INPUT";
 
 export class SettlementOverrideError extends Error {
+  public readonly code: SettlementOverrideErrorCode;
+
   public constructor(
-    public readonly code: SettlementOverrideErrorCode,
+    code: SettlementOverrideErrorCode,
     message: string,
   ) {
     super(message);
+    this.code = code;
     this.name = "SettlementOverrideError";
   }
 }
@@ -149,7 +152,11 @@ const maximumSettledPoints = 10;
  * materializer applies every time it rebuilds that issue's settlement.
  */
 export class SettlementOverrideService {
-  public constructor(private readonly store: SettlementOverrideStore) {}
+  private readonly store: SettlementOverrideStore;
+
+  public constructor(store: SettlementOverrideStore) {
+    this.store = store;
+  }
 
   public async requestOverride(
     requester: SettlementOverrideRequester,

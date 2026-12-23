@@ -1217,31 +1217,30 @@ class TestModerationStore implements ModerationStore {
   public lastModeratorRoleInput: { actorId: string; targetAccountId: string; moderator: boolean; credential: RouteCredentialReference | null } | undefined;
   public lastCohortInput: LoadedCohortRequest | undefined;
 
-  public constructor(
-    private readonly options: {
-      selfWorkPairs: CalibrationPair[];
-      outsiderSettlementPairs: CalibrationPair[];
-      missingAccount?: boolean;
-      openResult?: ModerationStoreResult<AccountAudit>;
-      dismissResult?: ModerationStoreResult<AccountAudit>;
-      substantiateResult?: ModerationStoreResult<AccountAudit>;
-      closeResult?: ModerationStoreResult<{
-        targetAccountId: string;
-        priorState: "RECALIBRATING";
-        targetState: "ACTIVE";
-        confirmedPatternCount: number;
-        reactivatedRepositoryCount: number;
-      }>;
-      reverseResult?: ModerationStoreResult<{
-        targetAccountId: string;
-        priorState: "BANNED";
-        targetState: "ACTIVE";
-        confirmedPatternCount: number;
-        reactivatedRepositories: readonly string[];
-      }>;
-      ownerSanctionResult?: ModerationStoreResult<OwnerSanction>;
-    },
-  ) {}
+  private readonly options: {
+    selfWorkPairs: CalibrationPair[];
+    outsiderSettlementPairs: CalibrationPair[];
+    missingAccount?: boolean;
+    openResult?: ModerationStoreResult<AccountAudit>;
+    dismissResult?: ModerationStoreResult<AccountAudit>;
+    substantiateResult?: ModerationStoreResult<AccountAudit>;
+    closeResult?: ModerationStoreResult<{
+      targetAccountId: string;
+      priorState: "RECALIBRATING";
+      targetState: "ACTIVE";
+      confirmedPatternCount: number;
+      reactivatedRepositoryCount: number;
+    }>;
+    reverseResult?: ModerationStoreResult<{
+      targetAccountId: string;
+      priorState: "BANNED";
+      targetState: "ACTIVE";
+      confirmedPatternCount: number;
+      reactivatedRepositories: readonly string[];
+    }>;
+    ownerSanctionResult?: ModerationStoreResult<OwnerSanction>;
+  };
+  public constructor(options: TestModerationStore["options"]) { this.options = options; }
 
   public async loadCalibrationCohort(input: LoadedCohortRequest): Promise<LoadedCalibrationCohort | null> {
     this.cohortReadCount += 1;
@@ -1362,7 +1361,8 @@ class TestRecalibrationCreditStore implements RecalibrationCreditStore {
   public lastApplyInput: { actorId: string; targetAccountId: string; reason: string; credential: RouteCredentialReference | null } | undefined;
   public lastReverseInput: { actorId: string; adjustmentId: string; reason: string; credential: RouteCredentialReference | null } | undefined;
 
-  public constructor(private readonly options: CreditStoreOptions = {}) {}
+  private readonly options: CreditStoreOptions;
+  public constructor(options: CreditStoreOptions = {}) { this.options = options; }
 
   public async loadRecalibrationPreview(targetAccountId: string): Promise<RecalibrationPreviewResult> {
     this.previewCallCount += 1;

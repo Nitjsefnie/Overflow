@@ -241,20 +241,29 @@ export type ModerationServiceErrorCode =
   | "INSUFFICIENT_SAMPLES";
 
 export class ModerationServiceError extends Error {
+  public readonly code: ModerationServiceErrorCode;
+
   public constructor(
-    public readonly code: ModerationServiceErrorCode,
+    code: ModerationServiceErrorCode,
     message: string,
   ) {
     super(message);
+    this.code = code;
     this.name = "ModerationServiceError";
   }
 }
 
 export class AccountModerationService {
+  private readonly store: ModerationStore;
+  private readonly creditStore?: RecalibrationCreditStore;
+
   public constructor(
-    private readonly store: ModerationStore,
-    private readonly creditStore?: RecalibrationCreditStore,
-  ) {}
+    store: ModerationStore,
+    creditStore?: RecalibrationCreditStore,
+  ) {
+    this.store = store;
+    this.creditStore = creditStore;
+  }
 
   public async listModerators(actor: ModerationActor): Promise<ModeratorSummary[]> {
     requireModerator(actor);

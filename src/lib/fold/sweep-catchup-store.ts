@@ -12,7 +12,11 @@ export type CatchupAdvance = {
 
 /** One durable catch-up row per repository, advanced in one transaction per sponsor tick. */
 export class PostgresSweepCatchupStore {
-  public constructor(private readonly connection?: SqlClient) {}
+  private readonly connection?: SqlClient;
+
+  public constructor(connection?: SqlClient) {
+    this.connection = connection;
+  }
   private get sql(): SqlClient { return this.connection ?? getSql(); }
 
   /** Terminal rows whose evidence is missing, in another format, or has stale derived rows: one metadata read, never facts. */

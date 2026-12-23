@@ -26,7 +26,11 @@ async function refundLostLeaseAttempt(sql: SqlClient | TransactionClient, jobId:
 }
 
 export class PostgresReconciliationJobStore {
-  public constructor(private readonly sql: SqlClient) {}
+  private readonly sql: SqlClient;
+
+  public constructor(sql: SqlClient) {
+    this.sql = sql;
+  }
 
   public async enqueueReconciliationJob(
     repositoryId: string,

@@ -82,11 +82,19 @@ async function dailyCeilingSpent(sql: TransactionClient, limit: number): Promise
 const ceilingRefusal = new Error("contributor mail ceiling reached");
 
 export class PostgresWorkMailStore {
+  private readonly sql: SqlClient;
+  private readonly tokenEncryptionKey: string | undefined;
+  private readonly previousTokenEncryptionKey: string | undefined;
+
   public constructor(
-    private readonly sql: SqlClient = getSql(),
-    private readonly tokenEncryptionKey: string | undefined = readEnv("TOKEN_ENCRYPTION_KEY"),
-    private readonly previousTokenEncryptionKey: string | undefined = readEnv("TOKEN_ENCRYPTION_KEY_PREVIOUS"),
-  ) {}
+    sql: SqlClient = getSql(),
+    tokenEncryptionKey: string | undefined = readEnv("TOKEN_ENCRYPTION_KEY"),
+    previousTokenEncryptionKey: string | undefined = readEnv("TOKEN_ENCRYPTION_KEY_PREVIOUS"),
+  ) {
+    this.sql = sql;
+    this.tokenEncryptionKey = tokenEncryptionKey;
+    this.previousTokenEncryptionKey = previousTokenEncryptionKey;
+  }
 
   /** Commits before the caller sends; "suppressed" must be answered exactly like "send". */
   public async requestConfirmation(userId: string, address: string, limits: { dailyLimit: number }): Promise<ConfirmationOutcome> {

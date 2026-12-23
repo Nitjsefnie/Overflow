@@ -14,6 +14,15 @@ import { gitlabWebhookError } from "@/lib/repositories/gitlab-forge-errors";
 import { parseGitLabRegistrationInput } from "@/lib/repositories/gitlab-registration-input";
 import { deleteGitLabWebhookForUnregistration } from "@/lib/repositories/gitlab-unregister";
 import {
+  RepositoryRegistrationError,
+  RepositoryOwnerNameConflictError,
+  RepositoryWebhookIdConflictError,
+  RepositoryRegistrationEnforcementError,
+  RepositorySchemeChangeForbiddenError,
+  RepositorySchemeChangeOrderError,
+  RepositoryProviderConflictError,
+} from "@/lib/repositories/registration-errors";
+import {
   completeGitHubUnregistration,
   githubSetupError,
   registerGitHubAppRepository,
@@ -25,6 +34,16 @@ import type {
   GitHubWebhook,
   GitHubWebhookConfiguration,
 } from "@/lib/github/types";
+
+export {
+  RepositoryRegistrationError,
+  RepositoryOwnerNameConflictError,
+  RepositoryWebhookIdConflictError,
+  RepositoryRegistrationEnforcementError,
+  RepositorySchemeChangeForbiddenError,
+  RepositorySchemeChangeOrderError,
+  RepositoryProviderConflictError,
+} from "@/lib/repositories/registration-errors";
 
 export type RepositoryRegistrationInput = {
   repositoryUrl: string;
@@ -283,70 +302,6 @@ export type RepositoryUnregisterApiResult = {
   alreadyUnregistered: boolean;
   appAccessRemains?: { message: string; url: string };
 };
-
-export class RepositoryRegistrationError extends Error {
-  public constructor(
-    public readonly code: "CONFLICT" | "FORBIDDEN" | "GITHUB_ACCESS" | "GITHUB_CREDENTIALS" | "GITHUB_RATE_LIMITED" | "INVALID_INPUT" | "NOT_FOUND" | "ROLLBACK_INCOMPLETE" | "UPSTREAM_FAILURE",
-    message: string, cause?: unknown, public readonly refusal?: import("@/lib/stats/registration-attempts").RegistrationRefusalKind | null,
-  ) {
-    // The message is the submitter's; the cause is what the wrap was handed. Omitted installs none.
-    super(message, cause === undefined ? undefined : { cause });
-    this.name = "RepositoryRegistrationError";
-  }
-}
-
-export class RepositoryOwnerNameConflictError extends Error {
-  public constructor(public readonly ownerName: string) {
-    super(`The GitHub path ${ownerName} is already claimed by a registration.`);
-    this.name = "RepositoryOwnerNameConflictError";
-  }
-}
-
-export class RepositoryWebhookIdConflictError extends Error {
-  public constructor(public readonly githubWebhookId: number) {
-    super(`The GitHub webhook id ${githubWebhookId} is already claimed by a registration.`);
-    this.name = "RepositoryWebhookIdConflictError";
-  }
-}
-
-export class RepositoryRegistrationEnforcementError extends Error {
-  public constructor() {
-    super("The account is not eligible to register repositories.");
-    this.name = "RepositoryRegistrationEnforcementError";
-  }
-}
-
-export class RepositorySchemeChangeForbiddenError extends Error {
-  public constructor(public readonly githubRepositoryId: number) {
-    super("Only the repository's sponsor can change its difficulty catalog.");
-    this.name = "RepositorySchemeChangeForbiddenError";
-  }
-}
-
-export class RepositorySchemeChangeOrderError extends Error {
-  public constructor(public readonly githubRepositoryId: number) {
-    super("A difficulty catalog version cannot begin governing before the version before it.");
-    this.name = "RepositorySchemeChangeOrderError";
-  }
-}
-
-/**
- * The store's write-time cross-forge refusal: the row holding the
- * forge id is registered under another provider than the one the caller
- * resolved it as. Raised inside the store transaction, so it cannot be
- * invalidated by a registration committing between the caller's provider
- * read and the write.
- */
-export class RepositoryProviderConflictError extends Error {
-  public constructor(
-    public readonly githubRepositoryId: number,
-    public readonly expectedProvider: "github" | "gitlab",
-    public readonly storedProvider: string,
-  ) {
-    super(`Forge id ${githubRepositoryId} is registered as provider '${storedProvider}', not '${expectedProvider}'.`);
-    this.name = "RepositoryProviderConflictError";
-  }
-}
 
 /**
  * The one wording every cross-forge collision refusal carries, whether the

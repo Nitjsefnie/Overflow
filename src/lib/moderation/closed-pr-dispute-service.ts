@@ -101,17 +101,24 @@ export type ClosedPrDisputeStore = {
 export type ClosedPrDisputeErrorCode = "NOT_FOUND" | "CONFLICT" | "ALREADY_GRANTED" | "INVALID_INPUT" | "FORBIDDEN" | "INSUFFICIENT_EVIDENCE";
 
 export class ClosedPrDisputeError extends Error {
+  public readonly code: ClosedPrDisputeErrorCode;
+
   public constructor(
-    public readonly code: ClosedPrDisputeErrorCode,
+    code: ClosedPrDisputeErrorCode,
     message: string,
   ) {
     super(message);
+    this.code = code;
     this.name = "ClosedPrDisputeError";
   }
 }
 
 export class ClosedPrDisputeService {
-  public constructor(private readonly store: ClosedPrDisputeStore) {}
+  private readonly store: ClosedPrDisputeStore;
+
+  public constructor(store: ClosedPrDisputeStore) {
+    this.store = store;
+  }
 
   public async fileDispute(
     account: { id: string },

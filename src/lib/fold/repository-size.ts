@@ -27,7 +27,11 @@ export type RepositorySizeRow = {
 };
 
 export class PostgresRepositorySizeStore {
-  public constructor(private readonly connection?: SqlClient) {}
+  private readonly connection?: SqlClient;
+
+  public constructor(connection?: SqlClient) {
+    this.connection = connection;
+  }
   private get sql(): SqlClient { return this.connection ?? getSql(); }
 
   /** The stored measure, or null when the repository has never been measured. */

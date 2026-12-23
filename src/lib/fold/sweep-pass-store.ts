@@ -21,12 +21,18 @@ function parseWalkAnchors(value: unknown): WalkAnchors {
   }));
 }
 export class PostgresSweepPassStore {
+  private readonly connection?: SqlClient;
+  private readonly pageCeiling: number;
+
   public constructor(
-    private readonly connection?: SqlClient,
-    private readonly pageCeiling: number = readSweepPassPageCeiling({
+    connection?: SqlClient,
+    pageCeiling: number = readSweepPassPageCeiling({
       RECONCILIATION_SWEEP_PAGE_CEILING: readEnv("RECONCILIATION_SWEEP_PAGE_CEILING"),
     }),
-  ) {}
+  ) {
+    this.connection = connection;
+    this.pageCeiling = pageCeiling;
+  }
   private get sql(): SqlClient { return this.connection ?? getSql(); }
 
   /** The caller holds repository coordination; deletion cascades staged pages. */

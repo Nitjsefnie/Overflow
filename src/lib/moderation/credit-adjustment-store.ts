@@ -115,7 +115,11 @@ export type RecalibrationCreditStore = {
 };
 
 export class PostgresRecalibrationCreditStore implements RecalibrationCreditStore {
-  public constructor(private readonly sql: SqlClient = getSql()) {}
+  private readonly sql: SqlClient;
+
+  public constructor(sql: SqlClient = getSql()) {
+    this.sql = sql;
+  }
 
   /**
    * Shows the moderator the figure the latest SUBSTANTIATED audit's stored

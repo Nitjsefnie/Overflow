@@ -43,7 +43,11 @@ type TeamRow = { id: string; name: string; lead_id: string; created_at: Date };
  * its index the same way).
  */
 export class PostgresTeamStore {
-  public constructor(private readonly sql: SqlClient = getSql()) {}
+  private readonly sql: SqlClient;
+
+  public constructor(sql: SqlClient = getSql()) {
+    this.sql = sql;
+  }
 
   public async createTeam(leadId: string, name: string): Promise<TeamStoreResult<Team>> {
     const trimmed = name.trim();

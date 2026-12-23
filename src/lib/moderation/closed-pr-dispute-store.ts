@@ -36,11 +36,17 @@ type RequestRow = {
 };
 
 export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
+  private readonly sql: SqlClient;
+  private readonly resolveCommitAuthor: (url: string, transaction: TransactionClient) => Promise<CommitAuthorResult>;
+
   public constructor(
-    private readonly sql: SqlClient = getSql(),
-    private readonly resolveCommitAuthor: (url: string, transaction: TransactionClient) => Promise<CommitAuthorResult> =
+    sql: SqlClient = getSql(),
+    resolveCommitAuthor: (url: string, transaction: TransactionClient) => Promise<CommitAuthorResult> =
       (url, transaction) => resolveLandedCommitAuthor(transaction, url),
-  ) {}
+  ) {
+    this.sql = sql;
+    this.resolveCommitAuthor = resolveCommitAuthor;
+  }
 
   public async fileDispute(
     input: ClosedPrDisputeFilingInput & { accountId: string },

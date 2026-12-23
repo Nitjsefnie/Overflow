@@ -89,16 +89,22 @@ export function isTransientGitHubRequestError(error: unknown): boolean {
 export class GitHubApiError extends Error implements GitHubRateLimitDetails {
   public readonly body: string | null;
   public readonly headers: Readonly<Record<string, string>>;
+  public readonly status: number;
+  public readonly rateLimited: boolean;
+  public readonly retryAfterSeconds: number | null;
 
   public constructor(
-    public readonly status: number,
-    public readonly rateLimited: boolean = false,
-    public readonly retryAfterSeconds: number | null = null,
+    status: number,
+    rateLimited: boolean = false,
+    retryAfterSeconds: number | null = null,
     body: string | null = null,
     headers: HeadersInit = {},
     credentials: string | readonly string[] = "",
   ) {
     super(`GitHub API request failed with status ${status}.`);
+    this.status = status;
+    this.rateLimited = rateLimited;
+    this.retryAfterSeconds = retryAfterSeconds;
     this.name = "GitHubApiError";
     this.body = body === null ? null : redactCredentials(body, credentials).slice(0, 500);
     this.headers = diagnosticHeaders(headers, credentials);
@@ -162,17 +168,23 @@ function redactCredentials(value: string, credentials: string | readonly string[
 export class GitHubGraphqlRequestError extends Error implements GitHubRateLimitDetails {
   public readonly requestId: string | null;
   public readonly headers: Readonly<Record<string, string>>;
+  public readonly rateLimited: boolean;
+  public readonly retryAfterSeconds: number | null;
+  public readonly status: number | null;
 
   public constructor(
     message: string,
-    public readonly rateLimited: boolean = false,
-    public readonly retryAfterSeconds: number | null = null,
-    public readonly status: number | null = null,
+    rateLimited: boolean = false,
+    retryAfterSeconds: number | null = null,
+    status: number | null = null,
     requestId: string | null = null,
     accessToken: string = "",
     headers: HeadersInit = {},
   ) {
     super(message);
+    this.rateLimited = rateLimited;
+    this.retryAfterSeconds = retryAfterSeconds;
+    this.status = status;
     this.name = "GitHubGraphqlRequestError";
     this.requestId = requestId === null ? null : redactCredentials(requestId, accessToken).slice(0, 256);
     this.headers = diagnosticHeaders(headers, accessToken);
@@ -188,11 +200,14 @@ export class GitHubGraphqlRequestError extends Error implements GitHubRateLimitD
  * throws are not per-subject and stay plain `Error`s.
  */
 export class GitHubGraphqlInvalidResponseError extends Error {
+  public readonly fieldPath: string;
+
   public constructor(
     message: string,
-    public readonly fieldPath: string,
+    fieldPath: string,
   ) {
     super(message);
+    this.fieldPath = fieldPath;
     this.name = "GitHubGraphqlInvalidResponseError";
   }
 }

@@ -119,10 +119,16 @@ export class RepositoryCoordinator {
     publications: Set<Promise<unknown>>;
   }>();
 
+  private readonly sql: SqlClient;
+  private readonly coordinationSql?: SqlClient;
+
   public constructor(
-    private readonly sql: SqlClient,
-    private readonly coordinationSql?: SqlClient,
-  ) {}
+    sql: SqlClient,
+    coordinationSql?: SqlClient,
+  ) {
+    this.sql = sql;
+    this.coordinationSql = coordinationSql;
+  }
 
   /**
    * Takes a coordination connection, giving up once the caller's deadline has

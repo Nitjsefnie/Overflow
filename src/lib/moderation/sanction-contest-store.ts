@@ -50,7 +50,11 @@ type RequestRow = {
  * longer stands the store answers already_gone.
  */
 export class PostgresSanctionContestStore implements SanctionContestStore {
-  public constructor(private readonly sql: SqlClient = getSql()) {}
+  private readonly sql: SqlClient;
+
+  public constructor(sql: SqlClient = getSql()) {
+    this.sql = sql;
+  }
 
   public async fileSanctionContest(input: {
     accountId: string;

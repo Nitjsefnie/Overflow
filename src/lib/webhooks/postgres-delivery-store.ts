@@ -6,7 +6,11 @@ import type { WebhookDeliveryClaim, WebhookDeliveryStore, WebhookReceiptScope, W
 import * as webhookReceipts from "@/lib/webhooks/postgres-receipts";
 
 export class PostgresWebhookDeliveryStore implements WebhookDeliveryStore {
-  public constructor(private readonly sql: SqlClient = getSql()) {}
+  private readonly sql: SqlClient;
+
+  public constructor(sql: SqlClient = getSql()) {
+    this.sql = sql;
+  }
 
   public async claimDelivery(delivery: GitHubWebhookDelivery, scope: WebhookReceiptScope): Promise<WebhookDeliveryClaim> {
     return webhookReceipts.claimDelivery(this.sql, delivery, scope);
