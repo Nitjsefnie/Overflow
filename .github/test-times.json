@@ -3943,7 +3943,8 @@
       ],
       "tests/db/closed-pr-disputes-schema.test.ts": [
         1.42,
-        3.21
+        3.21,
+        4.31
       ],
       "tests/db/closesql-connection-death.test.ts": [
         0.03
@@ -4044,6 +4045,9 @@
       ],
       "tests/db/policy-violation-recording.test.ts": [
         0.37
+      ],
+      "tests/db/postgres-container-start.test.ts": [
+        5.35
       ],
       "tests/db/postgres-queue.test.ts": [
         0.0
@@ -4476,7 +4480,8 @@
         0.1
       ],
       "tests/fold/reconciliation-walk-integration.test.ts": [
-        0.92
+        0.92,
+        2.4
       ],
       "tests/fold/reconciliation-walk-selection.test.ts": [
         0.03
