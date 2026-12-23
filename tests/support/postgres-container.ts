@@ -412,7 +412,7 @@ async function startPrivatePostgres({ database, user, password, initScripts = []
       };
     } catch (error) {
       await removeFailedPrivateContainers(attemptId);
-      if (!(error instanceof Error && /userland proxy:.*address already in use/i.test(error.message)) || attempt === 3) {
+      if (!(error instanceof Error && /(?:userland proxy:|failed to bind host port ).*address already in use/i.test(error.message)) || attempt === 3) {
         throw error;
       }
     }

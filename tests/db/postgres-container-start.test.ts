@@ -37,3 +37,15 @@ it.each([
   expect(failure).toMatch(/Log message "\/database system is ready .*\/" not received after 2000ms/);
   expect(failure).toMatch(new RegExp(`^\\+\\d+ms ${LOG_LINE}$`, "m"));
 });
+
+it.each([
+  "Error starting userland proxy: listen tcp4 127.0.0.1:1: bind: address already in use",
+  "failed to bind host port 127.0.0.1:46363/tcp: address already in use",
+])("starts again on another port after Docker's %j", async (collision) => {
+  const start = vi.spyOn(GenericContainer.prototype, "start")
+    .mockRejectedValue(new Error("the second start's own failure"))
+    .mockRejectedValueOnce(new Error(`(HTTP code 500) server error - driver failed programming external connectivity on endpoint postgres: ${collision}`));
+
+  expect(await privateStartFailure()).toContain("the second start's own failure");
+  expect(start).toHaveBeenCalledTimes(2);
+});

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { closeSql, getCoordinationSql, getSql } from "@/lib/db/client";
 
-const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 // Nothing listens here. Every client below is closed before it is asked to
 // connect, and only a client that was really ended refuses a query without
 // reaching for the server first.
@@ -11,11 +10,6 @@ describe("shared database clients", () => {
   afterEach(async () => {
     await closeSql();
     vi.unstubAllEnvs();
-    if (originalDatabaseUrl === undefined) {
-      delete process.env.OVERFLOW_DATABASE_URL;
-    } else {
-      process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-    }
   });
 
   it("uses the prefixed database URL and statement deadline before the legacy values", () => {
@@ -67,7 +61,7 @@ describe("shared database clients", () => {
   });
 
   it("ends the coordination client alongside the work client", async () => {
-    process.env.OVERFLOW_DATABASE_URL = unreachableDatabaseUrl;
+    vi.stubEnv("OVERFLOW_DATABASE_URL", unreachableDatabaseUrl);
     const work = getSql();
     const coordination = getCoordinationSql();
 
