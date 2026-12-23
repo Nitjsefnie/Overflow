@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
@@ -37,7 +37,6 @@ describe("the calibration cohort loader reads one database snapshot", () => {
   /** A second, independent session: the writer whose commit lands mid-load. */
   let otherSession: Sql;
   let externalId = 62_000;
-  const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 
   type CohortChain = { githubIssueId: number; githubPullRequestId: number };
 
@@ -62,7 +61,7 @@ describe("the calibration cohort loader reads one database snapshot", () => {
       password: "calibration_cohorts_snapshot",
     });
     container = started.container;
-    process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+    vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
     sql = getSql();
     otherSession = postgres(started.databaseUrl, { max: 1 });
     await runMigrations();
@@ -73,11 +72,7 @@ describe("the calibration cohort loader reads one database snapshot", () => {
     await closeSql();
     await otherSession?.end();
     await container?.stop();
-    if (originalDatabaseUrl === undefined) {
-      delete process.env.OVERFLOW_DATABASE_URL;
-    } else {
-      process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-    }
+    vi.unstubAllEnvs();
   });
 
   it("keeps self-work and outsider cohorts on one side of a commit landing between the two selections", async () => {

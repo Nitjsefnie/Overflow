@@ -1,11 +1,10 @@
 import net from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import postgres from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { startPostgresContainer } from "../support/postgres-container";
 import { closeSql, getSql } from "@/lib/db/client";
 
-const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 const inFlightSleepSeconds = 300;
 const inFlightStatement = `select pg_sleep(${inFlightSleepSeconds})`;
 let container: StartedTestContainer | undefined;
@@ -81,15 +80,14 @@ describe("closing the shared clients before a socket error", () => {
       }
     }
     await container?.stop();
-    if (originalDatabaseUrl === undefined) delete process.env.OVERFLOW_DATABASE_URL;
-    else process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
+    vi.unstubAllEnvs();
   });
 
   it("settles a shutdown already waiting when the socket is reset with ECONNRESET", async () => {
     const target = new URL(databaseUrl);
     const proxy = await startResetProxy({ host: target.hostname, port: Number(target.port) });
     target.host = `127.0.0.1:${proxy.port}`;
-    process.env.OVERFLOW_DATABASE_URL = target.toString();
+    vi.stubEnv("OVERFLOW_DATABASE_URL", target.toString());
     const sql = getSql();
     const observer = postgres(databaseUrl, { max: 1 });
     const observed: string[] = [];

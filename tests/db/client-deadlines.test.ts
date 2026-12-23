@@ -61,9 +61,6 @@ const migrationFixture = vi.hoisted(() => ({
  * bound means the deadline did not hold).
  */
 describe("database client deadlines", () => {
-  const databaseUrlOriginal = process.env.OVERFLOW_DATABASE_URL;
-  const statementTimeoutOriginal = process.env.OVERFLOW_DATABASE_STATEMENT_TIMEOUT_MS;
-
   let started: StartedPostgres;
   let databaseUrl: string;
 
@@ -78,22 +75,13 @@ describe("database client deadlines", () => {
       initScripts: [{ name: "661_own_container.sql", content: "select 1;" }],
     });
     databaseUrl = started.databaseUrl;
-    process.env.OVERFLOW_DATABASE_URL = databaseUrl;
+    vi.stubEnv("OVERFLOW_DATABASE_URL", databaseUrl);
   });
 
   afterAll(async () => {
     await closeSql();
     await started?.container.stop();
-    if (databaseUrlOriginal === undefined) {
-      delete process.env.OVERFLOW_DATABASE_URL;
-    } else {
-      process.env.OVERFLOW_DATABASE_URL = databaseUrlOriginal;
-    }
-    if (statementTimeoutOriginal === undefined) {
-      delete process.env.OVERFLOW_DATABASE_STATEMENT_TIMEOUT_MS;
-    } else {
-      process.env.OVERFLOW_DATABASE_STATEMENT_TIMEOUT_MS = statementTimeoutOriginal;
-    }
+    vi.unstubAllEnvs();
   });
 
   /**
@@ -104,11 +92,7 @@ describe("database client deadlines", () => {
    */
   async function openPoolWithStatementTimeout(statementTimeoutMs: string | undefined) {
     await closeSql();
-    if (statementTimeoutMs === undefined) {
-      delete process.env.OVERFLOW_DATABASE_STATEMENT_TIMEOUT_MS;
-    } else {
-      process.env.OVERFLOW_DATABASE_STATEMENT_TIMEOUT_MS = statementTimeoutMs;
-    }
+    vi.stubEnv("OVERFLOW_DATABASE_STATEMENT_TIMEOUT_MS", statementTimeoutMs);
     return getSql();
   }
 

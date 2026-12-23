@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { StartedTestContainer } from "testcontainers";
 import type { Sql } from "postgres";
 import { runMigrations } from "../../scripts/migrate";
@@ -11,12 +11,11 @@ import { startPostgresContainer } from "../support/postgres-container";
 
 let sql: Sql;
 let container: StartedTestContainer;
-const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 
 beforeAll(async () => {
   const started = await startPostgresContainer({ database: "retention_indexes", user: "retention_indexes" });
   container = started.container;
-  process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+  vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
   sql = getSql();
   await runMigrations();
 });
@@ -24,8 +23,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await closeSql();
   await container?.stop();
-  if (originalDatabaseUrl === undefined) delete process.env.OVERFLOW_DATABASE_URL;
-  else process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
+  vi.unstubAllEnvs();
 });
 
 it("serves the expired-run FK check through the run index while the real prune drains history", async () => {

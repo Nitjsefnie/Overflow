@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
@@ -31,7 +31,6 @@ const difficultyScheme = {
   actualLabels: Array.from({ length: 10 }, (_, index) => ({ label: `delivered/${index + 1}`, points: index + 1 })),
 };
 
-const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 let container: StartedTestContainer | undefined;
 let sql: Sql;
 let externalId = 7_710_000;
@@ -43,18 +42,14 @@ beforeAll(async () => {
     password: "unregistered_credentials",
   });
   container = started.container;
-  process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+  vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
   sql = getSql();
 });
 
 afterAll(async () => {
   await closeSql();
   await container?.stop();
-  if (originalDatabaseUrl === undefined) {
-    delete process.env.OVERFLOW_DATABASE_URL;
-  } else {
-    process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-  }
+  vi.unstubAllEnvs();
 });
 
 describe(`upgrading across ${backfillMigration}`, () => {

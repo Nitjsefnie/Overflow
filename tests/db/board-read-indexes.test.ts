@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
@@ -29,7 +29,6 @@ import type { DashboardSql } from "@/lib/dashboard/queries";
  */
 describe("the board-read indexes", () => {
   let container: StartedTestContainer | undefined;
-  const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 
   beforeAll(async () => {
     const started = await startPostgresContainer({
@@ -38,7 +37,7 @@ describe("the board-read indexes", () => {
       password: "board_read_indexes",
     });
     container = started.container;
-    process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+    vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
     realSql = getSql();
     await runMigrations();
     await seedPlanWorld();
@@ -50,11 +49,7 @@ describe("the board-read indexes", () => {
   afterAll(async () => {
     await closeSql();
     await container?.stop();
-    if (originalDatabaseUrl === undefined) {
-      delete process.env.OVERFLOW_DATABASE_URL;
-    } else {
-      process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-    }
+    vi.unstubAllEnvs();
   });
 
   it("creates the two board-read index definitions exactly as specified", async () => {
