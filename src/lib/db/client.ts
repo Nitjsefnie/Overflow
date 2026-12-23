@@ -61,10 +61,10 @@ const MAX_LIFETIME_SECONDS = 1800;
  * is caught by connect_timeout (5 s) and an unreachable one fails every queued
  * caller anyway. It is a ceiling on a single statement's lifetime — lock waits
  * included — that still tolerates legitimate contention: the longest measured
- * lock-holding transaction is a fold publication at ~93 s (seeded 6,000 rows),
- * and production reconciliation runs reach p95 207 s, so 600 s sits well
- * above every observed legitimate hold (~6.5x) while still ending a
- * pathologically stuck statement or wait. Long legitimate statements opt out
+ * lock-holding transaction is a fold publication at 10.6-26.3 s (seeded 6,000
+ * issues plus 6,000 PRs), ~23x under this default, and production
+ * reconciliation runs reach p95 207 s, so 600 s sits above every observed
+ * hold yet still ends a stuck statement or wait. Long statements opt out
  * where they run: the migration runner and the prune script lift the deadline
  * on their own connections/transactions (see those call sites).
  */

@@ -23,11 +23,11 @@ import { holding } from "../support/team-fixtures";
  *
  * The fold's publication transaction legitimately holds its repository's
  * registered_repositories row for the whole transaction, and at real scale
- * that transaction outruns a 30 s per-statement deadline (measured on seeded
- * data: 12-93 s against the 30 s default, single statements at milliseconds;
- * production reconciliation runs p95 207 s, max 995 s). Every waiter
- * but a foreign-key insert queues and is cancelled. These tests hold real locks
- * past a tight deadline and pin what each caller does:
+ * that transaction runs for tens of seconds (seeded data: 10.6-26.3 s,
+ * single statements at milliseconds); production reconciliation runs are
+ * at p95 207 s, max 995 s, so a waiter behind one can outlast a 30 s
+ * deadline. Every waiter but a foreign-key insert is cancelled. These tests
+ * hold real locks past a tight deadline and pin what each caller does:
  *
  * - the worker requeues the job into retry backoff, and the job refolds once
  *   the lock clears — not lost;
