@@ -89,14 +89,24 @@ run as root. The service never runs it, so the corepack shims go in
 `/usr/local/sbin`, which the unit's `PATH` of `/usr/local/bin:/usr/bin:/bin` does
 not reach and root's default `PATH` does.
 
+Corepack comes from npm at the release `ci/corepack/package-lock.json` pins, not
+from the Node distribution, because newer Node releases do not ship it. The
+repository is not cloned yet, so the block fetches that file and the
+`package.json` beside it into the pinned Node's directory, and `npm ci` refuses
+an artifact whose hash differs from the lockfile's.
+
 ```bash
-ln -sfn /usr/local/lib/nodejs/node-v24.24.0/bin/corepack /usr/local/sbin/corepack
+curl -fsSLO --create-dirs --output-dir /usr/local/lib/nodejs/node-v24.24.0/lib/overflow-corepack "https://raw.githubusercontent.com/Nitjsefnie/Overflow/main/ci/corepack/{package,package-lock}.json"
+/usr/local/lib/nodejs/node-v24.24.0/bin/npm ci --prefix /usr/local/lib/nodejs/node-v24.24.0/lib/overflow-corepack
+ln -sfn /usr/local/lib/nodejs/node-v24.24.0/lib/overflow-corepack/node_modules/corepack/dist/corepack.js /usr/local/sbin/corepack
 corepack enable --install-directory /usr/local/sbin
 corepack prepare pnpm@12.23.0 --activate
+corepack --version
 pnpm --version
 ```
 
-The last command must print `12.23.0`, the version `package.json` pins.
+`corepack --version` must print the version that lockfile names, and the last
+command must print `12.23.0`, the version `package.json` pins.
 
 ## 4. Create the environment file
 
@@ -745,7 +755,8 @@ considered explicitly.
 
 Before a deploy, check that the host runs the Node and pnpm versions that the
 `package.json` of the commit being deployed names in `engines.node` and
-`packageManager`. When either differs, move the host first:
+`packageManager`, and the corepack release that commit's
+`ci/corepack/package-lock.json` pins. When any differs, move the host first:
 [Moving an existing host to a revision's Node and pnpm](#moving-an-existing-host-to-a-revisions-node-and-pnpm).
 
 The script runs the install, migration listing and build on whichever `node` (and
@@ -1521,7 +1532,8 @@ from, which is what the last paragraph of section 9 is about.
 ### Moving an existing host to a revision's Node and pnpm
 
 `package.json` pins the runtime: `engines.node` names the Node version and
-`packageManager` the pnpm version. A revision can change either.
+`packageManager` the pnpm version. `ci/corepack/package-lock.json` pins the
+corepack release and its hash. A revision can change any of the three.
 
 Node does not follow on its own. The unit starts whatever `/usr/local/bin/node`
 points at, and `scripts/deploy-revision.sh` compares only the `node` on the
@@ -1537,14 +1549,16 @@ in the middle of the deploy, through the corepack of the Node whose
 `corepack enable` wrote the shims in `/usr/local/sbin`, and the default pnpm
 outside the tree stays the previous one.
 
-Before deploying a revision that changes either value, move the host as root.
-Section 3's two command blocks are the procedure; only the versions in them
-differ.
+Before deploying a revision that changes any of them, move the host as root.
+Section 3's two command blocks are the procedure; only the Node and pnpm
+versions in them differ.
 
-1. Read both values from `package.json` at the commit being deployed, main's
-   tip: after a `git fetch origin main` in the tree,
-   `git show FETCH_HEAD:package.json` prints it. The file in `/srv/overflow`
-   is the previous revision's until the deploy fast-forwards the tree.
+1. Read all three at the commit being deployed, main's tip, which is also the
+   revision the second block's URL fetches. After a `git fetch origin main` in
+   the tree, `git show FETCH_HEAD:package.json` prints the Node and pnpm
+   versions, and `git show FETCH_HEAD:ci/corepack/package-lock.json` the
+   corepack release and its hash. The files in `/srv/overflow` are the previous
+   revision's until the deploy fast-forwards the tree.
 2. If `engines.node` changed, run section 3's first command block with that
    version in place of every Node version the block spells. Its checksum line
    must print the tarball's name followed by `OK`; on anything else, stop
@@ -1554,29 +1568,33 @@ differ.
    move a newly extracted tree inside the existing directory instead of
    replacing it.
 3. From `/tmp`, run section 3's second command block with `engines.node` in
-   its `ln -sfn` line and the version after `pnpm@` in `packageManager` in its
-   `corepack prepare` line. A revision that changes only `packageManager`
-   needs only this block.
+   place of every Node version it spells (the `curl` and `ln -sfn` lines name
+   the Node directory once each, the `npm ci` line twice) and the version after
+   `pnpm@` in `packageManager` in its `corepack prepare` line. A revision that
+   leaves `engines.node` alone needs only this block.
 4. Check, still from `/tmp`: `/usr/local/bin/node --version` must print `v`
    followed by `engines.node`, and `command -v node` must print
    `/usr/local/bin/node`, the one the deploy script runs;
    `readlink -f /usr/local/sbin/corepack /usr/local/sbin/pnpm` must print two
-   paths under `/usr/local/lib/nodejs/node-v<version>/`, `<version>` being
-   `engines.node`; and `pnpm --version` must print the version after `pnpm@`
-   in `packageManager`. A path under another Node means the block's `ln -sfn`
-   or `corepack enable` line did not run, or ran a `corepack` that came
-   earlier on `PATH`: run the block again with `/usr/local/sbin/corepack` in
-   place of the bare `corepack`. Inside `/srv/overflow` `pnpm --version` by
-   default reports the pin of the checked-out `package.json`, whichever
-   version was activated, which is why step 3 and this check run from `/tmp`.
+   paths under `/usr/local/lib/nodejs/node-v<version>/lib/overflow-corepack/`,
+   `<version>` being `engines.node`; `corepack --version` must print the version
+   in step 1's lockfile; and `pnpm --version` must print the version after
+   `pnpm@` in `packageManager`. A path outside that directory, or another
+   corepack release, means a line of the block did not take effect, or a
+   `corepack` that came earlier on `PATH` ran: run the block again with
+   `/usr/local/sbin/corepack` in place of the bare `corepack`. Inside
+   `/srv/overflow` `pnpm --version` by default reports the pin of the
+   checked-out `package.json`, whichever version was activated, which is why
+   step 3 and this check run from `/tmp`.
 5. Deploy at once, with the script or the manual block.
 
 A step that fails leaves the host in one of these states:
 
-- Until the first block's `ln -sfn` line runs, nothing the service or a deploy
-  uses has changed: `/usr/local/bin/node` still resolves to the previous Node.
-  While `/usr/local/lib/nodejs/node-v<version>` does not exist yet, the block
-  can be run again from its first line.
+- In a revision that changes `engines.node`, until the first block's `ln -sfn`
+  line runs, nothing the service or a deploy uses has changed:
+  `/usr/local/bin/node` still resolves to the previous Node. While
+  `/usr/local/lib/nodejs/node-v<version>` does not exist yet, the block can be
+  run again from its first line.
 - Once `/usr/local/bin/node` is relinked, the running service keeps the Node it
   started with, and every later start of the unit runs the new one. That start
   is the deploy's restart, or an earlier one if the service restarts first for
@@ -1584,15 +1602,24 @@ A step that fails leaves the host in one of these states:
   runs on the new Node before the revision that names it is deployed. This is
   why the deploy follows at once.
 - Until the second block's `corepack prepare` completes, the previous pnpm
-  stays the default, which `pnpm --version` from `/tmp` shows. The second block
-  can be run again from its first line.
+  stays the default. While `/usr/local/sbin`'s links do not yet resolve into
+  this Node's `lib/overflow-corepack` (the Node is new, or they are still on the
+  corepack bundled with it), the block's `curl` and `npm ci` lines change
+  nothing in use until the `ln -sfn` line. Once the links resolve there, the new
+  corepack is in use as soon as `npm ci` finishes, without a relink, and if that
+  line fails, corepack and pnpm are missing until the block is run again. The
+  second block can be run again from its first line.
 
-To go back, run the same lines with the previous versions: the two `ln -sfn`
-lines, `corepack enable`, `corepack prepare` and step 4's checks. Nothing
-in this step removes the previous Node's directory under
-`/usr/local/lib/nodejs`, so those lines find it where it was. Section 9's
-release rollback does not go back for you: it switches the build and leaves
-both links where this step put them.
+To go back, run section 3's lines as the previous revision's `deploy/README.md`
+spells them: the first block's `ln -sfn` line, the second block and step 4's
+checks. When that revision has `ci/corepack`, its commit stands in place of
+`main` in the block's URL. A revision without `ci/corepack` has no lockfile for
+step 4 to compare `corepack --version` with, and its shims resolve into the
+corepack bundled with that Node, not into `lib/overflow-corepack`. Nothing in
+this step removes the previous Node's directory under `/usr/local/lib/nodejs`,
+so those lines find it where it was. Section 9's release rollback does not go
+back for you: it switches the build and leaves both links where this step put
+them.
 
 ## 11. Rotating the credential encryption key
 

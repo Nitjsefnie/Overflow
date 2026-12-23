@@ -124,7 +124,7 @@ describe("pr-gates.yml's shape", () => {
       expect(step.run ?? "", `step ${step.name ?? step.uses} must not run a repo script`).not.toMatch(
         /\bnode\s+(\.\/)?scripts\//,
       );
-      expect(step.run ?? "").not.toMatch(/\b(pnpm|npm|yarn)\s+(ci|install|i)\b/);
+      expect((step.run ?? "").replace(/^npm ci --prefix ci\/corepack$/m, "")).not.toMatch(/\b(pnpm|npm|yarn)\s+(ci|install|i)\b/);
     }
   });
 

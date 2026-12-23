@@ -376,6 +376,10 @@ src/lib/webhooks/*
 !ci/
 ci/*
 !ci/Dockerfile
+!ci/corepack/
+ci/corepack/*
+!ci/corepack/package.json
+!ci/corepack/package-lock.json
 
 !db/
 db/*
