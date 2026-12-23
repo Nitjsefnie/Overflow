@@ -1012,10 +1012,11 @@ Over HTTP the sanctioned side is `POST /api/contests` and
 decided. A contest targets the account's LIVE sanction: the named moderation
 event must be one that put the account under `RECALIBRATING` or `BANNED`, or
 banned it again, no later change of the account's state may have replaced it,
-and no granted contest may have lifted it. An audit's opening, a credit adjustment or an earlier contest's own events
-do not qualify. The filing is itself a moderation event, and one OPEN request per sanction is
-held by a partial unique index, the same shape the settlement-correction
-section describes.
+and no granted contest may have lifted it. An audit's opening, a credit
+adjustment or an earlier contest's own events do not qualify. The filing is
+itself a moderation event, and one OPEN request per sanction is held by a
+partial unique index, the same shape the settlement-correction section
+describes.
 
 A granted contest lifts the sanction it contested and no other. An account
 banned more than once stays `BANNED` while another of its bans is in force,

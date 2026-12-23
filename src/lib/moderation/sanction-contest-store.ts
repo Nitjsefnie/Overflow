@@ -47,7 +47,7 @@ type RequestRow = {
  * user-row lock, an ACTIVE state and a reversal event citing the request's
  * id — unless that sanction is no longer in force, in which case the grant
  * is recorded and the store answers already_gone. Another live sanction keeps
- * the account and its followers sanctioned.
+ * the account and its members sanctioned.
  */
 export class PostgresSanctionContestStore implements SanctionContestStore {
   public constructor(private readonly sql: SqlClient = getSql()) {}
@@ -233,7 +233,7 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         return { kind: "not_found" };
       }
 
-      // Read before the grant is written.
+      // Under the account lock, so two grants serialize, and before this grant is written.
       const live = await liveSanctions(transaction, account.id);
 
       const [row] = await transaction<RequestRow[]>`
@@ -285,10 +285,9 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         return { kind: "ok", value: toRequest(row) };
       }
 
-      // The grant's lift runs here, in the decision's own transaction, on what
-      // is read under the user-row lock above: a sanction reversed while the
-      // request sat open is not lifted, nor a later one nobody contested, and a
-      // sanction lifted here refuses a later reverseBan on its state gate.
+      // The lift runs in the decision's own transaction: a sanction reversed
+      // while the request sat open is not lifted, nor a later one nobody
+      // contested, and one lifted here refuses a later reverseBan.
       if (!live.some((sanction) => sanction.id === request.sanction_event_id)) {
         // The grant itself is recorded above; only the lift is skipped, and
         // the distinct result kind tells the route to journal it that way.
