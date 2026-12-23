@@ -144,17 +144,6 @@ describe("closed PR dispute filing", () => {
     expect((await commitStore.listRequestsForModeration()).find((row) => row.id === request.id)?.landedCommitAuthorId).toBe(authorId);
   });
 
-  it.each([
-    ["unresolved_commit_author", /commit.*author/i],
-  ] as const)("refuses %s with its named reason and no writes", async (kind, message) => {
-    const fixture = await buildFixture();
-    const commitStore = new PostgresClosedPrDisputeStore(sql, async () => ({ kind }));
-    await expect(new ClosedPrDisputeService(commitStore).fileDispute({ id: fixture.contributorId }, {
-      ...filing(fixture), landedCommitUrl: `https://github.com/${fixture.ownerName}/commit/${"b".repeat(40)}`,
-    })).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringMatching(message) });
-    await expectNoRequests(fixture);
-  });
-
   it("resolves a GitHub commit in a registered repository to its numeric author account", async () => {
     const fixture = await buildFixture();
     const landing = await buildFixture();
@@ -168,18 +157,6 @@ describe("closed PR dispute filing", () => {
     await expect(service().fileDispute({ id: fixture.contributorId }, {
       ...filing(fixture), landedCommitUrl: `https://github.com/${landing.ownerName.toUpperCase()}/commit/${"c".repeat(40)}`,
     })).resolves.toMatchObject({ landedCommitAuthorId: landing.contributorId });
-  });
-
-  it("refuses a commit with an unresolved forge author", async () => {
-    const fixture = await buildFixture();
-    vi.spyOn(PostgresSponsorCredentialStore.prototype, "getGitHubAccessToken").mockResolvedValue("test-access-token");
-    vi.stubGlobal("fetch", async () => Response.json({ data: {
-      repository: { object: { author: { user: null } } },
-    } }));
-    await expect(service().fileDispute({ id: fixture.contributorId }, {
-      ...filing(fixture), landedCommitUrl: `https://github.com/${fixture.ownerName}/commit/${"c".repeat(40)}`,
-    })).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringMatching(/commit.*author/i) });
-    await expectNoRequests(fixture);
   });
 
   it("files a GitHub commit with an unlinked forge author as an unknown landing account", async () => {
@@ -199,10 +176,10 @@ describe("closed PR dispute filing", () => {
     expect((await store().listRequestsForModeration()).find((row) => row.id === request.id)?.landedCommitAuthorId).toBeNull();
   });
 
-  it.each(["Repository", "Commit"])("refuses a definitively missing forge %s with the named author reason", async (object) => {
+  it.each(["Repository", "Commit", "author"])("refuses a definitively missing forge %s with the named author reason", async (object) => {
     const fixture = await buildFixture();
     vi.spyOn(PostgresSponsorCredentialStore.prototype, "getGitHubAccessToken").mockResolvedValue("test-access-token");
-    vi.stubGlobal("fetch", async () => Response.json({
+    vi.stubGlobal("fetch", async () => Response.json(object === "author" ? { data: { repository: { object: { author: { user: null } } } } } : {
       data: { repository: object === "Repository" ? null : { object: null } },
       errors: [{ type: "NOT_FOUND", message: `Could not resolve to a ${object} with the name 'owner/repo'.`,
         path: object === "Repository" ? ["repository"] : ["repository", "object"] }],
@@ -434,38 +411,19 @@ describe("closed PR dispute filing", () => {
     expect(await sql`select id from moderation_events where dispute_request_id = ${fixture.requestId}`).toHaveLength(2);
   });
 
-  it("rolls back the request if the filing event fails", async () => {
+  it.each([
+    ["an error", "raise exception 'filing event rejected'", { message: "filing event rejected" }],
+    ["an unrelated unique violation", "raise unique_violation using constraint = 'unrelated_event_unique'",
+      { code: "23505", constraint_name: "unrelated_event_unique" }],
+  ])("propagates %s from the filing event and rolls back the filing", async (_label, raise, error) => {
     const fixture = await buildFixture();
     await insertPullRequest(fixture, "MERGED");
     await sql.unsafe(`create function reject_dispute_event() returns trigger language plpgsql as $$
-      begin if new.dispute_request_id is not null then raise exception 'filing event rejected'; end if; return new; end; $$`);
+      begin if new.dispute_request_id is not null then ${raise}; end if; return new; end; $$`);
     await sql.unsafe(`create trigger reject_dispute_event before insert on moderation_events
       for each row execute function reject_dispute_event()`);
     try {
-      await expect(store().fileDispute(filing(fixture))).rejects.toThrow("filing event rejected");
-      await expectNoRequests(fixture);
-    } finally {
-      await sql.unsafe("drop trigger reject_dispute_event on moderation_events");
-      await sql.unsafe("drop function reject_dispute_event()");
-    }
-  });
-
-  it("propagates unrelated unique violations and rolls back the filing", async () => {
-    const fixture = await buildFixture();
-    await insertPullRequest(fixture, "MERGED");
-    await sql.unsafe(`create function reject_dispute_event() returns trigger language plpgsql as $$
-      begin
-        if new.dispute_request_id is not null then
-          raise unique_violation using constraint = 'unrelated_event_unique';
-        end if;
-        return new;
-      end; $$`);
-    await sql.unsafe(`create trigger reject_dispute_event before insert on moderation_events
-      for each row execute function reject_dispute_event()`);
-    try {
-      await expect(store().fileDispute(filing(fixture))).rejects.toMatchObject({
-        code: "23505", constraint_name: "unrelated_event_unique",
-      });
+      await expect(store().fileDispute(filing(fixture))).rejects.toMatchObject(error);
       await expectNoRequests(fixture);
     } finally {
       await sql.unsafe("drop trigger reject_dispute_event on moderation_events");
