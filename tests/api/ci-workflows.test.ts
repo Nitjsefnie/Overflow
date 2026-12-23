@@ -950,8 +950,8 @@ exit 1
       // week, so no single lane floods; the cap does not pool across entries.
       expect(update["open-pull-requests-limit"], ecosystem).toBe(5);
     }
-    // Only the Docker Node major is declined until it reaches LTS; keep that
-    // exact scope so the ignore cannot drift to another update type.
+    // Node majors are taken by hand, so only the Docker Node major is ignored;
+    // keep that exact scope so it cannot drift to another update type.
     const docker = config.updates.find((u) => u["package-ecosystem"] === "docker" && u.directory === "/")!;
     expect(docker.ignore).toEqual([{
       "dependency-name": "node",

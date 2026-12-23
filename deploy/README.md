@@ -93,7 +93,7 @@ run as root. The service never runs it, so the corepack shims go in
 not reach and root's default `PATH` does.
 
 Corepack comes from npm at the release `ci/corepack/package-lock.json` pins, not
-from the Node distribution, because newer Node releases do not ship it. The
+from the Node distribution, because the pinned Node does not ship it. The
 repository is not cloned yet, so the block fetches that file and the
 `package.json` beside it into the pinned Node's directory, and `npm ci` refuses
 an artifact whose hash differs from the lockfile's.
