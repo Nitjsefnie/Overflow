@@ -71,6 +71,7 @@ const filingRefusals = {
   conflicting_landing_evidence: ["INVALID_INPUT", "Supply only one landing evidence URL."],
   automatic_landing_exists: ["INVALID_INPUT", "A merged pull request is already recorded for this issue; leave the landing evidence URLs blank."],
   dispute_already_open: ["CONFLICT", "This pull request already has an open dispute."],
+  repository_updating: ["CONFLICT", "The repository or your account is being updated, so this dispute was not recorded. Try again in a minute."],
 } as const satisfies Record<string, readonly [ClosedPrDisputeErrorCode, string]>;
 
 export type ClosedPrDisputeFilingRefusal = keyof typeof filingRefusals;

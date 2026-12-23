@@ -30,7 +30,8 @@ export function ClosedPrDisputeRequestForm() {
       });
       const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
       if (!response.ok) {
-        setFeedback({ kind: "error", message: body?.error?.message ?? "The filing could not be recorded. Try again." });
+        setFeedback({ kind: "error", message: body?.error?.message
+          ?? "Overflow did not say whether the dispute was recorded. Reload this page and check your disputes before filing again." });
         return;
       }
       setFeedback({ kind: "success", message: "A moderator will review this dispute." });

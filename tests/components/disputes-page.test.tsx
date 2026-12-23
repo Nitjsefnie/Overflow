@@ -35,7 +35,7 @@ function enterFiling() {
   fireEvent.change(screen.getByLabelText("Why should this closed PR be credited?"), { target: { value: " My change landed. " } });
 }
 function mockResponse(body: unknown, status = 200) {
-  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
+  const fetchMock = vi.fn().mockResolvedValue(new Response(typeof body === "string" ? body : JSON.stringify(body), { status }));
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
@@ -85,11 +85,15 @@ describe("closed PR dispute page and filing", () => {
     });
     expect(refresh).toHaveBeenCalledTimes(1);
   });
-  it("renders a filing refusal instead of refreshing", async () => {
-    mockResponse({ error: { code: "CONFLICT", message: "This PR already has an open dispute." } }, 409);
+  it.each([
+    ["a refusal's message", 409, { error: { code: "CONFLICT", message: "This PR already has an open dispute." } }, "This PR already has an open dispute."],
+    ["an unknown outcome for a proxy's page", 504, "<html><body><h1>504 Gateway Time-out</h1></body></html>",
+      "Overflow did not say whether the dispute was recorded. Reload this page and check your disputes before filing again."],
+  ])("renders %s instead of refreshing", async (_label, status, body, message) => {
+    mockResponse(body, status);
     renderPage(); enterFiling();
     fireEvent.click(screen.getByRole("button", { name: "Request the dispute" }));
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("This PR already has an open dispute."));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
     expect(refresh).not.toHaveBeenCalled();
   });
 });
