@@ -1145,7 +1145,7 @@ shared by both routes:
 | 403 | `FORBIDDEN` | Wrong contributor, a non-moderator on the moderation route, a conflicted deciding moderator while another exists, or a refused request origin. |
 | 404 | `NOT_FOUND` | The account or dispute request was not found. |
 | 409 | `ALREADY_GRANTED` | This issue has already been credited through a granted dispute. A second grant is refused atomically; re-filing after denial remains allowed. |
-| 409 | `CONFLICT` | The message names the failed check: repository registration, PR resolution or state, missing recorded issue, an existing OPEN request, an already credited issue, or an already decided request. |
+| 409 | `CONFLICT` | The message names the failed check: repository registration, PR resolution or state, missing recorded issue, an existing OPEN request, an already credited issue, an already decided request, or a repository or account that is being updated for longer than a filing waits, in which case nothing is recorded and the client files again later. |
 | 413 | `PAYLOAD_TOO_LARGE` | POST body exceeds `32 KiB`. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | POST declares a content type other than JSON. |
 | 422 | `INVALID_REQUEST` | Unparsable or strict-schema-invalid POST body, including a missing grant figure. Message: `Invalid closed PR dispute request.` or `Invalid closed PR dispute decision.` |
