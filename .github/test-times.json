@@ -3576,7 +3576,8 @@
         5.98,
         8.27,
         11.76,
-        5.11
+        5.11,
+        10.68
       ],
       "tests/ci/audit-acceptance.test.ts": [
         0.0
@@ -3585,7 +3586,8 @@
         38.65,
         48.73,
         27.89,
-        22.56
+        22.56,
+        24.24
       ],
       "tests/ci/base-freshness.test.ts": [
         0.47
@@ -3607,7 +3609,8 @@
       "tests/ci/dependency-audit-pr.test.ts": [
         30.5,
         41.43,
-        48.99
+        48.99,
+        28.21
       ],
       "tests/ci/dependency-audit-push.test.ts": [
         0.38
@@ -3647,7 +3650,8 @@
       "tests/ci/verify-pr-tree.test.ts": [
         3.46,
         9.07,
-        4.48
+        4.48,
+        8.3
       ],
       "tests/ci/verify-step-reachability.test.ts": [
         0.02
@@ -3658,7 +3662,8 @@
       "tests/ci/verify-suppression-step.test.ts": [
         45.57,
         65.13,
-        28.09
+        28.09,
+        31.47
       ],
       "tests/ci/verify-workflow.test.ts": [
         0.03
@@ -3860,7 +3865,8 @@
       ],
       "tests/dashboard/queries.test.ts": [
         6.37,
-        10.2
+        10.2,
+        5.27
       ],
       "tests/dashboard/redirect-loop.test.ts": [
         0.02
@@ -3945,7 +3951,8 @@
       ],
       "tests/db/closed-pr-dispute-store.test.ts": [
         2.53,
-        4.57
+        4.57,
+        7.07
       ],
       "tests/db/closed-pr-dispute-url.test.ts": [
         2.76,
@@ -3953,7 +3960,8 @@
         6.83,
         14.12,
         17.86,
-        14.84
+        14.84,
+        14.54
       ],
       "tests/db/closed-pr-disputes-schema.test.ts": [
         1.42,
@@ -3981,7 +3989,8 @@
       ],
       "tests/db/data-subject-requests.test.ts": [
         2.07,
-        3.42
+        3.42,
+        4.48
       ],
       "tests/db/deploy-migration-status.test.ts": [
         0.45
@@ -4031,7 +4040,8 @@
       "tests/db/migration-checksum.test.ts": [
         2.89,
         5.69,
-        11.61
+        11.61,
+        10.38
       ],
       "tests/db/migration-compatibility.test.ts": [
         3.54,
@@ -4052,7 +4062,8 @@
       "tests/db/migration-upgrade.test.ts": [
         59.38,
         121.6,
-        57.29
+        57.29,
+        74.83
       ],
       "tests/db/pickup.test.ts": [
         0.03
@@ -4064,7 +4075,8 @@
         0.37
       ],
       "tests/db/postgres-container-start.test.ts": [
-        5.35
+        5.35,
+        7.35
       ],
       "tests/db/postgres-queue.test.ts": [
         0.0
@@ -4078,7 +4090,8 @@
         24.27
       ],
       "tests/db/prune-noop-reconciliation-changes.test.ts": [
-        0.23
+        0.23,
+        1.32
       ],
       "tests/db/reason-length-limits.test.ts": [
         0.04
@@ -4088,7 +4101,8 @@
       ],
       "tests/db/reconciliation-cost.test.ts": [
         1.28,
-        3.74
+        3.74,
+        1.24
       ],
       "tests/db/reconciliation-evidence.test.ts": [
         1.05,
@@ -4154,7 +4168,8 @@
       "tests/db/schema.test.ts": [
         8.68,
         11.52,
-        18.13
+        18.13,
+        16.97
       ],
       "tests/db/shutdown-backlog-drain.test.ts": [
         3.04
@@ -4182,7 +4197,8 @@
         6.22,
         8.25,
         11.89,
-        4.49
+        4.49,
+        11.73
       ],
       "tests/db/sweep-round-store.test.ts": [
         2.0,
@@ -4276,7 +4292,8 @@
       "tests/deploy/deploy-readme-fallback.test.ts": [
         1.9,
         3.5,
-        4.72
+        4.72,
+        2.02
       ],
       "tests/deploy/deploy-revision-ledger.test.ts": [
         14.86,
@@ -4296,7 +4313,8 @@
         89.04,
         48.26,
         117.17,
-        103.54
+        103.54,
+        57.9
       ],
       "tests/deploy/eslint-config.test.ts": [
         0.55
@@ -4318,7 +4336,8 @@
       "tests/deploy/reconcile-cli.test.ts": [
         14.08,
         19.79,
-        9.75
+        9.75,
+        8.55
       ],
       "tests/deploy/register-path-aliases.test.ts": [
         0.31
@@ -4332,7 +4351,8 @@
         6.54,
         8.53,
         4.35,
-        8.51
+        8.51,
+        4.72
       ],
       "tests/deploy/release-prepare.test.ts": [
         3.69,
@@ -4439,7 +4459,8 @@
       ],
       "tests/fold/moderation-history-postgres.test.ts": [
         0.39,
-        2.6
+        2.6,
+        0.38
       ],
       "tests/fold/moderation-history.test.ts": [
         0.01
@@ -4484,7 +4505,8 @@
       ],
       "tests/fold/reconciliation-jobs-store.test.ts": [
         1.44,
-        2.53
+        2.53,
+        3.26
       ],
       "tests/fold/reconciliation-lock-reclaim.test.ts": [
         0.01
@@ -4759,29 +4781,34 @@
       "tests/lib/http-surface-non-envelope.test.ts": [
         62.09,
         138.48,
-        130.57
+        130.57,
+        65.48
       ],
       "tests/lib/http-surface-record.test.ts": [
         33.87,
         81.22,
-        75.79
+        75.79,
+        47.32
       ],
       "tests/lib/http-surface-snapshot.test.ts": [
         31.11,
         42.09,
         68.6,
-        62.05
+        62.05,
+        33.24
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
         66.56,
         92.19,
         122.07,
-        131.34
+        131.34,
+        61.75
       ],
       "tests/lib/http/error-response.test.ts": [
         4.34,
         5.98,
-        2.63
+        2.63,
+        3.15
       ],
       "tests/lib/journal-levels.test.ts": [
         0.45
@@ -4854,7 +4881,8 @@
       "tests/moderation/credit-adjustment-store.test.ts": [
         3.08,
         6.56,
-        1.93
+        1.93,
+        12.59
       ],
       "tests/moderation/current-role.test.ts": [
         0.06
@@ -5009,9 +5037,6 @@
       "tests/scripts/perf-budget.test.ts": [
         0.01
       ],
-      "tests/scripts/perf-node-setup.test.ts": [
-        0.12
-      ],
       "tests/scripts/perf-routing.test.ts": [
         0.01
       ],
@@ -5030,7 +5055,8 @@
       ],
       "tests/scripts/seed-board-benchmark.test.ts": [
         1.3,
-        3.29
+        3.29,
+        0.83
       ],
       "tests/scripts/third-party-notices-route.test.ts": [
         0.01
@@ -5049,7 +5075,8 @@
       ],
       "tests/security/credential-reencryption-postgres.test.ts": [
         2.2,
-        3.95
+        3.95,
+        2.06
       ],
       "tests/security/github-authorization-url.test.ts": [
         0.05
