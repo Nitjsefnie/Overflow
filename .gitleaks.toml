@@ -1,0 +1,8 @@
+# The [extend] table keeps gitleaks's default rules as the gate: a config
+# without it replaces them, and an empty one scans for nothing.
+#
+# There is no allowlist here. A reviewed finding is listed by its fingerprint
+# in .gitleaksignore. The scan reads both files from the commit a change is
+# judged against, so an edit to either binds from the change after it.
+[extend]
+useDefault = true
