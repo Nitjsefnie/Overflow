@@ -176,7 +176,7 @@ export function OpenAuditForm({ candidates, repositories }: OpenAuditFormProps) 
     } catch {
       setFeedback({
         kind: "error",
-        message: "The audit could not reach Overflow. Check your connection and try again.",
+        message: describeOpenAuditError(undefined),
       });
     } finally {
       setPending(null);

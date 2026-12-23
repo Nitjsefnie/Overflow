@@ -89,8 +89,11 @@ describe("closed PR dispute page and filing", () => {
     ["a refusal's message", 409, { error: { code: "CONFLICT", message: "This PR already has an open dispute." } }, "This PR already has an open dispute."],
     ["an unknown outcome for a proxy's page", 504, "<html><body><h1>504 Gateway Time-out</h1></body></html>",
       "Overflow did not say whether the dispute was recorded. Reload this page and check your disputes before trying again."],
+    ["an unknown outcome for no answer", null, null,
+      "Overflow did not say whether the dispute was recorded. Reload this page and check your disputes before trying again."],
   ])("renders %s instead of refreshing", async (_label, status, body, message) => {
-    mockResponse(body, status);
+    if (status === null) vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    else mockResponse(body, status);
     renderPage(); enterFiling();
     fireEvent.click(screen.getByRole("button", { name: "Request the dispute" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
@@ -160,7 +163,8 @@ describe("moderation dispute list and decisions", () => {
   it.each([
     ["insufficient evidence", "Grant the dispute", "Stored review evidence is required to grant this dispute.",
       (message: string) => mockResponse({ error: { code: "INSUFFICIENT_EVIDENCE", message } }, 422)],
-    ["an unreachable server", "Deny the dispute", "The decision could not reach Overflow.",
+    ["no answer", "Deny the dispute",
+      "Overflow did not say whether the dispute decision was recorded. Reload this page and check the closed PR dispute requests before trying again.",
       () => vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")))],
   ])("renders %s readably and keeps the decision open", async (_label, button, message, answer) => {
     answer(message);

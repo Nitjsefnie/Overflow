@@ -466,7 +466,10 @@ describe("recalibration credit adjustment controls", () => {
   });
 });
 
-describe("answers that carry no message", () => {
+describe.each([
+  ["a proxy's page", () => new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504, headers: { "content-type": "text/html" } })],
+  ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
+])("writes answered by %s", (_label, answer) => {
   const sanction = { id: auditId, newState: "BANNED", reason: "A confirmed pattern.", occurredAt: "2026-09-01T09:00:00.000Z" } as const;
   it.each([
     ["Dismiss audit", "Reason for audit decision", <ModerationControls auditId={auditId} targetLogin="mira" />,
@@ -489,9 +492,8 @@ describe("answers that carry no message", () => {
       "Overflow did not say whether the report was recorded. Reload this page and check the correction history before trying again."],
     ["Decline correction", "Reason for the decision", <SettlementOverrideDecision requestId={auditId} issueNumber={44} />,
       "Overflow did not say whether the correction decision was recorded. Reload this page and check whether the correction is still waiting before trying again."],
-  ])("names the outcome unknown and does not refresh when a proxy's page answers %j", async (button, field, control, message) => {
-    stubFetch((url) => url === previewUrl ? json({ preview: appliedPreview })
-      : new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504, headers: { "content-type": "text/html" } }));
+  ])("names the outcome unknown and does not refresh after %j", async (button, field, control, message) => {
+    stubFetch((url) => url === previewUrl ? json({ preview: appliedPreview }) : answer());
     render(control);
     await screen.findByLabelText(field);
     submit(field, "The evidence was reviewed.", button);

@@ -4,8 +4,8 @@
   "hysteresis": 0.5,
   "coverage": {
     "javascript": {
-      "floor": 94.37,
-      "measured": 95.37
+      "floor": 94.9,
+      "measured": 95.9
     }
   }
 }

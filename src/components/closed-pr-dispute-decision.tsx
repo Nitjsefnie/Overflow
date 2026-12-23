@@ -13,6 +13,7 @@ export function ClosedPrDisputeDecisionControl({ requestId }: { requestId: strin
   const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string } | null>(null);
 
   async function recordDecision(decision: "GRANTED" | "DENIED") {
+    const unknown = unknownOutcome("the dispute decision was recorded", "the closed PR dispute requests");
     setFeedback(null);
     const grantFigure = Number(figure);
     if (!reason.trim()) {
@@ -31,14 +32,14 @@ export function ClosedPrDisputeDecisionControl({ requestId }: { requestId: strin
       });
       const body = await response.json().catch(() => null) as { error?: { message?: string }; request?: { awardedPoints: number | null } } | null;
       if (!response.ok) {
-        setFeedback({ kind: "error", message: body?.error?.message ?? unknownOutcome("the dispute decision was recorded", "the closed PR dispute requests") });
+        setFeedback({ kind: "error", message: body?.error?.message ?? unknown });
         return;
       }
       setFeedback({ kind: "success", message: decision === "GRANTED"
         ? `Dispute granted. Awarded points: ${body?.request?.awardedPoints ?? "unknown"}.` : "Dispute denied." });
       router.refresh();
     } catch {
-      setFeedback({ kind: "error", message: "The decision could not reach Overflow. Check your connection and try again." });
+      setFeedback({ kind: "error", message: unknown });
     } finally {
       setPending(false);
     }

@@ -204,7 +204,7 @@ describe("unregister repository control", () => {
     ["an HTTP 502 refusal", refusal(502), message],
     ["an unexpected shape", async () => Response.json({ unexpected: "shape" }, { status: 500 }), unknown],
     ["a proxy's page", async () => new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 }), unknown],
-    ["no answer", async () => { throw new Error("offline"); }, "The unregister request could not reach Overflow. Check your connection and try again."],
+    ["no answer", async () => { throw new Error("offline"); }, unknown],
   ])("says what is known, and does not refresh, after %s", async (_label, answer, feedback) => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(answer));
     render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);

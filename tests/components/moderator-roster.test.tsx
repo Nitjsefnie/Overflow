@@ -85,7 +85,8 @@ describe("moderator roster", () => {
       "The requested moderation transition is not available."],
     ["an unknown outcome for a proxy's page", async () => new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 }),
       "Overflow did not say whether the moderator change was made. Reload this page and check the moderator list before trying again."],
-    ["an unreachable server", async () => { throw new Error("offline"); }, "The moderator change could not reach Overflow."],
+    ["an unknown outcome for no answer", async () => { throw new Error("offline"); },
+      "Overflow did not say whether the moderator change was made. Reload this page and check the moderator list before trying again."],
   ])("surfaces %s and does not refresh the roster", async (_label, answer, message) => {
     vi.stubGlobal("fetch", vi.fn(answer));
     render(<ModeratorRoster moderators={moderators} currentAccountId="self-id" />);

@@ -199,25 +199,30 @@ describe("work mail panel", () => {
     expect(await stateNode()).toHaveAttribute("data-work-mail-state", "confirmed");
   });
 
-  it.each([
-    ["confirmation", null, "the address was confirmed. Reload this page and check the address's status"],
-    ["request", "Send confirmation link", "the address was saved. Reload this page and check the stored address"],
-    ["removal", "Remove address", "the address was removed. Reload this page and check the stored address"],
-  ])("names the outcome of a %s unknown when a proxy's page answers", async (_label, button, unknown) => {
-    if (button === null) window.history.replaceState(null, "", `/dashboard#work-mail-confirm=${randomBytes(32).toString("base64url")}`);
-    fetchMock.mockImplementation((_url: string, init?: RequestInit) => Promise.resolve(init?.method === undefined
-      ? state(true, { address: "kept@mail.example.org", confirmed: false })
-      : new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 })));
-    render(<WorkMailPanel />);
-    await stateNode();
+  describe.each([
+    ["a proxy's page", async () => new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 })],
+    ["no answer", async () => { throw new TypeError("offline"); }],
+  ])("after %s", (_label, answer) => {
+    it.each([
+      ["confirmation", null, "the address was confirmed. Reload this page and check the address's status"],
+      ["request", "Send confirmation link", "the address was saved. Reload this page and check the stored address"],
+      ["removal", "Remove address", "the address was removed. Reload this page and check the stored address"],
+    ])("names the outcome of a %s unknown", async (_label, button, unknown) => {
+      if (button === null) window.history.replaceState(null, "", `/dashboard#work-mail-confirm=${randomBytes(32).toString("base64url")}`);
+      fetchMock.mockImplementation((_url: string, init?: RequestInit) => Promise.resolve(init?.method === undefined
+        ? state(true, { address: "kept@mail.example.org", confirmed: false })
+        : answer()));
+      render(<WorkMailPanel />);
+      await stateNode();
 
-    if (button !== null) {
-      fireEvent.change(within(panel()).getByLabelText("Email address"), { target: { value: "typed@mail.example.org" } });
-      fireEvent.click(within(panel()).getByRole("button", { name: button }));
-    }
+      if (button !== null) {
+        fireEvent.change(within(panel()).getByLabelText("Email address"), { target: { value: "typed@mail.example.org" } });
+        fireEvent.click(within(panel()).getByRole("button", { name: button }));
+      }
 
-    expect((await within(panel()).findByRole("alert")).textContent).toBe(`Overflow did not say whether ${unknown} before trying again.`);
-    expect(await stateNode()).toHaveAttribute("data-work-mail-state", "pending");
+      expect((await within(panel()).findByRole("alert")).textContent).toBe(`Overflow did not say whether ${unknown} before trying again.`);
+      expect(await stateNode()).toHaveAttribute("data-work-mail-state", "pending");
+    });
   });
 
   it("alerts when the state cannot be loaded", async () => {

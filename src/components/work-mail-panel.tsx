@@ -12,7 +12,6 @@ type Feedback = { kind: "error" | "success"; message: string };
 
 const ROUTE = "/api/account/work-mail";
 const JSON_HEADERS = { "content-type": "application/json" };
-const UNREACHABLE = "The request could not reach Overflow. Check your connection and try again.";
 
 /** The mailed link's token, taken off the URL so it stays out of history, bookmarks and the address bar. */
 function takeConfirmToken(): string | null {
@@ -63,6 +62,7 @@ export function WorkMailPanel() {
     const token = takeConfirmToken();
     if (token === null) return;
     void (async () => {
+      const unknown = unknownOutcome("the address was confirmed", "the address's status");
       try {
         const response = await fetch(`${ROUTE}/confirm`, {
           method: "POST",
@@ -72,9 +72,9 @@ export function WorkMailPanel() {
         });
         setFeedback(response.ok
           ? { kind: "success", message: "Address confirmed." }
-          : { kind: "error", message: await refusalMessage(response, unknownOutcome("the address was confirmed", "the address's status")) });
+          : { kind: "error", message: await refusalMessage(response, unknown) });
       } catch {
-        setFeedback({ kind: "error", message: UNREACHABLE });
+        setFeedback({ kind: "error", message: unknown });
       }
       setLoadAttempt((attempt) => attempt + 1);
     })();
@@ -82,6 +82,7 @@ export function WorkMailPanel() {
 
   async function requestConfirmation(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const unknown = unknownOutcome("the address was saved", "the stored address");
     setFeedback(null);
     setBusy(true);
     try {
@@ -92,32 +93,33 @@ export function WorkMailPanel() {
         body: JSON.stringify({ address }),
       });
       if (!response.ok) {
-        setFeedback({ kind: "error", message: await refusalMessage(response, unknownOutcome("the address was saved", "the stored address")) });
+        setFeedback({ kind: "error", message: await refusalMessage(response, unknown) });
         return;
       }
       setAddress("");
       setFeedback({ kind: "success", message: "Open the confirmation link sent to that address within 24 hours." });
       setLoadAttempt((attempt) => attempt + 1);
     } catch {
-      setFeedback({ kind: "error", message: UNREACHABLE });
+      setFeedback({ kind: "error", message: unknown });
     } finally {
       setBusy(false);
     }
   }
 
   async function remove() {
+    const unknown = unknownOutcome("the address was removed", "the stored address");
     setFeedback(null);
     setBusy(true);
     try {
       const response = await fetch(ROUTE, { method: "DELETE", credentials: "same-origin" });
       if (!response.ok) {
-        setFeedback({ kind: "error", message: await refusalMessage(response, unknownOutcome("the address was removed", "the stored address")) });
+        setFeedback({ kind: "error", message: await refusalMessage(response, unknown) });
         return;
       }
       setState((current) => (current === null ? current : { ...current, subscription: null }));
       setFeedback({ kind: "success", message: "Address removed. No more work mail is sent." });
     } catch {
-      setFeedback({ kind: "error", message: UNREACHABLE });
+      setFeedback({ kind: "error", message: unknown });
     } finally {
       setBusy(false);
     }

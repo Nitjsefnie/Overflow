@@ -43,6 +43,7 @@ export function ModerationControls({ auditId, targetLogin }: ModerationControlsP
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   async function recordDecision(action: AuditAction) {
+    const unknown = unknownOutcome("the audit decision was recorded", "whether the audit is still open");
     const trimmedReason = reason.trim();
     setFeedback(null);
     if (trimmedReason.length === 0) {
@@ -62,7 +63,7 @@ export function ModerationControls({ auditId, targetLogin }: ModerationControlsP
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknownOutcome("the audit decision was recorded", "whether the audit is still open"),
+          message: body?.error?.message ?? unknown,
         });
         return;
       }
@@ -74,7 +75,7 @@ export function ModerationControls({ auditId, targetLogin }: ModerationControlsP
     } catch {
       setFeedback({
         kind: "error",
-        message: "The audit decision could not reach Overflow. Check your connection and try again.",
+        message: unknown,
       });
     } finally {
       setPendingAction(null);
@@ -135,6 +136,7 @@ export function RecalibrationPlanControl({
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   async function reactivate() {
+    const unknown = unknownOutcome("the recalibration was closed", "the enforcement history");
     const normalizedPlan = plan.trim();
     setFeedback(null);
     if (normalizedPlan.length === 0) {
@@ -153,14 +155,14 @@ export function RecalibrationPlanControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknownOutcome("the recalibration was closed", "the enforcement history"),
+          message: body?.error?.message ?? unknown,
         });
         return;
       }
       setFeedback({ kind: "success", message: liftFeedback(targetLogin, "recalibration", "plan", body?.recalibration?.targetState) });
       router.refresh();
     } catch {
-      setFeedback({ kind: "error", message: "The recalibration control could not reach Overflow. Try again." });
+      setFeedback({ kind: "error", message: unknown });
     } finally {
       setPending(false);
     }
@@ -207,6 +209,7 @@ export function BanReversalControl({
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   async function reverse() {
+    const unknown = unknownOutcome("the ban was reversed", "the enforcement history");
     const trimmedReason = reason.trim();
     setFeedback(null);
     if (trimmedReason.length === 0) {
@@ -225,7 +228,7 @@ export function BanReversalControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknownOutcome("the ban was reversed", "the enforcement history"),
+          message: body?.error?.message ?? unknown,
         });
         return;
       }
@@ -244,7 +247,7 @@ export function BanReversalControl({
       });
       router.refresh();
     } catch {
-      setFeedback({ kind: "error", message: "The reversal control could not reach Overflow. Try again." });
+      setFeedback({ kind: "error", message: unknown });
     } finally {
       setPending(false);
     }
@@ -397,6 +400,7 @@ export function RecalibrationCreditAdjustmentControl({
   }, [loadPreview]);
 
   async function applyAdjustment() {
+    const unknown = unknownOutcome("the credit adjustment was applied", "the applied credit adjustments");
     const trimmedReason = applyReason.trim();
     setFeedback(null);
     if (trimmedReason.length === 0) {
@@ -416,7 +420,7 @@ export function RecalibrationCreditAdjustmentControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknownOutcome("the credit adjustment was applied", "the applied credit adjustments"),
+          message: body?.error?.message ?? unknown,
         });
         return;
       }
@@ -432,13 +436,14 @@ export function RecalibrationCreditAdjustmentControl({
       router.refresh();
       await loadPreview();
     } catch {
-      setFeedback({ kind: "error", message: "The credit adjustment could not reach Overflow. Check your connection and try again." });
+      setFeedback({ kind: "error", message: unknown });
     } finally {
       setApplyPending(false);
     }
   }
 
   async function reverseAdjustment(adjustmentId: string) {
+    const unknown = unknownOutcome("the credit adjustment was reversed", "the applied credit adjustments");
     const trimmedReason = (reverseReasons[adjustmentId] ?? "").trim();
     setFeedback(null);
     if (trimmedReason.length === 0) {
@@ -458,7 +463,7 @@ export function RecalibrationCreditAdjustmentControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknownOutcome("the credit adjustment was reversed", "the applied credit adjustments"),
+          message: body?.error?.message ?? unknown,
         });
         return;
       }
@@ -469,7 +474,7 @@ export function RecalibrationCreditAdjustmentControl({
       router.refresh();
       await loadPreview();
     } catch {
-      setFeedback({ kind: "error", message: "The reversal could not reach Overflow. Check your connection and try again." });
+      setFeedback({ kind: "error", message: unknown });
     } finally {
       setReversePendingId(null);
     }

@@ -92,6 +92,10 @@ const MARKER = "GHSA-ATTACKER-SUPPRESSION-MARKER";
 const PACKAGE_JSON = (config: unknown): string =>
   `${JSON.stringify({ name: "scratch", version: "0.0.0", pnpm: config }, null, 2)}\n`;
 
+/** `count` generated hash options, for a PyYAML pin that lists more than this repository commits. */
+const pinHashes = (count: number): string =>
+  Array.from({ length: count }, (_, index) => ` --hash=sha256:${String(index).padStart(64, "0")}`).join("");
+
 let steps: Step[] = [];
 let root = "";
 let counter = 0;
@@ -628,14 +632,18 @@ describe(`the ${STEP_NAME} step of dependency-audit.yml`, () => {
     expect(result.status, `${result.stdout}${result.stderr}`).not.toBe(0);
   });
 
-  it("installs PyYAML from the fetched base's manifest and passes a benign workspace change on the real module", async () => {
+  it("installs a PyYAML pin of 128 hashes from the fetched base's manifest and passes a benign workspace change on the real module", async () => {
     // The runner proof, executed here: the step installs the hash-pinned
     // wheel through the wrapper (which forwards to the real pip — the log
     // records the argv, the install is real), and the workspace parse then
     // runs against the module the install produced, from the FETCHED base's
-    // manifest.
+    // manifest. Padding the committed pin to the grammar's limit keeps the
+    // hash of the artifact pip picks.
+    const pin = pyyamlManifest.split("\n").find((line) => line.startsWith("pyyaml=="))!;
+    const paddedPin = `${pin}${pinHashes(128 - (pin.split(" ").length - 1))}`;
     const fx = await fixture(PACKAGE_JSON(undefined), PACKAGE_JSON(undefined), {
       base: {
+        ".github/requirements-pyyaml.txt": pyyamlManifest.replace(pin, paddedPin),
         "pnpm-workspace.yaml": "packages:\n  - \"a\"\nauditConfig:\n  ignoreGhsas:\n    - GHSA-vfj7-8cjw-p6xm\n",
       },
       merge: {
@@ -659,12 +667,7 @@ describe(`the ${STEP_NAME} step of dependency-audit.yml`, () => {
     expect(argv[targetIndex + 1], "the install site lives under this run's RUNNER_TEMP").toContain(result.runnerTemp);
     const requirementsIndex = argv.indexOf("-r");
     const sanitized = await readFile(argv[requirementsIndex + 1]!, "utf8");
-    expect(sanitized).toBe(
-      `${(await readFile(resolve(".github/requirements-pyyaml.txt"), "utf8"))
-        .split("\n")
-        .filter((line) => line.trim() !== "" && !line.startsWith("#"))
-        .join("\n")}\n`,
-    );
+    expect(sanitized).toBe(`${paddedPin}\n`);
     const site = argv[targetIndex + 1]!;
     const imported = spawnSync(
       "python3",

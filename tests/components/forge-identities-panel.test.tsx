@@ -186,7 +186,7 @@ describe("Forge identities panel", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent("Forge identity linked.");
     expect(screen.getByRole("alert")).toHaveTextContent(/list could not be refreshed.*may be out of date/i);
-    expect(screen.queryByText(/link request could not reach/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/whether the identity was linked/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/instance url/i)).toHaveValue("");
     expect(screen.getByLabelText(/personal access token/i)).toHaveValue("");
     expect(screen.getByRole("list")).toHaveTextContent("ada");
@@ -259,7 +259,8 @@ describe("Forge identities panel", () => {
   });
 
   it.each([
-    ["rejects", () => Promise.reject(new TypeError("Failed to fetch")), /link request could not reach Overflow/i],
+    ["rejects", () => Promise.reject(new TypeError("Failed to fetch")),
+      "Overflow did not say whether the identity was linked. Reload this page and check the linked identities before trying again."],
     ["returns non-2xx", () => Promise.resolve(Response.json({ error: { message: "Token rejected by GitLab." } }, { status: 422 })), /token rejected by GitLab/i],
     ["returns a proxy's page", () => Promise.resolve(new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 })),
       "Overflow did not say whether the identity was linked. Reload this page and check the linked identities before trying again."],
@@ -286,8 +287,11 @@ describe("Forge identities panel", () => {
     ["a refusal's message", Response.json({ error: { message: "Sign in is required." } }, { status: 401 }), "Sign in is required."],
     ["an unknown outcome for a proxy's page", new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 }),
       "Overflow did not say whether the identity was unlinked. Reload this page and check the linked identities before trying again."],
+    ["an unknown outcome for no answer", null,
+      "Overflow did not say whether the identity was unlinked. Reload this page and check the linked identities before trying again."],
   ])("shows %s when an unlink fails, and keeps the identity listed", async (_label, response, message) => {
-    fetchMock.mockResolvedValueOnce(Response.json({ identities: [existingIdentity] })).mockResolvedValueOnce(response);
+    fetchMock.mockResolvedValueOnce(Response.json({ identities: [existingIdentity] }))
+      .mockImplementationOnce(async () => response ?? Promise.reject(new TypeError("Failed to fetch")));
     render(<ForgeIdentitiesPanel />);
     fireEvent.click(await screen.findByRole("button", { name: /unlink ada/i }));
 

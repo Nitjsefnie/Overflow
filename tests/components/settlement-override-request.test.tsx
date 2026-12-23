@@ -91,18 +91,6 @@ describe("settlement correction request form", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("reports a network failure instead of leaving the button silent", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
-    render(<SettlementOverrideRequestForm target={settlementTarget} />);
-
-    fireEvent.change(screen.getByLabelText("Why is this settlement wrong?"), {
-      target: { value: "The settled points are wrong." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Report this settlement as incorrect" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent("could not reach Overflow");
-  });
-
   it("refreshes the server projection once after a successful report and keeps the success feedback", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ request: { id: "request-id", state: "OPEN" } }), {
@@ -145,21 +133,6 @@ describe("settlement correction request form", () => {
       expect(screen.getByRole("alert")).toHaveTextContent(
         "This issue already has a correction request awaiting a moderator.",
       );
-    });
-    expect(refresh).not.toHaveBeenCalled();
-  });
-
-  it("does not refresh the server projection when the report cannot reach Overflow", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
-    render(<SettlementOverrideRequestForm target={settlementTarget} />);
-
-    fireEvent.change(screen.getByLabelText("Why is this settlement wrong?"), {
-      target: { value: "The settled points are wrong." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Report this settlement as incorrect" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent("could not reach Overflow");
     });
     expect(refresh).not.toHaveBeenCalled();
   });
