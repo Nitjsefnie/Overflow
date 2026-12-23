@@ -62,8 +62,8 @@ export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
     input: ClosedPrDisputeFilingInput & { accountId: string },
   ): Promise<ClosedPrDisputeStoreResult<ClosedPrDisputeRequest>> {
     return this.sql.begin(async (transaction): Promise<ClosedPrDisputeStoreResult<ClosedPrDisputeRequest>> => {
-      // A publication holds the rows a filing needs until it commits. 5 s for each lock, with at most two forge
-      // requests of 10 s each between them, answers the filing before the proxy gives up at 60 s.
+      // A publication holds the rows a filing needs until it commits. The account and one of pull request or registration
+      // can wait, 5 s each or twice that behind another waiter; with two 10 s forge requests that is below the proxy's 60 s.
       await transaction`set local lock_timeout = '5s'`;
       // Match contest filing's lock order: account first, then the target. Not `for update`: the publication this
       // filing may wait for takes a key-share lock on every account it names.
