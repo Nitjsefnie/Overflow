@@ -297,8 +297,8 @@ describe("sanction contest store", () => {
     const olderId = await fileOpenRequest(accountId, sanctionEvent.id, "Older.");
     await sql`
       update sanction_contest_requests
-      set state = ${"DECIDED"}, decision = ${"GRANTED"}, decided_by = ${await insertModerator()},
-          decided_reason = ${"The recalibration was wrong."}, decided_at = ${new Date("2026-01-01T00:00:00.000Z")}
+      set state = ${"DECIDED"}, decision = ${"DENIED"}, decided_by = ${await insertModerator()},
+          decided_reason = ${"The recalibration stands."}, decided_at = ${new Date("2026-01-01T00:00:00.000Z")}
       where id = ${olderId}
     `;
     // Stamp an older created_at so the ordering pin does not lean on two
@@ -316,9 +316,9 @@ describe("sanction contest store", () => {
     const decided = listed.find((request) => request.id === olderId);
     expect(decided).toMatchObject({
       state: "DECIDED",
-      decision: "GRANTED",
+      decision: "DENIED",
       decidedBySoleModerator: false,
-      decidedReason: "The recalibration was wrong.",
+      decidedReason: "The recalibration stands.",
       decidedAt: "2026-01-01T00:00:00.000Z",
     });
   });
@@ -495,19 +495,6 @@ describe("sanction contest decision path", () => {
       decided_by_sole_moderator: true,
       decided_reason: "The pattern does not hold.",
     });
-  }, 60_000);
-
-  it("lets a non-imposing moderator decide freely with the flag false", async () => {
-    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
-
-    const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "A second moderator can review it.");
-    const result = await decide(requestId, deciderId, "DENIED", "The confirmed patterns persist.");
-    expect(result).toMatchObject({ kind: "ok" });
-    if (result.kind !== "ok") {
-      throw new Error("Expected the non-imposer decision to succeed.");
-    }
-    expect(result.value.decidedBySoleModerator).toBe(false);
-    expect(result.value.decidedBy).toBe(deciderId);
   }, 60_000);
 
   it("records the sole-moderator flag when the only live moderator is not the imposer", async () => {
@@ -700,6 +687,7 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
     const activeId = await insertProbeRepository(accountId, "active");
     const otherReasonId = await insertProbeRepository(accountId, "inactive");
     const unregisteredId = await insertProbeRepository(accountId, "unregistered");
+    await insertAudit(accountId, "SUBSTANTIATED");
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "The ban outran its evidence.");
 
     const result = await decide(requestId, deciderId, "GRANTED", "The re-review cleared the pattern.");
@@ -730,7 +718,7 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
       credential_token_id: null,
       recalibration_plan: null,
     });
-    const liftEvents = await contestEvents(requestId, "BANNED", "ACTIVE", deciderId);
+    const liftEvents = await contestEvents(requestId, "BANNED", "ACTIVE");
     expect(liftEvents).toHaveLength(1);
     expect(liftEvents[0]).toMatchObject({
       target_user_id: accountId,
@@ -755,6 +743,10 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
     } finally {
       vi.useRealTimers();
     }
+
+    // The lift's row lock makes a later reversal read ACTIVE and refuse on its own state gate.
+    await expect(new PostgresModerationStore(sql).reverseBan({ actorId: deciderId, targetAccountId: accountId, reason: "Nothing left.", credential: null }))
+      .resolves.toEqual({ kind: "invalid_state" });
   }, 60_000);
 
   it("grants a contest on a live RECALIBRATING sanction through closeRecalibration's reactivation scope", async () => {
@@ -842,7 +834,7 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
     const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "Please lift it anyway.");
 
     const result = await decide(requestId, deciderId, "DENIED", "The confirmed patterns persist.");
-    expect(result).toMatchObject({ kind: "ok" });
+    expect(result).toMatchObject({ kind: "ok", value: { decidedBySoleModerator: false, decidedBy: deciderId } });
 
     expect(await enforcementState(accountId)).toBe("BANNED");
     expect(await probeRepositoryShapes(accountId)).toEqual([
@@ -898,41 +890,32 @@ describe("sanction contest grant lifts the sanction (issue 1134)", () => {
     expect(await contestEvents(requestId, "BANNED", "ACTIVE")).toHaveLength(0);
   }, 60_000);
 
-  it("refuses a subsequent ban reversal once a grant has lifted the sanction", async () => {
-    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
-    const moderatorId = await insertModerator();
-    await insertProbeRepository(accountId, "flagged");
-    await insertAudit(accountId, "SUBSTANTIATED");
-    const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "The grant won the race.");
+  it.each([["first", 0], ["second", 1]] as const)("lifts only the %s of two bans when its contest is granted, and the account with the last", async (_which, contested) => {
+    const [imposerId, deciderId, accountId] = [await insertModerator(), await insertModerator(), await insertUser("MEMBER")];
+    const bans = [await substantiatedBan(accountId, imposerId), await substantiatedBan(accountId, imposerId)];
+    const [granted, kept] = [bans[contested]!, bans[1 - contested]!];
+    const flaggedId = await insertProbeRepository(accountId, "flagged");
+    const [memberId, laterMemberId] = [await teamMember(accountId), await teamMember(accountId)];
+    await expect(sanctionMember(memberId, granted, imposerId)).resolves.toMatchObject({ kind: "ok" });
+    const requestId = await fileOpenRequest(accountId, granted, "One ban of the two.");
 
-    const result = await decide(requestId, deciderId, "GRANTED", "The grant lifted it first.");
-    expect(result).toMatchObject({ kind: "ok" });
-    expect(await enforcementState(accountId)).toBe("ACTIVE");
+    await expect(decide(requestId, deciderId, "GRANTED", "That one was wrong.")).resolves.toMatchObject({ kind: "ok" });
+    expect(await readRequestRow(requestId)).toMatchObject({ state: "DECIDED", decision: "GRANTED" });
+    expect([await enforcementState(accountId), await enforcementState(memberId)]).toEqual(["BANNED", "BANNED"]);
+    expect(await eligibilityAt(accountId, "now")).toBe(false);
+    expect(await probeRepositoryShapes(accountId)).toMatchObject([{ id: flaggedId, active: false }]);
+    expect(await contestEvents(requestId, "BANNED", "BANNED", deciderId)).toHaveLength(1);
+    expect(await contestEvents(requestId, "BANNED", "ACTIVE")).toHaveLength(0);
+    expect((await store().listFileableSanctions(accountId)).map((sanction) => sanction.id)).toEqual([kept]);
+    await expect(store().fileSanctionContest({ accountId, sanctionEventId: granted, reason: "Again." })).resolves.toEqual({ kind: "invalid_state" });
+    await expect(sanctionMember(laterMemberId, granted, imposerId)).resolves.toEqual({ kind: "invalid_state" });
+    await expect(sanctionMember(laterMemberId, kept, imposerId)).resolves.toMatchObject({ kind: "ok" });
 
-    // The same row lock that ran the lift makes the later reversal read the
-    // ACTIVE state and refuse on its own state gate.
-    const moderationStore = new PostgresModerationStore(sql);
-    await expect(moderationStore.reverseBan({
-      actorId: moderatorId,
-      targetAccountId: accountId,
-      reason: "Nothing left to reverse.",
-      credential: null,
-    })).resolves.toEqual({ kind: "invalid_state" });
-  }, 60_000);
-
-  it("leaves no granted-but-still-sanctioned account: the decision and the lift commit together", async () => {
-    const { deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
-    await insertProbeRepository(accountId, "flagged");
-    const requestId = await fileOpenRequest(accountId, sanctionEvent.id, "One transaction or none.");
-
-    // The store's result and the post-state are pinned together: an ok on a
-    // live sanction commits the lift in the same transaction, so there is no
-    // reachable state where the store says ok and the account is still
-    // sanctioned.
-    const result = await decide(requestId, deciderId, "GRANTED", "Granted and lifted at once.");
-    expect(result.kind).toBe("ok");
-    expect(await enforcementState(accountId)).toBe("ACTIVE");
-    expect(await contestEvents(requestId, "BANNED", "ACTIVE")).toHaveLength(1);
+    const lastId = await fileOpenRequest(accountId, kept, "And the other.");
+    await expect(decide(lastId, deciderId, "GRANTED", "So was that one.")).resolves.toMatchObject({ kind: "ok" });
+    for (const id of [accountId, memberId, laterMemberId]) expect(await enforcementState(id)).toBe("ACTIVE");
+    expect(await eligibilityAt(accountId, "now")).toBe(true);
+    await expect(store().listFileableSanctions(accountId)).resolves.toEqual([]);
   }, 60_000);
 
   it("maps the grant's effects onto the service's decision outcome", async () => {
@@ -1180,17 +1163,30 @@ async function reverseBan(targetAccountId: string): Promise<void> {
     .resolves.toMatchObject({ kind: "ok", value: { priorState: "BANNED", targetState: "ACTIVE" } });
 }
 
-/** A member of a team the owner leads, set by the owner-sanction action to the owner's live state on a substantiated audit's event. */
+/** A new member of the team the owner leads. */
+async function teamMember(ownerId: string): Promise<string> {
+  const memberId = await insertUser("MEMBER");
+  const [team] = await sql<{ id: string }[]>`
+    insert into teams (lead_id, name) values (${ownerId}, ${ownerId}) on conflict (lead_id) do update set name = excluded.name returning id
+  `;
+  await sql`insert into team_memberships (team_id, user_id) values (${team!.id}, ${ownerId}), (${team!.id}, ${memberId}) on conflict do nothing`;
+  return memberId;
+}
+
+/** The owner-sanction action on the member, citing one of the owner's sanction events. */
+function sanctionMember(memberAccountId: string, ownerSanctionEventId: string, actorId: string) {
+  return new PostgresModerationStore(sql).applyOwnerSanction({
+    actorId, memberAccountId, ownerSanctionEventId, reason: "The member acts for its owner.", credential: null,
+  });
+}
+
+/** A team member set by the owner-sanction action to the owner's live state on a substantiated audit's event. */
 async function derivedMember(ownerId: string, moderatorId: string): Promise<{ memberId: string; ownerEventId: string }> {
-  const [memberId, auditId] = [await insertUser("MEMBER"), await insertAudit(ownerId, "SUBSTANTIATED")];
+  const [memberId, auditId] = [await teamMember(ownerId), await insertAudit(ownerId, "SUBSTANTIATED")];
   const [event] = await sql<{ id: string }[]>`
     insert into moderation_events (target_user_id, actor_id, audit_id, prior_state, new_state, reason)
     select id, ${moderatorId}, ${auditId}, 'RECALIBRATING', enforcement_state, 'Substantiated.' from users where id = ${ownerId} returning id
   `;
-  const [team] = await sql<{ id: string }[]>`insert into teams (lead_id, name) values (${ownerId}, ${ownerId}) returning id`;
-  await sql`insert into team_memberships (team_id, user_id) values (${team!.id}, ${ownerId}), (${team!.id}, ${memberId})`;
-  await expect(new PostgresModerationStore(sql).applyOwnerSanction({
-    actorId: moderatorId, memberAccountId: memberId, ownerSanctionEventId: event!.id, reason: "The member acts for its owner.", credential: null,
-  })).resolves.toMatchObject({ kind: "ok" });
+  await expect(sanctionMember(memberId, event!.id, moderatorId)).resolves.toMatchObject({ kind: "ok" });
   return { memberId, ownerEventId: event!.id };
 }
