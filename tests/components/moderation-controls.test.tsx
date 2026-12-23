@@ -107,18 +107,6 @@ describe("moderation audit controls", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ["an audit decision", () => decideAudit("Substantiate audit", "The evidence is sufficient."), "This audit was already resolved."],
-    ["a recalibration closure", closeRecalibration, "This account is not recalibrating."],
-    ["a ban reversal", reverseBan, "This account is not banned."],
-  ])("shows the structured API error and does not refresh when %s is refused", async (_label, send, message) => {
-    stubFetch(() => refusal(message));
-    send();
-
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
-    expect(refresh).not.toHaveBeenCalled();
-  });
-
   it("requires and submits a moderator recalibration plan before reactivation", async () => {
     const fetchMock = stubFetch(() => json({ recalibration: { targetState: "ACTIVE" } }));
     render(<RecalibrationPlanControl targetAccountId="account-7" targetLogin="mira" />);
@@ -147,6 +135,20 @@ describe("moderation audit controls", () => {
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(feedback));
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("refused moderation requests", () => {
+  it.each([
+    ["audit decision control", () => decideAudit("Substantiate audit", "The evidence is sufficient."), "This audit was already resolved."],
+    ["recalibration closure control", closeRecalibration, "This account is not recalibrating."],
+    ["ban reversal control", reverseBan, "This account is not banned."],
+  ])("shows the structured API error and does not refresh when the %s is refused", async (_label, send, message) => {
+    stubFetch(() => refusal(message));
+    send();
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
 
