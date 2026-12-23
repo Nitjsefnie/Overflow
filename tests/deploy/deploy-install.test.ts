@@ -14,7 +14,7 @@ const otherShellShapes = [
   /^curl -fsSLO https:\/\/nodejs\.org\/dist\/v(\d+\.\d+\.\d+)\/node-v\1-linux-x64\.tar\.xz$/,
   /^curl -fsSLO https:\/\/nodejs\.org\/dist\/v\d+\.\d+\.\d+\/SHASUMS256\.txt$/,
   /^grep node-v\d+\.\d+\.\d+-linux-x64\.tar\.xz SHASUMS256\.txt \| sha256sum --check$/,
-  /^tar -xJf node-v\d+\.\d+\.\d+-linux-x64\.tar\.xz -C \/usr\/local\/lib\/nodejs$/,
+  /^tar -xJf node-v\d+\.\d+\.\d+-linux-x64\.tar\.xz -C \/usr\/local\/lib\/nodejs --no-same-owner$/,
   /^mv \/usr\/local\/lib\/nodejs\/node-v(\d+\.\d+\.\d+)-linux-x64 \/usr\/local\/lib\/nodejs\/node-v\1$/,
   /^ln -sfn \/usr\/local\/lib\/nodejs\/node-v\d+\.\d+\.\d+\/bin\/node \/usr\/local\/bin\/node$/,
   /^curl -fsSLO --create-dirs --output-dir \/usr\/local\/lib\/nodejs\/node-v\d+\.\d+\.\d+\/lib\/overflow-corepack "https:\/\/raw\.githubusercontent\.com\/Nitjsefnie\/Overflow\/main\/ci\/corepack\/\{package,package-lock\}\.json"$/,

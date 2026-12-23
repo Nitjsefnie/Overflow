@@ -76,13 +76,16 @@ curl -fsSLO https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz
 curl -fsSLO https://nodejs.org/dist/v26.15.1/SHASUMS256.txt
 grep node-v26.15.1-linux-x64.tar.xz SHASUMS256.txt | sha256sum --check
 mkdir -p /usr/local/lib/nodejs
-tar -xJf node-v26.15.1-linux-x64.tar.xz -C /usr/local/lib/nodejs
+tar -xJf node-v26.15.1-linux-x64.tar.xz -C /usr/local/lib/nodejs --no-same-owner
 mv /usr/local/lib/nodejs/node-v26.15.1-linux-x64 /usr/local/lib/nodejs/node-v26.15.1
 ln -sfn /usr/local/lib/nodejs/node-v26.15.1/bin/node /usr/local/bin/node
 /usr/local/bin/node --version
 ```
 
-The last command must print `v26.15.1`.
+The last command must print `v26.15.1`. The extract line passes
+`--no-same-owner` because root's `tar` otherwise keeps the uid the archive
+records, which can be a local account's, and that account could then replace the
+runtime.
 
 The package manager is needed for installs, migrations and builds, all of which
 run as root. The service never runs it, so the corepack shims go in
@@ -1564,9 +1567,11 @@ versions in them differ.
    must print the tarball's name followed by `OK`; on anything else, stop
    before the extract. If `/usr/local/lib/nodejs/node-v<version>` already
    exists, from an earlier attempt or because the host ran that version before,
-   run only the block's `ln -sfn` line and its version check: the `mv` would
-   move a newly extracted tree inside the existing directory instead of
-   replacing it.
+   do not run the whole block, whose `mv` would move a newly extracted tree
+   inside the existing directory instead of replacing it. Run
+   `chown -R root:root /usr/local/lib/nodejs/node-v<version>`, since an
+   extraction without `--no-same-owner` can have left another account owning it,
+   and then only the block's `ln -sfn` line and its version check.
 3. From `/tmp`, run section 3's second command block with `engines.node` in
    place of every Node version it spells (the `curl` and `ln -sfn` lines name
    the Node directory once each, the `npm ci` line twice) and the version after
