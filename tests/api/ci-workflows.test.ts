@@ -6,10 +6,9 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { isSelected, jobStatus } from "../support/github-expression";
 
-// A dependabot schedule. `day`, `time` and `timezone` are the keys that move
-// the lane off the default Monday slot and pin its clock, so every consumer of
-// a parsed schedule declares them rather than reading them as absent.
-type Schedule = { interval: string; day?: string; time?: string; timezone?: string };
+// The weekly slot this repository shares with its siblings. `day`, `time` and
+// `timezone` are explicit: a lane that omits them runs in the default Monday slot.
+const WEEKLY_SLOT = { interval: "weekly", day: "wednesday", time: "04:30", timezone: "Etc/UTC" };
 
 // Cron's day-of-week field is 0-6 starting at Sunday; dependabot's `day:` keys
 // are the names. Mapping through this table is what lets a parsed cron be
@@ -901,7 +900,6 @@ exit 1
       updates: Array<{
         "package-ecosystem": string;
         directory: string;
-        schedule: Schedule;
         "open-pull-requests-limit": number;
         ignore?: Array<{ "dependency-name": string }>;
       }>;
@@ -911,7 +909,6 @@ exit 1
     const npm = config.updates.find((update) => update["package-ecosystem"] === "npm");
     expect(npm).toBeDefined();
     expect(npm!.directory).toBe("/");
-    expect(npm!.schedule).toEqual({ interval: "weekly", day: "tuesday", time: "03:17", timezone: "Etc/UTC" });
     expect(npm!["open-pull-requests-limit"]).toBe(5);
     // An automated postgres bump invalidates patches/postgres@3.4.9.patch and
     // its pnpm-lock.yaml patchedDependencies hash, breaking
@@ -924,7 +921,6 @@ exit 1
       updates: Array<{
         "package-ecosystem": string;
         directory: string;
-        schedule: Schedule;
         "open-pull-requests-limit": number;
         ignore?: Array<{ "dependency-name": string; "update-types"?: string[] }>;
         groups?: Record<
@@ -947,20 +943,6 @@ exit 1
       "docker-compose",
       "pip",
     ]);
-    // One slot per ecosystem, not one shared literal: a shared `{ interval:
-    // "weekly" }` cannot tell four lanes apart, so it stayed green while all
-    // four defaulted to Monday. Keyed by ecosystem, one lane's day drifting
-    // fails on its own key.
-    const expectedSchedules: Record<string, Schedule> = {
-      "github-actions": {
-        interval: "weekly",
-        day: "friday",
-        time: "04:23",
-        timezone: "Etc/UTC",
-      },
-      docker: { interval: "weekly", day: "sunday", time: "05:31", timezone: "Etc/UTC" },
-      pip: { interval: "weekly", day: "thursday", time: "05:07", timezone: "Etc/UTC" },
-    };
     const expectedDirectories: Record<string, string> = {
       "github-actions": "/",
       docker: "/",
@@ -969,7 +951,6 @@ exit 1
     for (const ecosystem of ["github-actions", "docker", "pip"]) {
       const update = config.updates.find((u) => u["package-ecosystem"] === ecosystem)!;
       expect(update.directory, ecosystem).toBe(expectedDirectories[ecosystem]);
-      expect(update.schedule, ecosystem).toEqual(expectedSchedules[ecosystem]);
       // Per-entry cap: each updates entry opens at most five pull requests a
       // week (the npm lane included), so four entries could reach twenty —
       // no single lane floods, but the cap does not pool across ecosystems.
@@ -985,7 +966,6 @@ exit 1
     // The CI service image lane: it covers ci/Dockerfile, so `find` by ecosystem "docker" returns the root entry first and this lane is found by its directory.
     const ciDocker = config.updates.find((u) => u["package-ecosystem"] === "docker" && u.directory === "/ci/")!;
     expect(ciDocker.directory).toBe("/ci/");
-    expect(ciDocker.schedule).toEqual({ interval: "weekly", day: "sunday", time: "05:53", timezone: "Etc/UTC" });
     expect(ciDocker["open-pull-requests-limit"]).toBe(5);
     // The service image stays within major 17: the exact scope, so the ignore
     // cannot drift to another update type.
@@ -997,7 +977,6 @@ exit 1
     // file the compose database service and POSTGRES_IMAGE read.
     const compose = config.updates.find((u) => u["package-ecosystem"] === "docker-compose")!;
     expect(compose.directory).toBe("/");
-    expect(compose.schedule).toEqual({ interval: "weekly", day: "tuesday", time: "05:57", timezone: "Etc/UTC" });
     expect(compose["open-pull-requests-limit"]).toBe(5);
     expect(compose.ignore).toEqual([{
       "dependency-name": "postgres",
@@ -1023,7 +1002,7 @@ exit 1
     expect(config.updates.filter((update) => update["package-ecosystem"] === "pip")).toEqual([{
       "package-ecosystem": "pip",
       directory: "/.github/",
-      schedule: { interval: "weekly", day: "thursday", time: "05:07", timezone: "Etc/UTC" },
+      schedule: WEEKLY_SLOT,
       "open-pull-requests-limit": 5,
       "commit-message": { prefix: "ci", include: "scope" },
     }]);
@@ -1034,7 +1013,6 @@ exit 1
       updates: Array<{
         "package-ecosystem": string;
         directory: string;
-        schedule: Schedule;
         groups?: Record<
           string,
           {
@@ -1051,10 +1029,6 @@ exit 1
     const files = await workflowFiles();
     expect(files.length).toBeGreaterThan(0);
     const actionNames = new Set<string>();
-    // The weekday each weekday-pinned workflow in this repository fires on,
-    // read from the workflows themselves rather than transcribed, so the
-    // dependabot lanes' collision check cannot drift from the real crons.
-    const cronDays = new Set<string>();
     for (const file of files) {
       const workflow = await readWorkflow(file);
       for (const job of Object.values(workflow.jobs)) {
@@ -1066,25 +1040,8 @@ exit 1
           }
         }
       }
-      for (const trigger of Object.values(workflow.on)) {
-        for (const entry of Array.isArray(trigger) ? trigger : []) {
-          const fields = entry.cron.trim().split(/\s+/);
-          if (fields.length !== 5 || fields[2] !== "*" || fields[3] !== "*") continue;
-          // `m h * * d` occupies its pinned weekday. A daily cron (`*` weekday)
-          // occupies no specific weekday in this model: secret-scan runs daily
-          // at 04:41 and dependency-audit daily at 06:37. This checks only
-          // weekly-lane collisions with weekday-pinned workflows. Not modelled
-          // here: a day-of-month or month field (monthly crons), and a day field
-          // naming a RANGE or a list (`1-5`), which this weekday-only check does
-          // not resolve.
-          // No cron of either shape ships in this repository.
-          if (fields[4] === "*") continue;
-          cronDays.add(CRON_DAYS[Number(fields[4])]!);
-        }
-      }
     }
     expect(actionNames.size).toBeGreaterThan(0);
-    expect(cronDays.size).toBeGreaterThan(0);
 
     // Dependabot group patterns are globs where `*` matches any run of
     // characters, resolved against the ACTION NAME — `owner/repo` for a whole
@@ -1156,29 +1113,31 @@ exit 1
         expect(group["update-types"], name).toBeUndefined();
       }
     }
+  });
 
-    // Every lane carries an explicit weekday, an explicit clock and a
-    // timezone. No lane's day may be Monday — the default an unset `day`
-    // resolves to — nor any weekday a weekday-pinned workflow in this
-    // repository already fires on: code-scanning Wednesday, scorecard Saturday.
-    // Secret-scan and dependency-audit are DAILY and excluded from the
-    // weekday-occupation model.
-    // The explicit days spread weekly lanes away from weekly workflow slots;
-    // the property is asserted against the crons read above, not transcribed.
-    // Iterating the whole updates list is what keeps BOTH docker lanes and the
-    // docker-compose lane under the same rules — a `find` by ecosystem would
-    // cover only the root docker entry now that two share one ecosystem.
+  it("runs every dependabot lane in the one weekly slot, which no weekday-pinned workflow cron takes", async () => {
+    const config = parse(await readFile(resolve(".github/dependabot.yml"), "utf8")) as {
+      updates: Array<{ "package-ecosystem": string; directory: string; schedule: unknown }>;
+    };
+    // The whole list, not a `find` by ecosystem, which would reach only the first docker lane.
     for (const update of config.updates) {
-      const label = `${update["package-ecosystem"]} at ${update.directory}`;
-      const { schedule } = update;
-      expect(schedule.interval, label).toBe("weekly");
-      expect(schedule.timezone, label).toBe("Etc/UTC");
-      expect(schedule.time, label).toMatch(/^\d{2}:\d{2}$/);
-      expect(schedule.day, label).toBeDefined();
-      expect(schedule.day, label).not.toBe("monday");
-      expect(cronDays.has(schedule.day ?? ""), `${label} runs on ${schedule.day}, a cron day`)
-        .toBe(false);
+      expect(update.schedule, `${update["package-ecosystem"]} at ${update.directory}`).toEqual(WEEKLY_SLOT);
     }
+
+    // Read from the workflows, so the check cannot drift from the real crons.
+    // Daily and more frequent crons may share the minute; a weekly one may not.
+    const weekly: Array<{ file: string; day?: string; time: string }> = [];
+    for (const file of await workflowFiles()) {
+      const { schedule } = (await readWorkflow(file)).on;
+      for (const { cron } of Array.isArray(schedule) ? schedule : []) {
+        const [minute, hour, , , day] = cron.trim().split(/\s+/);
+        if (day === "*") continue;
+        expect(cron, `${file}: a weekly cron names one minute, hour and weekday`).toMatch(/^\d+ \d+ \* \* [0-6]$/);
+        weekly.push({ file, day: CRON_DAYS[Number(day)], time: `${hour!.padStart(2, "0")}:${minute!.padStart(2, "0")}` });
+      }
+    }
+    expect(weekly.length).toBeGreaterThan(0);
+    expect(weekly.filter(({ day, time }) => day === WEEKLY_SLOT.day && time === WEEKLY_SLOT.time)).toEqual([]);
   });
 
   it("hash-pins the zizmor install through the tracked requirements file", async () => {
@@ -1446,7 +1405,7 @@ exit 1
     // mistyped slot is caught here rather than as a workflow that quietly never
     // runs again.
     expect(workflow.on).toEqual({
-      schedule: [{ cron: "23 3 * * 6" }],
+      schedule: [{ cron: "23 2 * * 6" }],
       workflow_dispatch: null,
     });
 

@@ -1,11 +1,13 @@
 version: 2
 updates:
+  # Every lane runs in the weekly slot the sibling repositories use. The day and
+  # time are explicit because an unset day falls on Dependabot's default Monday.
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
-      day: "tuesday"
-      time: "03:17"
+      day: "wednesday"
+      time: "04:30"
       timezone: "Etc/UTC"
     open-pull-requests-limit: 5
     commit-message:
@@ -59,28 +61,13 @@ updates:
   # a group cannot quietly stop covering one. A group without applies-to covers
   # version updates only and security updates are enabled here, so the second
   # group keeps a single-action advisory from opening a single-package pull
-  # request. All six lanes carry an explicit day, off the default Monday. The
-  # weekday-pinned workflow crons are Wednesday 05:43 (code-scanning) and
-  # Saturday 03:23 (scorecard). secret-scan runs daily at 04:41 and
-  # dependency-audit daily at 06:37; both daily minutes differ from every
-  # Dependabot lane minute. npm runs Tuesday 03:17, docker-compose Tuesday
-  # 05:57, pip Thursday 05:07, this lane Friday 04:23, docker Sunday 05:31 and
-  # the CI Dockerfile lane Sunday 05:53, so no lane shares a runner minute with
-  # any scheduled workflow. Thursday has no weekday-pinned cron. Every weekday
-  # is otherwise occupied — four by lanes (Tuesday, Thursday, Friday, Sunday),
-  # two by the weekday-pinned crons (Wednesday, Saturday) — and Monday is the
-  # dependabot default, so the two Tuesday lanes and the two Sunday lanes each
-  # share their day at a distinct minute rather than taking a free one.
-  # That weekly grouped pull request lands red on arrival by design:
-  # tests/api/ci-workflows.test.ts pins those action SHAs, so the handler
-  # completes the second edit (the test pins) before merging — CONTRIBUTING.md's
-  # two-edit regime for a workflow change.
+  # request.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
-      day: "friday"
-      time: "04:23"
+      day: "wednesday"
+      time: "04:30"
       timezone: "Etc/UTC"
     open-pull-requests-limit: 5
     commit-message:
@@ -110,8 +97,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-      day: "sunday"
-      time: "05:31"
+      day: "wednesday"
+      time: "04:30"
       timezone: "Etc/UTC"
     open-pull-requests-limit: 5
     commit-message:
@@ -138,8 +125,8 @@ updates:
     directory: "/ci/"
     schedule:
       interval: "weekly"
-      day: "sunday"
-      time: "05:53"
+      day: "wednesday"
+      time: "04:30"
       timezone: "Etc/UTC"
     open-pull-requests-limit: 5
     commit-message:
@@ -162,8 +149,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-      day: "tuesday"
-      time: "05:57"
+      day: "wednesday"
+      time: "04:30"
       timezone: "Etc/UTC"
     open-pull-requests-limit: 5
     commit-message:
@@ -230,19 +217,14 @@ updates:
   # So the handler's obligation is ENFORCED rather than advisory: regenerate the
   # hashes on the branch. A bump that arrives without them is red.
   #
-  # This is the same "handler completes the coordinated edit before merging"
-  # regime as the two lanes above, with one file to regenerate instead of a
-  # workflow and its test constant.
-  # No groups or ignore entries: one pinned package gives a group nothing to
-  # collect, and zizmor bumps are wanted. Thursday 05:07 Etc/UTC is off Monday
-  # and clear of the scheduled workflow times; no weekday-pinned workflow cron
-  # runs Thursday.
+  # No groups or ignore entries: each file pins one package, and the bumps are
+  # wanted.
   - package-ecosystem: "pip"
     directory: "/.github/"
     schedule:
       interval: "weekly"
-      day: "thursday"
-      time: "05:07"
+      day: "wednesday"
+      time: "04:30"
       timezone: "Etc/UTC"
     open-pull-requests-limit: 5
     commit-message:
