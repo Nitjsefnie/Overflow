@@ -62,6 +62,7 @@ export async function standingSanctions(sql: SqlClient | TransactionClient, acco
     const raised = isSanction(row.new_state) && LADDER_RANK[row.new_state] > LADDER_RANK[stateInForce(standing)] ? row.new_state : null;
     const imposed = { eventId: row.id, ownerSanctionEventId: row.owner_sanction_event_id, reason: row.reason, createdAt: row.created_at };
     if (row.confirmed_audit_id !== null) {
+      // Its count then: today's less the confirmations still to come.
       standing = unconfirmed.delete(row.confirmed_audit_id)
         ? impose(standing, { ...imposed, source: accountId, state: raised ?? deriveSubstantiatedState(row.confirmed_miscalibration_count - unconfirmed.size) })
         : standing.filter((sanction) => sanction.source !== accountId);

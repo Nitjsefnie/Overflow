@@ -91,8 +91,8 @@ inside the product persisting in the database
 `src/lib/moderation/postgres-store.ts`; the fold reads the resulting states,
 it does not set them. A moderator can also set a member of a team the owner
 leads to the owner's substantiated sanction: `applyOwnerSanction` in
-`src/lib/moderation/owner-sanction.ts` moves the member up to the owner's
-current state and writes one moderation event citing the owner's, and
+`src/lib/moderation/owner-sanction.ts` moves the member up to the level of the
+sanction it cites and writes one moderation event citing the owner's, and
 nothing propagates without that request. The route is
 `src/app/api/moderation/owner-sanction/route.ts`, which journals the action
 as `owner-sanction.apply` in the privileged-action log. (Route recorded

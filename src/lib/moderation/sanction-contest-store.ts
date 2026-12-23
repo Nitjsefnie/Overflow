@@ -112,7 +112,7 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
       const request = toRequest(row);
 
       // The filing is moderation history, not an enforcement change: the
-      // sanction's state on both sides makes it a same-state no-op for every
+      // account's state on both sides makes it a same-state no-op for every
       // eligibility reader (participation_eligible_at and its TypeScript
       // mirror take the latest event's new_state, which this leaves alone).
       // audit_id stays null — no calibration audit stands behind a filing —
