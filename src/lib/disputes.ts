@@ -110,9 +110,9 @@ export const DISPUTE_CONTESTABLE_CASE = "a settlement";
  *     same shape the settlement case's one-open rule uses (migration 009).
  *   - a granted contest lifts the sanction it contested: the store's decision
  *     transaction (src/lib/moderation/sanction-contest-store.ts) runs the
- *     shared reversal core (src/lib/moderation/sanction-lift.ts) under the
- *     user-row lock on a grant over the last live sanction, and answers
- *     already_gone where it moved on while the request sat open.
+ *     reversal core (src/lib/moderation/sanction-lift.ts) under the
+ *     user-row lock on a grant over the last live sanction (else it only
+ *     records), answering already_gone where the contested one moved on.
  *   - the filing and the decision are moderation events: the filing writes its
  *     event through moderation_events' contest_request_id column (migration
  *     061) with the sanction's state on both sides, so the fold's
