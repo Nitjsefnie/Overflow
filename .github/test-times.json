@@ -4123,7 +4123,8 @@
         3.17
       ],
       "tests/db/sanction-contest-store.test.ts": [
-        0.37
+        0.37,
+        1.6
       ],
       "tests/db/scheduled-reconnect.test.ts": [
         0.02
