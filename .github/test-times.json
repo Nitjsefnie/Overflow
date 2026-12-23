@@ -3937,7 +3937,8 @@
       ],
       "tests/db/closed-pr-dispute-url.test.ts": [
         2.76,
-        4.16
+        4.16,
+        6.83
       ],
       "tests/db/closed-pr-disputes-schema.test.ts": [
         1.42,
@@ -3998,7 +3999,8 @@
         0.01
       ],
       "tests/db/identity-claim-publication.test.ts": [
-        0.76
+        0.76,
+        1.9
       ],
       "tests/db/max-dirty-generation.test.ts": [
         0.5
@@ -4127,7 +4129,8 @@
       ],
       "tests/db/schema.test.ts": [
         8.68,
-        11.52
+        11.52,
+        18.13
       ],
       "tests/db/shutdown-backlog-drain.test.ts": [
         3.04
@@ -4442,7 +4445,8 @@
         8.66
       ],
       "tests/fold/reconciliation-jobs-store.test.ts": [
-        1.44
+        1.44,
+        2.53
       ],
       "tests/fold/reconciliation-lock-reclaim.test.ts": [
         0.01
