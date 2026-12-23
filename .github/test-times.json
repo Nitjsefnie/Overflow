@@ -3743,7 +3743,8 @@
       ],
       "tests/components/pickup.test.tsx": [
         0.23,
-        1.47
+        1.47,
+        3.04
       ],
       "tests/components/processing-record.test.ts": [
         0.23
