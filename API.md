@@ -895,7 +895,7 @@ moderation body, and a query parameter named more than once is refused.
 | `POST /api/moderation/adjustments/reversal` | `{ "adjustmentId": <uuid>, "reason": <nonblank, ≤2000 characters> }`. | `201` `{ "reversal": <the mirroring adjustment> }` — negative lines and its own moderation event; the original adjustment row is untouched. |
 | `POST /api/moderation/rederivation` | `{ "repositoryId": <uuid> }`. | `200` `{ "request": <the queued re-derivation request> }`. |
 | `GET /api/moderation/contests` | None. | `200`: the array of OPEN sanction contest requests the moderation page renders — account login, the sanction's state, the filed reason, the filed date, oldest first. |
-| `POST /api/moderation/contests` | `{ "requestId": <uuid>, "decision": "GRANTED" \| "DENIED", "reason": <nonblank, ≤2000 characters> }`. | `200` `{ "request": <the decided contest request>, "sanctionLifted": <boolean>, "sanctionAlreadyGone": <boolean> }`. The deciding-moderator rule is enforced server-side: where the deciding moderator imposed the sanction and another live moderator exists, `403` `FORBIDDEN` carries the rule in the message; a sole-moderator decision is recorded on the request's `decidedBySoleModerator`. A granted contest lifts the contested sanction and no other, in the decision's transaction — `sanctionLifted` says so. While another ban of the account is in force, the account stays BANNED, that other ban can still be contested, and member accounts stay as they are. A grant over the last sanction in force returns the account to ACTIVE and ends the derived sanction of every member account whose last state change was one citing one of the account's events: that member returns to ACTIVE unless a sanction of its own is still in force; where the sanction had already gone, the grant is recorded without a lift and `sanctionAlreadyGone` says so, with the journal line `sanction.contest.decide.already_gone` recording the same distinction. A denial moves nothing. |
+| `POST /api/moderation/contests` | `{ "requestId": <uuid>, "decision": "GRANTED" \| "DENIED", "reason": <nonblank, ≤2000 characters> }`. | `200` `{ "request": <the decided contest request>, "sanctionLifted": <boolean>, "sanctionAlreadyGone": <boolean> }`. The deciding-moderator rule is enforced server-side: where the deciding moderator imposed the sanction and another live moderator exists, `403` `FORBIDDEN` carries the rule in the message; a sole-moderator decision is recorded on the request's `decidedBySoleModerator`. A granted contest lifts the contested sanction and no other, in the decision's transaction — `sanctionLifted` says so. While another sanction of the account is in force, the account keeps its state (BANNED or RECALIBRATING), that other sanction can still be contested, and member accounts stay as they are. A grant over the last sanction in force returns the account to ACTIVE and ends the derived sanction of every member account whose last state change was one citing one of the account's events: that member returns to ACTIVE unless a sanction of its own is still in force. Where the sanction had already gone, the grant is recorded without a lift and `sanctionAlreadyGone` says so, with the journal line `sanction.contest.decide.already_gone` recording the same distinction. A denial moves nothing. |
 
 Body limits: `32 KiB` on every moderation route except
 `PATCH /api/moderation/<id>`, `PATCH /api/moderation/reversal` and
@@ -1011,17 +1011,17 @@ Over HTTP the sanctioned side is `POST /api/contests` and
 `GET /api/contests` — the account's own requests only, both open and
 decided. A contest targets the account's LIVE sanction: the named moderation
 event must be one that put the account under `RECALIBRATING` or `BANNED`, or
-banned it again, no later change of the account's state may have replaced it,
-and no granted contest may have lifted it. An audit's opening, a credit
+imposed that state on it again, no later change of the account's state may
+have replaced it, and no granted contest may have lifted it. An audit's opening, a credit
 adjustment or an earlier contest's own events do not qualify. The filing is
 itself a moderation event, and one OPEN request per sanction is held by a
 partial unique index, the same shape the settlement-correction section
 describes.
 
 A granted contest lifts the sanction it contested and no other. An account
-banned more than once stays `BANNED` while another of its bans is in force,
-and that other ban can still be contested. The account returns to `ACTIVE`
-when a grant lifts the last one. Each member account whose last state change
+under more than one sanction keeps its state, `RECALIBRATING` or `BANNED`,
+while another of them is in force, and that other one can still be contested.
+The account returns to `ACTIVE` when a grant lifts the last one. Each member account whose last state change
 was a sanction derived from one of its events then has that sanction ended,
 and returns to `ACTIVE` unless a sanction of its own is still in force.
 

@@ -182,9 +182,10 @@ type LiveSanctionRow = { id: string; new_state: EnforcementState; reason: string
  * The account's live sanctions, newest first: its events in the RECALIBRATING
  * or BANNED state it is in now, which no later state change replaced, which no
  * granted contest lifted and which impose that state. A same-state event does
- * so only as a re-ban by substantiating an audit, not as its opening (before
- * the decision) or as a credit adjustment (citing it after). A derived sanction
- * has also ended once a later same-state event cites the same owner event.
+ * so only by substantiating an audit that imposes it again, not as its opening
+ * (before the decision) or as a credit adjustment (citing it after). A derived
+ * sanction has also ended once a later same-state event cites the same owner
+ * event.
  */
 export async function liveSanctions(sql: SqlClient | TransactionClient, accountId: string): Promise<LiveSanctionRow[]> {
   return sql<LiveSanctionRow[]>`
