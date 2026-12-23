@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
@@ -8,7 +8,6 @@ import { startPostgresContainer } from "../support/postgres-container";
 let container: StartedTestContainer | undefined;
 let sql: Sql;
 let externalId = 6_500_000;
-const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 
 function nextExternalId(): number {
   externalId += 1;
@@ -51,7 +50,7 @@ describe("account pseudonymisation schema", () => {
       password: "account_pseudonymisation_test",
     });
     container = started.container;
-    process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+    vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
     sql = getSql();
     // The second run replays every migration against the installed schema, so a
     // migration that is not re-runnable fails here rather than in production.
@@ -62,12 +61,7 @@ describe("account pseudonymisation schema", () => {
   afterAll(async () => {
     await closeSql();
     await container?.stop();
-
-    if (originalDatabaseUrl === undefined) {
-      delete process.env.OVERFLOW_DATABASE_URL;
-    } else {
-      process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-    }
+    vi.unstubAllEnvs();
   });
 
   it("adds a nullable timestamptz users.deleted_at that new rows leave null", async () => {
