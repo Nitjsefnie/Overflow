@@ -500,8 +500,8 @@
     4874
   ],
   "src/app/api/moderation/reversal/route.ts": [
-    781,
-    3348
+    775,
+    3342
   ],
   "src/app/api/overrides/route.ts": [
     1266,
@@ -908,16 +908,16 @@
     1080
   ],
   "src/lib/moderation/sanction-contest-service.ts": [
-    3775,
-    8581
+    3728,
+    8534
   ],
   "src/lib/moderation/sanction-contest-store.ts": [
-    4250,
-    12772
+    4190,
+    12769
   ],
   "src/lib/moderation/sanction-lift.ts": [
-    2654,
-    4696
+    2309,
+    7108
   ],
   "src/lib/moderation/service.ts": [
     5362,
@@ -968,8 +968,8 @@
     4937
   ],
   "src/lib/sanctions.ts": [
-    2103,
-    2525
+    2098,
+    2520
   ],
   "src/lib/security/api-token.ts": [
     472,
