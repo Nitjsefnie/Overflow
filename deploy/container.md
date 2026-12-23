@@ -341,9 +341,9 @@ attestations**: nothing here signs an image or attaches build attestations.
 rebuilt upstream. Docker Dependabot proposes tag-and-digest updates to the
 root Dockerfile's `FROM` lines, to `ci/Dockerfile` (the CI service
 image, the `/ci/` docker lane) and to `docker-compose.yml` (the
-`docker-compose` lane); Node majors remain ignored pending
-review on/after 2026-10-28. Both build paths derive the base provenance labels
-from those `FROM` references automatically, and the tests derive their
+`docker-compose` lane); Node majors stay ignored, because one is taken by
+hand and not before its LTS date. Both build paths derive the base provenance
+labels from those `FROM` references automatically, and the tests derive their
 expectations from the runtime `FROM` line; no manual label or test constant
 update is needed. The compose database image rides the docker-compose
 lane, and the CI service image the `/ci/` docker lane: each digest moves
