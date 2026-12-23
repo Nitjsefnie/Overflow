@@ -1,10 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { StartedTestContainer } from "testcontainers";
 import { startPostgresContainer } from "../support/postgres-container";
 import { closeSql, getSql } from "@/lib/db/client";
 
 const database = "overflow_closesql_death_test";
-const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 
 let container: StartedTestContainer | undefined;
 
@@ -20,16 +19,12 @@ describe("closing the shared clients after a backend dies mid-query", () => {
   beforeAll(async () => {
     const started = await startPostgresContainer({ database, user: database, password: database });
     container = started.container;
-    process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+    vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
   });
 
   afterAll(async () => {
     await container?.stop();
-    if (originalDatabaseUrl === undefined) {
-      delete process.env.OVERFLOW_DATABASE_URL;
-    } else {
-      process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-    }
+    vi.unstubAllEnvs();
   });
 
   it("settles even though a pooled connection lost its backend with a query in flight", async () => {

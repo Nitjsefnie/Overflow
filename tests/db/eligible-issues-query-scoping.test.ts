@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
@@ -28,7 +28,6 @@ import type { DashboardSql } from "@/lib/dashboard/queries";
  */
 describe("eligible issues credit-limit replay scoping against PostgreSQL", () => {
   let container: StartedTestContainer | undefined;
-  const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
   let realSql: Sql;
 
   beforeAll(async () => {
@@ -38,7 +37,7 @@ describe("eligible issues credit-limit replay scoping against PostgreSQL", () =>
       password: "eligible_issues_query_scoping",
     });
     container = started.container;
-    process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+    vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
     sql = realSql = getSql();
     await runMigrations();
     await seedScopingWorld();
@@ -47,11 +46,7 @@ describe("eligible issues credit-limit replay scoping against PostgreSQL", () =>
   afterAll(async () => {
     await closeSql();
     await container?.stop();
-    if (originalDatabaseUrl === undefined) {
-      delete process.env.OVERFLOW_DATABASE_URL;
-    } else {
-      process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-    }
+    vi.unstubAllEnvs();
   });
 
   it("boards the candidate sponsors their own replayed limits imply, exhausted or solvent", async () => {

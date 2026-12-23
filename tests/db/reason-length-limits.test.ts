@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
@@ -10,7 +10,6 @@ import { startPostgresContainer } from "../support/postgres-container";
 let container: StartedTestContainer | undefined;
 let sql: Sql;
 let externalId = 5_900_000;
-const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 
 // Built from the shared constant, not a restated literal: if the API cap moves
 // ahead of the migration, these boundary rows fail instead of passing quietly.
@@ -37,7 +36,7 @@ describe("reason length limits (migration 049)", () => {
       password: "reason_length_test",
     });
     container = started.container;
-    process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+    vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
     sql = getSql();
     await runMigrations();
     await runMigrations();
@@ -46,12 +45,7 @@ describe("reason length limits (migration 049)", () => {
   afterAll(async () => {
     await closeSql();
     await container?.stop();
-
-    if (originalDatabaseUrl === undefined) {
-      delete process.env.OVERFLOW_DATABASE_URL;
-    } else {
-      process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-    }
+    vi.unstubAllEnvs();
   });
 
   it("caps settlement_override_requests.reason at the shared reason cap", async () => {
