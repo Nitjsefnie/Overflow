@@ -264,12 +264,19 @@ describe("closed PR URL filing", () => {
     await absent(f);
   });
 
-  // The landing issue's row holds the first transaction open after its repository lock, until the second waits for it.
+  // Issue 1 is the landing's. Until the second waits, issue `holds` keeps a first publication open, and the dispute table (null) stops
+  // a first filing at its insert, before it locks its landing: 40 where that shares the issue, so it sorts before 41.
   it.each([
-    { first: "publication", publishes: "nothing", kind: "landing_not_recorded", recorded: [] },
-    { first: "publication", publishes: "the closed PR", kind: "ok", recorded: [41, 42] },
-    { first: "filing", publishes: "nothing", kind: "ok", recorded: [41, 42] },
-  ])("orders a filing and a publication of $publishes, the $first first", async ({ first, publishes, kind, recorded }) => {
+    { first: "publication", stored: [], publishes: [], keeps: [], changes: [], holds: 1, ownIssue: true, kind: "landing_not_recorded", recorded: [] },
+    { first: "publication", stored: [], publishes: [42, 41], keeps: [1, 2], changes: [], holds: 1, ownIssue: true, kind: "ok", recorded: [41, 42] },
+    { first: "filing", stored: [], publishes: [], keeps: [], changes: [], holds: null, ownIssue: true, kind: "ok", recorded: [41, 42] },
+    { first: "filing", stored: [40, 41], publishes: [], keeps: [], changes: [], holds: null, ownIssue: false, kind: "ok", recorded: [40, 41] },
+    { first: "filing", stored: [40, 41], publishes: [40], keeps: [1], changes: [40], holds: null, ownIssue: false, kind: "ok", recorded: [40, 41] },
+    { first: "filing", stored: [40, 41], publishes: [40, 41], keeps: [1, 2], changes: [40, 41], holds: null, ownIssue: false, kind: "ok", recorded: [40, 41] },
+    { first: "filing", stored: [40, 41], publishes: [40], keeps: [1], changes: ["issue"], holds: null, ownIssue: false, kind: "ok", recorded: [40, 41] },
+    { first: "publication", stored: [40, 41], publishes: [41], keeps: [1], changes: [], holds: 2, ownIssue: false, kind: "landing_required", recorded: [41] },
+    { first: "publication", stored: [42, 41], publishes: [41], keeps: [2], changes: [], holds: 1, ownIssue: true, kind: "landing_not_recorded", recorded: [41] },
+  ])("orders a filing and a publication of $publishes over $stored that changes $changes, the $first first (own issue: $ownIssue)", async ({ first, stored, publishes, keeps, changes, holds, ownIssue, kind, recorded }) => {
     const f = await fixture();
     const { fold } = await materializeRepositoryFixture(sql);
     const [landing] = await sql`select pr.github_pull_request_id::int as pull, issues.github_issue_id::int as issue
@@ -277,19 +284,27 @@ describe("closed PR URL filing", () => {
     const issue = (githubIssueId: number, number: number) => ({ ...fold.issues[0]!, githubIssueId, number, openingSourceEventId: `opening-${githubIssueId}` });
     const pull = (githubPullRequestId: number, number: number, githubIssueId: number) => ({ ...fold.pullRequests[0]!, githubPullRequestId, number, githubIssueIds: [githubIssueId] });
     const other = sequence++;
-    const published = { ...fold, issues: [], pullRequests: [], settlements: [], selfWorkCalibrations: [], unwritableClosures: [], ...(publishes === "nothing" ? {} : {
-      issues: [issue(landing.issue, 1), issue(other, 2)],
-      pullRequests: [pull(landing.pull, 42, landing.issue), { ...pull(f.pr.id, 41, other), state: "CLOSED" as const, authorGitHubUserId: f.forgeId,
-        mergedAt: null, mergeCommitOid: null, finalCommitAt: null }] }) };
+    const pulls = [pull(landing.pull, ownIssue ? 42 : 40, landing.issue), { ...pull(f.pr.id, 41, ownIssue ? other : landing.issue), state: "CLOSED" as const,
+      authorGitHubUserId: f.forgeId, mergedAt: null, mergeCommitOid: null, finalCommitAt: null }];
     const store = new PostgresFoldStore(sql);
-    const runId = await store.beginRun(f.repositoryId);
+    const publish = async (numbers: number[], issues: number[], changed: (number | string)[] = []) => {
+      const titled = <T extends { title: string }>(row: T, key: number | string) => changed.includes(key) ? { ...row, title: "Changed" } : row;
+      const published = { ...fold, issues: issues.map((number) => titled(issue(number === 1 ? landing.issue : other, number), "issue")),
+        pullRequests: pulls.filter(({ number }) => numbers.includes(number)).map((row) => titled(row, row.number)),
+        settlements: [], selfWorkCalibrations: [], unwritableClosures: [] };
+      const runId = await store.beginRun(f.repositoryId);
+      return store.withRepositoryReconciliation(f.repositoryId, () => store.materialize({ repositoryId: f.repositoryId, runId, fold: published }));
+    };
+    if (stored.length > 0) await publish(stored, [1, 2]);
     const outcomes: Record<string, unknown> = {};
     const work: Record<string, () => Promise<unknown>> = {
-      publication: () => store.withRepositoryReconciliation(f.repositoryId, () => store.materialize({ repositoryId: f.repositoryId, runId, fold: published })).then(() => "published"),
-      filing: () => new PostgresClosedPrDisputeStore(sql).fileDispute({ ...filing(f), accountId: f.accountId }).then((result) => result.kind),
+      publication: () => publish(publishes, keeps, changes).then(() => "published"),
+      filing: () => new PostgresClosedPrDisputeStore(sql).fileDispute({ ...filing(f), ...(ownIssue ? {} : { landedPullRequestUrl: undefined }), accountId: f.accountId })
+        .then((result) => result.kind),
     };
     const start = (name: string) => work[name]().catch(String).then((outcome) => { outcomes[name] = outcome; });
-    const release = await holding(sql, (tx) => tx`select id from issues where id = ${f.issueId} for update`);
+    const release = await holding(sql, (tx) => holds === null ? tx`lock table closed_pr_dispute_requests in share mode`
+      : tx`select id from issues where repository_id = ${f.repositoryId} and issue_number = ${holds} for update`);
     const holder = start(first);
     await lockWaiters(sql, 1, () => first in outcomes);
     const second = start(first === "filing" ? "publication" : "filing");
@@ -299,7 +314,7 @@ describe("closed PR URL filing", () => {
     expect({ waited, ...outcomes }).toEqual({ waited: true, publication: "published", filing: kind });
     expect((await sql`select pull_request_number as number from pull_requests where repository_id = ${f.repositoryId} order by 1`).map(({ number }) => number)).toEqual(recorded);
     expect(await sql`select id from closed_pr_dispute_requests where contributor_id = ${f.accountId}`).toHaveLength(kind === "ok" ? 1 : 0);
-    if (kind !== "ok") await absent(f);
+    if (!recorded.includes(41)) await absent(f);
   });
 
   it.each([

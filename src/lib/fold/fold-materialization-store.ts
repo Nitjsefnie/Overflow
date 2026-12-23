@@ -272,6 +272,8 @@ export class PostgresFoldMaterializationStore {
         loadExistingSelfWorkCalibrations(transaction, input.repositoryId),
         loadGrantedSettlementOverrides(transaction, input.repositoryId),
       ]);
+      // A dispute filing locks its closed pull request, then needs the issue and the landing: wait for it before locking either.
+      const storedPullRequests = await loadPullRequestsLockingClosed(transaction, input.repositoryId);
       const issueIds = await upsertIssues(transaction, input.repositoryId, publication.fold, run.active === true);
       const pullRequestIds = await upsertPullRequests(transaction, input.repositoryId, publication.fold, issueIds);
       await replacePullRequestIssueLinks(transaction, input.repositoryId, publication.fold, issueIds, pullRequestIds);
@@ -299,6 +301,7 @@ export class PostgresFoldMaterializationStore {
         publication.fold,
         issueIds,
         pullRequestIds,
+        storedPullRequests,
         input.runId,
         publication.synchronization,
       );
@@ -626,6 +629,19 @@ type RemovedPullRequestRow = {
   merged_at: string | Date | null;
 };
 
+/** The repository's pull requests. The count makes every plan run the lock to its end: a CTE nothing reads never runs. */
+async function loadPullRequestsLockingClosed(sql: TransactionClient, repositoryId: string) {
+  return sql<({ id: string } & RemovedPullRequestRow)[]>`
+    with closed as materialized (
+      select id from pull_requests where repository_id = ${repositoryId} and state = 'CLOSED' order by id for update
+    )
+    select
+      id, github_pull_request_id, pull_request_number, title, url, state,
+      author_github_login, merge_commit_oid, merged_at
+    from pull_requests where repository_id = ${repositoryId} and (select count(*) from closed) >= 0
+  `;
+}
+
 /**
  * Deletes unreferenced issues and pull requests the fold no longer contains.
  * Dispute history retains its rows; observed nonterminal PRs refresh live state.
@@ -645,6 +661,7 @@ async function deleteAbsentMaterialization(
   fold: FoldResult,
   issueIds: Map<number, string>,
   pullRequestIds: Map<number, string>,
+  storedPullRequests: readonly ({ id: string } & RemovedPullRequestRow)[],
   runId: string,
   synchronization?: ReconciliationSynchronization,
 ): Promise<ReconciliationDeltas> {
@@ -653,12 +670,6 @@ async function deleteAbsentMaterialization(
   const desiredIssueIds = new Set(issueIds.values());
   const desiredPullRequestIds = new Set(pullRequestIds.values());
   let removals = 0;
-  const currentPullRequests = await sql<({ id: string } & RemovedPullRequestRow)[]>`
-    select
-      id, github_pull_request_id, pull_request_number, title, url, state,
-      author_github_login, merge_commit_oid, merged_at
-    from pull_requests where repository_id = ${repositoryId}
-  `;
   const currentIssues = await sql<({ id: string } & RemovedIssueRow)[]>`
     select
       id, github_issue_id, issue_number, title, url, state,
@@ -667,10 +678,8 @@ async function deleteAbsentMaterialization(
   `;
 
   await deleteAbsentPullRequestIssueLinks(sql, repositoryId, fold);
-  for (const pullRequest of currentPullRequests) {
+  for (const pullRequest of storedPullRequests) {
     if (!desiredPullRequestIds.has(pullRequest.id)) {
-      // Serialize with filing before checking references in a fresh statement.
-      await sql`select id from pull_requests where id = ${pullRequest.id} for update`;
       const [dispute] = await sql`
         select id from closed_pr_dispute_requests
         where pull_request_id = ${pullRequest.id} or landed_pull_request_id = ${pullRequest.id} limit 1
