@@ -277,16 +277,12 @@ export const POSTGRES_IMAGE = (
 ).services.postgres.image;
 
 /**
- * The official postgres entrypoint runs initialisation against a temporary server bound to a Unix
- * socket only, so a wait strategy that reaches postgres over that socket passes while nothing is
- * listening on TCP 5432 yet. `forListeningPorts` holds until a real listener exists, and
- * `pg_isready --host 127.0.0.1` is forced over TCP, exiting nonzero until connections are accepted.
+ * The official entrypoint initialises against a temporary server bound to a Unix socket only, which
+ * logs this line first; the real server logs it again once it accepts connections on TCP 5432.
+ * The wait only reads the log: a check run inside the container takes CPU from the initialisation.
  */
-export function postgresWaitStrategy({ database, user }: Pick<PostgresContainerOptions, "database" | "user">): WaitStrategy {
-  return Wait.forAll([
-    Wait.forListeningPorts(),
-    Wait.forSuccessfulCommand(`pg_isready --host 127.0.0.1 --username ${user} --dbname ${database}`),
-  ]);
+export function postgresWaitStrategy(): WaitStrategy {
+  return Wait.forLogMessage(/database system is ready to accept connections/, 2);
 }
 
 /** Starts the container; a failure carries the timings and the container's log, which the library's cleanup deletes. */
@@ -313,7 +309,7 @@ export async function startWithFailureReport(container: GenericContainer): Promi
     const failedAt = performance.now();
     const reason = error instanceof Error ? error.message : String(error);
     const report = runningAt === undefined
-      ? `the start failed after ${Math.round(failedAt - startedAt)}ms, before the container was running`
+      ? `the start failed after ${Math.round(failedAt - startedAt)}ms, before the container's port was published`
       : `create and start took ${Math.round(runningAt - startedAt)}ms; the readiness wait, with the failed container's removal, ran ${Math.round(failedAt - runningAt)}ms; container log:\n${log}`;
     throw new Error(`${reason}\n${report}`, { cause: error });
   } finally {
@@ -398,7 +394,7 @@ async function startPrivatePostgres({ database, user, password, initScripts = []
         POSTGRES_USER: user,
       })
       .withExposedPorts({ container: 5432, host: hostPort })
-      .withWaitStrategy(postgresWaitStrategy({ database, user }));
+      .withWaitStrategy(postgresWaitStrategy());
     publishPostgresOnLoopback(container, String(hostPort));
 
     for (const { name: scriptName, content } of initScripts) {

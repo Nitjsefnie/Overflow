@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { countOperationStatements, measurePerfWorkloads } from "../../scripts/perf-workloads.ts";
 import {
   POSTGRES_IMAGE, postgresConnectionUrl, postgresWaitStrategy,
-  publishPostgresOnLoopback, startedPostgresEndpoint,
+  publishPostgresOnLoopback, startedPostgresEndpoint, startWithFailureReport,
 } from "../support/postgres-container";
 
 let container: StartedTestContainer | undefined;
@@ -21,9 +21,9 @@ beforeAll(async () => {
   const options = { database: "overflow_ci", user: "perf_test" };
   const built = new GenericContainer(POSTGRES_IMAGE)
     .withEnvironment({ POSTGRES_DB: options.database, POSTGRES_USER: options.user, POSTGRES_PASSWORD: password })
-    .withExposedPorts(5432).withWaitStrategy(postgresWaitStrategy(options));
+    .withExposedPorts(5432).withWaitStrategy(postgresWaitStrategy());
   publishPostgresOnLoopback(built, "0");
-  container = await built.start();
+  container = await startWithFailureReport(built);
   databaseUrl = postgresConnectionUrl({ ...options, password, ...await startedPostgresEndpoint(container) });
   process.env.OVERFLOW_MIGRATE_DEFAULT_BRANCH_GUARD = "skip";
   const migration = spawnSync("pnpm", ["db:migrate"], { cwd: root, encoding: "utf8", env: { ...process.env, OVERFLOW_DATABASE_URL: databaseUrl } });

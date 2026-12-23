@@ -34,6 +34,6 @@ it.each([
 
   const failure = await startFailure();
 
-  expect(failure).toMatch(/Shell command "pg_isready .*" not successful|Port 5432\/tcp not bound/);
+  expect(failure).toMatch(/Log message "\/database system is ready .*\/" not received after 2000ms/);
   expect(failure).toMatch(new RegExp(`^\\+\\d+ms ${LOG_LINE}$`, "m"));
 });

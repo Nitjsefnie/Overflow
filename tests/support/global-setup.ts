@@ -76,7 +76,7 @@ export async function setup(vitest: GlobalSetupVitest): Promise<void> {
         POSTGRES_USER: SHARED.user,
       })
       .withExposedPorts(5432)
-      .withWaitStrategy(postgresWaitStrategy({ database: SHARED.database, user: SHARED.user }));
+      .withWaitStrategy(postgresWaitStrategy());
     publishPostgresOnLoopback(built, "0");
     const started = await startWithFailureReport(built);
 
