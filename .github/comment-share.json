@@ -4,8 +4,8 @@
     482
   ],
   ".github/dependabot.yml": [
-    6838,
-    7792
+    5424,
+    7077
   ],
   ".github/workflows/actionlint.yml": [
     2314,
@@ -40,16 +40,16 @@
     27009
   ],
   ".github/workflows/pr-suite.yml": [
-    5811,
-    9490
+    4727,
+    11614
   ],
   ".github/workflows/ratchet-guard.yml": [
     3556,
     5967
   ],
   ".github/workflows/scorecard.yml": [
-    716,
-    1710
+    667,
+    1934
   ],
   ".github/workflows/secret-scan.yml": [
     2311,
@@ -1076,8 +1076,8 @@
     17897
   ],
   "tests/api/ci-workflows.test.ts": [
-    23896,
-    65737
+    23435,
+    66869
   ],
   "tests/api/instrumentation-fail-closed.test.ts": [
     820,
