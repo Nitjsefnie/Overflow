@@ -38,6 +38,7 @@ const expiresAt = "2026-12-04T10:30:00.123Z";
 const confirmedAt = "2026-09-05T10:31:00.123Z";
 const token = `ovf_${"a".repeat(43)}`;
 const replacementToken = `ovf_${"b".repeat(43)}`;
+const unknownIssue = "Overflow did not say whether an API token was issued. Reload this page and check when your token was generated before trying again.";
 // Every test reads the clock at this instant, so "expired" never depends on the day the suite runs.
 const now = new Date("2026-09-10T00:00:00.000Z");
 
@@ -487,7 +488,7 @@ describe("API token panel", () => {
     expect(await screen.findByText(token)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Regenerate token" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/could not reach Overflow/i);
+    expect((await screen.findByRole("alert")).textContent).toBe(unknownIssue);
     expect(screen.getByRole("alert")).not.toHaveTextContent(token);
     expect(screen.getByText(token)).toBeVisible();
     expect(screen.getByRole("button", { name: "Regenerate token" })).toBeEnabled();
@@ -508,10 +509,13 @@ describe("API token panel", () => {
   it.each([
     ["the route refuses to mint", Response.json({ error: { code: "UPSTREAM_FAILURE", message: "Unable to issue an API token." } }, { status: 502 }),
       "Unable to issue an API token."],
-    ["a proxy's page leaves the outcome unknown", new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 }),
-      "Overflow did not say whether an API token was issued. Reload this page and check when your token was generated before trying again."],
+    ["a proxy's page leaves the outcome unknown", new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 }), unknownIssue],
+    ["no answer leaves the outcome unknown", null, unknownIssue],
   ])("does not refresh the server projection when %s", async (_label, response, message) => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      if (response === null) throw new Error("offline");
+      return response;
+    }));
     render(<ApiTokenPanel summary={null} />);
     fireEvent.click(screen.getByRole("button", { name: "Generate token" }));
 
@@ -519,13 +523,20 @@ describe("API token panel", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("does not refresh the server projection when the request cannot reach Overflow", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  it("says an unreadable token was issued, drops the one it replaced and refreshes", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(mintedToken())
+      .mockResolvedValueOnce(new Response("{", { status: 201 })));
     render(<ApiTokenPanel summary={null} />);
     fireEvent.click(screen.getByRole("button", { name: "Generate token" }));
+    expect(await screen.findByText(token)).toBeVisible();
+    refresh.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate token" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/could not reach Overflow/i);
-    expect(refresh).not.toHaveBeenCalled();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Overflow issued an API token, but its value could not be read and cannot be shown again. Any earlier token no longer works. Regenerate the token to get one you can use.");
+    expect(screen.queryByText(token)).not.toBeInTheDocument();
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it.each([

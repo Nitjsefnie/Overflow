@@ -76,6 +76,7 @@ export function UnregisterRepositoryControl({ ownerName }: UnregisterRepositoryC
   }, [isSubmitting]);
 
   async function submit() {
+    const unknown = unknownOutcome("the repository was unregistered", "whether the repository is still active");
     setFeedback(null);
     setIsSubmitting(true);
     try {
@@ -89,7 +90,7 @@ export function UnregisterRepositoryControl({ ownerName }: UnregisterRepositoryC
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknownOutcome("the repository was unregistered", "whether the repository is still active"),
+          message: body?.error?.message ?? unknown,
         });
         return;
       }
@@ -102,7 +103,7 @@ export function UnregisterRepositoryControl({ ownerName }: UnregisterRepositoryC
     } catch {
       setFeedback({
         kind: "error",
-        message: "The unregister request could not reach Overflow. Check your connection and try again.",
+        message: unknown,
       });
     } finally {
       setIsSubmitting(false);

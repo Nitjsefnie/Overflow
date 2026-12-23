@@ -594,16 +594,21 @@ describe("repository catalog change form", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(message);
   });
 
-  it.each([
-    ["registration", "Register one repository", "the repository was registered. Reload this page and check the registered repositories on your dashboard"],
-    ["catalog-change", "Change a repository's difficulty catalog", "the catalog change was saved. Reload this page and check the repository's catalog on your dashboard"],
-  ] as const)("names the outcome of a %s unknown when a proxy's page answers", async (variant, form, unknown) => {
-    stubFormApi(() => new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 }));
-    render(<RepositoryForm variant={variant} initialValues={initialValues} />);
+  describe.each([
+    ["a proxy's page", () => new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 })],
+    ["no answer", () => { throw new TypeError("offline"); }],
+  ])("after %s", (_label, answer) => {
+    it.each([
+      ["registration", "Register one repository", "the repository was registered. Reload this page and check the registered repositories on your dashboard"],
+      ["catalog-change", "Change a repository's difficulty catalog", "the catalog change was saved. Reload this page and check the repository's catalog on your dashboard"],
+    ] as const)("names the outcome of a %s unknown", async (variant, form, unknown) => {
+      stubFormApi(answer);
+      render(<RepositoryForm variant={variant} initialValues={initialValues} />);
 
-    fireEvent.submit(screen.getByRole("form", { name: form }));
+      fireEvent.submit(screen.getByRole("form", { name: form }));
 
-    expect((await screen.findByRole("alert")).textContent).toBe(`Overflow did not say whether ${unknown} before trying again.`);
+      expect((await screen.findByRole("alert")).textContent).toBe(`Overflow did not say whether ${unknown} before trying again.`);
+    });
   });
 
   it("rejects a noncanonical repository reference before contacting the API", () => {

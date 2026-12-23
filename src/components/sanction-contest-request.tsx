@@ -44,6 +44,7 @@ export function SanctionContestRequestForm({ sanctions }: SanctionContestRequest
   }, [sanctions, sanctionEventId]);
 
   async function fileContest() {
+    const unknown = unknownOutcome("the contest was recorded", "your contest requests");
     const trimmedReason = reason.trim();
     setFeedback(null);
     if (sanctionEventId.length === 0) {
@@ -67,7 +68,7 @@ export function SanctionContestRequestForm({ sanctions }: SanctionContestRequest
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknownOutcome("the contest was recorded", "your contest requests"),
+          message: body?.error?.message ?? unknown,
         });
         return;
       }
@@ -77,7 +78,7 @@ export function SanctionContestRequestForm({ sanctions }: SanctionContestRequest
     } catch {
       setFeedback({
         kind: "error",
-        message: "The filing could not reach Overflow. Check your connection and try again.",
+        message: unknown,
       });
     } finally {
       setPending(false);

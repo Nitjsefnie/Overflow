@@ -562,10 +562,14 @@ describe("open audit form", () => {
     ["INVALID_INPUT", "Check the audit target, repository, sample window bounds, and reason, then try again."],
     ["INTERNAL_ERROR", "Unable to process moderation request."],
     [null, "Overflow did not say whether the audit was opened. Reload this page and check the open audits before trying again."],
-  ])("explains a %s answer, null being a proxy's page, when the audit is not opened", async (code, message) => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(code === null
-      ? new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 })
-      : Response.json({ error: { code, message: "Unable to process moderation request." } }, { status: code === "INTERNAL_ERROR" ? 500 : 422 })));
+    [undefined, "Overflow did not say whether the audit was opened. Reload this page and check the open audits before trying again."],
+  ])("explains a %s answer (null a proxy's page, undefined none) when the audit is not opened", async (code, message) => {
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      if (code === undefined) throw new TypeError("Failed to fetch");
+      return code === null
+        ? new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 })
+        : Response.json({ error: { code, message: "Unable to process moderation request." } }, { status: code === "INTERNAL_ERROR" ? 500 : 422 });
+    }));
     render(<OpenAuditForm candidates={candidates} repositories={repositories} />);
 
     chooseTarget(miraId);
@@ -575,24 +579,6 @@ describe("open audit form", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(message);
-    });
-    expect(refresh).not.toHaveBeenCalled();
-  });
-
-  it("shows a connection message when the request cannot be sent", async () => {
-    const fetchMock = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
-    vi.stubGlobal("fetch", fetchMock);
-    render(<OpenAuditForm candidates={candidates} repositories={repositories} />);
-
-    chooseTarget(miraId);
-    chooseWindow();
-    writeReason("The self-work sample settles well above the outsider sample.");
-    fireEvent.click(screen.getByRole("button", { name: "Open audit" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "The audit could not reach Overflow. Check your connection and try again.",
-      );
     });
     expect(refresh).not.toHaveBeenCalled();
   });

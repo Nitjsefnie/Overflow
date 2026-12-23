@@ -29,6 +29,7 @@ export function ModeratorRoster({ moderators, currentAccountId }: ModeratorRoste
   const [pending, setPending] = useState<string | null>(null);
 
   async function changeRole(id: string, moderator: boolean) {
+    const unknown = unknownOutcome("the moderator change was made", "the moderator list");
     setFeedback(null);
     setPending(id);
     try {
@@ -42,7 +43,7 @@ export function ModeratorRoster({ moderators, currentAccountId }: ModeratorRoste
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknownOutcome("the moderator change was made", "the moderator list"),
+          message: body?.error?.message ?? unknown,
         });
         return;
       }
@@ -53,7 +54,7 @@ export function ModeratorRoster({ moderators, currentAccountId }: ModeratorRoste
       });
       router.refresh();
     } catch {
-      setFeedback({ kind: "error", message: "The moderator change could not reach Overflow." });
+      setFeedback({ kind: "error", message: unknown });
     } finally {
       setPending(null);
     }
