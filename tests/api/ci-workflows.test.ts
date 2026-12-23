@@ -1018,38 +1018,15 @@ exit 1
   });
 
   it("pins the pip ecosystem to the hash-pinned zizmor requirements file", async () => {
-    const source = await readFile(resolve(".github/dependabot.yml"), "utf8");
-    const config = parse(source) as {
-      updates: Array<{
-        "package-ecosystem": string;
-        directory: string;
-        schedule: Schedule;
-        "open-pull-requests-limit": number;
-        ignore?: Array<{ "dependency-name": string; "update-types"?: string[] }>;
-        groups?: Record<string, unknown>;
-      }>;
-    };
-    const pip = config.updates.find((update) => update["package-ecosystem"] === "pip");
-
-    expect(pip).toBeDefined();
-    expect(pip!.directory).toBe("/.github/");
-    expect(pip!.schedule).toEqual({ interval: "weekly", day: "thursday", time: "05:07", timezone: "Etc/UTC" });
-    expect(pip!["open-pull-requests-limit"]).toBe(5);
-    expect(pip!.groups).toBeUndefined();
-    expect(pip!.ignore).toBeUndefined();
-    const expectedPipBlock = `  - package-ecosystem: "pip"
-    directory: "/.github/"
-    schedule:
-      interval: "weekly"
-      day: "thursday"
-      time: "05:07"
-      timezone: "Etc/UTC"
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "build"
-      include: "scope"\n`;
-    expect(source).toContain(expectedPipBlock);
-    expect(source.endsWith(expectedPipBlock)).toBe(true);
+    const config = parse(await readFile(resolve(".github/dependabot.yml"), "utf8")) as { updates: Array<Record<string, unknown>> };
+    // The whole entry, so an added key (a group, an ignore) fails as well.
+    expect(config.updates.filter((update) => update["package-ecosystem"] === "pip")).toEqual([{
+      "package-ecosystem": "pip",
+      directory: "/.github/",
+      schedule: { interval: "weekly", day: "thursday", time: "05:07", timezone: "Etc/UTC" },
+      "open-pull-requests-limit": 5,
+      "commit-message": { prefix: "ci", include: "scope" },
+    }]);
   });
 
   it("collects every workflow action into one version and one security dependabot group", async () => {
@@ -1304,10 +1281,10 @@ exit 1
     const conventionalTypes = [
       "build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test",
     ];
-    // The project's convention: package ecosystems take `build`, Actions and Docker images `ci`.
+    // The project's convention: the npm packages take `build`, CI tooling (Actions, images, the pip pins) `ci`.
     const expectedPrefixes: Record<string, string> = {
       npm: "build",
-      pip: "build",
+      pip: "ci",
       "github-actions": "ci",
       docker: "ci",
       "docker-compose": "ci",
