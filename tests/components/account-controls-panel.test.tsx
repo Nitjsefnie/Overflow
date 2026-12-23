@@ -251,14 +251,17 @@ describe("account controls panel", () => {
     [401, "UNAUTHENTICATED", "Sign in is required."],
     [403, "FORBIDDEN", "A member account is required."],
     [502, "UPSTREAM_FAILURE", "Unable to delete account."],
-  ])("offers no re-authentication form for a %s %s refusal", async (status, code, message) => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: { code, message } }, { status })));
+    [504, null, "Overflow did not say whether the account was deleted. Reload this page and check whether it still opens before trying again."],
+  ])("offers no re-authentication form for a %s %s answer, null being a proxy's page", async (status, code, message) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(code === null
+      ? new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 })
+      : Response.json({ error: { code, message } }, { status })));
     render(<AccountControlsPanel reauthenticateAction={vi.fn(async () => {})} />);
     typedConfirmation();
 
     fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
 
-    await screen.findByRole("alert");
+    expect((await screen.findByRole("alert")).textContent).toBe(message);
     expect(reauthenticateForm()).toBeNull();
   });
 

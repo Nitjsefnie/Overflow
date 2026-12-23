@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import type { ClaimPathVerdict } from "@/lib/domain/claim-path";
 import type { ActualDifficultyLabel, OpeningDifficultyLabel } from "@/lib/domain/difficulty-scheme";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
 import { RegistrationAppHelp, RegistrationAppAlternative, type RegistrationAppDisplayProps } from "@/components/registration-app-guidance";
 
@@ -91,7 +92,7 @@ const copy = {
     intro: "You need GitHub administrator permission for this one repository. Its catalogs stay yours to name.",
     submit: "Register repository",
     submitting: "Registering…",
-    failure: "Repository registration could not be completed. Check the setup and try again.",
+    failure: unknownOutcome("the repository was registered", "the registered repositories on your dashboard"),
     unreachable: "Repository registration could not reach Overflow. Check your connection and try again.",
   },
   "catalog-change": {
@@ -101,7 +102,7 @@ const copy = {
     intro: "Submit the replacement catalog for one registered repository, with GitHub administrator permission. Work already settled keeps its price; the change governs closures from now on.",
     submit: "Save catalog",
     submitting: "Saving…",
-    failure: "The catalog change could not be completed. Check the setup and try again.",
+    failure: unknownOutcome("the catalog change was saved", "the repository's catalog on your dashboard"),
     unreachable: "The catalog change could not reach Overflow. Check your connection and try again.",
   },
 } as const;
@@ -341,10 +342,7 @@ export function RepositoryForm({
           values.openingLabels.map((label) => label.label), provider),
       });
     } catch {
-      setFeedback({
-        kind: "error",
-        message: text.unreachable,
-      });
+      setFeedback({ kind: "error", message: text.unreachable });
     } finally {
       setIsSubmitting(false);
     }

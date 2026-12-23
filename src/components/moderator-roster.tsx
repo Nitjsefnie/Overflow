@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 type Moderator = {
   accountId: string;
@@ -41,7 +42,7 @@ export function ModeratorRoster({ moderators, currentAccountId }: ModeratorRoste
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The moderator change could not be completed.",
+          message: body?.error?.message ?? unknownOutcome("the moderator change was made", "the moderator list"),
         });
         return;
       }

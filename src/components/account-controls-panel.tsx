@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 /** The route's refusals this panel reads a branch from. */
 const REAUTHENTICATION_REQUIRED = "REAUTHENTICATION_REQUIRED";
@@ -127,7 +128,7 @@ export function AccountControlsPanel({
         setDeletionError(refusal.message ?? "Remove your team's other members and distribute its balance before deleting your account.");
         return;
       }
-      setDeletionError(refusal?.message ?? "Unable to delete the account. Try again.");
+      setDeletionError(refusal?.message ?? unknownOutcome("the account was deleted", "whether it still opens"));
     } catch {
       setDeletionError("The deletion request could not reach Overflow. Check your connection and try again.");
     } finally {

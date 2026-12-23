@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 type UnregisterRepositoryControlProps = {
   /** The stored owner/name path the DELETE submission carries. */
@@ -88,7 +89,7 @@ export function UnregisterRepositoryControl({ ownerName }: UnregisterRepositoryC
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The repository could not be unregistered. Try again.",
+          message: body?.error?.message ?? unknownOutcome("the repository was unregistered", "whether the repository is still active"),
         });
         return;
       }

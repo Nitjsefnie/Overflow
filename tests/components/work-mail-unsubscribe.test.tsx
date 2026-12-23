@@ -117,6 +117,7 @@ describe("work mail unsubscribe page", () => {
 
   it.each([
     ["answers 502", () => Promise.resolve(Response.json({ error: { message: "x" } }, { status: 502 }))],
+    ["answers a proxy's page", () => Promise.resolve(new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 }))],
     ["rejects", () => Promise.reject(new TypeError("Failed to fetch"))],
   ])("announces a failure and lets the reader retry when the request %s", async (_case, answer) => {
     window.history.replaceState(null, "", mailedToken().path);
@@ -127,7 +128,8 @@ describe("work mail unsubscribe page", () => {
       fireEvent.click(screen.getByRole("button", { name: "Unsubscribe" }));
     });
 
-    await waitFor(() => expect(liveRegion().querySelector(".feedback.error")).not.toBeNull());
+    await waitFor(() => expect(liveRegion().querySelector(".feedback.error")?.textContent)
+      .toBe("Overflow did not confirm the request. You can safely press Unsubscribe again."));
     expect(screen.getByRole("button", { name: "Unsubscribe" })).toBeEnabled();
   });
 

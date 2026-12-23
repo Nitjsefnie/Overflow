@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 type WorkMailState = {
   enabled: boolean;
@@ -71,7 +72,7 @@ export function WorkMailPanel() {
         });
         setFeedback(response.ok
           ? { kind: "success", message: "Address confirmed." }
-          : { kind: "error", message: await refusalMessage(response, "The address could not be confirmed.") });
+          : { kind: "error", message: await refusalMessage(response, unknownOutcome("the address was confirmed", "the address's status")) });
       } catch {
         setFeedback({ kind: "error", message: UNREACHABLE });
       }
@@ -91,7 +92,7 @@ export function WorkMailPanel() {
         body: JSON.stringify({ address }),
       });
       if (!response.ok) {
-        setFeedback({ kind: "error", message: await refusalMessage(response, "The address could not be saved. Try again.") });
+        setFeedback({ kind: "error", message: await refusalMessage(response, unknownOutcome("the address was saved", "the stored address")) });
         return;
       }
       setAddress("");
@@ -110,7 +111,7 @@ export function WorkMailPanel() {
     try {
       const response = await fetch(ROUTE, { method: "DELETE", credentials: "same-origin" });
       if (!response.ok) {
-        setFeedback({ kind: "error", message: "The address could not be removed. Try again." });
+        setFeedback({ kind: "error", message: await refusalMessage(response, unknownOutcome("the address was removed", "the stored address")) });
         return;
       }
       setState((current) => (current === null ? current : { ...current, subscription: null }));
