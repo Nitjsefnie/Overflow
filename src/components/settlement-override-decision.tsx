@@ -42,6 +42,7 @@ export function SettlementOverrideDecision({ requestId, issueNumber }: Settlemen
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   async function decide(decision: Decision) {
+    const unknown = unknownOutcome("the correction decision was recorded", "whether the correction is still waiting");
     const trimmedReason = reason.trim();
     setFeedback(null);
     if (trimmedReason.length === 0) {
@@ -80,7 +81,7 @@ export function SettlementOverrideDecision({ requestId, issueNumber }: Settlemen
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknownOutcome("the correction decision was recorded", "whether the correction is still waiting"),
+          message: body?.error?.message ?? unknown,
         });
         return;
       }
@@ -95,7 +96,7 @@ export function SettlementOverrideDecision({ requestId, issueNumber }: Settlemen
     } catch {
       setFeedback({
         kind: "error",
-        message: "The correction decision could not reach Overflow. Check your connection and try again.",
+        message: unknown,
       });
     } finally {
       setPendingDecision(null);

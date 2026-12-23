@@ -38,6 +38,7 @@ export function SanctionContestDecisionControl({
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   async function recordDecision(decision: "GRANTED" | "DENIED") {
+    const unknown = unknownOutcome("the contest decision was recorded", "whether the contest is still open");
     const trimmedReason = reason.trim();
     setFeedback(null);
     if (trimmedReason.length === 0) {
@@ -57,7 +58,7 @@ export function SanctionContestDecisionControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknownOutcome("the contest decision was recorded", "whether the contest is still open"),
+          message: body?.error?.message ?? unknown,
         });
         return;
       }
@@ -75,7 +76,7 @@ export function SanctionContestDecisionControl({
     } catch {
       setFeedback({
         kind: "error",
-        message: "The decision could not reach Overflow. Check your connection and try again.",
+        message: unknown,
       });
     } finally {
       setPendingDecision(null);

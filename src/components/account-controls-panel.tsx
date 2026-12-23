@@ -94,6 +94,7 @@ export function AccountControlsPanel({
   async function deleteAccount() {
     // A blank confirmation arms nothing, so it can never send a request.
     if (inFlight.current || confirmLogin.trim() === "") return;
+    const unknown = unknownOutcome("the account was deleted", "whether it still opens");
     inFlight.current = true;
     setPending(true);
     setDeletionError(null);
@@ -128,9 +129,9 @@ export function AccountControlsPanel({
         setDeletionError(refusal.message ?? "Remove your team's other members and distribute its balance before deleting your account.");
         return;
       }
-      setDeletionError(refusal?.message ?? unknownOutcome("the account was deleted", "whether it still opens"));
+      setDeletionError(refusal?.message ?? unknown);
     } catch {
-      setDeletionError("The deletion request could not reach Overflow. Check your connection and try again.");
+      setDeletionError(unknown);
     } finally {
       inFlight.current = false;
       setPending(false);

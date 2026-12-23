@@ -93,7 +93,6 @@ const copy = {
     submit: "Register repository",
     submitting: "Registering…",
     failure: unknownOutcome("the repository was registered", "the registered repositories on your dashboard"),
-    unreachable: "Repository registration could not reach Overflow. Check your connection and try again.",
   },
   "catalog-change": {
     formLabel: "Change a repository's difficulty catalog",
@@ -103,7 +102,6 @@ const copy = {
     submit: "Save catalog",
     submitting: "Saving…",
     failure: unknownOutcome("the catalog change was saved", "the repository's catalog on your dashboard"),
-    unreachable: "The catalog change could not reach Overflow. Check your connection and try again.",
   },
 } as const;
 
@@ -342,7 +340,7 @@ export function RepositoryForm({
           values.openingLabels.map((label) => label.label), provider),
       });
     } catch {
-      setFeedback({ kind: "error", message: text.unreachable });
+      setFeedback({ kind: "error", message: text.failure });
     } finally {
       setIsSubmitting(false);
     }

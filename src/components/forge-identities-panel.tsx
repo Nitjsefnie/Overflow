@@ -52,6 +52,7 @@ export function ForgeIdentitiesPanel() {
 
   async function link(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const unknown = unknownOutcome("the identity was linked", "the linked identities");
     setFeedback(null);
     setRefreshWarning(null);
     setBusy(true);
@@ -65,11 +66,11 @@ export function ForgeIdentitiesPanel() {
         });
         const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
         if (!response.ok) {
-          setFeedback({ kind: "error", message: body?.error?.message ?? unknownOutcome("the identity was linked", "the linked identities") });
+          setFeedback({ kind: "error", message: body?.error?.message ?? unknown });
           return;
         }
       } catch {
-        setFeedback({ kind: "error", message: "The link request could not reach Overflow. Check your connection and try again." });
+        setFeedback({ kind: "error", message: unknown });
         return;
       }
       setToken("");
@@ -90,6 +91,7 @@ export function ForgeIdentitiesPanel() {
   }
 
   async function unlink(id: string) {
+    const unknown = unknownOutcome("the identity was unlinked", "the linked identities");
     setFeedback(null);
     setBusy(true);
     try {
@@ -104,10 +106,10 @@ export function ForgeIdentitiesPanel() {
         router.refresh();
       } else {
         const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-        setFeedback({ kind: "error", message: body?.error?.message ?? unknownOutcome("the identity was unlinked", "the linked identities") });
+        setFeedback({ kind: "error", message: body?.error?.message ?? unknown });
       }
     } catch {
-      setFeedback({ kind: "error", message: "The unlink request could not reach Overflow. Check your connection and try again." });
+      setFeedback({ kind: "error", message: unknown });
     } finally {
       setBusy(false);
     }

@@ -185,28 +185,24 @@ describe("team page", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["Create the team", null, "Team name", "Quay", "the team was created. Reload this page and check whether you have a team"],
-    ["Add the member", team, "GitHub login", "Niko", "the member was added. Reload this page and check the member list"],
-    ["Remove mira", team, null, "", "the member was removed. Reload this page and check the member list"],
-    ["Distribute the points", team, "Points (whole)", "4", "the points were distributed. Reload this page and check the distributions"],
-  ])("names the outcome of %j unknown when a proxy's page answers", async (button, view, field, value, unknown) => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 })));
-    renderPage(leadId, view);
+  describe.each([
+    ["a proxy's page", async () => new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status: 504 })],
+    ["no answer", async () => { throw new TypeError("offline"); }],
+  ])("after %s", (_label, answer) => {
+    it.each([
+      ["Create the team", null, "Team name", "Quay", "the team was created. Reload this page and check whether you have a team"],
+      ["Add the member", team, "GitHub login", "Niko", "the member was added. Reload this page and check the member list"],
+      ["Remove mira", team, null, "", "the member was removed. Reload this page and check the member list"],
+      ["Distribute the points", team, "Points (whole)", "4", "the points were distributed. Reload this page and check the distributions"],
+    ])("names the outcome of %j unknown", async (button, view, field, value, unknown) => {
+      vi.stubGlobal("fetch", vi.fn(answer));
+      renderPage(leadId, view);
 
-    if (field !== null) fireEvent.change(screen.getByLabelText(field), { target: { value } });
-    fireEvent.click(screen.getByRole("button", { name: button }));
+      if (field !== null) fireEvent.change(screen.getByLabelText(field), { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: button }));
 
-    expect((await screen.findByRole("alert")).textContent).toBe(`Overflow did not say whether ${unknown} before trying again.`);
-    expect(refresh).not.toHaveBeenCalled();
-  });
-
-  it("names an unreachable server", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
-    renderPage(leadId, team);
-
-    fireEvent.click(screen.getByRole("button", { name: "Remove mira" }));
-
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("could not reach Overflow"));
+      expect((await screen.findByRole("alert")).textContent).toBe(`Overflow did not say whether ${unknown} before trying again.`);
+      expect(refresh).not.toHaveBeenCalled();
+    });
   });
 });

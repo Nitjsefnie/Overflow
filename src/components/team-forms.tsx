@@ -10,7 +10,7 @@ type Feedback = { kind: "error" | "success"; message: string };
 
 /**
  * One JSON request to a team route: true when it succeeded, with the page refreshed to show the change.
- * `unknown` is shown when a failed answer carries no message.
+ * `unknown` is shown when a failed answer carries no message or no answer arrives.
  */
 function useTeamRequest() {
   const router = useRouter();
@@ -33,7 +33,7 @@ function useTeamRequest() {
       router.refresh();
       return true;
     } catch {
-      setFeedback({ kind: "error", message: "The request could not reach Overflow. Check your connection and try again." });
+      setFeedback({ kind: "error", message: unknown });
       return false;
     } finally {
       setPending(false);

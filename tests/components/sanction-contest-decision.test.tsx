@@ -167,21 +167,4 @@ describe("sanction contest decision control", () => {
       );
     });
   });
-
-  it("falls back to a generic message when the route is unreachable", async () => {
-    const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));
-    vi.stubGlobal("fetch", fetchMock);
-    renderControl();
-
-    fireEvent.change(screen.getByLabelText("Reason for the contest decision"), {
-      target: { value: "The sanction stands." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Deny the contest" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "The decision could not reach Overflow. Check your connection and try again.",
-      );
-    });
-  });
 });

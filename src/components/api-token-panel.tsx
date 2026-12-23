@@ -113,14 +113,22 @@ export function ApiTokenPanel({ summary, reauthenticateAction }: ApiTokenPanelPr
     inFlight.current = true;
     setPending(true);
     setError(null);
+    const unknown = unknownOutcome("an API token was issued", "when your token was generated");
     try {
       const response = await fetch("/api/tokens", { method: "POST", credentials: "same-origin" });
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
-        setError({ message: body?.error?.message ?? unknownOutcome("an API token was issued", "when your token was generated"), code: body?.error?.code });
+        setError({ message: body?.error?.message ?? unknown, code: body?.error?.code });
         return;
       }
-      const body = await response.json() as { token: string } & ApiTokenSummary;
+      const body = await response.json().catch(() => null) as ({ token: string } & ApiTokenSummary) | null;
+      if (body === null) {
+        // Issuing replaced any earlier token, so the one still on screen is dead.
+        setIssued(null);
+        setError({ message: "Overflow issued an API token, but its value could not be read and cannot be shown again. Any earlier token no longer works. Regenerate the token to get one you can use." });
+        router.refresh();
+        return;
+      }
       setIssued({
         token: body.token,
         createdAt: body.createdAt,
@@ -129,7 +137,7 @@ export function ApiTokenPanel({ summary, reauthenticateAction }: ApiTokenPanelPr
       });
       router.refresh();
     } catch {
-      setError({ message: "The request could not reach Overflow. Check your connection and try again." });
+      setError({ message: unknown });
     } finally {
       inFlight.current = false;
       setPending(false);

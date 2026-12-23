@@ -15,6 +15,7 @@ export function ClosedPrDisputeRequestForm() {
   const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string } | null>(null);
 
   async function fileDispute() {
+    const unknown = unknownOutcome("the dispute was recorded", "your disputes");
     setFeedback(null);
     if (!pullRequestUrl.trim() || !reason.trim()) {
       setFeedback({ kind: "error", message: "Enter the closed pull request URL and a nonblank reason." });
@@ -31,15 +32,14 @@ export function ClosedPrDisputeRequestForm() {
       });
       const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
       if (!response.ok) {
-        setFeedback({ kind: "error", message: body?.error?.message
-          ?? unknownOutcome("the dispute was recorded", "your disputes") });
+        setFeedback({ kind: "error", message: body?.error?.message ?? unknown });
         return;
       }
       setFeedback({ kind: "success", message: "A moderator will review this dispute." });
       setReason("");
       router.refresh();
     } catch {
-      setFeedback({ kind: "error", message: "The filing could not reach Overflow. Check your connection and try again." });
+      setFeedback({ kind: "error", message: unknown });
     } finally {
       setPending(false);
     }

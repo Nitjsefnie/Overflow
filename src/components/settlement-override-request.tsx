@@ -38,6 +38,7 @@ export function SettlementOverrideRequestForm({ target }: SettlementOverrideRequ
   const fieldId = `override-reason-${target.kind === "settlement" ? target.settlementId : target.calibrationId}`;
 
   async function reportOutcome() {
+    const unknown = unknownOutcome("the report was recorded", "the correction history");
     const trimmedReason = reason.trim();
     setFeedback(null);
     if (trimmedReason.length === 0) {
@@ -61,7 +62,7 @@ export function SettlementOverrideRequestForm({ target }: SettlementOverrideRequ
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknownOutcome("the report was recorded", "the correction history"),
+          message: body?.error?.message ?? unknown,
         });
         return;
       }
@@ -71,7 +72,7 @@ export function SettlementOverrideRequestForm({ target }: SettlementOverrideRequ
     } catch {
       setFeedback({
         kind: "error",
-        message: "The report could not reach Overflow. Check your connection and try again.",
+        message: unknown,
       });
     } finally {
       setPending(false);
