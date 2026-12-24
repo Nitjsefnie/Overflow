@@ -418,25 +418,33 @@ describe("PostgreSQL account moderation transitions", () => {
       expect(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: true }]);
     });
 
-  it.each([["own", "BANNED", "ACTIVE"], ["derived", "RECALIBRATING", "RECALIBRATING"]] as const)(
-    "ends the %s one of a derived ban and the recalibration beneath it when its contest is granted", async (contested, granted, reversed) => {
+  it.each([["own", "RECALIBRATING", "BANNED", "ACTIVE"], ["own", "BANNED", "BANNED", "ACTIVE"], ["derived", "RECALIBRATING", "RECALIBRATING", "RECALIBRATING"]] as const)(
+    "ends the %s one of a derived ban and an own %s on its granted contest, and what was sanctioned through the last own one", async (contested, level, granted, reversed) => {
       const owner = await ownerSanctionFixture("BANNED");
       const member = owner.memberId;
       await owner.apply();
       const [[derived]] = await fileable(member);
-      await sql`update users set confirmed_miscalibration_count = 1 where id = ${member}`;
-      const own = await escalate(owner, member);
-      const standing = [[own, "RECALIBRATING"], [derived, "BANNED"]];
+      await sql`update users set confirmed_miscalibration_count = ${rank(level)} where id = ${member}`;
+      const [own, through] = [await escalate(owner, member), await joinTeamOf(member)];
+      await owner.apply({ memberAccountId: through, ownerSanctionEventId: own });
+      const standing = [[own, level], [derived, "BANNED"]];
       expect(await fileable(member)).toEqual(standing);
       const decide = await contestDecision(owner, "GRANTED", member, { own, derived }[contested]);
       const queued = (await new PostgresSanctionContestStore(sql).listOpenContestRequests()).filter(({ accountId }) => accountId === member);
-      expect(queued).toMatchObject([{ sanctionState: contested === "own" ? "RECALIBRATING" : "BANNED" }]);
+      expect(queued).toMatchObject([{ sanctionState: contested === "own" ? level : "BANNED" }]);
 
       await expect(decide()).resolves.toMatchObject({ kind: "ok" });
-      expect(await targetState(member)).toEqual({ state: granted, confirmedCount: 2 });
+      expect(await targetState(member)).toEqual({ state: granted, confirmedCount: rank(level) + 1 });
       expect(await fileable(member)).toEqual(standing.filter(([id]) => id !== { own, derived }[contested]));
+      const [{ id: request }] = await sql`select id from sanction_contest_requests where account_id = ${member}`;
+      const events = await sql`select id from moderation_events where target_user_id = ${member} and contest_request_id = ${request}`;
+      expect(events).toHaveLength(contested === "own" ? 2 : 3);
+      const throughState = { state: contested === "own" ? "ACTIVE" : level, confirmedCount: 0 };
+      expect(await targetState(through)).toEqual(throughState);
+      await expect(liftsOf([through])).resolves.toMatchObject(contested === "own" ? [{ owner_sanction_event_id: own, contest_request_id: request }] : []);
       await expect(owner.store.reverseBan(decisionOn(owner))).resolves.toMatchObject({ kind: "ok" });
-      expect(await targetState(member)).toEqual({ state: reversed, confirmedCount: 2 });
+      expect(await targetState(through)).toEqual(throughState);
+      expect(await targetState(member)).toEqual({ state: reversed, confirmedCount: rank(level) + 1 });
       expect(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: contested === "own" }]);
     });
 

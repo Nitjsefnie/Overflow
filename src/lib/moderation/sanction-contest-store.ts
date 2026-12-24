@@ -10,7 +10,7 @@ import type {
   SanctionContestStore,
   SanctionContestStoreResult,
 } from "@/lib/moderation/sanction-contest-service";
-import { LADDER_RANK, standingSanctions, stateInForce, type StandingSanction } from "@/lib/moderation/standing-sanctions";
+import { LADDER_RANK, standingSanctions, type StandingSanction } from "@/lib/moderation/standing-sanctions";
 
 type RequestRow = {
   id: string;
@@ -35,19 +35,19 @@ type RequestRow = {
  * standing (standing-sanctions.ts), also beneath a higher one. The
  * one-open-per-sanction rule is the partial unique index's (migration 061),
  * whose violation this store maps onto the same invalid_state every other
- * non-live-sanction refusal carries, the way the settlement override store maps
- * its index's violation onto a conflict.
+ * non-live-sanction refusal carries, as the settlement override store maps its
+ * own to a conflict.
  *
- * The decision transaction enforces the deciding-moderator rule server-side:
- * the imposer is the actor on the request's sanction event, and where another
- * live moderator exists that imposer is refused (forbidden_imposer); alone,
- * they decide and the row records decided_by_sole_moderator. A decision
- * records outcome and reason and writes its own moderation event. A GRANTED
- * decision also ends the contested sanction: the account falls to what else
- * stands, through the shared lift (src/lib/moderation/sanction-lift.ts) in the
- * same transaction, with an event citing the request's id. Where the state does
- * not change the decision's event alone records it, and where the sanction no
- * longer stands the store answers already_gone.
+ * The decision enforces the deciding-moderator rule: the imposer is the actor
+ * on the request's sanction event, and where another live moderator exists that
+ * imposer is refused (forbidden_imposer); alone, they decide and the row
+ * records decided_by_sole_moderator. A decision records outcome, reason and its
+ * own moderation event. A GRANTED decision also ends the contested sanction
+ * through the shared lift (src/lib/moderation/sanction-lift.ts) in the same
+ * transaction: the account falls to what else stands, with an event citing the
+ * request's id. If its state is unchanged, only the decision's event records
+ * it. Members sanctioned through it lose theirs when no sanction of its own is
+ * left. A sanction no longer standing answers already_gone.
  */
 export class PostgresSanctionContestStore implements SanctionContestStore {
   private readonly sql: SqlClient;
@@ -292,19 +292,17 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         // the distinct result kind tells the route to journal it that way.
         return { kind: "already_gone", value: toRequest(row) };
       }
-      if (stateInForce(remaining) !== account.enforcement_state) {
-        await liftSanctions(transaction, {
-          account,
-          remaining,
-          reason: input.decidedReason,
-          actorId: input.moderatorAccountId,
-          auditId: null,
-          cohort: null,
-          recalibrationPlan: null,
-          credential: null,
-          contestRequestId: row.id,
-        });
-      }
+      await liftSanctions(transaction, {
+        account,
+        remaining,
+        reason: input.decidedReason,
+        actorId: input.moderatorAccountId,
+        auditId: null,
+        cohort: null,
+        recalibrationPlan: null,
+        credential: null,
+        contestRequestId: row.id,
+      });
 
       return { kind: "ok", value: toRequest(row) };
     });

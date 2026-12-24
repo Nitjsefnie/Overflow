@@ -107,10 +107,10 @@ the sanction applied — the closure reactivates the account's whole still-regis
 inactive set, the ban reversal only the rows migration 060's
 `sanction_deactivated_at` flag records as sanction-deactivated. A granted
 sanction contest lifts only the sanction it names, with the same effect on the
-account's state. Both reversals, and a grant that changes the account's state
-and leaves no sanction of its own, end every sanction another account still
-holds through it, with one moderation event each: that account takes the
-highest sanction left on it, through its own state's scope (`liftSanctions` in
+account's state. Both reversals and a grant, where they leave the account no
+sanction of its own, end every sanction another account still holds through it,
+with one moderation event each: that account takes the highest sanction left on
+it, through its own state's scope (`liftSanctions` in
 `src/lib/moderation/sanction-lift.ts`). The ban route is
 `src/app/api/moderation/reversal/route.ts`, which journals the action as
 `ban.reverse` in the privileged-action log. The recalibration closure is

@@ -29,25 +29,23 @@ export type SanctionLiftInput = {
 
 /**
  * The core behind every lift: the account takes the highest sanction that
- * remains (ACTIVE when none does), the repositories it sponsors come back once
- * that is below RECALIBRATING, and one moderation event records it. When no
- * sanction of the account's own remains, each member sanctioned through it
- * loses that sanction the same way, with one event citing the owner's.
+ * remains (ACTIVE when none does), its repositories come back once that is
+ * below RECALIBRATING, and one moderation event records it (none for a grant
+ * that leaves its state unchanged). With none of its own left, each member
+ * sanctioned through it loses that one likewise, with one event citing the
+ * owner's.
  *
- * reverseBan, closeRecalibration and the grant path of a sanction contest call
- * it in their own transaction, with the account locked. Every other lock comes
- * before the first write: the members' accounts, then the repositories of all
- * of them. A path that changes a sanctioned account's repositories locks every
- * account first, as a dispute filing does, and `for no key update`, never
- * `for update`: a publication holding one of those repository rows still has to
- * take a key-share lock on the accounts it names.
+ * reverseBan, closeRecalibration and a granted contest call it in their own
+ * transaction, with the account locked. Every other lock precedes the first
+ * write: the members' accounts, then all their repositories. A path changing a
+ * sanctioned account's repositories locks every account first, as a dispute
+ * filing does, `for no key update`, never `for update`: a publication holding
+ * such a repository row still has to key-share lock the accounts it names.
  *
- * The events are stamped with clock_timestamp(), not the transaction's now(),
- * as every moderation event is: the transaction may have started before a
- * change it then waited for on the account lock, and now() would sort its event
- * before that one, leaving the older state the account's latest. In a grant it
- * also sorts the lift after the decision's event, written earlier in the same
- * transaction and stamped the same way.
+ * As every moderation event is, these are stamped with clock_timestamp(), not
+ * now(): the transaction may predate a change it waited for on the account
+ * lock, and now() would sort its event before that one, leaving the older state
+ * the latest. It also sorts a grant's lift after its decision's event.
  */
 export async function liftSanctions(
   transaction: TransactionClient,
@@ -55,7 +53,11 @@ export async function liftSanctions(
 ): Promise<{ targetState: EnforcementState; reactivatedRepositories: string[] }> {
   const members = remaining.some(({ source }) => source === account.id) ? [] : await lockDerivedMembers(transaction, account.id);
   await lockSponsoredRepositories(transaction, [account.id, ...members.filter(reactivates).map((member) => member.account.id)]);
-  const lifted = await writeLift(transaction, { account, remaining }, { ...event, ownerSanctionEventId: null });
+  // A grant's decision event records an unchanged account; a closure or reversal needs its own event, whose audit ends the sanction in the replay.
+  const unchanged = event.contestRequestId !== null && stateAfter({ account, remaining }) === account.enforcement_state;
+  const lifted = unchanged
+    ? { targetState: account.enforcement_state, reactivatedRepositories: [] }
+    : await writeLift(transaction, { account, remaining }, { ...event, ownerSanctionEventId: null });
   for (const member of members) {
     const { ownerSanctionEventId } = member;
     await writeLift(transaction, member, { ...event, auditId: null, cohort: null, recalibrationPlan: null, ownerSanctionEventId });

@@ -895,7 +895,7 @@ moderation body, and a query parameter named more than once is refused.
 | `POST /api/moderation/adjustments/reversal` | `{ "adjustmentId": <uuid>, "reason": <nonblank, ≤2000 characters> }`. | `201` `{ "reversal": <the mirroring adjustment> }` — negative lines and its own moderation event; the original adjustment row is untouched. |
 | `POST /api/moderation/rederivation` | `{ "repositoryId": <uuid> }`. | `200` `{ "request": <the queued re-derivation request> }`. |
 | `GET /api/moderation/contests` | None. | `200`: the array of OPEN sanction contest requests the moderation page renders — account login, the sanction's state, the filed reason, the filed date, oldest first. |
-| `POST /api/moderation/contests` | `{ "requestId": <uuid>, "decision": "GRANTED" \| "DENIED", "reason": <nonblank, ≤2000 characters> }`. | `200` `{ "request": <the decided contest request>, "sanctionLifted": <boolean>, "sanctionAlreadyGone": <boolean> }`. The deciding-moderator rule is enforced server-side: where the deciding moderator imposed the sanction and another live moderator exists, `403` `FORBIDDEN` carries the rule in the message; a sole-moderator decision is recorded on the request's `decidedBySoleModerator`. A granted contest lifts the contested sanction and no other, in the decision's transaction — `sanctionLifted` says so. The account takes the highest sanction it has left, or ACTIVE; a RECALIBRATING or BANNED one can still be contested. Where that is the state it was in, member accounts stay as they are. Where the state changes and no sanction of the account's own is left, every sanction another account still holds through this one ends too, and that account takes the highest it has left, or ACTIVE; one UNDER_AUDIT stays so. Where the sanction had already gone, the grant is recorded without a lift and `sanctionAlreadyGone` says so, with the journal line `sanction.contest.decide.already_gone` recording the same distinction. A denial moves nothing. |
+| `POST /api/moderation/contests` | `{ "requestId": <uuid>, "decision": "GRANTED" \| "DENIED", "reason": <nonblank, ≤2000 characters> }`. | `200` `{ "request": <the decided contest request>, "sanctionLifted": <boolean>, "sanctionAlreadyGone": <boolean> }`. The deciding-moderator rule is enforced server-side: where the deciding moderator imposed the sanction and another live moderator exists, `403` `FORBIDDEN` carries the rule in the message; a sole-moderator decision is recorded on the request's `decidedBySoleModerator`. A granted contest lifts the contested sanction and no other, in the decision's transaction — `sanctionLifted` says so. The account takes the highest sanction it has left, or ACTIVE; a RECALIBRATING or BANNED one can still be contested. Where no sanction of the account's own is left, whether or not its state changes, every sanction another account still holds through this one ends too, and that account takes the highest it has left, or ACTIVE; one UNDER_AUDIT stays so. Where the sanction had already gone, the grant is recorded without a lift and `sanctionAlreadyGone` says so, with the journal line `sanction.contest.decide.already_gone` recording the same distinction. A denial moves nothing. |
 
 Body limits: `32 KiB` on every moderation route except
 `PATCH /api/moderation/<id>`, `PATCH /api/moderation/reversal` and
@@ -1018,9 +1018,9 @@ the same shape the settlement-correction section describes.
 
 A granted contest lifts the sanction it contested and no other. The account
 then takes the highest sanction it has left, or `ACTIVE`, and a recalibration
-or a ban among those can still be contested. Where that changes its state and
-leaves no sanction of its own, every sanction another account still holds
-through it ends too, and that account takes the highest it has left, or
+or a ban among those can still be contested. Where that leaves no sanction of
+its own, whether or not its state changes, every sanction another account still
+holds through it ends too, and that account takes the highest it has left, or
 `ACTIVE`; one `UNDER_AUDIT` stays so.
 
 `POST /api/contests` takes `{ "sanctionEventId": <uuid>, "reason": … }` —

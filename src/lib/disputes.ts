@@ -111,14 +111,14 @@ export const DISPUTE_CONTESTABLE_CASE = "a settlement";
  *   - a granted contest lifts the sanction it contested: the store's decision
  *     transaction (src/lib/moderation/sanction-contest-store.ts) runs the
  *     reversal core (src/lib/moderation/sanction-lift.ts) under the
- *     user-row lock on a grant that changes the account state (else it only
- *     records), answering already_gone where the contested one moved on.
+ *     user-row lock on every grant whose contested sanction still stands,
+ *     answering already_gone where it has moved on.
  *   - the filing and the decision are moderation events: the filing writes its
  *     event through moderation_events' contest_request_id column (migration
  *     061) with the account's state on both sides, so the fold's
  *     participation-eligibility history is unchanged by it; the decision
- *     writes its event through the same column, and a lift it runs writes
- *     the reversal event beside it.
+ *     writes its event through the same column, and a state-changing lift
+ *     writes the reversal event beside it.
  */
 export const SANCTION_CONTEST_RULES = [
   "The sanctioned account can ask for a sanction to be contested; a moderator decides.",
