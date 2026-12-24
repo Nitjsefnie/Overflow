@@ -43,11 +43,8 @@ describe("PostgreSQL account moderation transitions", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
 
   beforeAll(async () => {
-    const started = await startPostgresContainer({
-      database: "overflow_moderation_test",
-      user: "overflow_moderation_test",
-      password: "overflow_moderation_test",
-    });
+    const name = "overflow_moderation_test";
+    const started = await startPostgresContainer({ database: name, user: name, password: name });
     container = started.container;
     process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
     sql = getSql();
@@ -57,11 +54,8 @@ describe("PostgreSQL account moderation transitions", () => {
   afterAll(async () => {
     await closeSql();
     await container?.stop();
-    if (originalDatabaseUrl === undefined) {
-      delete process.env.OVERFLOW_DATABASE_URL;
-    } else {
-      process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-    }
+    if (originalDatabaseUrl === undefined) delete process.env.OVERFLOW_DATABASE_URL;
+    else process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
   });
 
   it("refuses to load a calibration cohort for a deleted target", async () => {
