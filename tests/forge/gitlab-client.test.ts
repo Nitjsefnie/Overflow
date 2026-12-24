@@ -927,7 +927,7 @@ describe("GitLabGateway", () => {
       [{ assignee: { id: 112, username: "singular" } }, "singular", 112],
       [{ assignees: [{ id: 113, username: "  padded  " }] }, "padded", 113],
       [{ assignees: [{ id: 114, username: "   " }] }, null, null],
-      [{ assignees: null }, null, null], [{ assignees: null, assignee: null }, null, null], [{ assignees: null, assignee: { id: 115, username: "fallback" } }, "fallback", 115],
+      [{ assignees: null }, null, null], [{ assignees: null, assignee: null }, null, null], [{ assignees: null, assignee: { id: 115, username: "fallback" } }, "fallback", 115], [{}, null, null],
     ];
     const client = gateway(jsonRouter([
       ["/resource_label_events", []],
