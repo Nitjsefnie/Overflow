@@ -2,7 +2,7 @@ import { DELETED_ACCOUNT_LOGIN } from "@/lib/accounts/deletion";
 import { normalizeInstanceUrl } from "@/lib/forge/identities";
 import type { TransactionClient } from "@/lib/db/types";
 import type { FoldResult } from "@/lib/fold/repository-fold";
-import type { GitHubIssue, GitHubIssueComment, GitHubIssueHistoryEvent, GitHubPullRequest } from "@/lib/github/types";
+import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN, type GitHubIssue, type GitHubIssueComment, type GitHubIssueHistoryEvent, type GitHubPullRequest } from "@/lib/github/types";
 import type { ReconciliationSynchronization } from "@/lib/fold/reconciliation-evidence";
 
 /**
@@ -29,6 +29,10 @@ export type SuppressedForgePerson = {
   forgeId: number;
   logins: ReadonlySet<string>;
 };
+
+export function isReservedLogin(login: string): boolean {
+  return login === DATA_SUBJECT_TOMBSTONE_LOGIN || login === DELETED_ACCOUNT_LOGIN || login === AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN;
+}
 
 function namesPerson(login: string | null | undefined, person: SuppressedForgePerson): boolean {
   return login !== null && login !== undefined && person.logins.has(login);
@@ -257,9 +261,9 @@ export function scrubFoldResultForPerson(
 
 /** Learn new aliases only from numeric evidence, before any identity is scrubbed. */
 function publicationAliases(publication: { fold: FoldResult; synchronization?: ReconciliationSynchronization }, person: SuppressedForgePerson): SuppressedForgePerson {
-  const logins = new Set(person.logins);
+  const logins = new Set([...person.logins].filter((login) => !isReservedLogin(login)));
   const learn = (login: string | null, id: number | null) => {
-    if (id === person.forgeId && login?.trim() && login !== DATA_SUBJECT_TOMBSTONE_LOGIN && login !== DELETED_ACCOUNT_LOGIN) logins.add(login);
+    if (id === person.forgeId && login?.trim() && !isReservedLogin(login)) logins.add(login);
   };
   for (const issue of publication.synchronization?.issues ?? []) {
     learn(issue.authorLogin, issue.authorGitHubUserId);

@@ -6,11 +6,11 @@ import { runMigrations } from "../../scripts/migrate";
 import { closeSql, getSql } from "@/lib/db/client";
 import { PostgresFoldStore, repositoryLockNamespace } from "@/lib/fold/postgres-store";
 import { DATA_SUBJECT_TOMBSTONE_LOGIN, exportForgePerson, removeForgePerson } from "@/lib/accounts/forge-person";
-import type { GitHubIssue, GitHubIssueReference, GitHubPullRequest, GitHubPullRequestReview } from "@/lib/github/types";
+import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN, type GitHubIssue, type GitHubIssueReference, type GitHubPullRequest, type GitHubPullRequestReview } from "@/lib/github/types";
 import { reconcileRepository, type ReconciliationGateway } from "@/lib/fold/reconcile";
 import { credentialBinding, encryptToken } from "@/lib/security/token-cipher";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
-import { scrubFoldResultForPerson, scrubIssueIdentity, scrubSuppressedForgeData } from "@/lib/fold/data-subject-suppression";
+import { scrubFoldResultForPerson, scrubIssueIdentity, scrubPublicationForSuppressions, scrubSuppressedForgeData } from "@/lib/fold/data-subject-suppression";
 import { materializeRepositoryFixture } from "../support/materialized-repository";
 import { startPostgresContainer } from "../support/postgres-container";
 
@@ -1122,6 +1122,32 @@ describe("identity authority and access inventory", () => {
     const outcome = await removeForgePerson(sql, { provider: "gitlab", instanceUrl: "https://gitlab.example", forgeId: seed.person.forgeId }, { confirm: true });
     expect(outcome.kind).toBe(blocked ? "SPONSOR_BLOCKED" : "REMOVED");
     expect((await rowJson("users", userId)).deleted_at === null).toBe(blocked);
+  });
+  it("matches no forge username to an ambiguous claim", async () => {
+    const seed = await seedHandScenario();
+    const [reserved, forgeId] = [AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN, seed.person.forgeId];
+    const claim = { id: Number(seed.memberIssue.githubIssueId), claimAssigneeGitHubLogin: reserved, claimAssigneeGitHubUserId: null, history: [], comments: [], closingPullRequests: [] };
+    await sql`update registered_repositories set provider='gitlab', instance_url='https://gitlab.example', forge_project_id=github_repository_id where id=${seed.repositoryId}`;
+    await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login, encrypted_token)
+      values (${seed.member.id}, 'gitlab', 'https://gitlab.example', ${forgeId}, ${reserved}, ${Buffer.from("test credential")})`;
+    await sql`update issues set claim_assignee_github_login=${reserved} where id=${seed.memberIssue.id}`;
+    await sql`insert into repository_reconciliation_evidence_facts (repository_id, kind, subject_key, payload)
+      values (${seed.repositoryId}, 'issue', ${seed.memberIssue.githubIssueId}, ${sql.json(claim)})`;
+    const request = { provider: "gitlab", instanceUrl: "https://gitlab.example", forgeId };
+    const stored = () => sql`select payload from repository_reconciliation_evidence_facts where repository_id=${seed.repositoryId} and subject_key=${seed.memberIssue.githubIssueId}`;
+    for (const login of [undefined, reserved]) {
+      const doc = await exportForgePerson(sql, { ...request, login });
+      expect(storeOf(doc, "issues").rows).toEqual(expect.arrayContaining([expect.objectContaining({ id: seed.claimedIssue.id })]));
+      expect(storeOf(doc, "issues").rows).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: seed.memberIssue.id })]));
+      expect(storeOf(doc, "repository_reconciliation_evidence_facts").rows).not.toEqual(expect.arrayContaining([expect.objectContaining({ subject_key: seed.memberIssue.githubIssueId })]));
+    }
+    const [row, [fact]] = [await rowJson("issues", seed.memberIssue.id), await stored()];
+    expect((await removeForgePerson(sql, { ...request, login: reserved }, { confirm: true })).kind).toBe("REMOVED");
+    expect([await rowJson("issues", seed.memberIssue.id), (await stored())[0]]).toEqual([row, fact]);
+    expect((await rowJson("issues", seed.claimedIssue.id)).claim_assignee_github_login).toBe(DATA_SUBJECT_TOMBSTONE_LOGIN);
+    const published = { fold: { issues: [structuredClone(fact!.payload)], pullRequests: [], settlements: [], selfWorkCalibrations: [], unwritableClosures: [], ledgerEntries: [], policyViolations: [] }, synchronization: { issues: [structuredClone(fact!.payload)], pullRequests: [] } };
+    scrubPublicationForSuppressions(published as never, [{ forgeId, logins: new Set([reserved]) }]);
+    expect([published.fold.issues[0].claimAssigneeGitHubLogin, published.synchronization.issues[0].claimAssigneeGitHubLogin]).toEqual([reserved, reserved]);
   });
   it.each(["assignee", "actor"])("resolves aliases whose only id evidence is cache %s", async (role) => {
     const seed = await seedHandScenario();

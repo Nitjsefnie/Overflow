@@ -1,13 +1,14 @@
 import type { ParameterOrJSON } from "postgres";
 import type { SqlClient, TransactionClient } from "@/lib/db/types";
 import { normalizeInstanceUrl } from "@/lib/forge/identities";
-import { DELETED_ACCOUNT_LOGIN, lockBlockingLedTeams, releaseLedTeams, scrubLinkedForgeIdentities, type BlockingTeam } from "@/lib/accounts/deletion";
+import { lockBlockingLedTeams, releaseLedTeams, scrubLinkedForgeIdentities, type BlockingTeam } from "@/lib/accounts/deletion";
 import type { AllocationRefusal, TeamRelease, TeamReleaseReport } from "@/lib/accounts/led-teams";
 import { countAllWorkMailData, deleteAllWorkMailData } from "@/lib/accounts/work-mail-store";
 import { repositoryLockNamespace } from "@/lib/fold/postgres-store";
 import { waitForRepositoryLockRetry } from "@/lib/fold/repository-lock-retry";
 import {
   DATA_SUBJECT_TOMBSTONE_LOGIN,
+  isReservedLogin,
   scrubIssueIdentity,
   recordNamesPerson,
   type SuppressedForgePerson,
@@ -288,7 +289,7 @@ async function resolveForgePersonLogins(
     ) as candidates
     where login is not null and length(trim(login)) > 0
   `, [forgeId, provider, String(forgeId), instanceUrl]);
-  return rows.map((row) => row.login).filter((login) => login !== DATA_SUBJECT_TOMBSTONE_LOGIN && login !== DELETED_ACCOUNT_LOGIN);
+  return rows.map((row) => row.login).filter((login) => !isReservedLogin(login));
 }
 
 /**
@@ -335,7 +336,7 @@ export async function exportForgePerson(
     async (tx): Promise<ForgePersonExport> => {
       const logins = await resolveForgePersonLogins(tx, request.forgeId, request.provider, instanceUrl);
       if (request.login !== null && request.login !== undefined && request.login.trim().length > 0 &&
-        ![DATA_SUBJECT_TOMBSTONE_LOGIN, DELETED_ACCOUNT_LOGIN].includes(request.login.trim())) {
+        !isReservedLogin(request.login.trim())) {
         logins.push(request.login.trim());
       }
       const uniqueLogins = [...new Set(logins)].sort();
@@ -542,7 +543,7 @@ export async function removeForgePerson(
 
     const logins = await resolveForgePersonLogins(tx, request.forgeId, request.provider, instanceUrl);
     if (request.login !== null && request.login !== undefined && request.login.trim().length > 0 &&
-        ![DATA_SUBJECT_TOMBSTONE_LOGIN, DELETED_ACCOUNT_LOGIN].includes(request.login.trim())) {
+        !isReservedLogin(request.login.trim())) {
       logins.push(request.login.trim());
     }
     const uniqueLogins = [...new Set(logins)].sort();
