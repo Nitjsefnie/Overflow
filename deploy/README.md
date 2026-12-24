@@ -773,7 +773,8 @@ resolved; it also refuses, with its own message, when `node` is not on `PATH`,
 `/usr/local/bin` (section 3's runtime) ahead of the other `node` directories on
 `PATH` and check with `command -v node`, or, when `/usr/local/bin/node` is itself
 not that version, [move the host](#moving-an-existing-host-to-a-revisions-node-and-pnpm);
-then re-run.
+then re-run. Every later `node` and `pnpm` command runs on the `PATH` the guard
+checked, because the script does not take a `PATH` the environment file assigns.
 
 The procedure runs as one committed script. As root, from the tree root, run
 `bash scripts/deploy-revision.sh`; it applies the source-tree guards described
@@ -989,13 +990,14 @@ and reads it the way systemd's `EnvironmentFile=` does, without running it:
 single and double quotes, backslash escapes, line continuations and `#` or `;`
 comment lines, with no `$` expansion and no commands, so the migration check,
 the migrations, the build and both lines below see exactly the values the
-service will see. Every name the file sets is exported to those steps over any
-value the deploy terminal exported; a name the file does not set keeps the
-terminal's value. If the file cannot be read at that first read (it is missing,
-unreadable, or not read within the deadline), the deploy refuses before the
-migration check. The script then says what the file holds. Before the restart
-it prints one line: that the immediate startup sweep will be skipped when the
-file sets exactly `1`, or that it will run when the variable is unset or blank.
+service will see, `PATH` excepted. Every other name the file sets is exported to
+those steps over any value the deploy terminal exported; `PATH`, and a name the
+file does not set, keep the terminal's value. If the file cannot be read at that
+first read (it is missing, unreadable, or not read within the deadline), the
+deploy refuses before the migration check. The script then says what the file
+holds. Before the restart it prints one line: that the immediate startup sweep
+will be skipped when the file sets exactly `1`, or that it will run when the
+variable is unset or blank.
 Any other value, such as `true`, is named in that line as not exactly `1`, so an
 override that does not skip is visible before the restart. Once the service is
 active again, a file that still holds `1` is reported as still set, with a
@@ -1159,7 +1161,8 @@ write the record after webhook upgrade succeeds.
 
 The manual path carries no Node guard either: before its `pnpm install`, run
 `command -v node` and `node --version` by hand, and stop unless the version is
-`v` followed by `engines.node`.
+`v` followed by `engines.node`. Its environment load does take the file's `PATH`,
+so repeat the same check after it.
 
 The manual path does not carry the script's automated pending-migration gate.
 After loading the environment, stop and run

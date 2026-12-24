@@ -1823,6 +1823,25 @@ ${SHIM_DISPATCH.gh!.dispatch}`));
     expect(entries.filter((entry) => ["pnpm", "systemctl"].includes(entry.cmd))).toEqual([]);
     expect(entries.filter((entry) => entry.cmd === "node" && entry.args[0] !== "--version")).toEqual([]);
   });
+
+  it("keeps the PATH the Node guard checked when the environment file assigns one", async () => {
+    const fixture = await makeFixture();
+    const found = fixture.nodeVersion.replace(/\d+$/, (patch) => String(Number(patch) + 1));
+    const other = path.join(fixture.dir, "other-bins");
+    await mkdir(other);
+    for (const name of ["node", "pnpm"]) {
+      await writeFile(path.join(other, name), shimBody(`other-${name}`, [], `printf 'v${found}\\n'`), { mode: 0o755 });
+    }
+    await writeFile(fixture.envFile, `PATH=${other}:${fixture.bins}:/usr/bin:/bin\nOVERFLOW_FIXTURE_ENV_MARKER=loaded\n`);
+
+    const result = await runDeploy(fixture);
+
+    expect(result.status, `${result.stderr}\n${result.stdout}`).toBe(0);
+    const entries = await readLog(fixture.shimLog);
+    expect(entries.filter((entry) => entry.cmd.startsWith("other-"))).toEqual([]);
+    const migrate = entries.find((entry) => entry.cmd === "pnpm" && entry.args[0] === "db:migrate");
+    expect(migrate?.env.OVERFLOW_FIXTURE_ENV_MARKER).toBe("loaded");
+  });
 });
 
 describe("deploy-revision.sh pending-migration gate", () => {

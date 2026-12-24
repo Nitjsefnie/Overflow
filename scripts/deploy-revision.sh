@@ -666,14 +666,16 @@ fi
 pnpm_config_package_import_method=copy pnpm install --frozen-lockfile
 # This read and both reports use systemd-env-file.sh from the deployed tree:
 # systemd v257's EnvironmentFile= parser ported (no-op COMMENT_ESCAPE folded
-# in), so the file never runs. Each name it sets is exported over a caller's; a
-# file it cannot read within
+# in), so the file never runs. Its names, but not PATH, override a caller's;
+# a file it cannot read within
 # OVERFLOW_DEPLOY_ENV_READ_TIMEOUT seconds (test-only, default 5) refuses here.
 # The directive skips the run-time path; the reader is linted on its own.
 env_file_assignments=()
 # shellcheck source=/dev/null
 . "$tree/scripts/systemd-env-file.sh"
+checked_path=$PATH
 export_env_file "$env_file" || { printf 'Refusing to deploy.\n' >&2; exit 1; }
+PATH=$checked_path
 migration_status=$(node scripts/deploy-migration-status.ts) || {
   printf 'Could not list the pending migrations (node scripts/deploy-migration-status.ts failed); refusing to deploy. Database connection details come from %s.\n' "$env_file" >&2
   exit 1
