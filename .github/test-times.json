@@ -5343,7 +5343,8 @@
         8.27,
         5.39,
         13.02,
-        13.44
+        13.44,
+        5.31
       ],
       "tests/ci/audit-acceptance.test.ts": [
         0.0
@@ -5407,7 +5408,8 @@
       ],
       "tests/ci/verify-pr-tree.test.ts": [
         4.45,
-        8.2
+        8.2,
+        3.81
       ],
       "tests/ci/verify-step-reachability.test.ts": [
         0.03
@@ -5423,7 +5425,8 @@
       ],
       "tests/ci/verify-zizmor-step.test.ts": [
         2.7,
-        1.68
+        1.68,
+        1.07
       ],
       "tests/ci/zizmor-retry.test.ts": [
         0.69
@@ -5628,7 +5631,8 @@
       ],
       "tests/dashboard/sponsor-reservation-identity.test.ts": [
         1.67,
-        3.26
+        3.26,
+        1.13
       ],
       "tests/db/abandoned-reconciliation-runs.test.ts": [
         0.87
@@ -5660,7 +5664,8 @@
       ],
       "tests/db/backup-restore.test.ts": [
         7.86,
-        10.41
+        10.41,
+        6.16
       ],
       "tests/db/board-generic-plan.test.ts": [
         0.44
@@ -5695,7 +5700,8 @@
         14.93
       ],
       "tests/db/closed-pr-disputes-schema.test.ts": [
-        3.11
+        3.11,
+        1.64
       ],
       "tests/db/closesql-connection-death.test.ts": [
         0.03
@@ -5714,7 +5720,8 @@
       ],
       "tests/db/credit-issued.test.ts": [
         0.54,
-        2.7
+        2.7,
+        0.55
       ],
       "tests/db/data-subject-requests.test.ts": [
         3.23
@@ -5765,7 +5772,8 @@
       "tests/db/migration-checksum.test.ts": [
         5.3,
         7.05,
-        9.97
+        9.97,
+        3.08
       ],
       "tests/db/migration-compatibility.test.ts": [
         3.07
@@ -5824,7 +5832,8 @@
       ],
       "tests/db/reconciliation-evidence.test.ts": [
         1.65,
-        4.19
+        4.19,
+        1.87
       ],
       "tests/db/reconciliation-failure-cost.test.ts": [
         0.33
@@ -5872,7 +5881,8 @@
         1.2
       ],
       "tests/db/retention-traversal.test.ts": [
-        2.51
+        2.51,
+        1.34
       ],
       "tests/db/sanction-contest-store.test.ts": [
         1.13
@@ -5897,14 +5907,16 @@
       ],
       "tests/db/sweep-catchup.test.ts": [
         3.77,
-        5.88
+        5.88,
+        3.5
       ],
       "tests/db/sweep-pass-store.test.ts": [
         3.03
       ],
       "tests/db/sweep-repository-share.test.ts": [
         8.78,
-        14.09
+        14.09,
+        4.23
       ],
       "tests/db/sweep-round-store.test.ts": [
         2.59,
@@ -5975,7 +5987,8 @@
         0.01
       ],
       "tests/deploy/container-build-script.test.ts": [
-        3.02
+        3.02,
+        1.83
       ],
       "tests/deploy/container-image.test.ts": [
         127.84
@@ -5996,7 +6009,8 @@
       "tests/deploy/deploy-revision-startup-sweep.test.ts": [
         30.29,
         49.04,
-        28.53
+        28.53,
+        38.25
       ],
       "tests/deploy/deploy-revision.test.ts": [
         45.0,
@@ -6015,7 +6029,8 @@
       ],
       "tests/deploy/next-config.test.ts": [
         13.7,
-        26.37
+        26.37,
+        13.85
       ],
       "tests/deploy/postgres-patch.test.ts": [
         0.08
@@ -6037,7 +6052,8 @@
       ],
       "tests/deploy/release-check.test.ts": [
         6.39,
-        4.68
+        4.68,
+        7.7
       ],
       "tests/deploy/release-prepare.test.ts": [
         4.82
@@ -6455,7 +6471,8 @@
         32.16
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
-        97.56
+        97.56,
+        61.75
       ],
       "tests/lib/http/error-response.test.ts": [
         2.14,
@@ -6540,7 +6557,8 @@
       ],
       "tests/moderation/postgres-store.test.ts": [
         10.1,
-        12.93
+        12.93,
+        8.39
       ],
       "tests/moderation/service.test.ts": [
         0.05
@@ -6664,7 +6682,8 @@
         0.26
       ],
       "tests/scripts/overflow-alert.test.ts": [
-        13.74
+        13.74,
+        10.06
       ],
       "tests/scripts/overflow-bounce.test.ts": [
         0.68
@@ -6687,7 +6706,8 @@
       "tests/scripts/ratchets.test.ts": [
         5.25,
         3.45,
-        6.12
+        6.12,
+        3.69
       ],
       "tests/scripts/resolve-suite-pull-request.test.ts": [
         37.47
