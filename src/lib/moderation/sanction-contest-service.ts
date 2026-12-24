@@ -15,10 +15,10 @@ import type { EnforcementState } from "@/lib/db/types";
  * other live moderator exists, and the row records a sole-moderator
  * decision), and a decision writes its own moderation event. A GRANTED
  * decision ends the contested sanction in the same transaction, running the
- * lift (src/lib/moderation/sanction-lift.ts) if the account's state changes;
- * the outcome's effect tells the caller which of the three
- * shapes landed — the sanction lifted, the grant recorded over a sanction
- * already gone, or a denial recorded. A DENIED decision moves nothing.
+ * lift (src/lib/moderation/sanction-lift.ts); the outcome's effect tells the
+ * caller which of the three shapes landed — the sanction lifted, the grant
+ * recorded over a sanction already gone, or a denial recorded. A DENIED
+ * decision moves nothing.
  *
  * The one-open-per-sanction rule is the database's, not this service's: the
  * partial unique index sanction_contest_requests_one_open_per_sanction
