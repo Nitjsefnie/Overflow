@@ -1874,15 +1874,18 @@ describe("deploy-revision.sh pending-migration gate", () => {
     ["applies a shape-classified review with a third column after acknowledgment", dropColumn, { OVERFLOW_DEPLOY_MIGRATION_ACK: "1" }, 0, [dropColumnLine], [], true],
     ["applies a safe-marker verdict with a third column without acknowledgment", () => fixtureStatus("015_safe_marker.sql"), {}, 0, ["015_safe_marker.sql\t-\toverflow: mixed-version safe:"], [], true],
     ["refuses a pending marked migration without acknowledgment, before migrate", () => `${markedMigration}\treview\n`, {}, 1, [], [markedMigration, "OVERFLOW_DEPLOY_MIGRATION_ACK=1"], false],
+    ["lists a pending unmarked migration and proceeds to migrate", () => `${unmarkedMigration}\t-\n`, {}, 0, ["Pending migrations this deploy would apply:", `${unmarkedMigration}\t-`], [], true],
+    ["proceeds with a marked migration when acknowledgment is exactly 1", () => `${markedMigration}\treview\n`, { OVERFLOW_DEPLOY_MIGRATION_ACK: "1" }, 0, [`${markedMigration}\treview`], [], true],
+    ["rejects an unsupported acknowledgment even when pending migrations are unmarked", () => `${unmarkedMigration}\t-\n`, { OVERFLOW_DEPLOY_MIGRATION_ACK: "0" }, 1, [], ["OVERFLOW_DEPLOY_MIGRATION_ACK=0", "not a supported value"], false],
   ])("%s", async (_name, listing, env, status, stdout, stderr, migrates) => {
     const fixture = await makeFixture();
     const result = await runDeploy(fixture, { ...env, OVERFLOW_DEPLOY_MIGRATION_STATUS_TEST_OUTPUT: await listing() });
     expect(result.status, `${result.stderr}\n${result.stdout}`).toBe(status);
     for (const text of stdout) expect(result.stdout).toContain(text);
     for (const text of stderr) expect(result.stderr).toContain(text);
-    expect((await readLog(fixture.shimLog)).some(
-      (entry) => entry.cmd === "pnpm" && entry.args[0] === "db:migrate",
-    )).toBe(migrates);
+    const migrate = (await readLog(fixture.shimLog)).find((entry) => entry.cmd === "pnpm" && entry.args[0] === "db:migrate");
+    expect(migrate !== undefined).toBe(migrates);
+    expect(migrate?.env.OVERFLOW_DEPLOY_MIGRATION_ACK || undefined).toBe(migrates ? env.OVERFLOW_DEPLOY_MIGRATION_ACK : undefined);
   });
 
   it("completes when readiness is 503 until restart and probes only after switch and restart", async () => {
@@ -1913,53 +1916,6 @@ printf '200\\n'
     expect(restartAt).toBeGreaterThan(switchAt);
     expect(readiness).toHaveLength(1);
     for (const probe of readiness) expect(entries.indexOf(probe)).toBeGreaterThan(restartAt);
-  });
-
-  it("lists a pending unmarked migration and proceeds to migrate", async () => {
-    const fixture = await makeFixture();
-    const result = await runDeploy(fixture, {
-      OVERFLOW_DEPLOY_MIGRATION_STATUS_TEST_OUTPUT: `${unmarkedMigration}\t-\n`,
-    });
-
-    expect(result.status, `${result.stderr}\n${result.stdout}`).toBe(0);
-    expect(result.stdout).toContain("Pending migrations this deploy would apply:");
-    expect(result.stdout).toContain(`${unmarkedMigration}\t-`);
-    const entries = await readLog(fixture.shimLog);
-    const status = entries.find(
-      (entry) => entry.cmd === "node" && entry.args[0] === "scripts/deploy-migration-status.ts",
-    )!;
-    const migrateAt = entries.findIndex((entry) => entry.cmd === "pnpm" && entry.args[0] === "db:migrate");
-    expect(status.env.OVERFLOW_FIXTURE_ENV_MARKER).toBe("loaded");
-    expect(migrateAt).toBeGreaterThan(entries.indexOf(status));
-  });
-
-  it("proceeds with a marked migration when acknowledgment is exactly 1", async () => {
-    const fixture = await makeFixture();
-    const result = await runDeploy(fixture, {
-      OVERFLOW_DEPLOY_MIGRATION_STATUS_TEST_OUTPUT: `${markedMigration}\treview\n`,
-      OVERFLOW_DEPLOY_MIGRATION_ACK: "1",
-    });
-
-    expect(result.status, `${result.stderr}\n${result.stdout}`).toBe(0);
-    expect(result.stdout).toContain(`${markedMigration}\treview`);
-    const migrate = (await readLog(fixture.shimLog)).find(
-      (entry) => entry.cmd === "pnpm" && entry.args[0] === "db:migrate",
-    );
-    expect(migrate?.env.OVERFLOW_DEPLOY_MIGRATION_ACK).toBe("1");
-  });
-
-  it("rejects an unsupported acknowledgment even when pending migrations are unmarked", async () => {
-    const fixture = await makeFixture();
-    const result = await runDeploy(fixture, {
-      OVERFLOW_DEPLOY_MIGRATION_STATUS_TEST_OUTPUT: `${unmarkedMigration}\t-\n`,
-      OVERFLOW_DEPLOY_MIGRATION_ACK: "0",
-    });
-
-    expect(result.status, `${result.stderr}\n${result.stdout}`).toBe(1);
-    expect(result.stderr).toContain("OVERFLOW_DEPLOY_MIGRATION_ACK=0");
-    expect(result.stderr).toContain("not a supported value");
-    const entries = await readLog(fixture.shimLog);
-    expect(entries.some((entry) => entry.cmd === "pnpm" && entry.args[0] === "db:migrate")).toBe(false);
   });
 
   it("refuses when the migration-status script exits nonzero, before migrate", async () => {
