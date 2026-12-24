@@ -644,15 +644,8 @@ cp .github/workflows/*.yml .github/workflows-pr/
 
   it("uses the package Node version for setup and coverage, and labels each PR matrix leg with its runtime", async () => {
     const pkg: { engines: { node: string } } = JSON.parse(await readFile(resolve("package.json"), "utf8"));
-    // GitHub reads `${{ matrix.node }}` and `${{matrix.node}}` alike; the expected side, built here, holds no quoted string.
-    // Context keys (`matrix.Node`, `Matrix.node`) and input names (`Cell:`) also fold to one case, and `path.resolve`
-    // makes every relative spelling of the workspace's package.json the same file: `././package.json` reads like
-    // `./package.json`.
+    // GitHub reads `${{ matrix.node }}` and `${{matrix.node}}` alike and folds context keys and input names to one case.
     const expression = (value: unknown) => String(value).replace(/\$\{\{(.*?)\}\}/gs, (_, inner: string) => "${{" + inner.replace(/\s/g, "").toLowerCase() + "}}");
-    // setup-node resolves node-version-file with path.resolve(GITHUB_WORKSPACE, ...), so leading
-    // `./` segments fold away and every relative spelling names the same file: `././package.json`
-    // reads like `package.json`. The dot inside the filename is not a path segment and stays.
-    const asWorkspaceFile = (path = "") => path.replace(/^(\.\/)+/, "");
     const family = (ref = "") => ref.replace(/^[^/@]+\/[^/@]+/, (name) => name.toLowerCase()), uses = (step: { uses?: string }, prefix: string) => family(step.uses).startsWith(family(prefix));
     const inputs = (map: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(map).map(([key, value]) => [key.toLowerCase(), value]));
     for (const file of await workflowFiles()) {
@@ -675,19 +668,14 @@ cp .github/workflows/*.yml .github/workflows-pr/
         for (const [index, step] of job.steps.entries()) {
           if (uses(step, "actions/setup-node@")) {
             // setup-node reads engines.node from the workspace's package.json when it has no volta or devEngines entry;
-            // a checkout setting ref, repository or path would hand it another revision's file, or none. setup-node
-            // resolves node-version-file with path.resolve(GITHUB_WORKSPACE, ...), so every relative spelling of the
-            // workspace's package.json — package.json, ./package.json, ././package.json — names that one file.
+            // a checkout setting ref, repository or path would hand it another revision's file, or none.
             const checkouts = job.steps.slice(0, index).filter((s) => uses(s, "actions/checkout@")), input = inputs(step.with);
-            const readsPackage = asWorkspaceFile(String(input["node-version-file"])) === "package.json" && input["node-version"] === undefined
+            const readsPackage = String(input["node-version-file"]).replace(/^(\.\/)+/, "") === "package.json" && input["node-version"] === undefined // ././package.json is package.json: setup-node resolves against the workspace
               && checkouts.length > 0 && checkouts.every((s) => !["ref", "repository", "path"].some((key) => Object.hasOwn(inputs(s.with), key)))
               && !Object.hasOwn(pkg, "volta") && !Object.hasOwn(pkg, "devEngines");
             expect(readsPackage ? pkg.engines.node : expression(input["node-version"]), location).toBe(expression(version));
           }
-          const cell = `ubuntu-latest-node${version}`;
-          // The runner folds input names to one case (`Cell:` reads as `cell:`), so every with: key below is
-          // looked up lower-cased.
-          const with_ = inputs(step.with);
+          const cell = `ubuntu-latest-node${version}`, with_ = inputs(step.with); // input names fold to one case: Cell: reads as cell:
           if (uses(step, "Nitjsefnie-Actions/test-ratchet/plan@")) {
             // plan reads `cell` as newline-separated names and plans one shard when no named cell
             // records a file its `tests:` globs match (split.has_records), so a cell rename keeps
@@ -711,10 +699,7 @@ cp .github/workflows/*.yml .github/workflows-pr/
   it("keeps each action family to one revision across all workflow files", async () => {
     const files = await workflowFiles();
     const revisionsByFamily = new Map<string, Map<string, string[]>>();
-    // YAML quotes a `uses:` value as readily as it leaves it bare, and GitHub reads both the same
-    // way: `"actions/setup-node@sha"` runs the same action as the unquoted spelling, so the quote
-    // marks fold away before the reference is split.
-    const usesRef = /^\s*(?:-\s+)?uses:\s*["']?([^\s@'"]+)@([^\s'"]+)/;
+    const usesRef = /^\s*(?:-\s+)?uses:\s*["']?([^\s@'"]+)@([^\s'"]+)/; // a quoted uses: value runs the same action; the quotes fold away
     for (const name of files) {
       const source = await readFile(resolve(".github/workflows", name), "utf8");
       for (const [index, line] of source.split(/\r?\n/).entries()) {
