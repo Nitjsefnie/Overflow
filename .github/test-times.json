@@ -5342,13 +5342,15 @@
       "tests/ci/advisory-tracking.test.ts": [
         8.27,
         5.39,
-        13.02
+        13.02,
+        13.44
       ],
       "tests/ci/audit-acceptance.test.ts": [
         0.0
       ],
       "tests/ci/audit-suppression-step.test.ts": [
-        25.74
+        25.74,
+        33.91
       ],
       "tests/ci/base-freshness.test.ts": [
         0.58
@@ -5366,7 +5368,8 @@
         0.58
       ],
       "tests/ci/dependency-audit-pr.test.ts": [
-        44.02
+        44.02,
+        30.7
       ],
       "tests/ci/dependency-audit-push.test.ts": [
         0.93
@@ -5685,7 +5688,8 @@
       ],
       "tests/db/closed-pr-dispute-store.test.ts": [
         2.75,
-        6.91
+        6.91,
+        3.58
       ],
       "tests/db/closed-pr-dispute-url.test.ts": [
         14.93
@@ -5750,11 +5754,13 @@
       ],
       "tests/db/max-dirty-generation.test.ts": [
         0.62,
-        2.47
+        2.47,
+        0.52
       ],
       "tests/db/migrate-default-branch-guard.test.ts": [
         3.67,
-        5.88
+        5.88,
+        7.13
       ],
       "tests/db/migration-checksum.test.ts": [
         5.3,
@@ -5777,7 +5783,8 @@
         0.02
       ],
       "tests/db/migration-upgrade.test.ts": [
-        136.78
+        136.78,
+        83.83
       ],
       "tests/db/pickup.test.ts": [
         0.05
@@ -5789,7 +5796,8 @@
         0.48
       ],
       "tests/db/postgres-container-start.test.ts": [
-        7.35
+        7.35,
+        4.83
       ],
       "tests/db/postgres-queue.test.ts": [
         0.0
@@ -5799,7 +5807,8 @@
       ],
       "tests/db/privileged-action-credentials-migration.test.ts": [
         17.52,
-        23.62
+        23.62,
+        14.87
       ],
       "tests/db/prune-noop-reconciliation-changes.test.ts": [
         0.19
@@ -5894,7 +5903,8 @@
         3.03
       ],
       "tests/db/sweep-repository-share.test.ts": [
-        8.78
+        8.78,
+        14.09
       ],
       "tests/db/sweep-round-store.test.ts": [
         2.59,
@@ -5908,7 +5918,8 @@
       ],
       "tests/db/team-settlements.test.ts": [
         5.91,
-        4.33
+        4.33,
+        3.63
       ],
       "tests/db/team-store.test.ts": [
         0.36,
@@ -5984,7 +5995,8 @@
       ],
       "tests/deploy/deploy-revision-startup-sweep.test.ts": [
         30.29,
-        49.04
+        49.04,
+        28.53
       ],
       "tests/deploy/deploy-revision.test.ts": [
         45.0,
@@ -6002,7 +6014,8 @@
         0.06
       ],
       "tests/deploy/next-config.test.ts": [
-        13.7
+        13.7,
+        26.37
       ],
       "tests/deploy/postgres-patch.test.ts": [
         0.08
@@ -6012,7 +6025,8 @@
       ],
       "tests/deploy/reconcile-cli.test.ts": [
         15.13,
-        11.31
+        11.31,
+        9.21
       ],
       "tests/deploy/register-path-aliases.test.ts": [
         0.3
@@ -6395,7 +6409,8 @@
       ],
       "tests/lib/dispute-http-surface.test.ts": [
         4.97,
-        6.44
+        6.44,
+        3.76
       ],
       "tests/lib/drain-summary-logger.test.ts": [
         0.0
@@ -6431,7 +6446,8 @@
         91.85
       ],
       "tests/lib/http-surface-record.test.ts": [
-        52.15
+        52.15,
+        28.65
       ],
       "tests/lib/http-surface-snapshot.test.ts": [
         64.33,
@@ -6477,7 +6493,8 @@
       ],
       "tests/lib/snapshot-updater-cli.test.ts": [
         338.92,
-        182.78
+        182.78,
+        188.87
       ],
       "tests/lib/strip-name-prefix.test.ts": [
         0.0
@@ -6669,7 +6686,8 @@
       ],
       "tests/scripts/ratchets.test.ts": [
         5.25,
-        3.45
+        3.45,
+        6.12
       ],
       "tests/scripts/resolve-suite-pull-request.test.ts": [
         37.47
@@ -6693,7 +6711,8 @@
         5.03
       ],
       "tests/security/credential-reencryption-postgres.test.ts": [
-        1.93
+        1.93,
+        3.13
       ],
       "tests/security/github-authorization-url.test.ts": [
         0.14
