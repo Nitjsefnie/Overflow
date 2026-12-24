@@ -60,6 +60,8 @@ export async function standingSanctions(sql: SqlClient | TransactionClient, acco
     order by events.created_at, events.id
   `;
   const unconfirmed = new Set(rows.flatMap((row) => row.confirmed_audit_id ?? []));
+  // A direct update can leave the stored count below the audits confirmed.
+  const confirmed = Math.max(rows[0]?.confirmed_miscalibration_count ?? 0, unconfirmed.size);
   let standing: StandingSanction[] = [];
   for (const row of rows) {
     if (row.id === null) break;
@@ -69,7 +71,7 @@ export async function standingSanctions(sql: SqlClient | TransactionClient, acco
     if (row.confirmed_audit_id !== null) {
       // Its count then: today's less the confirmations still to come.
       standing = unconfirmed.delete(row.confirmed_audit_id)
-        ? impose(standing, { ...imposed, source: accountId, state: raised ?? deriveSubstantiatedState(row.confirmed_miscalibration_count - unconfirmed.size) })
+        ? impose(standing, { ...imposed, source: accountId, state: raised ?? deriveSubstantiatedState(confirmed - unconfirmed.size) })
         : standing.filter((sanction) => sanction.source !== accountId);
     } else if (raised !== null) {
       standing = impose(standing, { ...imposed, source: row.owner_id ?? accountId, state: raised });
