@@ -668,80 +668,7 @@ type ForgeDouble = {
 
 describe("suppression at the reconciliation import", () => {
   it("case 7: a later pass over the same forge data never reinstates the person", async () => {
-    const seedNumber = nextSeedNumber();
-    const forgeId = 9_100_000 + seedNumber;
-    const login = `outsider-${seedNumber}`;
-    const sponsorGitHubId = 9_200_000 + seedNumber;
-    const memberGitHubId = 9_300_000 + seedNumber;
-    const githubRepositoryId = 9_400_000 + seedNumber;
-    const [sponsor] = await sql<{ id: string; github_login: string }[]>`
-      insert into users (github_user_id, github_login, encrypted_oauth_token)
-      values (${sponsorGitHubId}, ${`sponsor-${seedNumber}`},
-              ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY, credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
-      returning id, github_login
-    `;
-    const [member] = await sql<{ id: string }[]>`
-      insert into users (github_user_id, github_login)
-      values (${memberGitHubId}, ${`member-${seedNumber}`}) returning id
-    `;
-    const [repository] = await sql<{ id: string }[]>`
-      insert into registered_repositories (
-        github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme,
-        created_at
-      ) values (
-        ${githubRepositoryId}, ${`ds-owner/repo-${seedNumber}`}, ${sponsor!.id}, 'PUBLIC',
-        ${githubRepositoryId + 100}, ${sql.json(validDifficultyScheme())}, '2026-01-01T00:00:00Z'
-      ) returning id
-    `;
-    const repositoryId = String(repository!.id);
-    const mergedAt = "2026-09-01T12:00:00Z";
-    const personComment = {
-      id: `comment-${seedNumber}`, databaseId: 900_000 + seedNumber,
-      authorLogin: login, authorGitHubUserId: forgeId,
-      body: "Seeing this too.", createdAt: "2026-09-01T09:00:00Z", lastEditedAt: null,
-    };
-    const sponsorRationale = {
-      id: `comment-${seedNumber}-s`, databaseId: 900_100 + seedNumber,
-      authorLogin: `sponsor-${seedNumber}`, authorGitHubUserId: sponsorGitHubId,
-      body: "Settled on the recorded difficulty.", createdAt: "2026-09-01T11:30:00Z", lastEditedAt: null,
-    };
-    const closingPullRequest = (prId: number, number: number, author: string, authorId: number): GitHubPullRequest => ({
-      id: prId, number, title: `Work ${number}`, body: "PR body", url: "https://github.com/ds-owner/repo/pull/1",
-      state: "MERGED", mergedAt, mergeCommitOid: String(prId).padStart(40, "3"), finalCommitAt: "2026-09-01T10:00:00Z",
-      authorLogin: author, authorGitHubUserId: authorId,
-      repositoryGitHubId: githubRepositoryId, repositoryNameWithOwner: `ds-owner/repo-${seedNumber}`,
-    });
-    const personIssueId = 9_500_000 + seedNumber;
-    const memberIssueId = 9_500_100 + seedNumber;
-    const issue = (issueId: number, number: number, prNumber: number, author: string, authorId: number, prId: number): GitHubIssue => ({
-      id: issueId, number, title: `Issue ${number}`, body: "Issue body",
-      url: "https://github.com/ds-owner/repo/issues/1", state: "CLOSED", stateReason: "COMPLETED",
-      createdAt: "2026-09-01T07:00:00Z", updatedAt: "2026-09-01T12:00:00Z",
-      closedAt: "2026-09-01T12:00:00Z", authorLogin: author, authorGitHubUserId: authorId,
-      labels: ["M"], claimAssigneeGitHubLogin: null, claimAssigneeGitHubUserId: null,
-      history: [
-        { kind: "LABELED", id: `opening-${issueId}`, actorLogin: `sponsor-${seedNumber}`,
-          actorGitHubUserId: sponsorGitHubId, label: "M", createdAt: "2026-09-01T08:00:00Z" },
-        { kind: "LABELED", id: `settled-${issueId}`, actorLogin: `sponsor-${seedNumber}`,
-          actorGitHubUserId: sponsorGitHubId, label: "delivered/6", createdAt: "2026-09-01T11:00:00Z" },
-      ],
-      comments: issueId === personIssueId ? [personComment, sponsorRationale] : [sponsorRationale],
-      closingPullRequests: [closingPullRequest(prId, prNumber, author, authorId)],
-    });
-    const double: ForgeDouble = {
-      store: new PostgresFoldStore(sql, TEST_ENCRYPTION_KEY),
-      clock: start,
-      issues: [
-        issue(personIssueId, 1, 11, login, forgeId, 9_600_000 + seedNumber),
-        issue(memberIssueId, 2, 12, `member-${seedNumber}`, memberGitHubId, 9_600_100 + seedNumber),
-      ],
-      run: async (options?: { rederive?: boolean }) =>
-        reconcileRepository(
-          { store: double.store, github: gatewayDouble(double.issues, githubRepositoryId), now: () => double.clock },
-          repositoryId,
-          options,
-        ),
-    };
+    const { forgeId, login, repositoryId, seedNumber, personIssueId, memberIssueId, double, member } = await seedImportScenario();
     const personIssueRow = () =>
       sql<{ owner_github_login: string; body: string | null }[]>`
         select owner_github_login, body from issues
@@ -845,6 +772,85 @@ describe("suppression at the reconciliation import", () => {
   });
 });
 
+/** A sponsor, a member and a registered repository, with a forge double serving one merged issue of the person's and one of the member's. */
+async function seedImportScenario() {
+  const seedNumber = nextSeedNumber();
+  const forgeId = 9_100_000 + seedNumber;
+  const login = `outsider-${seedNumber}`;
+  const sponsorGitHubId = 9_200_000 + seedNumber;
+  const memberGitHubId = 9_300_000 + seedNumber;
+  const githubRepositoryId = 9_400_000 + seedNumber;
+  const [sponsor] = await sql<{ id: string; github_login: string }[]>`
+    insert into users (github_user_id, github_login, encrypted_oauth_token)
+    values (${sponsorGitHubId}, ${`sponsor-${seedNumber}`},
+            ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY, credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
+    returning id, github_login
+  `;
+  const [member] = await sql<{ id: string }[]>`
+    insert into users (github_user_id, github_login)
+    values (${memberGitHubId}, ${`member-${seedNumber}`}) returning id
+  `;
+  const [repository] = await sql<{ id: string }[]>`
+    insert into registered_repositories (
+      github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme,
+      created_at
+    ) values (
+      ${githubRepositoryId}, ${`ds-owner/repo-${seedNumber}`}, ${sponsor!.id}, 'PUBLIC',
+      ${githubRepositoryId + 100}, ${sql.json(validDifficultyScheme())}, '2026-01-01T00:00:00Z'
+    ) returning id
+  `;
+  const repositoryId = String(repository!.id);
+  const mergedAt = "2026-09-01T12:00:00Z";
+  const personComment = {
+    id: `comment-${seedNumber}`, databaseId: 900_000 + seedNumber,
+    authorLogin: login, authorGitHubUserId: forgeId,
+    body: "Seeing this too.", createdAt: "2026-09-01T09:00:00Z", lastEditedAt: null,
+  };
+  const sponsorRationale = {
+    id: `comment-${seedNumber}-s`, databaseId: 900_100 + seedNumber,
+    authorLogin: `sponsor-${seedNumber}`, authorGitHubUserId: sponsorGitHubId,
+    body: "Settled on the recorded difficulty.", createdAt: "2026-09-01T11:30:00Z", lastEditedAt: null,
+  };
+  const closingPullRequest = (prId: number, number: number, author: string, authorId: number): GitHubPullRequest => ({
+    id: prId, number, title: `Work ${number}`, body: "PR body", url: "https://github.com/ds-owner/repo/pull/1",
+    state: "MERGED", mergedAt, mergeCommitOid: String(prId).padStart(40, "3"), finalCommitAt: "2026-09-01T10:00:00Z",
+    authorLogin: author, authorGitHubUserId: authorId,
+    repositoryGitHubId: githubRepositoryId, repositoryNameWithOwner: `ds-owner/repo-${seedNumber}`,
+  });
+  const personIssueId = 9_500_000 + seedNumber;
+  const memberIssueId = 9_500_100 + seedNumber;
+  const issue = (issueId: number, number: number, prNumber: number, author: string, authorId: number, prId: number): GitHubIssue => ({
+    id: issueId, number, title: `Issue ${number}`, body: "Issue body",
+    url: "https://github.com/ds-owner/repo/issues/1", state: "CLOSED", stateReason: "COMPLETED",
+    createdAt: "2026-09-01T07:00:00Z", updatedAt: "2026-09-01T12:00:00Z",
+    closedAt: "2026-09-01T12:00:00Z", authorLogin: author, authorGitHubUserId: authorId,
+    labels: ["M"], claimAssigneeGitHubLogin: null, claimAssigneeGitHubUserId: null,
+    history: [
+      { kind: "LABELED", id: `opening-${issueId}`, actorLogin: `sponsor-${seedNumber}`,
+        actorGitHubUserId: sponsorGitHubId, label: "M", createdAt: "2026-09-01T08:00:00Z" },
+      { kind: "LABELED", id: `settled-${issueId}`, actorLogin: `sponsor-${seedNumber}`,
+        actorGitHubUserId: sponsorGitHubId, label: "delivered/6", createdAt: "2026-09-01T11:00:00Z" },
+    ],
+    comments: issueId === personIssueId ? [personComment, sponsorRationale] : [sponsorRationale],
+    closingPullRequests: [closingPullRequest(prId, prNumber, author, authorId)],
+  });
+  const double: ForgeDouble = {
+    store: new PostgresFoldStore(sql, TEST_ENCRYPTION_KEY),
+    clock: start,
+    issues: [
+      issue(personIssueId, 1, 11, login, forgeId, 9_600_000 + seedNumber),
+      issue(memberIssueId, 2, 12, `member-${seedNumber}`, memberGitHubId, 9_600_100 + seedNumber),
+    ],
+    run: async (options?: { rederive?: boolean }) =>
+      reconcileRepository(
+        { store: double.store, github: gatewayDouble(double.issues, githubRepositoryId), now: () => double.clock },
+        repositoryId,
+        options,
+      ),
+  };
+  return { forgeId, login, memberGitHubId, repositoryId, seedNumber, personIssueId, memberIssueId, double, member };
+}
+
 function gatewayDouble(issues: GitHubIssue[], githubRepositoryId: number): ReconciliationGateway {
   return {
     getRepositoryById: async () => ({
@@ -920,80 +926,7 @@ describe("whole branch review regressions", () => {
 });
 
   it.each([false, true])("review lifecycle: repeat removal followed by full import (renamed=%s)", async (renamed) => {
-    const seedNumber = nextSeedNumber();
-    const forgeId = 9_100_000 + seedNumber;
-    const login = `outsider-${seedNumber}`;
-    const sponsorGitHubId = 9_200_000 + seedNumber;
-    const memberGitHubId = 9_300_000 + seedNumber;
-    const githubRepositoryId = 9_400_000 + seedNumber;
-    const [sponsor] = await sql<{ id: string; github_login: string }[]>`
-      insert into users (github_user_id, github_login, encrypted_oauth_token)
-      values (${sponsorGitHubId}, ${`sponsor-${seedNumber}`},
-              ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY, credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
-      returning id, github_login
-    `;
-    await sql<{ id: string }[]>`
-      insert into users (github_user_id, github_login)
-      values (${memberGitHubId}, ${`member-${seedNumber}`}) returning id
-    `;
-    const [repository] = await sql<{ id: string }[]>`
-      insert into registered_repositories (
-        github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme,
-        created_at
-      ) values (
-        ${githubRepositoryId}, ${`ds-owner/repo-${seedNumber}`}, ${sponsor!.id}, 'PUBLIC',
-        ${githubRepositoryId + 100}, ${sql.json(validDifficultyScheme())}, '2026-01-01T00:00:00Z'
-      ) returning id
-    `;
-    const repositoryId = String(repository!.id);
-    const mergedAt = "2026-09-01T12:00:00Z";
-    const personComment = {
-      id: `comment-${seedNumber}`, databaseId: 900_000 + seedNumber,
-      authorLogin: login, authorGitHubUserId: forgeId,
-      body: "Seeing this too.", createdAt: "2026-09-01T09:00:00Z", lastEditedAt: null,
-    };
-    const sponsorRationale = {
-      id: `comment-${seedNumber}-s`, databaseId: 900_100 + seedNumber,
-      authorLogin: `sponsor-${seedNumber}`, authorGitHubUserId: sponsorGitHubId,
-      body: "Settled on the recorded difficulty.", createdAt: "2026-09-01T11:30:00Z", lastEditedAt: null,
-    };
-    const closingPullRequest = (prId: number, number: number, author: string, authorId: number): GitHubPullRequest => ({
-      id: prId, number, title: `Work ${number}`, body: "PR body", url: "https://github.com/ds-owner/repo/pull/1",
-      state: "MERGED", mergedAt, mergeCommitOid: String(prId).padStart(40, "3"), finalCommitAt: "2026-09-01T10:00:00Z",
-      authorLogin: author, authorGitHubUserId: authorId,
-      repositoryGitHubId: githubRepositoryId, repositoryNameWithOwner: `ds-owner/repo-${seedNumber}`,
-    });
-    const personIssueId = 9_500_000 + seedNumber;
-    const memberIssueId = 9_500_100 + seedNumber;
-    const issue = (issueId: number, number: number, prNumber: number, author: string, authorId: number, prId: number): GitHubIssue => ({
-      id: issueId, number, title: `Issue ${number}`, body: "Issue body",
-      url: "https://github.com/ds-owner/repo/issues/1", state: "CLOSED", stateReason: "COMPLETED",
-      createdAt: "2026-09-01T07:00:00Z", updatedAt: "2026-09-01T12:00:00Z",
-      closedAt: "2026-09-01T12:00:00Z", authorLogin: author, authorGitHubUserId: authorId,
-      labels: ["M"], claimAssigneeGitHubLogin: null, claimAssigneeGitHubUserId: null,
-      history: [
-        { kind: "LABELED", id: `opening-${issueId}`, actorLogin: `sponsor-${seedNumber}`,
-          actorGitHubUserId: sponsorGitHubId, label: "M", createdAt: "2026-09-01T08:00:00Z" },
-        { kind: "LABELED", id: `settled-${issueId}`, actorLogin: `sponsor-${seedNumber}`,
-          actorGitHubUserId: sponsorGitHubId, label: "delivered/6", createdAt: "2026-09-01T11:00:00Z" },
-      ],
-      comments: issueId === personIssueId ? [personComment, sponsorRationale] : [sponsorRationale],
-      closingPullRequests: [closingPullRequest(prId, prNumber, author, authorId)],
-    });
-    const double: ForgeDouble = {
-      store: new PostgresFoldStore(sql, TEST_ENCRYPTION_KEY),
-      clock: start,
-      issues: [
-        issue(personIssueId, 1, 11, login, forgeId, 9_600_000 + seedNumber),
-        issue(memberIssueId, 2, 12, `member-${seedNumber}`, memberGitHubId, 9_600_100 + seedNumber),
-      ],
-      run: async (options?: { rederive?: boolean }) =>
-        reconcileRepository(
-          { store: double.store, github: gatewayDouble(double.issues, githubRepositoryId), now: () => double.clock },
-          repositoryId,
-          options,
-        ),
-    };
+    const { forgeId, repositoryId, personIssueId, double } = await seedImportScenario();
     const personIssueRow = () =>
       sql<{ owner_github_login: string; body: string | null }[]>`
         select owner_github_login, body from issues
@@ -1010,80 +943,7 @@ describe("whole branch review regressions", () => {
     expect(actual.owner_github_login).toBe(DATA_SUBJECT_TOMBSTONE_LOGIN);
    });
   it("review lifecycle: cached fold preserves credited member attribution", async () => {
-    const seedNumber = nextSeedNumber();
-    const forgeId = 9_100_000 + seedNumber;
-    const login = `outsider-${seedNumber}`;
-    const sponsorGitHubId = 9_200_000 + seedNumber;
-    const memberGitHubId = 9_300_000 + seedNumber;
-    const githubRepositoryId = 9_400_000 + seedNumber;
-    const [sponsor] = await sql<{ id: string; github_login: string }[]>`
-      insert into users (github_user_id, github_login, encrypted_oauth_token)
-      values (${sponsorGitHubId}, ${`sponsor-${seedNumber}`},
-              ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY, credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
-      returning id, github_login
-    `;
-    await sql<{ id: string }[]>`
-      insert into users (github_user_id, github_login)
-      values (${memberGitHubId}, ${`member-${seedNumber}`}) returning id
-    `;
-    const [repository] = await sql<{ id: string }[]>`
-      insert into registered_repositories (
-        github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme,
-        created_at
-      ) values (
-        ${githubRepositoryId}, ${`ds-owner/repo-${seedNumber}`}, ${sponsor!.id}, 'PUBLIC',
-        ${githubRepositoryId + 100}, ${sql.json(validDifficultyScheme())}, '2026-01-01T00:00:00Z'
-      ) returning id
-    `;
-    const repositoryId = String(repository!.id);
-    const mergedAt = "2026-09-01T12:00:00Z";
-    const personComment = {
-      id: `comment-${seedNumber}`, databaseId: 900_000 + seedNumber,
-      authorLogin: login, authorGitHubUserId: forgeId,
-      body: "Seeing this too.", createdAt: "2026-09-01T09:00:00Z", lastEditedAt: null,
-    };
-    const sponsorRationale = {
-      id: `comment-${seedNumber}-s`, databaseId: 900_100 + seedNumber,
-      authorLogin: `sponsor-${seedNumber}`, authorGitHubUserId: sponsorGitHubId,
-      body: "Settled on the recorded difficulty.", createdAt: "2026-09-01T11:30:00Z", lastEditedAt: null,
-    };
-    const closingPullRequest = (prId: number, number: number, author: string, authorId: number): GitHubPullRequest => ({
-      id: prId, number, title: `Work ${number}`, body: "PR body", url: "https://github.com/ds-owner/repo/pull/1",
-      state: "MERGED", mergedAt, mergeCommitOid: String(prId).padStart(40, "3"), finalCommitAt: "2026-09-01T10:00:00Z",
-      authorLogin: author, authorGitHubUserId: authorId,
-      repositoryGitHubId: githubRepositoryId, repositoryNameWithOwner: `ds-owner/repo-${seedNumber}`,
-    });
-    const personIssueId = 9_500_000 + seedNumber;
-    const memberIssueId = 9_500_100 + seedNumber;
-    const issue = (issueId: number, number: number, prNumber: number, author: string, authorId: number, prId: number): GitHubIssue => ({
-      id: issueId, number, title: `Issue ${number}`, body: "Issue body",
-      url: "https://github.com/ds-owner/repo/issues/1", state: "CLOSED", stateReason: "COMPLETED",
-      createdAt: "2026-09-01T07:00:00Z", updatedAt: "2026-09-01T12:00:00Z",
-      closedAt: "2026-09-01T12:00:00Z", authorLogin: author, authorGitHubUserId: authorId,
-      labels: ["M"], claimAssigneeGitHubLogin: null, claimAssigneeGitHubUserId: null,
-      history: [
-        { kind: "LABELED", id: `opening-${issueId}`, actorLogin: `sponsor-${seedNumber}`,
-          actorGitHubUserId: sponsorGitHubId, label: "M", createdAt: "2026-09-01T08:00:00Z" },
-        { kind: "LABELED", id: `settled-${issueId}`, actorLogin: `sponsor-${seedNumber}`,
-          actorGitHubUserId: sponsorGitHubId, label: "delivered/6", createdAt: "2026-09-01T11:00:00Z" },
-      ],
-      comments: issueId === personIssueId ? [personComment, sponsorRationale] : [sponsorRationale],
-      closingPullRequests: [closingPullRequest(prId, prNumber, author, authorId)],
-    });
-    const double: ForgeDouble = {
-      store: new PostgresFoldStore(sql, TEST_ENCRYPTION_KEY),
-      clock: start,
-      issues: [
-        issue(personIssueId, 1, 11, login, forgeId, 9_600_000 + seedNumber),
-        issue(memberIssueId, 2, 12, `member-${seedNumber}`, memberGitHubId, 9_600_100 + seedNumber),
-      ],
-      run: async (options?: { rederive?: boolean }) =>
-        reconcileRepository(
-          { store: double.store, github: gatewayDouble(double.issues, githubRepositoryId), now: () => double.clock },
-          repositoryId,
-          options,
-        ),
-    };
+    const { forgeId, login, repositoryId, personIssueId, double } = await seedImportScenario();
     const personSettlementRow = () =>
       sql<{ creditor_github_login: string | null; creditor_github_user_id: string | null; creditor_id: string | null; status: string }[]>`
         select creditor_github_login, creditor_github_user_id::text as creditor_github_user_id,
@@ -1180,80 +1040,7 @@ describe("identity authority and access inventory", () => {
   });
 
   it.each([true, false])("review lifecycle: policy publication honours numeric actor authority (subject=%s)", async (actorIsSubject) => {
-    const seedNumber = nextSeedNumber();
-    const forgeId = 9_100_000 + seedNumber;
-    const login = `outsider-${seedNumber}`;
-    const sponsorGitHubId = 9_200_000 + seedNumber;
-    const memberGitHubId = 9_300_000 + seedNumber;
-    const githubRepositoryId = 9_400_000 + seedNumber;
-    const [sponsor] = await sql<{ id: string; github_login: string }[]>`
-      insert into users (github_user_id, github_login, encrypted_oauth_token)
-      values (${sponsorGitHubId}, ${`sponsor-${seedNumber}`},
-              ${Buffer.from(encryptToken("sponsor-token", TEST_ENCRYPTION_KEY, credentialBinding.userOAuthToken(sponsorGitHubId)), "utf8")})
-      returning id, github_login
-    `;
-    await sql<{ id: string }[]>`
-      insert into users (github_user_id, github_login)
-      values (${memberGitHubId}, ${`member-${seedNumber}`}) returning id
-    `;
-    const [repository] = await sql<{ id: string }[]>`
-      insert into registered_repositories (
-        github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme,
-        created_at
-      ) values (
-        ${githubRepositoryId}, ${`ds-owner/repo-${seedNumber}`}, ${sponsor!.id}, 'PUBLIC',
-        ${githubRepositoryId + 100}, ${sql.json(validDifficultyScheme())}, '2026-01-01T00:00:00Z'
-      ) returning id
-    `;
-    const repositoryId = String(repository!.id);
-    const mergedAt = "2026-09-01T12:00:00Z";
-    const personComment = {
-      id: `comment-${seedNumber}`, databaseId: 900_000 + seedNumber,
-      authorLogin: login, authorGitHubUserId: forgeId,
-      body: "Seeing this too.", createdAt: "2026-09-01T09:00:00Z", lastEditedAt: null,
-    };
-    const sponsorRationale = {
-      id: `comment-${seedNumber}-s`, databaseId: 900_100 + seedNumber,
-      authorLogin: `sponsor-${seedNumber}`, authorGitHubUserId: sponsorGitHubId,
-      body: "Settled on the recorded difficulty.", createdAt: "2026-09-01T11:30:00Z", lastEditedAt: null,
-    };
-    const closingPullRequest = (prId: number, number: number, author: string, authorId: number): GitHubPullRequest => ({
-      id: prId, number, title: `Work ${number}`, body: "PR body", url: "https://github.com/ds-owner/repo/pull/1",
-      state: "MERGED", mergedAt, mergeCommitOid: String(prId).padStart(40, "3"), finalCommitAt: "2026-09-01T10:00:00Z",
-      authorLogin: author, authorGitHubUserId: authorId,
-      repositoryGitHubId: githubRepositoryId, repositoryNameWithOwner: `ds-owner/repo-${seedNumber}`,
-    });
-    const personIssueId = 9_500_000 + seedNumber;
-    const memberIssueId = 9_500_100 + seedNumber;
-    const issue = (issueId: number, number: number, prNumber: number, author: string, authorId: number, prId: number): GitHubIssue => ({
-      id: issueId, number, title: `Issue ${number}`, body: "Issue body",
-      url: "https://github.com/ds-owner/repo/issues/1", state: "CLOSED", stateReason: "COMPLETED",
-      createdAt: "2026-09-01T07:00:00Z", updatedAt: "2026-09-01T12:00:00Z",
-      closedAt: "2026-09-01T12:00:00Z", authorLogin: author, authorGitHubUserId: authorId,
-      labels: ["M"], claimAssigneeGitHubLogin: null, claimAssigneeGitHubUserId: null,
-      history: [
-        { kind: "LABELED", id: `opening-${issueId}`, actorLogin: `sponsor-${seedNumber}`,
-          actorGitHubUserId: sponsorGitHubId, label: "M", createdAt: "2026-09-01T08:00:00Z" },
-        { kind: "LABELED", id: `settled-${issueId}`, actorLogin: `sponsor-${seedNumber}`,
-          actorGitHubUserId: sponsorGitHubId, label: "delivered/6", createdAt: "2026-09-01T11:00:00Z" },
-      ],
-      comments: issueId === personIssueId ? [personComment, sponsorRationale] : [sponsorRationale],
-      closingPullRequests: [closingPullRequest(prId, prNumber, author, authorId)],
-    });
-    const double: ForgeDouble = {
-      store: new PostgresFoldStore(sql, TEST_ENCRYPTION_KEY),
-      clock: start,
-      issues: [
-        issue(personIssueId, 1, 11, login, forgeId, 9_600_000 + seedNumber),
-        issue(memberIssueId, 2, 12, `member-${seedNumber}`, memberGitHubId, 9_600_100 + seedNumber),
-      ],
-      run: async (options?: { rederive?: boolean }) =>
-        reconcileRepository(
-          { store: double.store, github: gatewayDouble(double.issues, githubRepositoryId), now: () => double.clock },
-          repositoryId,
-          options,
-        ),
-    };
+    const { forgeId, login, memberGitHubId, repositoryId, double } = await seedImportScenario();
 
     await double.run();
     await removeForgePerson(sql,{provider:'github',forgeId},{confirm:true});
