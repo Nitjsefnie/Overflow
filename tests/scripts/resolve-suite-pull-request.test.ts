@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawnSync } from "node:child_process";
 import { rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -357,11 +358,18 @@ describe("suite run PR resolution", () => {
     it("keeps the event loop alive through the default backoff", async () => {
       const h = harness();
       scriptRunReads(h, (n) => n < 1 ? new TypeError("fetch failed") : undefined);
+      // Keeps only the timers made in the resolver's async context: anything else in the worker may call setTimeout.
+      const resolverRun = new AsyncLocalStorage<true>(), made: NodeJS.Timeout[] = [], realSetTimeout = globalThis.setTimeout;
       using timeout = vi.spyOn(globalThis, "setTimeout");
-      const done = resolveWithDefaultSleep(h);
+      timeout.mockImplementation((...args: Parameters<typeof setTimeout>) => {
+        const timer = realSetTimeout(...args);
+        if (resolverRun.getStore()) made.push(timer);
+        return timer;
+      });
+      setTimeout(() => {}, 1_000).unref();
+      const done = resolverRun.run(true, () => resolveWithDefaultSleep(h));
       await new Promise((resolve) => setImmediate(resolve));
-      const backoff = timeout.mock.calls.findIndex(([, ms]) => ms === 1_000);
-      expect(timeout.mock.results[backoff]?.value.hasRef()).toBe(true);
+      expect(made.map((timer) => timer.hasRef())).toEqual([true]);
       expect((await done).exitCode).toBe(0);
     });
 
