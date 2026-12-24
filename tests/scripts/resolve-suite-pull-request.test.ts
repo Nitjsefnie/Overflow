@@ -233,9 +233,7 @@ describe("suite run PR resolution", () => {
     expect(result.lines.join("\n")).toMatch(/::error::.*success/);
   });
 
-  it.each([
-    ["missing", []], ["ambiguous", [pr(), { ...pr(), number: 1184 }]],
-  ] as const)("fails a cancelled suite without an unambiguous PR binding (%s)", async (_label, candidates) => {
+  it.each([["missing", []], ["ambiguous", [pr(), { ...pr(), number: 1184 }]]] as const)("fails a cancelled suite without an unambiguous PR binding (%s)", async (_label, candidates) => {
     const result = await resolveSuitePullRequest(harness({ ...suite(), conclusion: "cancelled" }, [...candidates]).deps);
     expect(result.exitCode).toBe(1);
     expect(result.outputs).toBeUndefined();
@@ -560,9 +558,7 @@ describe("suite run PR resolution", () => {
       expect(rejected.map((response) => Object.getOwnPropertyDescriptor(response, "body")?.get)).toEqual(Array.from({ length: reads }, () => received));
       expect(received.mock.results.map(({ value }) => value)).toEqual(bodies);
       expect(readers.map((stack) => /at discardBody \(\S*scripts\/resolve-suite-pull-request\.ts:/.test(stack))).toEqual(Array.from({ length: reads }, () => true));
-      expect(cancels.flatMap((cancel) => cancel.mock.settledResults)).toEqual(
-        Array.from({ length: reads }, () => ({ type: "fulfilled" })),
-      );
+      expect(cancels.flatMap((cancel) => cancel.mock.settledResults)).toEqual(Array.from({ length: reads }, () => ({ type: "fulfilled" })));
       expect(vi.getTimerCount()).toBe(0);
     }));
   });
@@ -617,11 +613,7 @@ describe("suite run PR resolution", () => {
       console.log("fetches:", fetches);
     `;
     const childEnv: Record<string, string> = { PATH: process.env.PATH ?? "" };
-    const result = spawnSync(process.execPath, ["--input-type=module", "--eval", child], {
-      env: childEnv as NodeJS.ProcessEnv,
-      encoding: "utf8",
-      timeout: 90_000,
-    });
+    const result = spawnSync(process.execPath, ["--input-type=module", "--eval", child], { env: childEnv as NodeJS.ProcessEnv, encoding: "utf8", timeout: 90_000 });
     if (result.error) throw result.error;
     expect({ status: result.status, signal: result.signal, stdout: result.stdout.trim().split("\n") }).toEqual({
       status: 0, signal: null,
