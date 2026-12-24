@@ -699,20 +699,20 @@ cp .github/workflows/*.yml .github/workflows-pr/
   it("keeps each action family to one revision across all workflow files", async () => {
     const files = await workflowFiles();
     const revisionsByFamily = new Map<string, Map<string, string[]>>();
-    const usesRef = /^\s*(?:-\s+)?uses:\s*([^\s@]+)@(\S+)/;
     for (const name of files) {
-      const source = await readFile(resolve(".github/workflows", name), "utf8");
-      for (const [index, line] of source.split(/\r?\n/).entries()) {
-        const hit = usesRef.exec(line);
-        if (!hit) continue;
-        const [, refPath, revision] = hit;
-        // Local (`./…`) and container (`docker://…`) refs carry no upstream
-        // revision to agree on; only `owner/repo[/subpath]@ref` does.
-        if (refPath.startsWith(".") || refPath.includes(":")) continue;
-        const family = refPath.split("/").slice(0, 2).join("/").toLowerCase();
-        const revisions = revisionsByFamily.get(family) ?? new Map();
-        revisions.set(revision, [...(revisions.get(revision) ?? []), `${name}:${index + 1}`]);
-        revisionsByFamily.set(family, revisions);
+      for (const [jobName, job] of Object.entries((await readWorkflow(name)).jobs)) {
+        const { uses, steps = [] } = job as { uses?: string; steps?: Array<{ uses?: string }> };
+        const refs = [[`jobs.${jobName}`, uses], ...steps.map((step, index) => [`jobs.${jobName}.steps[${index}]`, step.uses])];
+        for (const [location, ref = ""] of refs) {
+          const [, refPath = "", revision = ""] = /^([^\s@]+)@(\S+)$/.exec(ref.trim()) ?? [];
+          // Local (`./…`) and container (`docker://…`) refs carry no upstream
+          // revision to agree on; only `owner/repo[/subpath]@ref` does.
+          if (!refPath || refPath.startsWith(".") || refPath.includes(":")) continue;
+          const family = refPath.split("/").slice(0, 2).join("/").toLowerCase();
+          const revisions = revisionsByFamily.get(family) ?? new Map();
+          revisions.set(revision, [...(revisions.get(revision) ?? []), `${name} ${location}`]);
+          revisionsByFamily.set(family, revisions);
+        }
       }
     }
     expect(revisionsByFamily.size, "no action refs found — the sweep would pass vacuously").toBeGreaterThan(0);
