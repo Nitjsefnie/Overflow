@@ -573,12 +573,7 @@ describe("PostgreSQL account moderation transitions", () => {
     const store = new PostgresModerationStore(sql);
     const sampleStartedAt = "2020-01-01T00:00:00.000Z";
     const sampleEndedAt = "2030-01-01T00:00:00.000Z";
-    const loaded = await store.loadCalibrationCohort({
-      targetAccountId: targetId,
-      repositoryId: primaryRepositoryId,
-      sampleStartedAt,
-      sampleEndedAt,
-    });
+    const loaded = await store.loadCalibrationCohort({ targetAccountId: targetId, repositoryId: primaryRepositoryId, sampleStartedAt, sampleEndedAt });
 
     expect(loaded).not.toBeNull();
     expect(loaded).toEqual(insertedPairs);
@@ -639,10 +634,7 @@ describe("PostgreSQL account moderation transitions", () => {
       value: { state: "SUBSTANTIATED", targetState: "RECALIBRATING", confirmedPatternCount: 2 },
     });
     expect(await targetState(targetId)).toEqual({ state: "RECALIBRATING", confirmedCount: 2 });
-    expect(await repositoryStates(targetId)).toEqual(expectedRepositoryStates([
-      { id: primaryRepositoryId, active: false },
-      { id: secondaryRepositoryId, active: false },
-    ]));
+    expect(await repositoryStates(targetId)).toEqual(expectedRepositoryStates([{ id: primaryRepositoryId, active: false }, { id: secondaryRepositoryId, active: false }]));
 
     const closed = await closePlan("Compare each opening label with ten completed contributions before new sponsorship activity.");
     expect(closed).toMatchObject({
