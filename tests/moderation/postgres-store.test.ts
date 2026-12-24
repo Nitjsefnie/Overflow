@@ -18,6 +18,7 @@ import type { CitedRecord } from "@/lib/moderation/cited-records";
 import type { AccountAudit, ModerationStoreResult, OpenAccountAuditStoreInput } from "@/lib/moderation/service";
 import { PostgresModerationStore } from "@/lib/moderation/postgres-store";
 import { PostgresSanctionContestStore } from "@/lib/moderation/sanction-contest-store";
+import { standingSanctions } from "@/lib/moderation/standing-sanctions";
 import { PostgresRepositoryStore } from "@/lib/repositories/postgres-store";
 import { RepositoryRegistrationEnforcementError } from "@/lib/repositories/register";
 
@@ -360,20 +361,23 @@ describe("PostgreSQL account moderation transitions", () => {
       expect(await targetState(member)).toEqual({ state: "ACTIVE", confirmedCount: 0 });
     });
 
-  it("keeps a member's derived ban over its first own audit, whose warning alone is left when the owner's ban is reversed", async () => {
+  it.each([1, 0])("keeps a member's derived ban over its first own audit, whose warning alone is left when the owner's ban is reversed, with a stored count of %i", async (confirmedCount) => {
     const owner = await ownerSanctionFixture("BANNED");
     const member = owner.memberId;
     await owner.apply();
     const [derived] = await fileable(member);
     await escalate(owner, member);
+    await sql`update users set confirmed_miscalibration_count = ${confirmedCount} where id = ${member}`;
 
-    expect(await targetState(member)).toEqual({ state: "BANNED", confirmedCount: 1 });
+    expect((await standingSanctions(sql, member)).map(({ source, state }) => [source, state])).toEqual([[owner.ownerId, "BANNED"], [member, "WARNED"]]);
+    expect((await listBannedAccounts()).map(({ id }) => id)).toEqual(expect.arrayContaining([owner.ownerId, member]));
+    expect(await targetState(member)).toEqual({ state: "BANNED", confirmedCount });
     expect(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: false }]);
     await expect(sql`select participation_eligible_at(${member}, clock_timestamp()) as eligible`).resolves.toEqual([{ eligible: false }]);
     expect(await fileable(member)).toEqual([derived]);
     await expect(owner.store.reverseBan({ ...decisionOn(owner), targetAccountId: member })).resolves.toEqual({ kind: "invalid_state" });
     await expect(owner.store.reverseBan(decisionOn(owner))).resolves.toMatchObject({ kind: "ok" });
-    expect(await targetState(member)).toEqual({ state: "WARNED", confirmedCount: 1 });
+    expect(await targetState(member)).toEqual({ state: "WARNED", confirmedCount });
     expect(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: true }]);
   });
 
