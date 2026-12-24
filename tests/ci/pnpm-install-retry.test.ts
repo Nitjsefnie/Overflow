@@ -30,7 +30,7 @@ it("writes only the allowed corepack lines in each setup step", () => {
   for (const bad of [`command corepack install --global ${pin}`, `timeout 600 corepack install --global ${pin}`, `env X=1 corepack install --global ${pin}`,
     `COREPACK_ENABLE_NETWORK=1 corepack install --global ${pin}`, `if command corepack install --global ${pin}; then`, `if corepack install --global ${pin} ${bumped}; then`,
     `corepack install --global ${bumped} ${pin}`, `if true; then corepack install --global ${pin} ${bumped} || true; fi`, `corepack install --global '${bumped}'`,
-    `corepack install --global $extra`, `corepack install --global ${pin} \\\n    ${bumped}`, "npm i -g corepack", "pnpm add -g x"])
+    `corepack install --global $extra`, `corepack install --global ${pin} \\\n    ${bumped}`, "npm i -g corepack", "pnpm add -g x", `corepack install -g ${bumped} || true`])
     expect(offLines(`corepack enable\n${bad}`, allowed(pin)), bad).toHaveLength(1);
   expect(offLines(`corepack enable\nif corepack install --global ${bumped}; then`, allowed(bumped))).toEqual([]);
 });
