@@ -1824,7 +1824,11 @@ ${SHIM_DISPATCH.gh!.dispatch}`));
     expect(entries.filter((entry) => entry.cmd === "node" && entry.args[0] !== "--version")).toEqual([]);
   });
 
-  it("keeps the PATH the Node guard checked when the environment file assigns one", async () => {
+  it.each<[string, (other: string, f: Fixture) => string]>([
+    ["PATH", (other, f) => `PATH=${other}:${f.bins}:/usr/bin:/bin`],
+    ["checked_path", (other, f) => `checked_path=${other}:${f.bins}:/usr/bin:/bin`],
+    ["the script's own variable names", (other) => ["tree", "unit", "url", "log_dir", "full_sha", "expected_serving", "release_name_re"].map((name) => `${name}=${other}`).join("\n")],
+  ])("keeps its own values when the environment file assigns %s", async (_name, assigned) => {
     const fixture = await makeFixture();
     const found = fixture.nodeVersion.replace(/\d+$/, (patch) => String(Number(patch) + 1));
     const other = path.join(fixture.dir, "other-bins");
@@ -1832,15 +1836,26 @@ ${SHIM_DISPATCH.gh!.dispatch}`));
     for (const name of ["node", "pnpm"]) {
       await writeFile(path.join(other, name), shimBody(`other-${name}`, [], `printf 'v${found}\\n'`), { mode: 0o755 });
     }
-    await writeFile(fixture.envFile, `PATH=${other}:${fixture.bins}:/usr/bin:/bin\nOVERFLOW_FIXTURE_ENV_MARKER=loaded\n`);
+    await writeFile(fixture.envFile, `${assigned(other, fixture)}\nOVERFLOW_FIXTURE_ENV_MARKER=loaded\n`);
 
     const result = await runDeploy(fixture);
 
     expect(result.status, `${result.stderr}\n${result.stdout}`).toBe(0);
     const entries = await readLog(fixture.shimLog);
     expect(entries.filter((entry) => entry.cmd.startsWith("other-"))).toEqual([]);
-    const migrate = entries.find((entry) => entry.cmd === "pnpm" && entry.args[0] === "db:migrate");
-    expect(migrate?.env.OVERFLOW_FIXTURE_ENV_MARKER).toBe("loaded");
+    const step = (arg: string) => entries.findIndex((entry) => entry.args.includes(arg));
+    for (const arg of ["scripts/deploy-migration-status.ts", "db:migrate", "build", "webhooks:upgrade"]) {
+      expect(entries[step(arg)]?.env.OVERFLOW_FIXTURE_ENV_MARKER, arg).toBe("loaded");
+    }
+    expect(step("db:migrate")).toBeGreaterThan(step("scripts/deploy-migration-status.ts"));
+    expect(entries[step("scripts/release.ts")]?.args[2]).toBe(fixture.tree);
+    expect(entries[step("release:switch")]?.args.slice(1)).toEqual([fixture.tree, expect.any(String), "--expect-current", realpathSync(fixture.prevDir)]);
+    expect(entries.map(describeEntry)).toContain(`systemctl restart ${fixture.unit}`);
+    expect(entries.some((entry) => entry.cmd === "curl" && entry.args.at(-1) === fixture.url)).toBe(true);
+    expect(await readdir(fixture.logDir)).toEqual([expect.stringMatching(/^webhook-upgrade-.*\.jsonl$/)]);
+    expect(result.stdout).toContain(`Source revision: ${FIXTURE_HASH}`);
+    const release = entries[step("release:switch")]!.args[2]!;
+    expect(await readFile(path.join(fixture.tree, release, "REVISION"), "utf8")).toBe(`${FIXTURE_HASH}\n`);
   });
 });
 

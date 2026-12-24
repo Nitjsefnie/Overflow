@@ -63,8 +63,8 @@ is_operational_ignored() {
 # skip_value: the file's own OVERFLOW_SKIP_STARTUP_RECONCILIATION ('' when unset
 # or blank, never a caller's export); fails when the file cannot be read.
 env_file_skip_value() {
+  local env_file_assignments pair
   read_env_file "$env_file" || return
-  local pair
   skip_value=
   for pair in "${env_file_assignments[@]}"; do [[ $pair != OVERFLOW_SKIP_STARTUP_RECONCILIATION=* ]] || skip_value=${pair#*=}; done
 }
@@ -666,17 +666,20 @@ fi
 pnpm_config_package_import_method=copy pnpm install --frozen-lockfile
 # This read and both reports use systemd-env-file.sh from the deployed tree:
 # systemd v257's EnvironmentFile= parser ported (no-op COMMENT_ESCAPE folded
-# in), so the file never runs. Its names, but not PATH, override a caller's;
-# a file it cannot read within
+# in), so the file never runs. Its names, but not PATH, override a caller's for
+# the node and pnpm steps alone; a file it cannot read within
 # OVERFLOW_DEPLOY_ENV_READ_TIMEOUT seconds (test-only, default 5) refuses here.
 # The directive skips the run-time path; the reader is linted on its own.
 env_file_assignments=()
 # shellcheck source=/dev/null
 . "$tree/scripts/systemd-env-file.sh"
-checked_path=$PATH
-export_env_file "$env_file" || { printf 'Refusing to deploy.\n' >&2; exit 1; }
-PATH=$checked_path
-migration_status=$(node scripts/deploy-migration-status.ts) || {
+load_env_file "$env_file" || { printf 'Refusing to deploy.\n' >&2; exit 1; }
+# Exported in a subshell, never as arguments to env: every account can read a command line.
+with_env_file() (
+  export -- "${env_file_assignments[@]}" "PATH=$PATH" || exit
+  exec "$@"
+)
+migration_status=$(with_env_file node scripts/deploy-migration-status.ts) || {
   printf 'Could not list the pending migrations (node scripts/deploy-migration-status.ts failed); refusing to deploy. Database connection details come from %s.\n' "$env_file" >&2
   exit 1
 }
@@ -695,11 +698,11 @@ if [ -n "$marked" ] && [ "${OVERFLOW_DEPLOY_MIGRATION_ACK:-}" != "1" ]; then
   printf "The pending migrations above need mixed-version review against the previous release's write path; refusing to deploy. Review every listed migration, then set OVERFLOW_DEPLOY_MIGRATION_ACK=1 to confirm and re-run.\n" >&2
   exit 1
 fi
-pnpm db:migrate
+with_env_file pnpm db:migrate
 release=".next-release-$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short=7 HEAD)"
 mkdir "$release"
-node scripts/release.ts prepare "$tree" "$release"
-NEXT_TELEMETRY_DISABLED=1 OVERFLOW_NEXT_DIST_DIR="$release" pnpm build
+with_env_file node scripts/release.ts prepare "$tree" "$release"
+with_env_file env NEXT_TELEMETRY_DISABLED=1 OVERFLOW_NEXT_DIST_DIR="$release" pnpm build
 previous_release=$(readlink -f "$tree/.next")
 serving_cache="$previous_release/cache"
 test -d "$serving_cache"
@@ -711,7 +714,7 @@ mkdir -p "$release/cache"
 chown -R overflow:overflow "$release/cache"
 chmod -R u=rwX,g=rX,o= "$release/cache"
 printf 'Previous build: %s\nNew build: %s\n' "$previous_release" "$release"
-pnpm release:switch "$tree" "$release" --expect-current "$expected_serving"
+with_env_file pnpm release:switch "$tree" "$release" --expect-current "$expected_serving"
 if ! env_file_skip_value; then
   printf 'OVERFLOW_SKIP_STARTUP_RECONCILIATION could not be read from %s; whether the immediate startup sweep is skipped on this restart is unknown.\n' "$env_file"
 else
@@ -751,7 +754,7 @@ curl --connect-timeout 5 --max-time 30 --retry 30 --retry-delay 1 \
 install -d -m 0700 "$log_dir"
 upgrade_log="$log_dir/webhook-upgrade-$release.jsonl"
 upgrade_status=0
-pnpm --silent webhooks:upgrade > "$upgrade_log" 2>&1 || upgrade_status=$?
+with_env_file pnpm --silent webhooks:upgrade > "$upgrade_log" 2>&1 || upgrade_status=$?
 cat "$upgrade_log"
 printf 'Webhook upgrade log: %s\nWebhook upgrade exit status: %s\n' "$upgrade_log" "$upgrade_status"
 test "$upgrade_status" -eq 0 || exit "$upgrade_status"
@@ -778,7 +781,7 @@ previous_release_name="${previous_release##*/}"
 # producer has already finished before head reads it.
 newest_three=$(head -n 3 <<<"$retained")
 if grep -Fxq -- "$previous_release_name" <<<"$newest_three"; then
-  pnpm release:prune "$tree" --keep 3
+  with_env_file pnpm release:prune "$tree" --keep 3
 else
   printf 'Not pruning: previous release %s is not among the newest 3 names in the retention listing above. Refusing to prune automatically. If retention is wanted, read the listing and run, by hand and only after confirming, pnpm release:prune %s --keep 4 (raise --keep above 3 enough to include %s), or skip pruning.\n' \
     "$previous_release_name" "$tree" "$previous_release_name"

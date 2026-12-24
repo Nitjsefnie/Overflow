@@ -774,7 +774,7 @@ resolved; it also refuses, with its own message, when `node` is not on `PATH`,
 `PATH` and check with `command -v node`, or, when `/usr/local/bin/node` is itself
 not that version, [move the host](#moving-an-existing-host-to-a-revisions-node-and-pnpm);
 then re-run. Every later `node` and `pnpm` command runs on the `PATH` the guard
-checked, because the script does not take a `PATH` the environment file assigns.
+checked, even when the environment file assigns another.
 
 The procedure runs as one committed script. As root, from the tree root, run
 `bash scripts/deploy-revision.sh`; it applies the source-tree guards described
@@ -990,9 +990,11 @@ and reads it the way systemd's `EnvironmentFile=` does, without running it:
 single and double quotes, backslash escapes, line continuations and `#` or `;`
 comment lines, with no `$` expansion and no commands, so the migration check,
 the migrations, the build and both lines below see exactly the values the
-service will see, `PATH` excepted. Every other name the file sets is exported to
-those steps over any value the deploy terminal exported; `PATH`, and a name the
-file does not set, keep the terminal's value. If the file cannot be read at that
+service will see, `PATH` excepted. The file's names reach the script's later
+`node` and `pnpm` steps only, over any value the deploy terminal exported;
+`PATH`, and a name the file does not set, keep the terminal's value. They never
+change the script's own variables: set its `OVERFLOW_DEPLOY_*` settings in the
+deploy terminal, not in the file. If the file cannot be read at that
 first read (it is missing, unreadable, or not read within the deadline), the
 deploy refuses before the migration check. The script then says what the file
 holds. Before the restart it prints one line: that the immediate startup sweep
