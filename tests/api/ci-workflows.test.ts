@@ -645,7 +645,14 @@ cp .github/workflows/*.yml .github/workflows-pr/
   it("uses the package Node version for setup and coverage, and labels each PR matrix leg with its runtime", async () => {
     const pkg: { engines: { node: string } } = JSON.parse(await readFile(resolve("package.json"), "utf8"));
     // GitHub reads `${{ matrix.node }}` and `${{matrix.node}}` alike; the expected side, built here, holds no quoted string.
-    const expression = (value: unknown) => String(value).replace(/\$\{\{(.*?)\}\}/gs, (_, inner: string) => "${{" + inner.replace(/\s/g, "") + "}}");
+    // Context keys (`matrix.Node`, `Matrix.node`) and input names (`Cell:`) also fold to one case, and `path.resolve`
+    // makes every relative spelling of the workspace's package.json the same file: `././package.json` reads like
+    // `./package.json`.
+    const expression = (value: unknown) => String(value).replace(/\$\{\{(.*?)\}\}/gs, (_, inner: string) => "${{" + inner.replace(/\s/g, "").toLowerCase() + "}}");
+    // setup-node resolves node-version-file with path.resolve(GITHUB_WORKSPACE, ...), so leading
+    // `./` segments fold away and every relative spelling names the same file: `././package.json`
+    // reads like `package.json`. The dot inside the filename is not a path segment and stays.
+    const asWorkspaceFile = (path = "") => path.replace(/^(\.\/)+/, "");
     const family = (ref = "") => ref.replace(/^[^/@]+\/[^/@]+/, (name) => name.toLowerCase()), uses = (step: { uses?: string }, prefix: string) => family(step.uses).startsWith(family(prefix));
     const inputs = (map: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(map).map(([key, value]) => [key.toLowerCase(), value]));
     for (const file of await workflowFiles()) {
@@ -668,28 +675,33 @@ cp .github/workflows/*.yml .github/workflows-pr/
         for (const [index, step] of job.steps.entries()) {
           if (uses(step, "actions/setup-node@")) {
             // setup-node reads engines.node from the workspace's package.json when it has no volta or devEngines entry;
-            // a checkout setting ref, repository or path would hand it another revision's file, or none.
+            // a checkout setting ref, repository or path would hand it another revision's file, or none. setup-node
+            // resolves node-version-file with path.resolve(GITHUB_WORKSPACE, ...), so every relative spelling of the
+            // workspace's package.json — package.json, ./package.json, ././package.json — names that one file.
             const checkouts = job.steps.slice(0, index).filter((s) => uses(s, "actions/checkout@")), input = inputs(step.with);
-            const readsPackage = String(input["node-version-file"]).replace(/^\.\//, "") === "package.json" && input["node-version"] === undefined
+            const readsPackage = asWorkspaceFile(String(input["node-version-file"])) === "package.json" && input["node-version"] === undefined
               && checkouts.length > 0 && checkouts.every((s) => !["ref", "repository", "path"].some((key) => Object.hasOwn(inputs(s.with), key)))
               && !Object.hasOwn(pkg, "volta") && !Object.hasOwn(pkg, "devEngines");
             expect(readsPackage ? pkg.engines.node : expression(input["node-version"]), location).toBe(expression(version));
           }
           const cell = `ubuntu-latest-node${version}`;
+          // The runner folds input names to one case (`Cell:` reads as `cell:`), so every with: key below is
+          // looked up lower-cased.
+          const with_ = inputs(step.with);
           if (uses(step, "Nitjsefnie-Actions/test-ratchet/plan@")) {
             // plan reads `cell` as newline-separated names and plans one shard when no named cell
             // records a file its `tests:` globs match (split.has_records), so a cell rename keeps
             // a recorded cell named beside the new one or seeds the new cell's records.
             const lines = (text: unknown) => String(text).split("\n").map((line) => line.trim()).filter(Boolean);
-            const names = lines(step.with?.cell);
+            const names = lines(with_.cell);
             expect(names.map(expression), `${location} ${step.uses}`).toContain(expression(cell));
-            const { cells } = JSON.parse(await readFile(resolve(String(step.with?.times)), "utf8")) as { cells: Record<string, object> };
-            const files = globSync(lines(step.with?.tests));
+            const { cells } = JSON.parse(await readFile(resolve(String(with_.times)), "utf8")) as { cells: Record<string, object> };
+            const files = globSync(lines(with_.tests));
             expect(names.some((name) => files.some((file) => Object.hasOwn(cells[name] ?? {}, file))),
               `${location}: no cell named in plan's cell: records a file its tests: globs match, so the plan collapses to one`
-              + ` shard; name a recorded cell beside ${cell} in cell:, or seed ${cell}'s records in ${String(step.with?.times)}`).toBe(true);
+              + ` shard; name a recorded cell beside ${cell} in cell:, or seed ${cell}'s records in ${String(with_.times)}`).toBe(true);
           } else if (uses(step, "Nitjsefnie-Actions/test-ratchet/")) {
-            expect(expression(step.with?.cell), `${location} ${step.uses}`).toBe(expression(cell));
+            expect(expression(with_.cell), `${location} ${step.uses}`).toBe(expression(cell));
           }
         }
       }
@@ -699,7 +711,10 @@ cp .github/workflows/*.yml .github/workflows-pr/
   it("keeps each action family to one revision across all workflow files", async () => {
     const files = await workflowFiles();
     const revisionsByFamily = new Map<string, Map<string, string[]>>();
-    const usesRef = /^\s*(?:-\s+)?uses:\s*([^\s@]+)@(\S+)/;
+    // YAML quotes a `uses:` value as readily as it leaves it bare, and GitHub reads both the same
+    // way: `"actions/setup-node@sha"` runs the same action as the unquoted spelling, so the quote
+    // marks fold away before the reference is split.
+    const usesRef = /^\s*(?:-\s+)?uses:\s*["']?([^\s@'"]+)@([^\s'"]+)/;
     for (const name of files) {
       const source = await readFile(resolve(".github/workflows", name), "utf8");
       for (const [index, line] of source.split(/\r?\n/).entries()) {
