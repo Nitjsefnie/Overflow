@@ -644,7 +644,7 @@ cp .github/workflows/*.yml .github/workflows-pr/
 
   it("uses the package Node version for setup and coverage, and labels each PR matrix leg with its runtime", async () => {
     const pkg: { engines: { node: string } } = JSON.parse(await readFile(resolve("package.json"), "utf8"));
-    // GitHub reads `${{ matrix.node }}` and `${{matrix.node}}` alike and folds context keys and input names to one case.
+    // GitHub reads `${{ matrix.node }}` and `${{matrix.node}}` alike; keys fold to one case.
     const expression = (value: unknown) => String(value).replace(/\$\{\{(.*?)\}\}/gs, (_, inner: string) => "${{" + inner.replace(/\s/g, "").toLowerCase() + "}}");
     const family = (ref = "") => ref.replace(/^[^/@]+\/[^/@]+/, (name) => name.toLowerCase()), uses = (step: { uses?: string }, prefix: string) => family(step.uses).startsWith(family(prefix));
     const inputs = (map: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(map).map(([key, value]) => [key.toLowerCase(), value]));
@@ -670,12 +670,12 @@ cp .github/workflows/*.yml .github/workflows-pr/
             // setup-node reads engines.node from the workspace's package.json when it has no volta or devEngines entry;
             // a checkout setting ref, repository or path would hand it another revision's file, or none.
             const checkouts = job.steps.slice(0, index).filter((s) => uses(s, "actions/checkout@")), input = inputs(step.with);
-            const readsPackage = String(input["node-version-file"]).replace(/^(\.\/)+/, "") === "package.json" && input["node-version"] === undefined // ././package.json is package.json: setup-node resolves against the workspace
+            const readsPackage = String(input["node-version-file"]).replace(/^(\.\/)+/, "") === "package.json" && input["node-version"] === undefined // workspace-relative
               && checkouts.length > 0 && checkouts.every((s) => !["ref", "repository", "path"].some((key) => Object.hasOwn(inputs(s.with), key)))
               && !Object.hasOwn(pkg, "volta") && !Object.hasOwn(pkg, "devEngines");
             expect(readsPackage ? pkg.engines.node : expression(input["node-version"]), location).toBe(expression(version));
           }
-          const cell = `ubuntu-latest-node${version}`, with_ = inputs(step.with); // input names fold to one case: Cell: reads as cell:
+          const cell = `ubuntu-latest-node${version}`, with_ = inputs(step.with); // names fold to one case
           if (uses(step, "Nitjsefnie-Actions/test-ratchet/plan@")) {
             // plan reads `cell` as newline-separated names and plans one shard when no named cell
             // records a file its `tests:` globs match (split.has_records), so a cell rename keeps
@@ -699,7 +699,7 @@ cp .github/workflows/*.yml .github/workflows-pr/
   it("keeps each action family to one revision across all workflow files", async () => {
     const files = await workflowFiles();
     const revisionsByFamily = new Map<string, Map<string, string[]>>();
-    const usesRef = /^\s*(?:-\s+)?uses:\s*["']?([^\s@'"]+)@([^\s'"]+)/; // a quoted uses: value runs the same action; the quotes fold away
+    const usesRef = /^\s*(?:-\s+)?uses:\s*["']?([^\s@'"]+)@([^\s'"]+)/; // quotes fold away
     for (const name of files) {
       const source = await readFile(resolve(".github/workflows", name), "utf8");
       for (const [index, line] of source.split(/\r?\n/).entries()) {
