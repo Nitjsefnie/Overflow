@@ -5341,7 +5341,8 @@
       ],
       "tests/ci/advisory-tracking.test.ts": [
         8.27,
-        5.39
+        5.39,
+        13.02
       ],
       "tests/ci/audit-acceptance.test.ts": [
         0.0
@@ -5560,7 +5561,8 @@
         0.29
       ],
       "tests/components/unwritable-closure-queue.test.tsx": [
-        0.38
+        0.38,
+        1.63
       ],
       "tests/components/work-mail-disclosure.test.tsx": [
         0.11
@@ -5641,7 +5643,8 @@
         0.15
       ],
       "tests/db/api-token-delivery-window.test.ts": [
-        3.03
+        3.03,
+        1.57
       ],
       "tests/db/api-token-expiry.test.ts": [
         0.62
@@ -5653,7 +5656,8 @@
         0.02
       ],
       "tests/db/backup-restore.test.ts": [
-        7.86
+        7.86,
+        10.41
       ],
       "tests/db/board-generic-plan.test.ts": [
         0.44
@@ -5680,7 +5684,8 @@
         0.67
       ],
       "tests/db/closed-pr-dispute-store.test.ts": [
-        2.75
+        2.75,
+        6.91
       ],
       "tests/db/closed-pr-dispute-url.test.ts": [
         14.93
@@ -5744,7 +5749,8 @@
         0.93
       ],
       "tests/db/max-dirty-generation.test.ts": [
-        0.62
+        0.62,
+        2.47
       ],
       "tests/db/migrate-default-branch-guard.test.ts": [
         3.67,
@@ -5752,7 +5758,8 @@
       ],
       "tests/db/migration-checksum.test.ts": [
         5.3,
-        7.05
+        7.05,
+        9.97
       ],
       "tests/db/migration-compatibility.test.ts": [
         3.07
@@ -5880,7 +5887,8 @@
         0.82
       ],
       "tests/db/sweep-catchup.test.ts": [
-        3.77
+        3.77,
+        5.88
       ],
       "tests/db/sweep-pass-store.test.ts": [
         3.03
@@ -5899,10 +5907,12 @@
         0.39
       ],
       "tests/db/team-settlements.test.ts": [
-        5.91
+        5.91,
+        4.33
       ],
       "tests/db/team-store.test.ts": [
-        0.36
+        0.36,
+        1.54
       ],
       "tests/db/types-fetch-failure.test.ts": [
         0.9
@@ -5935,7 +5945,8 @@
         20.35
       ],
       "tests/deploy/account-cli.test.ts": [
-        2.53
+        2.53,
+        4.0
       ],
       "tests/deploy/alert-units.test.ts": [
         0.05
@@ -5968,17 +5979,21 @@
         2.34
       ],
       "tests/deploy/deploy-revision-ledger.test.ts": [
-        10.03
+        10.03,
+        13.45
       ],
       "tests/deploy/deploy-revision-startup-sweep.test.ts": [
-        30.29
+        30.29,
+        49.04
       ],
       "tests/deploy/deploy-revision.test.ts": [
-        45.0
+        45.0,
+        31.73
       ],
       "tests/deploy/edge-instrumentation-bundle.test.ts": [
         54.83,
-        72.21
+        72.21,
+        95.16
       ],
       "tests/deploy/eslint-config.test.ts": [
         0.33
@@ -5996,22 +6011,26 @@
         0.09
       ],
       "tests/deploy/reconcile-cli.test.ts": [
-        15.13
+        15.13,
+        11.31
       ],
       "tests/deploy/register-path-aliases.test.ts": [
         0.3
       ],
       "tests/deploy/release-build.test.ts": [
-        105.92
+        105.92,
+        134.49
       ],
       "tests/deploy/release-check.test.ts": [
-        6.39
+        6.39,
+        4.68
       ],
       "tests/deploy/release-prepare.test.ts": [
         4.82
       ],
       "tests/deploy/release-script.test.ts": [
-        12.4
+        12.4,
+        9.0
       ],
       "tests/deploy/tsconfig.test.ts": [
         0.0
@@ -6170,7 +6189,8 @@
         0.09
       ],
       "tests/fold/reconciliation-walk-integration.test.ts": [
-        0.97
+        0.97,
+        2.79
       ],
       "tests/fold/reconciliation-walk-selection.test.ts": [
         0.03
@@ -6374,7 +6394,8 @@
         0.02
       ],
       "tests/lib/dispute-http-surface.test.ts": [
-        4.97
+        4.97,
+        6.44
       ],
       "tests/lib/drain-summary-logger.test.ts": [
         0.0
@@ -6414,7 +6435,8 @@
       ],
       "tests/lib/http-surface-snapshot.test.ts": [
         64.33,
-        43.7
+        43.7,
+        32.16
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
         97.56
@@ -6500,7 +6522,8 @@
         0.01
       ],
       "tests/moderation/postgres-store.test.ts": [
-        10.1
+        10.1,
+        12.93
       ],
       "tests/moderation/service.test.ts": [
         0.05
@@ -6569,7 +6592,8 @@
         0.75
       ],
       "tests/scripts/db-migrate-env-file.test.ts": [
-        3.7
+        3.7,
+        2.51
       ],
       "tests/scripts/db-offhost-backup.test.ts": [
         10.01
@@ -6644,7 +6668,8 @@
         22.66
       ],
       "tests/scripts/ratchets.test.ts": [
-        5.25
+        5.25,
+        3.45
       ],
       "tests/scripts/resolve-suite-pull-request.test.ts": [
         37.47
