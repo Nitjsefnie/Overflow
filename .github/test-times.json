@@ -5340,7 +5340,8 @@
         0.0
       ],
       "tests/ci/advisory-tracking.test.ts": [
-        8.27
+        8.27,
+        5.39
       ],
       "tests/ci/audit-acceptance.test.ts": [
         0.0
@@ -5370,7 +5371,8 @@
         0.93
       ],
       "tests/ci/dependency-audit-retry.test.ts": [
-        5.95
+        5.95,
+        4.31
       ],
       "tests/ci/event-policy-workflow.test.ts": [
         0.0
@@ -5400,7 +5402,8 @@
         0.0
       ],
       "tests/ci/verify-pr-tree.test.ts": [
-        4.45
+        4.45,
+        8.2
       ],
       "tests/ci/verify-step-reachability.test.ts": [
         0.03
@@ -5415,7 +5418,8 @@
         0.04
       ],
       "tests/ci/verify-zizmor-step.test.ts": [
-        2.7
+        2.7,
+        1.68
       ],
       "tests/ci/zizmor-retry.test.ts": [
         0.69
@@ -5595,7 +5599,8 @@
         0.04
       ],
       "tests/dashboard/queries-postgres.test.ts": [
-        4.03
+        4.03,
+        2.79
       ],
       "tests/dashboard/queries.test.ts": [
         5.32
@@ -5610,13 +5615,15 @@
         0.01
       ],
       "tests/dashboard/sponsor-credit-limit.test.ts": [
-        1.29
+        1.29,
+        2.56
       ],
       "tests/dashboard/sponsor-headroom-ordering.test.ts": [
         0.09
       ],
       "tests/dashboard/sponsor-reservation-identity.test.ts": [
-        1.67
+        1.67,
+        3.26
       ],
       "tests/db/abandoned-reconciliation-runs.test.ts": [
         0.87
@@ -5697,7 +5704,8 @@
         0.09
       ],
       "tests/db/credit-issued.test.ts": [
-        0.54
+        0.54,
+        2.7
       ],
       "tests/db/data-subject-requests.test.ts": [
         3.23
@@ -5739,10 +5747,12 @@
         0.62
       ],
       "tests/db/migrate-default-branch-guard.test.ts": [
-        3.67
+        3.67,
+        5.88
       ],
       "tests/db/migration-checksum.test.ts": [
-        5.3
+        5.3,
+        7.05
       ],
       "tests/db/migration-compatibility.test.ts": [
         3.07
@@ -5781,7 +5791,8 @@
         0.02
       ],
       "tests/db/privileged-action-credentials-migration.test.ts": [
-        17.52
+        17.52,
+        23.62
       ],
       "tests/db/prune-noop-reconciliation-changes.test.ts": [
         0.19
@@ -5796,7 +5807,8 @@
         1.37
       ],
       "tests/db/reconciliation-evidence.test.ts": [
-        1.65
+        1.65,
+        4.19
       ],
       "tests/db/reconciliation-failure-cost.test.ts": [
         0.33
@@ -5877,7 +5889,8 @@
         8.78
       ],
       "tests/db/sweep-round-store.test.ts": [
-        2.59
+        2.59,
+        4.85
       ],
       "tests/db/sweep-walk-schema.test.ts": [
         0.29
@@ -5964,7 +5977,8 @@
         45.0
       ],
       "tests/deploy/edge-instrumentation-bundle.test.ts": [
-        54.83
+        54.83,
+        72.21
       ],
       "tests/deploy/eslint-config.test.ts": [
         0.33
@@ -6399,13 +6413,15 @@
         52.15
       ],
       "tests/lib/http-surface-snapshot.test.ts": [
-        64.33
+        64.33,
+        43.7
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
         97.56
       ],
       "tests/lib/http/error-response.test.ts": [
-        2.14
+        2.14,
+        3.78
       ],
       "tests/lib/journal-levels.test.ts": [
         0.52
@@ -6438,7 +6454,8 @@
         0.01
       ],
       "tests/lib/snapshot-updater-cli.test.ts": [
-        338.92
+        338.92,
+        182.78
       ],
       "tests/lib/strip-name-prefix.test.ts": [
         0.0
