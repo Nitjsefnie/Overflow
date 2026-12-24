@@ -176,6 +176,11 @@ describe("scripts/deploy-revision.sh — the startup-sweep override", () => {
     expect(mentions).toEqual([unsetBefore(fixture.envFile)]);
   });
 
+  it("keeps the first read's values for the steps that run after the file is read again", async () => {
+    const { entries } = await deployWith("OTHER=first\n", {}, { afterSwitch: "OTHER=second\n" });
+    expect(entries.find((entry) => entry.args.includes("webhooks:upgrade"))?.env.OTHER).toBe("first");
+  });
+
   it("never runs the file: what its lines would print reaches neither stream", async () => {
     const { fixture, lines, stderr, mentions } = await deployWith(`echo noisy-line\necho noisy-err >&2\n${KEY}=1\n`);
     expect(`${lines.join("\n")}\n${stderr}`).not.toMatch(/noisy-(line|err)/);
