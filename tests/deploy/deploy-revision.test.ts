@@ -1844,7 +1844,7 @@ ${SHIM_DISPATCH.gh!.dispatch}`));
     const entries = await readLog(fixture.shimLog);
     expect(entries.filter((entry) => entry.cmd.startsWith("other-"))).toEqual([]);
     const step = (arg: string) => entries.findIndex((entry) => entry.args.includes(arg));
-    for (const arg of ["scripts/deploy-migration-status.ts", "db:migrate", "build", "webhooks:upgrade"]) {
+    for (const arg of ["scripts/deploy-migration-status.ts", "db:migrate", "build", "webhooks:upgrade", "scripts/release.ts", "release:switch", "release:prune"]) {
       expect(entries[step(arg)]?.env.OVERFLOW_FIXTURE_ENV_MARKER, arg).toBe("loaded");
     }
     expect(step("db:migrate")).toBeGreaterThan(step("scripts/deploy-migration-status.ts"));
