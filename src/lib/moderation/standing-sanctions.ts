@@ -60,7 +60,7 @@ export async function standingSanctions(sql: SqlClient | TransactionClient, acco
     order by events.created_at, events.id
   `;
   const unconfirmed = new Set(rows.flatMap((row) => row.confirmed_audit_id ?? []));
-  // A direct update can leave the stored count below the audits confirmed.
+  // A hand edit can lower it.
   const confirmed = Math.max(rows[0]?.confirmed_miscalibration_count ?? 0, unconfirmed.size);
   let standing: StandingSanction[] = [];
   for (const row of rows) {
