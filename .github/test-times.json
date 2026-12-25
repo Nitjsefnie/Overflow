@@ -5344,7 +5344,8 @@
         5.39,
         13.02,
         13.44,
-        5.31
+        5.31,
+        5.8
       ],
       "tests/ci/audit-acceptance.test.ts": [
         0.0
@@ -5358,7 +5359,8 @@
       ],
       "tests/ci/ci-records.test.ts": [
         7.22,
-        11.83
+        11.83,
+        6.25
       ],
       "tests/ci/comment-share.test.ts": [
         0.0
@@ -5572,7 +5574,8 @@
       "tests/components/unwritable-closure-queue.test.tsx": [
         0.38,
         1.63,
-        2.05
+        2.05,
+        0.6
       ],
       "tests/components/work-mail-disclosure.test.tsx": [
         0.11
@@ -5706,7 +5709,8 @@
       ],
       "tests/db/closed-pr-disputes-schema.test.ts": [
         3.11,
-        1.64
+        1.64,
+        1.24
       ],
       "tests/db/closesql-connection-death.test.ts": [
         0.03
@@ -5772,7 +5776,8 @@
       "tests/db/migrate-default-branch-guard.test.ts": [
         3.67,
         5.88,
-        7.13
+        7.13,
+        4.23
       ],
       "tests/db/migration-checksum.test.ts": [
         5.3,
@@ -5782,7 +5787,8 @@
       ],
       "tests/db/migration-compatibility.test.ts": [
         3.07,
-        4.29
+        4.29,
+        2.62
       ],
       "tests/db/migration-immutability.test.ts": [
         0.15
@@ -5915,7 +5921,8 @@
         3.77,
         5.88,
         3.5,
-        5.65
+        5.65,
+        2.99
       ],
       "tests/db/sweep-pass-store.test.ts": [
         3.03
@@ -5999,7 +6006,8 @@
         1.83
       ],
       "tests/deploy/container-image.test.ts": [
-        127.84
+        127.84,
+        76.33
       ],
       "tests/deploy/csp-dynamic-pages.test.ts": [
         0.0
@@ -6066,14 +6074,16 @@
         6.39,
         4.68,
         7.7,
-        8.95
+        8.95,
+        4.56
       ],
       "tests/deploy/release-prepare.test.ts": [
         4.82
       ],
       "tests/deploy/release-script.test.ts": [
         12.4,
-        9.0
+        9.0,
+        7.9
       ],
       "tests/deploy/tsconfig.test.ts": [
         0.0
@@ -6484,7 +6494,8 @@
         64.33,
         43.7,
         32.16,
-        62.08
+        62.08,
+        38.18
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
         97.56,
@@ -6646,7 +6657,8 @@
       ],
       "tests/scripts/db-migrate-env-file.test.ts": [
         3.7,
-        2.51
+        2.51,
+        1.96
       ],
       "tests/scripts/db-offhost-backup.test.ts": [
         10.01
@@ -6719,7 +6731,8 @@
         0.01
       ],
       "tests/scripts/perf-workloads.test.ts": [
-        22.66
+        22.66,
+        10.15
       ],
       "tests/scripts/ratchets.test.ts": [
         5.25,
