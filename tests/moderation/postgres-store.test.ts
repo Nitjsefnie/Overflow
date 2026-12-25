@@ -361,12 +361,13 @@ describe("PostgreSQL account moderation transitions", () => {
       expect(await targetState(member)).toEqual({ state: "ACTIVE", confirmedCount: 0 });
     });
 
-  it.each([1, 0])("keeps a member's derived ban over its first own audit, whose warning alone is left when the owner's ban is reversed, with a stored count of %i", async (confirmedCount) => {
+  it.each([[1, "its"], [0, "its"], [3, "its"], [1, "no"], [0, "no"]] as const)("keeps a member's derived ban over its first own audit, whose warning alone is left when the owner's ban is reversed, with a stored count of %i and %s level recorded", async (confirmedCount, recorded) => {
     const owner = await ownerSanctionFixture("BANNED");
     const member = owner.memberId;
     await owner.apply();
     const [derived] = await fileable(member);
-    await escalate(owner, member);
+    const own = await escalate(owner, member);
+    if (recorded === "no") await eraseLevels(member);
     await sql`update users set confirmed_miscalibration_count = ${confirmedCount} where id = ${member}`;
 
     expect((await standingSanctions(sql, member)).map(({ source, state }) => [source, state])).toEqual([[owner.ownerId, "BANNED"], [member, "WARNED"]]);
@@ -378,21 +379,30 @@ describe("PostgreSQL account moderation transitions", () => {
     await expect(owner.store.reverseBan({ ...decisionOn(owner), targetAccountId: member })).resolves.toEqual({ kind: "invalid_state" });
     await expect(owner.store.reverseBan(decisionOn(owner))).resolves.toMatchObject({ kind: "ok" });
     expect(await targetState(member)).toEqual({ state: "WARNED", confirmedCount });
+    expect((await standingSanctions(sql, member)).map(({ eventId, state }) => [eventId, state])).toEqual([[own, "WARNED"]]);
     expect(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: true }]);
   });
 
   it.each([
-    [1, 0, 1, "WARNED", "WARNED"], [2, 1, 2, "RECALIBRATING", "RECALIBRATING"], [2, 0, 1, "RECALIBRATING", "WARNED"], [1, 0, 0, "WARNED", "WARNED"], [2, 0, 0, "RECALIBRATING", "RECALIBRATING"],
-  ] as const)("keeps each own sanction on its event with %i confirmed, the count set to %i, one more confirmed and a count of %i", async (confirmed, lowered, left, first, second) => {
-    const owner = await ownerSanctionFixture("WARNED");
+    ...(["every", "no"] as const).flatMap((recorded) => [
+      [recorded, 1, 0, "alone", 1, "WARNED", "WARNED"], [recorded, 2, 1, "alone", 2, "RECALIBRATING", "RECALIBRATING"], [recorded, 2, 0, "alone", 1, "RECALIBRATING", "WARNED"],
+      [recorded, 1, 0, "alone", 0, "WARNED", "WARNED"], [recorded, 2, 0, "alone", 0, "RECALIBRATING", recorded === "every" ? "WARNED" : "RECALIBRATING"],
+    ] as const),
+    ["every", 1, 0, "alone", 2, "WARNED", "WARNED"], ["every", 1, 0, "beneath its owner's recalibration", 0, "WARNED", "WARNED"], ["only the last", 2, 0, "alone", 1, "RECALIBRATING", "WARNED"],
+  ] as const)("keeps each own sanction on its event, %s level recorded, with %i confirmed, the count set to %i, one more confirmed %s and a count of %i", async (recorded, confirmed, lowered, where, left, first, second) => {
+    const owner = await ownerSanctionFixture("RECALIBRATING");
     const account = owner.memberId;
     const setCount = (count: number) => sql`update users set confirmed_miscalibration_count = ${count} where id = ${account}`;
     const own = async () => (await standingSanctions(sql, account)).map(({ eventId, state }) => [eventId, state]);
     let before = "";
     for (let index = 0; index < confirmed; index += 1) before = await escalate(owner, account);
+    if (recorded !== "every") await eraseLevels(account);
     const grantFirst = first === "WARNED" ? null : await contestDecision(owner, "GRANTED", account, before);
     await setCount(lowered);
+    if (where !== "alone") await expect(owner.apply()).resolves.toMatchObject({ kind: "ok" });
     const last = await escalate(owner, account);
+    if (recorded === "no") await eraseLevels(account);
+    if (where !== "alone") await expect(owner.store.closeRecalibration(decisionOn(owner))).resolves.toMatchObject({ kind: "ok" });
     await setCount(left);
 
     expect(await own()).toEqual([[before, first], [last, second]]);
@@ -405,29 +415,50 @@ describe("PostgreSQL account moderation transitions", () => {
     expect(await targetState(account)).toEqual({ state: second, confirmedCount: left });
   });
 
-  it.each([["BANNED", "reverseBan", 2, 0], ["RECALIBRATING", "closeRecalibration", 1, 2]] as const)(
-    "keeps a member's own recalibration beside its owner's %s, and after its %s, with the count set to 0 after %i confirmed and before %i more", async (state, lift, before, after) => {
+  it.each([
+    ...(["every", "no"] as const).flatMap((recorded) => [
+      [recorded, "BANNED", "reverseBan", 0, 2, 0, 0, 0, "RECALIBRATING"], [recorded, "RECALIBRATING", "closeRecalibration", 0, 1, 0, 2, 2, "RECALIBRATING"],
+      [recorded, "BANNED", "reverseBan", 0, 3, 0, 0, 0, "BANNED"], [recorded, "BANNED", "reverseBan", 0, 2, 2, 0, 2, "RECALIBRATING"],
+    ] as const),
+    ...[2, 1, 0].map((left) => ["every", "RECALIBRATING", "closeRecalibration", 0, 2, 2, 0, left, "RECALIBRATING"] as const),
+    ...[3, 1, 0].map((left) => ["every", "BANNED", "reverseBan", 0, 2, 2, 0, left, "RECALIBRATING"] as const),
+    ["every", "BANNED", "reverseBan", 2, 1, 3, 0, 1, "BANNED"], ["only the last", "RECALIBRATING", "closeRecalibration", 0, 1, 1, 1, 2, "RECALIBRATING"],
+  ] as const)(
+    "with %s level recorded, keeps a member's own sanction beside its owner's %s, and contestable after its %s, from a count of %i with %i confirmed, the count set to %i, %i more confirmed and a count of %i after", async (recorded, state, lift, start, before, lowered, after, left, level) => {
       const owner = await ownerSanctionFixture(state);
       const member = owner.memberId;
+      const setCount = (count: number) => sql`update users set confirmed_miscalibration_count = ${count} where id = ${member}`;
+      await setCount(start);
       await owner.apply();
       const [[derived]] = await fileable(member);
       let own = "";
       for (let index = 0; index < before; index += 1) own = await escalate(owner, member);
-      await sql`update users set confirmed_miscalibration_count = 0 where id = ${member}`;
+      if (recorded !== "every") await eraseLevels(member);
+      await setCount(lowered);
       for (let index = 0; index < after; index += 1) own = await escalate(owner, member);
+      if (recorded === "no") await eraseLevels(member);
 
-      expect((await standingSanctions(sql, member)).map(({ eventId, state: level }) => [eventId, level])).toEqual([[derived, state], [own, "RECALIBRATING"]]);
+      expect((await standingSanctions(sql, member)).map((sanction) => [sanction.eventId, sanction.state])).toEqual([[derived, state], [own, level]]);
       await expect(owner.store[lift](decisionOn(owner))).resolves.toMatchObject({ kind: "ok" });
-      expect(await targetState(member)).toEqual({ state: "RECALIBRATING", confirmedCount: after });
+      expect(await targetState(member)).toEqual({ state: level, confirmedCount: lowered + after });
       expect(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: false }]);
-      expect(await fileable(member)).toEqual([[own, "RECALIBRATING"]]);
+      expect(await fileable(member)).toEqual([[own, level]]);
+      const grantOwn = await contestDecision(owner, "GRANTED", member, own);
+      await setCount(left);
+      expect(await targetState(member)).toEqual({ state: level, confirmedCount: left });
+      expect.soft(await fileable(member)).toEqual([[own, level]]);
+      await expect(grantOwn()).resolves.toMatchObject({ kind: "ok" });
+      expect.soft(await targetState(member)).toEqual({ state: "ACTIVE", confirmedCount: left });
+      expect.soft(await repositoryStates(member)).toEqual([{ id: owner.repositoryId, active: true }]);
     });
 
   it.each([
-    ["RECALIBRATING", "closeRecalibration", listRecalibratingAccounts, { reactivatedRepositoryCount: 0 }],
-    ["BANNED", "reverseBan", listBannedAccounts, { reactivatedRepositories: [] }],
+    ["RECALIBRATING", "closeRecalibration", "every", listRecalibratingAccounts, { reactivatedRepositoryCount: 0 }],
+    ["RECALIBRATING", "closeRecalibration", "no", listRecalibratingAccounts, { reactivatedRepositoryCount: 0 }],
+    ["BANNED", "reverseBan", "every", listBannedAccounts, { reactivatedRepositories: [] }],
+    ["BANNED", "reverseBan", "no", listBannedAccounts, { reactivatedRepositories: [] }],
   ] as const)(
-    "lists as its own and ends only the member's own %s on its %s, and the derived one with the owner's", async (state, lift, list, nothingBack) => {
+    "lists as its own and ends only the member's own %s on its %s, with %s level recorded, and the derived one with the owner's", async (state, lift, recorded, list, nothingBack) => {
       const owner = await ownerSanctionFixture(state);
       const member = owner.memberId;
       await owner.apply();
@@ -444,6 +475,7 @@ describe("PostgreSQL account moderation transitions", () => {
       await expect(end(member)).resolves.toEqual({ kind: "invalid_state" });
       await sql`update users set confirmed_miscalibration_count = ${rank(state)} where id = ${member}`;
       const through = { memberAccountId: await joinTeamOf(member), ownerSanctionEventId: await escalate(owner, member) };
+      if (recorded === "no") await eraseLevels(member);
       expect(await fileable(member)).toHaveLength(2);
       await expect(owner.apply(through)).resolves.toMatchObject({ kind: "ok", value: { targetState: state } });
 
@@ -791,8 +823,8 @@ describe("PostgreSQL account moderation transitions", () => {
       select state, prior_enforcement_state from calibration_audits where id = ${opened.id}
     `).resolves.toEqual([{ state: "OPEN", prior_enforcement_state: priorState }]);
     await expect(sql`
-      select prior_state, new_state, cohort_definition = '{}' as bare from moderation_events where audit_id = ${opened.id}
-    `).resolves.toEqual([{ prior_state: priorState, new_state: openedState, bare }]);
+      select prior_state, new_state, confirmed_state, cohort_definition = '{}' as bare from moderation_events where audit_id = ${opened.id}
+    `).resolves.toEqual([{ prior_state: priorState, new_state: openedState, confirmed_state: null, bare }]);
     await expect(sql`
       select participation_eligible_at(${targetId}, now()) as eligible
     `).resolves.toEqual([{ eligible }]);
@@ -809,9 +841,9 @@ describe("PostgreSQL account moderation transitions", () => {
     });
     expect(await targetState(targetId)).toEqual({ state: priorState, confirmedCount });
     await expect(sql`
-      select prior_state, new_state, cohort_definition = '{}' as bare from moderation_events
+      select prior_state, new_state, confirmed_state, cohort_definition = '{}' as bare from moderation_events
       where audit_id = ${opened.id} and reason = ${"This cohort did not substantiate another pattern."}
-    `).resolves.toEqual([{ prior_state: openedState, new_state: priorState, bare }]);
+    `).resolves.toEqual([{ prior_state: openedState, new_state: priorState, confirmed_state: null, bare }]);
 
     const reopened = await open();
     const substantiated = await store.substantiateAccountAudit({
@@ -828,9 +860,9 @@ describe("PostgreSQL account moderation transitions", () => {
     });
     expect(await targetState(targetId)).toEqual({ state: substantiatedState, confirmedCount: confirmedCount + 1 });
     await expect(sql`
-      select prior_state, new_state, cohort_definition = '{}' as bare from moderation_events
+      select prior_state, new_state, confirmed_state, cohort_definition = '{}' as bare from moderation_events
       where audit_id = ${reopened.id} and reason = ${"Independent review confirms another account-level pattern."}
-    `).resolves.toEqual([{ prior_state: openedState, new_state: substantiatedState, bare }]);
+    `).resolves.toEqual([{ prior_state: openedState, new_state: substantiatedState, confirmed_state: substantiatedState, bare }]);
   });
 
   it.each(["open-then-close", "close-then-open"] as const)(
@@ -1542,6 +1574,14 @@ async function escalate(owner: OwnerSanctionFixture, accountId = owner.ownerId):
   await owner.store.substantiateAccountAudit({ actorId: owner.moderatorId, auditId, reason: "The cited records hold again.", credential: null });
   const [event] = await sql<{ id: string }[]>`select id from moderation_events where audit_id = ${auditId} order by created_at desc, id desc limit 1`;
   return event.id;
+}
+
+/** Leaves the account's confirmations without a level, as those from before migration 102; the immutability trigger stays in force for every other session. */
+async function eraseLevels(accountId: string) {
+  await sql.begin(async (transaction) => {
+    await transaction`set local session_replication_role = replica`;
+    await transaction`update moderation_events set confirmed_state = null where target_user_id = ${accountId}`;
+  });
 }
 
 /** The id and level of each sanction the account can contest, newest first. */

@@ -23,7 +23,7 @@ import { applyOwnerSanction } from "@/lib/moderation/owner-sanction";
 import { normalizeModeratorGitHubUserIds } from "@/lib/moderation/roles";
 import { deactivateSanctionedRepositories, liftSanctions } from "@/lib/moderation/sanction-lift";
 import { standingSanctions, stateInForce } from "@/lib/moderation/standing-sanctions";
-import { deriveSubstantiatedState } from "@/lib/moderation/transitions";
+import { deriveSubstantiatedState, type SubstantiatedEnforcementState } from "@/lib/moderation/transitions";
 import { credentialKind, credentialTokenId } from "@/lib/moderation/writer-credential";
 import type { RouteCredentialReference } from "@/lib/security/route-credential";
 
@@ -190,6 +190,7 @@ export class PostgresModerationStore implements ModerationStore {
         auditId: audit.id,
         priorState: target.enforcement_state,
         newState,
+        confirmedState: null,
         reason: input.reason,
         cohort,
         recalibrationPlan: null,
@@ -236,6 +237,7 @@ export class PostgresModerationStore implements ModerationStore {
         auditId: audit.id,
         priorState: target.enforcement_state,
         newState,
+        confirmedState: null,
         reason: input.reason,
         cohort,
         recalibrationPlan: null,
@@ -269,7 +271,8 @@ export class PostgresModerationStore implements ModerationStore {
       }
 
       const confirmedPatternCount = toSafeInteger(target.confirmed_miscalibration_count) + 1;
-      const newState = stateInForce([...await standingSanctions(transaction, target.id), { state: deriveSubstantiatedState(confirmedPatternCount) }]);
+      const confirmedState = deriveSubstantiatedState(confirmedPatternCount);
+      const newState = stateInForce([...await standingSanctions(transaction, target.id), { state: confirmedState }]);
       await transaction`
         update users
         set
@@ -293,6 +296,7 @@ export class PostgresModerationStore implements ModerationStore {
         auditId: audit.id,
         priorState: target.enforcement_state,
         newState,
+        confirmedState,
         reason: input.reason,
         cohort,
         recalibrationPlan: null,
@@ -561,6 +565,7 @@ async function insertModerationEvent(
     auditId: string;
     priorState: EnforcementState;
     newState: EnforcementState;
+    confirmedState: SubstantiatedEnforcementState | null;
     reason: string;
     cohort: CalibrationCohortSnapshot | null;
     recalibrationPlan: string | null;
@@ -574,6 +579,7 @@ async function insertModerationEvent(
       audit_id,
       prior_state,
       new_state,
+      confirmed_state,
       reason,
       cohort_definition,
       cohort_statistics,
@@ -588,6 +594,7 @@ async function insertModerationEvent(
       ${input.auditId},
       ${input.priorState},
       ${input.newState},
+      ${input.confirmedState},
       ${input.reason},
       ${input.cohort === null ? sql`default` : sql.json(input.cohort as unknown as JSONValue)},
       ${input.cohort === null ? sql`default` : sql.json(input.cohort.comparison as unknown as JSONValue)},

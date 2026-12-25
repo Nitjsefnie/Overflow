@@ -10,7 +10,7 @@ export type StandingSanction = {
   /** Null for the account's own sanction. */
   ownerLogin: string | null;
   ownerSanctionEventId: string | null;
-  /** Its own level, which its event does not record beneath a higher sanction. */
+  /** Its own level, which can be below the state its event set. */
   state: SubstantiatedEnforcementState;
   reason: string;
   createdAt: string | Date;
@@ -27,6 +27,7 @@ type HistoryRow = {
   id: string | null;
   prior_state: EnforcementState;
   new_state: EnforcementState;
+  confirmed_state: SubstantiatedEnforcementState | null;
   reason: string;
   created_at: string | Date;
   owner_sanction_event_id: string | null;
@@ -45,7 +46,7 @@ type HistoryRow = {
 export async function standingSanctions(sql: SqlClient | TransactionClient, accountId: string): Promise<StandingSanction[]> {
   const rows = await sql<HistoryRow[]>`
     select users.enforcement_state, users.confirmed_miscalibration_count,
-      events.id, events.prior_state, events.new_state, events.reason, events.created_at, events.owner_sanction_event_id,
+      events.id, events.prior_state, events.new_state, events.confirmed_state, events.reason, events.created_at, events.owner_sanction_event_id,
       cited.target_user_id as owner_id, owners.github_login as owner_login, audits.id as confirmed_audit_id, granted.sanction_event_id as contested_event_id
     from users
     left join moderation_events as events on events.target_user_id = users.id
@@ -69,7 +70,7 @@ export async function standingSanctions(sql: SqlClient | TransactionClient, acco
     const imposed = { eventId: row.id, ownerLogin: row.owner_login, ownerSanctionEventId: row.owner_sanction_event_id, reason: row.reason, createdAt: row.created_at };
     if (row.confirmed_audit_id !== null) {
       standing = unconfirmed.delete(row.confirmed_audit_id)
-        ? impose(standing, { ...imposed, source: accountId, state: raised ?? confirmedState(row, confirmations, unconfirmed.size) })
+        ? impose(standing, { ...imposed, source: accountId, state: row.confirmed_state ?? raised ?? confirmedState(row, confirmations, unconfirmed.size) })
         : standing.filter((sanction) => sanction.source !== accountId);
     } else if (raised !== null) {
       standing = impose(standing, { ...imposed, source: row.owner_id ?? accountId, state: raised });
@@ -100,7 +101,7 @@ export function stateInForce(standing: readonly Pick<StandingSanction, "state">[
   return underAudit && LADDER_RANK[highest] <= LADDER_RANK.WARNED ? "UNDER_AUDIT" : highest;
 }
 
-/** By its count then: today's less those to come, or its place where a hand edit lowered it. */
+/** For an event with no recorded level, still by the stored count: less those to come, or its place where a hand edit lowered it. */
 function confirmedState(row: HistoryRow, confirmations: number, toCome: number): SubstantiatedEnforcementState {
   const count = row.confirmed_miscalibration_count - toCome;
   if (count > 0) return deriveSubstantiatedState(count);
