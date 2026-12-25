@@ -382,7 +382,7 @@ describe("PostgreSQL account moderation transitions", () => {
   });
 
   it.each([
-    [1, 0, 1, "WARNED", "WARNED"], [2, 1, 2, "RECALIBRATING", "RECALIBRATING"], [2, 0, 1, "RECALIBRATING", "WARNED"], [1, 0, 0, "WARNED", "WARNED"],
+    [1, 0, 1, "WARNED", "WARNED"], [2, 1, 2, "RECALIBRATING", "RECALIBRATING"], [2, 0, 1, "RECALIBRATING", "WARNED"], [1, 0, 0, "WARNED", "WARNED"], [2, 0, 0, "RECALIBRATING", "RECALIBRATING"],
   ] as const)("keeps each own sanction on its event with %i confirmed, the count set to %i, one more confirmed and a count of %i", async (confirmed, lowered, left, first, second) => {
     const owner = await ownerSanctionFixture("WARNED");
     const account = owner.memberId;
