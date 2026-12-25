@@ -1592,34 +1592,14 @@ async function seedCitableSources(moderatorId: string) {
   return { pullRequest, settlement, issue, moderationAdjustment: moderationAdjustment.id, disputeAdjustment: disputeAdjustment.id, teamDistribution: teamDistribution.id };
 }
 
-function auditInput(input: {
-  actorId: string;
-  targetAccountId: string;
-  repositoryId: string;
-  sampleStartedAt: string;
-  sampleEndedAt: string;
-  selfWorkPairs: readonly CalibrationPair[];
-  outsiderSettlementPairs: readonly CalibrationPair[];
-}): OpenAccountAuditStoreInput {
+type AuditCohort = Omit<OpenAccountAuditStoreInput["cohort"], "comparison">;
+
+function auditInput({ actorId, ...cohort }: AuditCohort & { actorId: string }): OpenAccountAuditStoreInput {
+  const { targetAccountId, repositoryId } = cohort;
+  const side = { count: 10, meanDelta: 1, medianDelta: 1 };
   return {
-    credential: null,
-    actorId: input.actorId,
-    targetAccountId: input.targetAccountId,
-    repositoryId: input.repositoryId,
-    reason: "The exact cohorts support an account-level review.",
-    cohort: {
-      targetAccountId: input.targetAccountId,
-      repositoryId: input.repositoryId,
-      sampleStartedAt: input.sampleStartedAt,
-      sampleEndedAt: input.sampleEndedAt,
-      selfWorkPairs: input.selfWorkPairs,
-      outsiderSettlementPairs: input.outsiderSettlementPairs,
-      comparison: {
-        selfWork: { count: 10, meanDelta: 1, medianDelta: 1 },
-        outsider: { count: 10, meanDelta: 1, medianDelta: 1 },
-        differenceBetweenMeans: 0,
-      },
-    },
+    credential: null, actorId, targetAccountId, repositoryId, reason: "The exact cohorts support an account-level review.",
+    cohort: { ...cohort, comparison: { selfWork: side, outsider: side, differenceBetweenMeans: 0 } },
   };
 }
 
@@ -1682,33 +1662,24 @@ async function insertPair(input: {
       )
       values (${pullRequest.id}, ${issue.id}, ${input.targetId}, 4, 5)
     `;
-    return {
-      githubRepositoryId: await githubRepositoryIdFor(input.repositoryId),
-      githubIssueId,
-      githubPullRequestId,
-      mergedAt: toIso(pullRequest.merged_at),
-      proofSha256: proofFor(githubPullRequestId),
-      offeredDifficulty: 4,
-      settledDifficulty: 5,
-    };
+  } else {
+    await sql`
+      insert into settlements (
+        pull_request_id, issue_id, creditor_id, debtor_id, opening_comparison_points,
+        settled_points, review_rounds, credits, proof_sha256, status
+      )
+      values (
+        ${pullRequest.id}, ${issue.id}, ${authorId}, ${input.targetId}, 4,
+        5, 0, 5, ${proofFor(githubIssueId)}, ${"SETTLED"}
+      )
+    `;
   }
-
-  await sql`
-    insert into settlements (
-      pull_request_id, issue_id, creditor_id, debtor_id, opening_comparison_points,
-      settled_points, review_rounds, credits, proof_sha256, status
-    )
-    values (
-      ${pullRequest.id}, ${issue.id}, ${authorId}, ${input.targetId}, 4,
-      5, 0, 5, ${proofFor(githubIssueId)}, ${"SETTLED"}
-    )
-  `;
   return {
     githubRepositoryId: await githubRepositoryIdFor(input.repositoryId),
     githubIssueId,
     githubPullRequestId,
     mergedAt: toIso(pullRequest.merged_at),
-    proofSha256: proofFor(githubIssueId),
+    proofSha256: proofFor(input.selfWork ? githubPullRequestId : githubIssueId),
     offeredDifficulty: 4,
     settledDifficulty: 5,
   };
@@ -1756,29 +1727,18 @@ function expectedRepositoryStates<T extends { id: string; active: boolean }>(sta
   return [...states].sort((left, right) => left.id.localeCompare(right.id));
 }
 
-async function sanctionDeactivationFlags(
-  targetId: string,
-): Promise<Array<{ id: string; active: boolean; sanctionDeactivated: boolean }>> {
-  const rows = await sql<{ id: string; active: boolean; sanction_deactivated: boolean }[]>`
-    select id, active, (sanction_deactivated_at is not null) as sanction_deactivated
-    from registered_repositories
-    where sponsor_id = ${targetId}
-    order by id
+async function sanctionDeactivationFlags(targetId: string): Promise<Array<{ id: string; active: boolean; sanctionDeactivated: boolean }>> {
+  return sql<{ id: string; active: boolean; sanctionDeactivated: boolean }[]>`
+    select id, active, (sanction_deactivated_at is not null) as "sanctionDeactivated"
+    from registered_repositories where sponsor_id = ${targetId} order by id
   `;
-  return rows.map((row) => ({
-    id: row.id,
-    active: row.active,
-    sanctionDeactivated: row.sanction_deactivated,
-  }));
 }
 
 async function sanctionDeactivatedAt(repositoryId: string): Promise<string | null> {
   const [row] = await sql<{ sanction_deactivated_at: Date | null }[]>`
     select sanction_deactivated_at from registered_repositories where id = ${repositoryId}
   `;
-  return row === undefined || row.sanction_deactivated_at === null
-    ? null
-    : toIso(row.sanction_deactivated_at);
+  return row?.sanction_deactivated_at ? toIso(row.sanction_deactivated_at) : null;
 }
 
 function sortCalibrationPairs(pairs: readonly CalibrationPair[]): CalibrationPair[] {
