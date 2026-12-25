@@ -1253,24 +1253,6 @@ describe("PostgreSQL account moderation transitions", () => {
     });
   });
 
-  it("does not list a deleted row still carrying MODERATOR", async () => {
-    const liveModeratorId = await insertUser("MODERATOR");
-    const deletedModeratorId = await insertUser("MODERATOR");
-
-    // A deleted row that keeps role MODERATOR across deletion, as an older scrub left it.
-    // Planted directly, so this case holds for rows an older scrub deleted,
-    // not only for rows the current scrub writes.
-    await sql`update users set deleted_at = now() where id = ${deletedModeratorId}`;
-
-    // Earlier cases in this file leave live MODERATOR rows behind; the roster
-    // lists the users table, so demote everyone but the live moderator under
-    // test, as the guard and mutual-revocation cases above do.
-    await sql`update users set role = 'MEMBER' where role = 'MODERATOR' and id not in (${liveModeratorId}, ${deletedModeratorId})`;
-
-    const roster = await new PostgresModerationStore(sql).listModerators();
-    expect(roster.map((entry) => entry.accountId)).toEqual([liveModeratorId]);
-  });
-
   it.each([
     { storedRole: "MODERATOR", configured: false },
     { storedRole: "MEMBER", configured: true },
@@ -1407,7 +1389,7 @@ describe("PostgreSQL account moderation transitions", () => {
     expect([aliceId, bobId]).toContain(roster[0]?.accountId);
   });
 
-  it("refuses to revoke the last LIVE moderator when a deleted row still carries MODERATOR", async () => {
+  it("does not list a deleted row still carrying MODERATOR, and refuses to revoke the last LIVE moderator beside it", async () => {
     const liveModeratorId = await insertUser("MODERATOR");
     const deletedModeratorId = await insertUser("MODERATOR");
     const store = new PostgresModerationStore(sql);
@@ -1417,11 +1399,12 @@ describe("PostgreSQL account moderation transitions", () => {
     // not only for rows the current scrub writes.
     await sql`update users set deleted_at = now() where id = ${deletedModeratorId}`;
 
-    // Earlier cases in this file leave live MODERATOR rows behind; the guard
-    // counts the users table, so demote everyone but the live moderator under
-    // test, as the mutual-revocation case above does.
+    // Earlier cases in this file leave live MODERATOR rows behind; the roster
+    // lists and the guard counts the users table, so demote everyone but the
+    // live moderator under test, as the mutual-revocation case above does.
     await sql`update users set role = 'MEMBER' where role = 'MODERATOR' and id not in (${liveModeratorId}, ${deletedModeratorId})`;
 
+    expect((await store.listModerators()).map((entry) => entry.accountId)).toEqual([liveModeratorId]);
     // The deleted moderator must not count as a survivor: revoking the last
     // live one is refused, not allowed through by the deleted row's role.
     await expect(store.setModeratorRole({
