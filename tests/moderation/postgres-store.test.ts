@@ -1170,52 +1170,23 @@ describe("PostgreSQL account moderation transitions", () => {
     const primaryPairs = await insertCalibrationPairs({ targetId, repositoryId: primaryRepositoryId, count: 1 });
     await rebuildCalibrationFacts(primaryRepositoryId, "2040-01-01T00:00:00.000Z");
     const store = new PostgresModerationStore(sql);
-    const sampleStartedAt = "2020-01-01T00:00:00.000Z";
-    const sampleEndedAt = "2030-01-01T00:00:00.000Z";
+    const load = (repositoryId: string | null) => store.loadCalibrationCohort({
+      targetAccountId: targetId, repositoryId, sampleStartedAt: "2020-01-01T00:00:00.000Z", sampleEndedAt: "2030-01-01T00:00:00.000Z",
+    });
 
-    const scopedBeforeSecondaryMaterialization = await store.loadCalibrationCohort({
-      targetAccountId: targetId,
-      repositoryId: primaryRepositoryId,
-      sampleStartedAt,
-      sampleEndedAt,
-    });
-    const accountWideBeforeSecondaryMaterialization = await store.loadCalibrationCohort({
-      targetAccountId: targetId,
-      repositoryId: null,
-      sampleStartedAt,
-      sampleEndedAt,
-    });
+    const scopedBeforeSecondaryMaterialization = await load(primaryRepositoryId);
+    const accountWideBeforeSecondaryMaterialization = await load(null);
 
     expect(scopedBeforeSecondaryMaterialization).toEqual(primaryPairs);
     expect(accountWideBeforeSecondaryMaterialization).toEqual(primaryPairs);
 
     await rebuildCalibrationFacts(primaryRepositoryId, "2010-01-01T00:00:00.000Z");
-    await expect(store.loadCalibrationCohort({
-      targetAccountId: targetId,
-      repositoryId: primaryRepositoryId,
-      sampleStartedAt,
-      sampleEndedAt,
-    })).resolves.toEqual(primaryPairs);
-    await expect(store.loadCalibrationCohort({
-      targetAccountId: targetId,
-      repositoryId: null,
-      sampleStartedAt,
-      sampleEndedAt,
-    })).resolves.toEqual(primaryPairs);
+    await expect(load(primaryRepositoryId)).resolves.toEqual(primaryPairs);
+    await expect(load(null)).resolves.toEqual(primaryPairs);
 
     const secondaryPairs = await insertCalibrationPairs({ targetId, repositoryId: secondaryRepositoryId, count: 1 });
-    const accountWide = await store.loadCalibrationCohort({
-      targetAccountId: targetId,
-      repositoryId: null,
-      sampleStartedAt,
-      sampleEndedAt,
-    });
-    const scopedAfterSecondaryMaterialization = await store.loadCalibrationCohort({
-      targetAccountId: targetId,
-      repositoryId: primaryRepositoryId,
-      sampleStartedAt,
-      sampleEndedAt,
-    });
+    const accountWide = await load(null);
+    const scopedAfterSecondaryMaterialization = await load(primaryRepositoryId);
 
     expect(accountWide).toEqual({
       selfWorkPairs: sortCalibrationPairs([...primaryPairs.selfWorkPairs, ...secondaryPairs.selfWorkPairs]),
