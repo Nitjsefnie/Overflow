@@ -60,8 +60,7 @@ export async function standingSanctions(sql: SqlClient | TransactionClient, acco
     order by events.created_at, events.id
   `;
   const unconfirmed = new Set(rows.flatMap((row) => row.confirmed_audit_id ?? []));
-  // A hand edit can lower it.
-  const confirmed = Math.max(rows[0]?.confirmed_miscalibration_count ?? 0, unconfirmed.size);
+  const confirmations = unconfirmed.size;
   let standing: StandingSanction[] = [];
   for (const row of rows) {
     if (row.id === null) break;
@@ -69,9 +68,8 @@ export async function standingSanctions(sql: SqlClient | TransactionClient, acco
     const raised = isSanction(row.new_state) && LADDER_RANK[row.new_state] > LADDER_RANK[stateInForce(standing)] ? row.new_state : null;
     const imposed = { eventId: row.id, ownerLogin: row.owner_login, ownerSanctionEventId: row.owner_sanction_event_id, reason: row.reason, createdAt: row.created_at };
     if (row.confirmed_audit_id !== null) {
-      // Its count then: today's less the confirmations still to come.
       standing = unconfirmed.delete(row.confirmed_audit_id)
-        ? impose(standing, { ...imposed, source: accountId, state: raised ?? deriveSubstantiatedState(confirmed - unconfirmed.size) })
+        ? impose(standing, { ...imposed, source: accountId, state: raised ?? confirmedState(row, confirmations, unconfirmed.size) })
         : standing.filter((sanction) => sanction.source !== accountId);
     } else if (raised !== null) {
       standing = impose(standing, { ...imposed, source: row.owner_id ?? accountId, state: raised });
@@ -100,6 +98,14 @@ export function stateInForce(standing: readonly Pick<StandingSanction, "state">[
   const highest = standing.reduce<EnforcementState>((state, sanction) => (
     LADDER_RANK[sanction.state] > LADDER_RANK[state] ? sanction.state : state), "ACTIVE");
   return underAudit && LADDER_RANK[highest] <= LADDER_RANK.WARNED ? "UNDER_AUDIT" : highest;
+}
+
+/** By its count then: today's less those to come, or its place where a hand edit lowered it. */
+function confirmedState(row: HistoryRow, confirmations: number, toCome: number): SubstantiatedEnforcementState {
+  const count = row.confirmed_miscalibration_count - toCome;
+  if (count > 0) return deriveSubstantiatedState(count);
+  const byPlace = deriveSubstantiatedState(confirmations - toCome);
+  return isSanction(row.new_state) && LADDER_RANK[row.new_state] < LADDER_RANK[byPlace] ? row.new_state : byPlace;
 }
 
 function impose(standing: readonly StandingSanction[], imposed: StandingSanction): StandingSanction[] {
