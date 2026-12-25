@@ -37,11 +37,7 @@ describe("claim path assessment", () => {
     expect(assessClaimPath([workflow("on: issues")], new Set())).toBe("NO_EVIDENCE_FOUND");
   });
 
-  it.each([
-    ["REST", restAssignment],
-    ["GraphQL", 'gh api graphql -f query="mutation { addAssigneesToAssignable(input: {}) { clientMutationId } }"'],
-    ["Octokit", "await github.rest.issues.addAssignees({ owner, repo, issue_number, assignees });"],
-  ])("accepts the %s assignment surface in raw script text", (_surface, assignment) => {
+  it.each([["REST", restAssignment], ["GraphQL", 'gh api graphql -f query="mutation { addAssigneesToAssignable(input: {}) { clientMutationId } }"'], ["Octokit", "await github.rest.issues.addAssignees({ owner, repo, issue_number, assignees });"]])("accepts the %s assignment surface in raw script text", (_surface, assignment) => {
     expect(assessClaimPath([workflow("on: issue_comment", assignment)], new Set())).toBe("EVIDENCE_FOUND");
   });
 
@@ -82,12 +78,7 @@ describe("claim path assessment", () => {
     ], new Set())).toBe("NO_EVIDENCE_FOUND");
   });
 
-  it.each([
-    ["semicolon", 'gh api -X POST -f "assignees[]=$ACTOR" repos/$OVERFLOW_REPO/issues/$ISSUE/assignees; echo assigned'],
-    ["line continuation", 'gh api -X POST repos/$OVERFLOW_REPO/issues/$ISSUE/assignees\\\n  -f "assignees[]=$ACTOR"'],
-    ["closing quote", restAssignment],
-    ["line ending", 'gh api -X POST repos/$OVERFLOW_REPO/issues/$ISSUE/assignees'],
-  ])("accepts a REST collection followed by a %s", (_terminator, assignment) => {
+  it.each([["semicolon", 'gh api -X POST -f "assignees[]=$ACTOR" repos/$OVERFLOW_REPO/issues/$ISSUE/assignees; echo assigned'], ["line continuation", 'gh api -X POST repos/$OVERFLOW_REPO/issues/$ISSUE/assignees\\\n  -f "assignees[]=$ACTOR"'], ["closing quote", restAssignment], ["line ending", 'gh api -X POST repos/$OVERFLOW_REPO/issues/$ISSUE/assignees']])("accepts a REST collection followed by a %s", (_terminator, assignment) => {
     expect(assessClaimPath([workflow("on: issue_comment", assignment)], new Set())).toBe("EVIDENCE_FOUND");
   });
 
@@ -156,15 +147,24 @@ describe("claim path assessment", () => {
     expect(assessClaimPath([workflow("on: issue_comment", assignment)], new Set())).toBe("EVIDENCE_FOUND");
   });
 
-  it.each([
-    '-X DELETE', '--method DELETE', '-x delete', '--METHOD delete',
-    '-XDELETE', '--method=DELETE', '-X "DELETE"', "-X 'DELETE'",
-  ])("rejects a REST collection line naming deletion with %s", (deletion) => {
+  it.each(['-X DELETE', '--method DELETE', '-x delete', '--METHOD delete', '-XDELETE', '--method=DELETE', '-X "DELETE"', "-X 'DELETE'"])("rejects a REST collection line naming deletion with %s", (deletion) => {
     expect(assessClaimPath([workflow("on: issue_comment", `gh api ${deletion} "repos/$OVERFLOW_REPO/issues/$ISSUE/assignees"`)], new Set())).toBe("NO_EVIDENCE_FOUND");
   });
 
-  it.each(["--request DELETE", "--request=DELETE", "-sX DELETE", "--request  DELETE", "-fsSLX DELETE", '"--method=DELETE"', '"-XDELETE"'])("rejects a curl unclaim naming deletion with %s", (method) => {
+  it.each(["--request DELETE", "--request=DELETE", "-sX DELETE", "--request  DELETE", "-fsSLX DELETE", '"--method=DELETE"', '"-XDELETE"', "'-XDELETE'", "-fsSLvX DELETE", "--request   DELETE", '--request "DELETE"', "-OX DELETE", "-sOX DELETE", "-LOX DELETE", "-fsSLOX DELETE", "'-OXDELETE'"])("rejects a curl unclaim naming deletion with %s", (method) => {
     const assignment = `curl ${method} "https://api.github.com/repos/$OVERFLOW_REPO/issues/$ISSUE/assignees"`;
+    expect(assessClaimPath([workflow("on: issue_comment", assignment)], new Set())).toBe("NO_EVIDENCE_FOUND");
+  });
+
+  it.each([
+    ["curl output file named X before DELETE", `curl -oX DELETE -d '{"assignees":["octocat"]}' "https://api.github.com/repos/$OVERFLOW_REPO/issues/$ISSUE/assignees"`],
+    ["comment ending with auto-fix delete", `curl -X POST "https://api.github.com/repos/$OVERFLOW_REPO/issues/$ISSUE/assignees" -d x # auto-fix delete`],
+    ["prefix before DELETE", `curl -X POST "https://api.github.com/repos/$OVERFLOW_REPO/issues/$ISSUE/assignees" --prefix DELETE`],
+  ])("accepts an assigning curl command with %s", (_reason, assignment) => {
+    expect(assessClaimPath([workflow("on: issue_comment", assignment)], new Set())).toBe("EVIDENCE_FOUND");
+  });
+  it.each([`method: 'DELETE'`, `method: "DELETE"`, `method : 'DELETE'`, `method:  'DELETE'`, `method: 'delete'`, `method: DELETE`, `method:'DELETE'`])("rejects a fetch DELETE of the assignees collection using %s", (method) => {
+    const assignment = `await fetch(\`https://api.github.com/repos/\${repo}/issues/\${issue}/assignees\`, { ${method}, headers, body })`;
     expect(assessClaimPath([workflow("on: issue_comment", assignment)], new Set())).toBe("NO_EVIDENCE_FOUND");
   });
 
