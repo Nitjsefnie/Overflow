@@ -151,7 +151,7 @@ describe("claim path assessment", () => {
     expect(assessClaimPath([workflow("on: issue_comment", `gh api ${deletion} "repos/$OVERFLOW_REPO/issues/$ISSUE/assignees"`)], new Set())).toBe("NO_EVIDENCE_FOUND");
   });
 
-  it.each(["--request DELETE", "--request=DELETE", "-sX DELETE", "--request  DELETE", "-fsSLX DELETE", '"--method=DELETE"', '"-XDELETE"', "'-XDELETE'", "-fsSLvX DELETE", "--request   DELETE", '--request "DELETE"', "-OX DELETE", "-sOX DELETE", "-LOX DELETE", "-fsSLOX DELETE", "'-OXDELETE'"])("rejects a curl unclaim naming deletion with %s", (method) => {
+  it.each(["--request DELETE", "--request=DELETE", "-sX DELETE", "--request  DELETE", "-fsSLX DELETE", '"--method=DELETE"', '"-XDELETE"', "'-XDELETE'", "-fsSLvX DELETE", "--request   DELETE", '--request "DELETE"', "-OX DELETE", "-sOX DELETE", "-LOX DELETE", "-fsSLOX DELETE", "'-OXDELETE'", "-o out -X DELETE", "-o /dev/null -X DELETE", "-Lo out -X DELETE", "-oX DELETE -X DELETE"])("rejects a curl unclaim naming deletion with %s", (method) => {
     const assignment = `curl ${method} "https://api.github.com/repos/$OVERFLOW_REPO/issues/$ISSUE/assignees"`;
     expect(assessClaimPath([workflow("on: issue_comment", assignment)], new Set())).toBe("NO_EVIDENCE_FOUND");
   });
