@@ -5353,7 +5353,8 @@
       ],
       "tests/ci/audit-suppression-step.test.ts": [
         25.74,
-        33.91
+        33.91,
+        37.67
       ],
       "tests/ci/base-freshness.test.ts": [
         0.58
@@ -5519,7 +5520,8 @@
         0.04
       ],
       "tests/components/open-audit-form.test.tsx": [
-        1.32
+        1.32,
+        2.34
       ],
       "tests/components/pickup.test.tsx": [
         0.2
@@ -5632,7 +5634,8 @@
         5.32,
         8.88,
         4.51,
-        8.68
+        8.68,
+        10.29
       ],
       "tests/dashboard/redirect-loop.test.ts": [
         0.12
@@ -5799,7 +5802,8 @@
         5.88,
         7.13,
         4.23,
-        3.73
+        3.73,
+        5.92
       ],
       "tests/db/migration-checksum.test.ts": [
         5.3,
@@ -5831,7 +5835,8 @@
       "tests/db/migration-upgrade.test.ts": [
         136.78,
         83.83,
-        52.42
+        52.42,
+        128.57
       ],
       "tests/db/pickup.test.ts": [
         0.05
@@ -5856,7 +5861,8 @@
         17.52,
         23.62,
         14.87,
-        10.47
+        10.47,
+        21.15
       ],
       "tests/db/prune-noop-reconciliation-changes.test.ts": [
         0.19
@@ -5952,7 +5958,8 @@
         5.65,
         2.99,
         4.97,
-        5.51
+        5.51,
+        7.13
       ],
       "tests/db/sweep-pass-store.test.ts": [
         3.03,
@@ -5961,7 +5968,8 @@
       "tests/db/sweep-repository-share.test.ts": [
         8.78,
         14.09,
-        4.23
+        4.23,
+        11.37
       ],
       "tests/db/sweep-round-store.test.ts": [
         2.59,
@@ -6064,7 +6072,8 @@
         49.04,
         28.53,
         38.25,
-        44.73
+        44.73,
+        49.07
       ],
       "tests/deploy/deploy-revision.test.ts": [
         45.0,
@@ -6078,7 +6087,8 @@
         95.16,
         102.12,
         126.54,
-        67.45
+        67.45,
+        124.84
       ],
       "tests/deploy/eslint-config.test.ts": [
         0.33
@@ -6090,7 +6100,8 @@
         13.7,
         26.37,
         13.85,
-        20.21
+        20.21,
+        29.67
       ],
       "tests/deploy/postgres-patch.test.ts": [
         0.08
@@ -6500,7 +6511,8 @@
         3.76,
         7.34,
         4.16,
-        8.36
+        8.36,
+        7.92
       ],
       "tests/lib/drain-summary-logger.test.ts": [
         0.0
@@ -6543,7 +6555,8 @@
         28.65,
         53.25,
         38.09,
-        64.34
+        64.34,
+        71.91
       ],
       "tests/lib/http-surface-snapshot.test.ts": [
         64.33,
@@ -6551,7 +6564,8 @@
         32.16,
         62.08,
         38.18,
-        30.24
+        30.24,
+        66.47
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
         97.56,
@@ -6563,7 +6577,8 @@
         2.14,
         3.78,
         6.0,
-        2.51
+        2.51,
+        5.84
       ],
       "tests/lib/journal-levels.test.ts": [
         0.52
@@ -6600,7 +6615,8 @@
         182.78,
         188.87,
         333.61,
-        338.72
+        338.72,
+        198.95
       ],
       "tests/lib/strip-name-prefix.test.ts": [
         0.0
@@ -6650,7 +6666,8 @@
         10.1,
         12.93,
         8.39,
-        14.07
+        14.07,
+        15.87
       ],
       "tests/moderation/service.test.ts": [
         0.05
