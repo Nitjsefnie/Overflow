@@ -33,9 +33,9 @@ export type ClaimPathVerdict = ClaimPathAssessment | "NOT_CHECKED";
 // Shell expansions after assignees deliberately yield NO_EVIDENCE_FOUND, even when empty.
 const assigneesCollection = /(?<![\w.~%+:=$-])issues\/[^/\r\n]+\/assignees(?=$|[\s"'`;&|)<>?#\\])/;
 const additiveCall = /\baddAssigneesToAssignable\b|\bissues\s*\.\s*addAssignees\b/;
-// Only lowercase `-o` consumes the following `X` as its argument; uppercase `-O`
-// takes no argument, so `-OX DELETE` still asks curl to use the DELETE method.
-const curlOutputNamedX = /(?<![\w-])-[A-Za-z]*o[A-Za-z]*X\s*["']?[Dd][Ee][Ll][Ee][Tt][Ee]\b/g;
+// Only lowercase `-o` takes the `X` as its argument; `-OX DELETE` still deletes.
+// `o` is left out of the first run so `-ooo…` cannot backtrack quadratically.
+const curlOutputNamedX = /(?<![\w-])-[A-Za-np-z]*o[A-Za-z]*X\s*["']?[Dd][Ee][Ll][Ee][Tt][Ee]\b/g;
 const deletion = /(?<![\w-])(?:-[A-Za-z]*X\s*|--method(?:\s+|=)|--request(?:\s+|=))["']?DELETE\b|\bremoveAssignees(?:FromAssignable)?\b|\bmethod\s*:\s*["']?DELETE\b/i;
 const deletesAssignees = (segment: string) => deletion.test(segment.replace(curlOutputNamedX, " "));
 // Only the exact shared action name and a SHA in the registration's release

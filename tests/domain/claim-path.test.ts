@@ -182,25 +182,21 @@ describe("claim path assessment", () => {
     expect(assessClaimPath([workflow("on: issue_comment", assignment)], new Set())).toBe("NO_EVIDENCE_FOUND");
   });
 
-  it("rejects a REST collection with an empty issue identifier", () => {
-    expect(assessClaimPath([workflow("on: issue_comment", "gh api issues//assignees")], new Set())).toBe("NO_EVIDENCE_FOUND");
+  it.each([
+    ["a REST collection with an empty issue identifier", "gh api issues//assignees"],
+    ["a REST collection with a nonissues prefix", "gh api nonissues/42/assignees"],
+    ["a GraphQL mutation name with an extra suffix", "addAssigneesToAssignableDisabled"],
+    ["a slash instead of Octokit member access", "issues/addAssignees"],
+    ["an Octokit method name with an extra suffix", "issues.addAssigneesDisabled"],
+  ])("rejects %s", (_reason, assignment) => {
+    expect(assessClaimPath([workflow("on: issue_comment", assignment)], new Set())).toBe("NO_EVIDENCE_FOUND");
   });
 
-  it("rejects a REST collection with a nonissues prefix", () => {
-    expect(assessClaimPath([workflow("on: issue_comment", "gh api nonissues/42/assignees")], new Set())).toBe("NO_EVIDENCE_FOUND");
-  });
-
-  it("rejects a GraphQL mutation name with an extra suffix", () => {
-    expect(assessClaimPath([workflow("on: issue_comment", "addAssigneesToAssignableDisabled")], new Set())).toBe("NO_EVIDENCE_FOUND");
-  });
-
-  it("rejects a slash instead of Octokit member access", () => {
-    expect(assessClaimPath([workflow("on: issue_comment", "issues/addAssignees")], new Set())).toBe("NO_EVIDENCE_FOUND");
-  });
-
-  it("rejects an Octokit method name with an extra suffix", () => {
-    expect(assessClaimPath([workflow("on: issue_comment", "issues.addAssigneesDisabled")], new Set())).toBe("NO_EVIDENCE_FOUND");
-  });
+  // Milliseconds when linear; a quadratic pattern runs far past the timeout.
+  it.each(["o", "oX"])("scans a workflow-sized run of %s in an option cluster", (letters) => {
+    const assignment = `${restAssignment} -${letters.repeat(250_000 / letters.length)}`;
+    expect(assessClaimPath([workflow("on: issue_comment", assignment)], new Set())).toBe("EVIDENCE_FOUND");
+  }, 10_000);
 
   it("rejects malformed YAML even when raw text contains both signals", () => {
     expect(assessClaimPath([{
