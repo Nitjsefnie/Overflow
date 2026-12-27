@@ -62,4 +62,4 @@ Reference links:
 
 [Star history for Nitjsefnie/Overflow](https://nitjsefni.eu/widgets/stars-nitjsefnie-overflow.svg), refreshed hourly.
 
-MIT — see [LICENSE](LICENSE).
+Licensed under [MITNC-1.1](LICENSE) (MIT + No Capture). It gives the MIT permissions to everyone except the AI labs its section 2 excludes, and is source-available, not OSI open source. Versions published under MIT stay under [MIT](LICENSES/MIT.txt).
