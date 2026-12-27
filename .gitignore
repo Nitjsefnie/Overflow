@@ -8,6 +8,8 @@
 !CONTRIBUTING.md
 !SECURITY.md
 !LICENSE
+!LICENSES/
+!LICENSES/MIT.txt
 !docker-compose.yml
 !package.json
 !pnpm-lock.yaml

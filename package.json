@@ -2,7 +2,7 @@
   "name": "overflow-mvp",
   "version": "0.1.0",
   "private": true,
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "packageManager": "pnpm@12.23.0",
   "engines": {
