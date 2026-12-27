@@ -5373,7 +5373,8 @@
       ],
       "tests/ci/dependency-audit-pr.test.ts": [
         44.02,
-        30.7
+        30.7,
+        27.76
       ],
       "tests/ci/dependency-audit-push.test.ts": [
         0.93
@@ -5414,7 +5415,8 @@
         8.2,
         3.81,
         7.4,
-        8.71
+        8.71,
+        2.91
       ],
       "tests/ci/verify-step-reachability.test.ts": [
         0.03
@@ -5424,7 +5426,8 @@
       ],
       "tests/ci/verify-suppression-step.test.ts": [
         29.74,
-        38.79
+        38.79,
+        22.42
       ],
       "tests/ci/verify-workflow.test.ts": [
         0.04
@@ -5433,7 +5436,8 @@
         2.7,
         1.68,
         1.07,
-        3.88
+        3.88,
+        1.12
       ],
       "tests/ci/zizmor-retry.test.ts": [
         0.69
@@ -5623,7 +5627,8 @@
       ],
       "tests/dashboard/queries.test.ts": [
         5.32,
-        8.88
+        8.88,
+        4.51
       ],
       "tests/dashboard/redirect-loop.test.ts": [
         0.12
@@ -5677,7 +5682,8 @@
       "tests/db/backup-restore.test.ts": [
         7.86,
         10.41,
-        6.16
+        6.16,
+        5.73
       ],
       "tests/db/board-generic-plan.test.ts": [
         0.44
@@ -5707,7 +5713,8 @@
         2.75,
         6.91,
         3.58,
-        4.62
+        4.62,
+        5.4
       ],
       "tests/db/closed-pr-dispute-url.test.ts": [
         14.93
@@ -5715,7 +5722,8 @@
       "tests/db/closed-pr-disputes-schema.test.ts": [
         3.11,
         1.64,
-        1.24
+        1.24,
+        3.25
       ],
       "tests/db/closesql-connection-death.test.ts": [
         0.03
@@ -5735,10 +5743,12 @@
       "tests/db/credit-issued.test.ts": [
         0.54,
         2.7,
-        0.55
+        0.55,
+        2.33
       ],
       "tests/db/data-subject-requests.test.ts": [
-        3.23
+        3.23,
+        2.07
       ],
       "tests/db/deploy-migration-status.test.ts": [
         0.55
@@ -5789,13 +5799,15 @@
         5.3,
         7.05,
         9.97,
-        3.08
+        3.08,
+        4.5
       ],
       "tests/db/migration-compatibility.test.ts": [
         3.07,
         4.29,
         2.62,
-        4.46
+        4.46,
+        2.57
       ],
       "tests/db/migration-immutability.test.ts": [
         0.15
@@ -5811,7 +5823,8 @@
       ],
       "tests/db/migration-upgrade.test.ts": [
         136.78,
-        83.83
+        83.83,
+        52.42
       ],
       "tests/db/pickup.test.ts": [
         0.05
@@ -5835,7 +5848,8 @@
       "tests/db/privileged-action-credentials-migration.test.ts": [
         17.52,
         23.62,
-        14.87
+        14.87,
+        10.47
       ],
       "tests/db/prune-noop-reconciliation-changes.test.ts": [
         0.19
@@ -5930,10 +5944,12 @@
         3.5,
         5.65,
         2.99,
-        4.97
+        4.97,
+        5.51
       ],
       "tests/db/sweep-pass-store.test.ts": [
-        3.03
+        3.03,
+        1.72
       ],
       "tests/db/sweep-repository-share.test.ts": [
         8.78,
@@ -5942,7 +5958,8 @@
       ],
       "tests/db/sweep-round-store.test.ts": [
         2.59,
-        4.85
+        4.85,
+        4.78
       ],
       "tests/db/sweep-walk-schema.test.ts": [
         0.29
@@ -5954,7 +5971,8 @@
         5.91,
         4.33,
         3.63,
-        5.74
+        5.74,
+        6.86
       ],
       "tests/db/team-store.test.ts": [
         0.36,
@@ -6028,7 +6046,8 @@
       ],
       "tests/deploy/deploy-revision-ledger.test.ts": [
         10.03,
-        13.45
+        13.45,
+        8.33
       ],
       "tests/deploy/deploy-revision-startup-sweep.test.ts": [
         30.29,
@@ -6039,14 +6058,16 @@
       ],
       "tests/deploy/deploy-revision.test.ts": [
         45.0,
-        31.73
+        31.73,
+        27.54
       ],
       "tests/deploy/edge-instrumentation-bundle.test.ts": [
         54.83,
         72.21,
         95.16,
         102.12,
-        126.54
+        126.54,
+        67.45
       ],
       "tests/deploy/eslint-config.test.ts": [
         0.33
@@ -6077,7 +6098,8 @@
       ],
       "tests/deploy/release-build.test.ts": [
         105.92,
-        134.49
+        134.49,
+        68.96
       ],
       "tests/deploy/release-check.test.ts": [
         6.39,
@@ -6085,7 +6107,8 @@
         7.7,
         8.95,
         4.56,
-        8.35
+        8.35,
+        4.8
       ],
       "tests/deploy/release-prepare.test.ts": [
         4.82
@@ -6093,7 +6116,8 @@
       "tests/deploy/release-script.test.ts": [
         12.4,
         9.0,
-        7.9
+        7.9,
+        12.29
       ],
       "tests/deploy/tsconfig.test.ts": [
         0.0
@@ -6177,7 +6201,8 @@
         0.01
       ],
       "tests/fold/incremental-reconciliation.test.ts": [
-        4.4
+        4.4,
+        3.21
       ],
       "tests/fold/materialization-removals.test.ts": [
         0.65
@@ -6461,7 +6486,8 @@
         4.97,
         6.44,
         3.76,
-        7.34
+        7.34,
+        4.16
       ],
       "tests/lib/drain-summary-logger.test.ts": [
         0.0
@@ -6495,7 +6521,8 @@
       ],
       "tests/lib/http-surface-non-envelope.test.ts": [
         91.85,
-        121.51
+        121.51,
+        66.06
       ],
       "tests/lib/http-surface-record.test.ts": [
         52.15,
@@ -6519,7 +6546,8 @@
       "tests/lib/http/error-response.test.ts": [
         2.14,
         3.78,
-        6.0
+        6.0,
+        2.51
       ],
       "tests/lib/journal-levels.test.ts": [
         0.52
@@ -6591,7 +6619,8 @@
         0.12
       ],
       "tests/moderation/credit-adjustment-store.test.ts": [
-        4.74
+        4.74,
+        2.83
       ],
       "tests/moderation/current-role.test.ts": [
         0.06
@@ -6749,14 +6778,16 @@
       "tests/scripts/perf-workloads.test.ts": [
         22.66,
         10.15,
-        23.04
+        23.04,
+        12.58
       ],
       "tests/scripts/ratchets.test.ts": [
         5.25,
         3.45,
         6.12,
         3.69,
-        6.31
+        6.31,
+        3.63
       ],
       "tests/scripts/resolve-suite-pull-request.test.ts": [
         37.47
@@ -6794,7 +6825,8 @@
         0.03
       ],
       "tests/security/local-database-exposure.test.ts": [
-        0.32
+        0.32,
+        1.37
       ],
       "tests/security/privileged-action-log.test.ts": [
         0.01
