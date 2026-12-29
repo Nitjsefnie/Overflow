@@ -1076,8 +1076,8 @@
     17897
   ],
   "tests/api/ci-workflows.test.ts": [
-    23435,
-    66869
+    23153,
+    66304
   ],
   "tests/api/instrumentation-fail-closed.test.ts": [
     820,
