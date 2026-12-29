@@ -44,6 +44,14 @@ updates:
           - "react-dom"
           - "@types/react"
           - "@types/react-dom"
+      # Every other package; after the React groups, since the first match wins.
+      npm:
+        patterns:
+          - "*"
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   # Covers corepack's hash-pinned release in ci/corepack: the workflows' setup
   # steps, the Dockerfile and the host setup install from that lockfile, and
@@ -61,6 +69,14 @@ updates:
     commit-message:
       prefix: "build"
       include: "scope"
+    groups:
+      npm:
+        patterns:
+          - "*"
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   # Workflow actions are SHA-pinned; dependabot proposes their bumps as SHA
   # updates (the intended behavior for the Nitjsefnie-Actions workflows,
@@ -124,6 +140,14 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
+    groups:
+      docker:
+        patterns:
+          - "*"
+      docker-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
     ignore:
       # A Node runtime major is not taken before its LTS date in nodejs/Release
       # schedule.json; this entry keeps Dependabot from proposing one. A major is
@@ -150,6 +174,14 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
+    groups:
+      docker:
+        patterns:
+          - "*"
+      docker-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
     ignore:
       # The service image stays within major 17: a major bump changes runtime
       # behavior the maintainers take deliberately, and the digest moves within
@@ -174,6 +206,14 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
+    groups:
+      docker-compose:
+        patterns:
+          - "*"
+      docker-compose-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
     ignore:
       # The image stays within major 17: a major bump changes runtime behavior
       # the maintainers take deliberately, and the digest moves within the
@@ -201,9 +241,6 @@ updates:
   #   tests/ci/audit-suppression-step.test.ts install the committed pin with the
   #   real pip and --require-hashes. The guards themselves read the file from the
   #   base commit, so they do not check a bump on its own pull request.
-  #
-  # No groups or ignore entries: each file pins one package, and the bumps are
-  # wanted.
   - package-ecosystem: "pip"
     directory: "/.github/"
     schedule:
@@ -216,3 +253,11 @@ updates:
       # `ci`: both requirements files in this directory install CI tooling only.
       prefix: "ci"
       include: "scope"
+    groups:
+      pip:
+        patterns:
+          - "*"
+      pip-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
