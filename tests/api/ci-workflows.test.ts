@@ -976,13 +976,9 @@ exit 1
       "dependency-name": "postgres",
       "update-types": ["version-update:semver-major"],
     }]);
-    // The Nitjsefnie-Actions workflows are SHA-pinned and dependabot proposes
-    // their SHA bumps; one group per lane collects every action — major bumps
-    // included — into a single weekly pull request. This is the exact-value pin:
-    // on its own it catches any edit to the groups object. The coverage gate
-    // below is what still holds if this pin is ever loosened, and it is the one
-    // that resolves the patterns against the workflows' real `uses:` inventory
-    // rather than restating them.
+    // One group per lane collects every action, majors included, into one
+    // weekly pull request. This pins the exact value; the coverage test below
+    // resolves the patterns against the workflows' real `uses:` inventory.
     const actions = config.updates.find((u) => u["package-ecosystem"] === "github-actions")!;
     expect(actions.groups).toEqual({
       "github-actions": { patterns: ["*"] },
@@ -992,7 +988,7 @@ exit 1
 
   it("pins the ci/corepack and pip ecosystem entries whole", async () => {
     const config = await readDependabot();
-    // The whole entries, so a removed lane, a moved directory or an added key (a group, an ignore) fails.
+    // The whole entries, so a removed lane, a moved directory or an added key (an ignore) fails.
     const pinned = config.updates.filter((u) => u.directory === "/ci/corepack" || u["package-ecosystem"] === "pip");
     const lanes = [["npm", "/ci/corepack", "build"], ["pip", "/.github/", "ci"]];
     expect(pinned).toEqual(lanes.map(([ecosystem, directory, prefix]) => ({
@@ -1001,6 +997,10 @@ exit 1
       schedule: WEEKLY_SLOT,
       "open-pull-requests-limit": 5,
       "commit-message": { prefix, include: "scope" },
+      groups: {
+        [ecosystem!]: { patterns: ["*"] },
+        [`${ecosystem}-security`]: { "applies-to": "security-updates", patterns: ["*"] },
+      },
     })));
   });
 
@@ -1181,14 +1181,14 @@ exit 1
     // A group without `applies-to` covers version updates only, and security
     // updates are enabled on this repository, so a React advisory would still
     // open a single-package pull request unless a second group covers that
-    // lane. Each lane needs exactly one React group.
+    // lane. Each lane needs one React group, ahead of its catch-all.
     for (const lane of ["version-updates", "security-updates"]) {
       const laneGroups = groups.filter((group) => (group["applies-to"] ?? "version-updates") === lane);
-      expect(laneGroups, lane).toHaveLength(1);
-      const [group] = laneGroups;
-      // Any key beyond the lane (update-types, dependency-type,
-      // exclude-patterns, ...) narrows which bumps the group collects, so a
-      // React bump could arrive split again.
+      expect(laneGroups, lane).toHaveLength(2);
+      const [group, rest] = laneGroups;
+      expect(rest!.patterns, lane).toEqual(["*"]);
+      // Any key beyond the lane (update-types, exclude-patterns, ...) narrows
+      // the group, so a React bump could arrive split again.
       expect(Object.keys(group!).filter((key) => key !== "applies-to"), lane).toEqual(["patterns"]);
       const patterns = group!.patterns ?? [];
       const members = dependencyNames.filter((name) =>
