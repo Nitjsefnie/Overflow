@@ -248,7 +248,7 @@ type AuditCandidateRow = {
 };
 
 /**
- * Lists every settlement the account is party to, newest first. `UNSETTLED` rows stay in the list because
+ * Lists every settlement the account is party to, newest merge first. `UNSETTLED` rows stay in the list because
  * work that merged and scored zero is part of the record a balance was built from.
  */
 export async function listSettlementHistory(
@@ -266,7 +266,7 @@ export async function listSettlementHistory(
       issues.url as issue_url,
       settlements.credits,
       settlements.review_rounds,
-      settlements.created_at as settled_at,
+      coalesce(pull_requests.merged_at, settlements.created_at) as settled_at,
       case
         when settlements.status = 'SETTLED' and settlements.creditor_id = ${accountId} and settlements.team_id is null then settlements.credits
         when settlements.status = 'SETTLED' and settlements.debtor_id = ${accountId} then -settlements.credits
@@ -274,9 +274,10 @@ export async function listSettlementHistory(
       end::integer as balance_effect
     from settlements
     join issues on issues.id = settlements.issue_id
+    join pull_requests on pull_requests.id = settlements.pull_request_id
     join registered_repositories as repositories on repositories.id = issues.repository_id
     where (settlements.creditor_id = ${accountId} or settlements.debtor_id = ${accountId})
-    order by settlements.created_at desc, settlements.id desc
+    order by settled_at desc, settlements.id desc
     limit ${SETTLEMENT_HISTORY_LIMIT}
   `;
   return rows.map((row) => ({
@@ -327,7 +328,7 @@ export async function getSettlementProof(
       settlements.settled_points,
       settlements.review_rounds,
       settlements.credits,
-      settlements.created_at as settled_at,
+      coalesce(pull_requests.merged_at, settlements.created_at) as settled_at,
       case
         when settlements.status = 'SETTLED' and settlements.creditor_id = ${accountId} and settlements.team_id is null then settlements.credits
         when settlements.status = 'SETTLED' and settlements.debtor_id = ${accountId} then -settlements.credits

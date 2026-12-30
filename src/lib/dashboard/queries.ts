@@ -317,14 +317,14 @@ async function readDashboardProjection(
       settlements.proof_sha256,
       settlements.credits,
       settlements.review_rounds,
-      settlements.created_at as settled_at
+      coalesce(pull_requests.merged_at, settlements.created_at) as settled_at
     from settlements
     join issues on issues.id = settlements.issue_id
     join pull_requests on pull_requests.id = settlements.pull_request_id
     join registered_repositories as repositories on repositories.id = issues.repository_id
     where (settlements.creditor_id = ${accountId} or settlements.debtor_id = ${accountId})
       and settlements.status in ('SETTLED', 'UNCLAIMED', 'DONATED')
-    order by settlements.created_at desc
+    order by settled_at desc, settlements.id desc
     limit 5
   `;
   const openClaimRows = await sql<OpenClaimRow[]>`

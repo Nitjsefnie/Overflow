@@ -119,7 +119,7 @@ describe("a donated settlement", () => {
       })(new Request(`https://overflow.example/api/settlements/${settlementId}`), { params: Promise.resolve({ id: settlementId }) });
       expect(proof.status).toBe(200);
       expect((await proof.json()).settlement).toMatchObject({
-        id: settlementId, status: "DONATED", settledPoints: 7, reviewRounds: 1, credits: 6, balanceEffect: 0,
+        id: settlementId, status: "DONATED", settledPoints: 7, reviewRounds: 1, credits: 6, balanceEffect: 0, settledAt: mergedAt,
       });
     }
   });
@@ -130,16 +130,17 @@ describe("a donated settlement", () => {
     const paid = await buildFixture({ contributorId: donated.contributorId });
     const paidId = await insertSettlement(paid, { status: "SETTLED" });
 
+    // The later merge was recorded first, as an import does: the merge dates and orders the history.
     const history = await listSettlementHistory(donated.contributorId);
-    expect(history.map(({ id, status }) => ({ id, status })).sort(byId)).toEqual([
-      { id: donatedId, status: "DONATED" },
-      { id: paidId, status: "SETTLED" },
-    ].sort(byId));
+    expect(history.map(({ id, status, settledAt }) => ({ id, status, settledAt }))).toEqual([
+      { id: donatedId, status: "DONATED", settledAt: "2026-09-02T12:00:00.000Z" },
+      { id: paidId, status: "SETTLED", settledAt: mergedAt },
+    ]);
     const recent = (await getDashboard(donated.contributorId)).recentSettlements;
-    expect(recent.map(({ id, status, credits }) => ({ id, status, credits })).sort(byId)).toEqual([
-      { id: donatedId, status: "DONATED", credits: 6 },
-      { id: paidId, status: "SETTLED", credits: 6 },
-    ].sort(byId));
+    expect(recent.map(({ id, status, credits, settledAt }) => ({ id, status, credits, settledAt }))).toEqual([
+      { id: donatedId, status: "DONATED", credits: 6, settledAt: "2026-09-02T12:00:00.000Z" },
+      { id: paidId, status: "SETTLED", credits: 6, settledAt: mergedAt },
+    ]);
     const [{ github_user_id: githubUserId }] = await sql<{ github_user_id: string }[]>`
       select github_user_id from users where id = ${donated.contributorId}
     `;
