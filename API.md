@@ -763,7 +763,7 @@ a caller who is a party to that settlement.
 | --- | --- | --- |
 | `GET /api/dashboard` | None. | The dashboard projection the *Ledger* page renders. Each entry of `registeredRepositories` carries `reconciliationLastFailureAt` as an ISO 8601 string, or `null` when there is no recorded failure. |
 | `GET /api/issues` | Query parameters `repository`, `openingLabel`, `claimState`, `page`, `pageSize`, all optional. | An array of the issue projections the board renders, one page of them. |
-| `GET /api/settlements` | None. | An array of the settlement-history rows the page renders. |
+| `GET /api/settlements` | None. | An array of the settlement-history rows the page renders, newest first by `settledAt`, the time the pull request merged. |
 | `GET /api/settlements/<id>` | Path parameter `id`. | `{ "settlement": <settlement proof projection>, "corrections": <correction requests raised against the settlement, or null> }`. |
 | `GET /api/calibration` | None. | `{ "comparison": <calibration comparison>, "selfWork": <self-work calibration rows, or null> }`. |
 

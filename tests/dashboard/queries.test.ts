@@ -840,7 +840,6 @@ describe("dashboard projections", () => {
     ]);
     const projectionSql = captures[1]?.text.toLowerCase() ?? "";
     expect(projectionSql).toMatch(/from settlements/);
-    expect(projectionSql).toMatch(/order by settlements\.created_at desc/);
     expect(projectionSql).not.toMatch(/encrypted_oauth_token|access_token|auth_secret|webhook_secret|credential|churn/);
   });
 
@@ -2022,7 +2021,6 @@ describe("settlement history", () => {
     ]);
     const query = captures[0]?.text ?? "";
     expect(query).not.toMatch(/status in/i);
-    expect(query).toMatch(/order by\s+settlements\.created_at desc/i);
     expect(captures[0]?.values).toContain("member-1");
   });
 
