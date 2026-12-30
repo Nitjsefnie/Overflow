@@ -630,13 +630,13 @@ it.each([0, 4])("rejects a deployment guide with %i canonical installs", (count)
 
 it.each([
   ["<!-- comment -->\n    pnpm install --frozen-lockfile", "Unsupported pnpm shape"],
-  ["[ref]: /url\n    pnpm install --frozen-lockfile", "Unsupported pnpm shape"],
+  ["[ref]: /url\n\n    pnpm install --frozen-lockfile", "Unsupported pnpm shape"],
   ["<!-- comment -->\n    $'p\\x6epm' install --frozen-lockfile", "Non-literal command word"],
 ])("validates indented code after a Markdown paragraph boundary: %s", (markdown, error) => {
   expect(() => validateDocument(markdown)).toThrow(error);
 });
 
-it.each(["<!-- comment -->", "[ref]: /url"])("accepts canonical indented code after %s", (boundary) => {
+it.each(["<!-- comment -->", "[ref]: /url\n"])("accepts canonical indented code after %s", (boundary) => {
   expect(validateDocument(`${boundary}\n    ${canonicalInstall}`)).toBe(1);
 });
 
@@ -656,10 +656,9 @@ it.each([
   // CommonMark: the blockquote's unclosed HTML block swallows the fence line,
   // so the comment rule names it instead of a container error.
   ["> <!--\n```bash\npnpm install --frozen-lockfile\n```", "Unsupported unclosed HTML comment"],
-  // CommonMark: markdown-it consumes `[ref]:\n/url` as a definition, so the
-  // indented install is a genuine code region and the unprefixed shape is
-  // rejected by the shell grammar.
-  ["[ref]:\n/url\n    pnpm install --frozen-lockfile", "Unsupported pnpm shape"],
+  // CommonMark: `[ref]:\n/url` is a definition; after a blank line the
+  // indented install is code, and the shell grammar rejects its shape.
+  ["[ref]:\n/url\n\n    pnpm install --frozen-lockfile", "Unsupported pnpm shape"],
 ])("names unsupported Markdown boundary syntax: %s", (markdown, error) => {
   expect(() => validateDocument(markdown)).toThrow(error);
 });
@@ -670,7 +669,7 @@ it.each([
 // README's text, which the guard reads without modifying it.
 it.each([
   ["a processing-instruction boundary", "<?probe?>\n    pnpm install --frozen-lockfile\n", "Unsupported pnpm shape"],
-  ["a multiline reference-definition title", '[ref]: /url\n  "title"\n    pnpm install --frozen-lockfile\n', "Unsupported pnpm shape"],
+  ["a multiline reference-definition title", '[ref]: /url\n  "title"\n\n    pnpm install --frozen-lockfile\n', "Unsupported pnpm shape"],
   ["an unclosed HTML comment opened in a list container", "- <!--\n```bash\npnpm install --frozen-lockfile\n```\n", "Unsupported unclosed HTML comment"],
 ])("rejects an install hidden behind $0", async (_name, payload, error) => {
   const synthetic = [0, 1, 2].map(() => `\`\`\`bash\n${canonicalInstall}\n\`\`\``).join("\n\n") + "\n";
