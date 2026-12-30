@@ -445,15 +445,10 @@ describe("repository registration form", () => {
     const openingLabel = await selectLoadedOption("Opening label 1", "moonlit ridge");
     openingLabel.focus();
 
-    fireEvent.change(openingLabel, { target: { value: "rill" } });
+    fireEvent.change(openingLabel, { target: { value: "shelf" } });
     expect(screen.getByLabelText("Opening label 1")).toBe(openingLabel);
     expect(openingLabel).toHaveFocus();
-    expect(openingLabel).toHaveValue("rill");
-
-    fireEvent.change(openingLabel, { target: { value: "stream" } });
-    expect(screen.getByLabelText("Opening label 1")).toBe(openingLabel);
-    expect(openingLabel).toHaveFocus();
-    expect(openingLabel).toHaveValue("stream");
+    expect(openingLabel).toHaveValue("shelf");
 
     fireEvent.change(openingLabel, { target: { value: "moonlit ridge" } });
     expect(screen.getByLabelText("Opening label 1")).toBe(openingLabel);
@@ -461,21 +456,10 @@ describe("repository registration form", () => {
     expect(openingLabel).toHaveValue("moonlit ridge");
   });
 
-  it("rejects more than one submitted repository before contacting the API", () => {
+  it.each(["co-op/harbour co-op/other", "co-op/harbour%20two"])("rejects the reference %s before contacting the API", (repositoryUrl) => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    render(<RepositoryForm initialValues={{ ...initialValues, repositoryUrl: "co-op/harbour co-op/other" }} />);
-
-    fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
-
-    expect(screen.getByRole("alert").textContent).toBe("Enter one owner/name or one GitHub repository URL.");
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("rejects a noncanonical owner/name segment before contacting the API", () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RepositoryForm initialValues={{ ...initialValues, repositoryUrl: "co-op/harbour%20two" }} />);
+    render(<RepositoryForm initialValues={{ ...initialValues, repositoryUrl }} />);
 
     fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
 
@@ -667,7 +651,7 @@ describe("repository form catalog label selectboxes", () => {
     expect(screen.getByLabelText("Actual label for 1 point")).toHaveValue("");
   });
 
-  it("hides a label picked in one row from the other rows of its own catalog", async () => {
+  it("hides a label picked in one row from every other row of both catalogs", async () => {
     stubFormApi(() => Response.json({ repository: { ownerName: "co-op/harbour" } }, { status: 201 }));
     render(<RepositoryForm initialValues={initialValues} />);
 
@@ -676,9 +660,16 @@ describe("repository form catalog label selectboxes", () => {
     expect(within(picked).getByRole("option", { name: "moonlit ridge" })).toBeInTheDocument();
     expect(within(siblingRow).queryByRole("option", { name: "moonlit ridge" })).toBeNull();
 
-    // The actual catalog's options are untouched: exclusivity is per catalog.
-    expect(within(screen.getByLabelText("Actual label for 1 point")).getByRole("option", { name: "moonlit ridge" }))
-      .toBeInTheDocument();
+    expect(within(screen.getByLabelText("Actual label for 1 point")).queryByRole("option", { name: "moonlit ridge" })).toBeNull();
+  });
+
+  it("names a label that stands in both catalogs and sends nothing", async () => {
+    const { submitCalls } = stubFormApi(() => Response.json({}, { status: 201 }));
+    render(<RepositoryForm initialValues={{ ...initialValues, openingLabels: [{ label: "rill", comparisonPoints: 3, reservePoints: 4 }] }} />);
+    await selectLoadedOption("Opening label 1", "rill");
+    fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
+    expect(screen.getByRole("alert")).toHaveTextContent('The label "rill" is picked more than once.');
+    expect(submitCalls).toEqual([]);
   });
 
   it("disables the selectboxes and fetches nothing for an invalid reference", () => {
@@ -851,9 +842,9 @@ describe("repository form forge selection", () => {
     });
     fireEvent.change(instance, { target: { value: "https://gitlab.example" } });
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: " group/proj " } });
-    await selectLoadedOption("Opening label 1", "rill");
-    await selectLoadedOption("Opening label 2", "stream");
-    await selectLoadedOption("Opening label 3", "brook");
+    await selectLoadedOption("Opening label 1", "sea");
+    await selectLoadedOption("Opening label 2", "ocean");
+    await selectLoadedOption("Opening label 3", "shelf");
     for (const points of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
       await selectLoadedOption(
         `Actual label for ${points} point${points === 1 ? "" : "s"}`,
@@ -1099,9 +1090,9 @@ describe("repository form forge selection", () => {
       openingName: "Opening catalog",
       actualName: "Result catalog",
       openingLabels: [
-        { label: "rill", comparisonPoints: 3, reservePoints: 3 },
-        { label: "stream", comparisonPoints: 6, reservePoints: 6 },
-        { label: "brook", comparisonPoints: 9, reservePoints: 9 },
+        { label: "sea", comparisonPoints: 3, reservePoints: 3 },
+        { label: "ocean", comparisonPoints: 6, reservePoints: 6 },
+        { label: "shelf", comparisonPoints: 9, reservePoints: 9 },
       ],
       actualLabels: repositoryLabels.slice(0, 10).map((label, index) => ({ label, points: index + 1 })),
     });
@@ -1119,7 +1110,7 @@ describe("repository form forge selection", () => {
     const feedback = await screen.findByRole("status");
     expect(feedback).toHaveClass("feedback", "warning");
     expect(feedback.textContent).toBe(
-      "group/proj is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; an issue is listed once it carries one of the opening labels: rill, stream, brook."
+      "group/proj is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; an issue is listed once it carries one of the opening labels: sea, ocean, shelf."
         + " Overflow does not check GitLab repositories for comment-based claiming: GitLab CI has no issue-comment trigger. On GitLab, a contributor claims an issue by being assigned to it by a project member who can assign issues.",
     );
   });

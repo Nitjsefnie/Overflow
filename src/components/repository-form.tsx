@@ -300,6 +300,11 @@ export function RepositoryForm({
       setFeedback({ kind: "error", message: "Give every catalog entry a label and a points mapping." });
       return;
     }
+    const repeated = repeatedLabel(values);
+    if (repeated !== undefined) {
+      setFeedback({ kind: "error", message: `The label "${repeated}" is picked more than once. Each label can stand in only one entry of the two catalogs.` });
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -502,7 +507,7 @@ export function RepositoryForm({
                       required
                     >
                       <option value="" disabled>Select a label</option>
-                      {labelOptions(catalogLabels, values.openingLabels, index).map((label) => (
+                      {labelOptions(catalogLabels, values, openingLabel).map((label) => (
                         <option key={label} value={label}>{label}</option>
                       ))}
                     </select>
@@ -549,7 +554,7 @@ export function RepositoryForm({
             <legend>Actual catalog</legend>
             <p className="field-help" id={`${catalogHelpId}-actual`}>Actual labels confirm the points: between the closing pull request&apos;s final commit and fifteen minutes after its merge, the sponsor puts an actual-catalog label on the issue, then a comment, to settle the work. Every point from 1 through 10 needs exactly one label, picked from labels the repository already has.</p>
             <div className="catalog-rows actual-catalog">
-              {values.actualLabels.map((actualLabel, index) => (
+              {values.actualLabels.map((actualLabel) => (
                 <div className="catalog-row actual-row" key={actualLabel.points}>
                   <label className="field">
                     <span>Actual label for {actualLabel.points} point{actualLabel.points === 1 ? "" : "s"}</span>
@@ -560,7 +565,7 @@ export function RepositoryForm({
                       required
                     >
                       <option value="" disabled>Select a label</option>
-                      {labelOptions(catalogLabels, values.actualLabels, index).map((label) => (
+                      {labelOptions(catalogLabels, values, actualLabel).map((label) => (
                         <option key={label} value={label}>{label}</option>
                       ))}
                     </select>
@@ -690,18 +695,9 @@ function updateOpeningLabel(
 ) {
   setValues((current) => ({
     ...current,
-    openingLabels: current.openingLabels.map((label, labelIndex) => {
-      if (labelIndex !== index) {
-        return label;
-      }
-      if (field === "label") {
-        return { ...label, label: value as string };
-      }
-      if (field === "comparisonPoints") {
-        return { ...label, comparisonPoints: value as number };
-      }
-      return { ...label, reservePoints: value as number };
-    }),
+    openingLabels: current.openingLabels.map((label, labelIndex) =>
+      labelIndex === index ? { ...label, [field]: value } : label,
+    ),
   }));
 }
 
@@ -787,14 +783,15 @@ function isGitHubRepositorySegment(value: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(value);
 }
 
-/**
- * The labels one catalog row may offer: the fetched labels minus the ones the
- * row's siblings in the SAME catalog have already picked, so a catalog cannot
- * bind one label twice. The row's own selection always stays available.
- */
-function labelOptions(labels: string[], rows: Array<{ label: string }>, ownRow: number): string[] {
-  const picked = new Set(rows.flatMap((row, index): string[] => (index === ownRow ? [] : [row.label])));
-  return labels.filter((label) => !picked.has(label));
+/** The fetched labels no other row of either catalog has picked; the row's own selection stays available. */
+function labelOptions(labels: string[], values: RepositoryFormState, own: { label: string }): string[] {
+  const picked = new Set([...values.openingLabels, ...values.actualLabels].map((row) => row.label));
+  return labels.filter((label) => label === own.label || !picked.has(label));
+}
+
+function repeatedLabel(values: RepositoryFormState): string | undefined {
+  const picked = [...values.openingLabels, ...values.actualLabels].map((row) => row.label);
+  return picked.find((label, index) => picked.indexOf(label) !== index);
 }
 
 function clearLabelSelections(current: RepositoryFormState): RepositoryFormState {
