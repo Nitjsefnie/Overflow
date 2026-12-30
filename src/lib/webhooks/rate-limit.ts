@@ -1,15 +1,16 @@
 // Inbound rate limiting for the webhook receivers. Each receiver
 // keeps a single token bucket SHARED by all of its senders: a delivery is
 // admitted only when a token is available, and everything else is declined
-// with 429 so the sender retries with backoff.
+// with 429. GitHub does not send a declined delivery again, so its change stays
+// unknown until the repository's next reconciliation.
 //
 // The sharing is deliberate. Senders are unauthenticated at this boundary, so
 // a per-sender key would have to be derived from the request IP — trivially
 // spoofable, and every spoofed identity gets its own fresh budget. A shared
 // total bound is the stricter guarantee against unbounded aggregate spend
 // against the database. The accepted tradeoff is that a sustained flood
-// competes for every refilled token, so legitimate deliveries can be delayed;
-// the senders' retry behavior and the reconciliation sweeps bound that delay.
+// competes for every refilled token, so legitimate deliveries can be declined;
+// the reconciliation sweeps bound that delay.
 //
 // This module is the pure mechanism: a standard token bucket with a lazy
 // refill and an injectable clock — no I/O, no database, no throw paths. The
@@ -32,20 +33,11 @@
 // elapsed time still accrues, the same as a wall clock filling the bucket
 // between deliveries.
 
-/**
- * The webhook receiver's burst size: 60 concurrent deliveries before a
- * sender is declined. Derived from the observed peak minute of 25 deliveries
- * over the 14 days ending 2026-10-01, with a 2.4x margin (25 x 2.4 = 60).
- */
-export const WEBHOOK_RATE_LIMIT_CAPACITY = 60;
+/** Twice the peak minute of 115 deliveries observed from 16 to 30 December 2026. */
+export const WEBHOOK_RATE_LIMIT_CAPACITY = 240;
 
-/**
- * The refill rate: the whole burst is restored after one minute of quiet
- * (60 tokens per minute = one token per second). The observed peak minute of
- * 25 deliveries/minute stays well under it, so a sender at the historical
- * peak is admitted indefinitely without ever draining the bucket.
- */
-export const WEBHOOK_RATE_LIMIT_REFILL_PER_MINUTE = 60;
+/** The whole burst is restored in a minute, so a sender at that peak never drains the bucket. */
+export const WEBHOOK_RATE_LIMIT_REFILL_PER_MINUTE = 240;
 
 export interface TokenBucketOptions {
   /** Maximum tokens held at once; the bucket starts full. */
