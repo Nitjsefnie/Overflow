@@ -78,13 +78,6 @@ const supportedActions = {
   issue_comment: new Set(["created", "edited", "deleted"]),
 };
 
-// Recognized pull-request actions Overflow deliberately does not materialize.
-// The route answers these 204 (parsed-but-ignored), reserving 400 for
-// malformed traffic; GitHub's repository webhooks cannot unsubscribe per-action.
-const unmaterializedActions: Partial<Record<SupportedGitHubWebhookEvent, Set<string>>> = {
-  pull_request: new Set(["ready_for_review", "converted_to_draft"]),
-};
-
 export const githubWebhookEvents = Object.keys(supportedActions) as SupportedGitHubWebhookEvent[];
 
 export function parseGitHubWebhookDeliveryDetailed(
@@ -96,25 +89,17 @@ export function parseGitHubWebhookDeliveryDetailed(
     eventName === null ||
     deliveryId === null ||
     deliveryId.trim().length === 0 ||
-    deliveryId.trim().length > 255 ||
-    !isSupportedEvent(eventName)
+    deliveryId.trim().length > 255
   ) {
     return { status: "invalid" };
   }
+  // GitHub cannot unsubscribe per action and pings every new webhook, so an event
+  // or action Overflow does not use is acknowledged; invalid is malformed traffic.
+  if (!isSupportedEvent(eventName)) return { status: "ignored" };
 
   const parsed = payloadSchema.safeParse(payload);
   if (!parsed.success) return { status: "invalid" };
-  if (unmaterializedActions[eventName]?.has(parsed.data.action)) {
-    // A recognized action this deployment deliberately does not materialize:
-    // parsed-but-ignored, so the route answers 204 and GitHub's delivery log
-    // stays green on valid traffic Overflow chose not to process. Checked
-    // before subject parsing — the delivery is dropped regardless of what
-    // else the envelope carries.
-    return { status: "ignored" };
-  }
-  if (!supportedActions[eventName].has(parsed.data.action)) {
-    return { status: "invalid" };
-  }
+  if (!supportedActions[eventName].has(parsed.data.action)) return { status: "ignored" };
   const isIssueEvent = eventName === "issues" || eventName === "issue_comment";
   const subject = subjectSchema.safeParse(isIssueEvent ? parsed.data.issue : parsed.data.pull_request);
   if (!subject.success) return { status: "invalid" };

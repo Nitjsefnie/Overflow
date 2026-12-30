@@ -78,11 +78,12 @@ describe("webhook delivery classification", () => {
   });
 
   it.each([
-    { action: "ready_for_review", pull_request: { id: 201, number: 11 } },
-    { action: "converted_to_draft", pull_request: { id: 201, number: 11 } },
-    { action: "ready_for_review" },
-  ])("ignores recognized pull_request actions before subject parsing: %j", (payload) => {
-    expect(parseGitHubWebhookDeliveryDetailed("pull_request", "delivery", {
+    ["pull_request", { action: "ready_for_review", pull_request: { id: 201, number: 11 } }],
+    ["pull_request", { action: "review_requested" }],
+    ["fork", { action: "edited" }],
+    ["ping", {}],
+  ])("ignores an unused %s delivery before subject parsing: %j", (event, payload) => {
+    expect(parseGitHubWebhookDeliveryDetailed(event, "delivery", {
       repository: { id: 42, full_name: "octo/example" }, ...payload,
     })).toEqual({ status: "ignored" });
   });
@@ -100,16 +101,15 @@ describe("webhook delivery classification", () => {
     { label: "a PR field that is not an object", action: "edited", issue: { ...issue, pull_request: "not-an-object" } },
     { label: "a malformed action", issue: { ...issue }, action: "  " },
     { label: "a missing action", issue: { ...issue } },
-    { label: "an unsupported event", event: "fork", action: "edited", issue: { ...issue } },
     { label: "a malformed subject", action: "edited", issue: { ...issue, id: 0 } },
     { label: "a malformed issue view on a PR-free envelope", action: "edited", issue: { ...issue, updated_at: "yesterday" } },
-  ])("classifies $label as invalid", ({ event = "issues", issue: issueValue, action }) => {
+  ])("classifies $label as invalid", ({ issue: issueValue, action }) => {
     // Built directly (not via parseDetailed) so each row's action and issue
     // reach the parser unwrapped — a doubly-wrapped issue would fail the
     // subject branch and make every row green for the wrong reason. Rows
     // without an action omit the key outright: a destructuring default would
     // resurrect it as "edited" and the row would assert nothing.
-    expect(parseGitHubWebhookDeliveryDetailed(event, "delivery", {
+    expect(parseGitHubWebhookDeliveryDetailed("issues", "delivery", {
       ...(action === undefined ? {} : { action }),
       repository: { id: 42, full_name: "octo/example" }, issue: issueValue,
     })).toEqual({ status: "invalid" });

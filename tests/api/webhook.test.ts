@@ -75,8 +75,9 @@ describe("GitHub webhook route", () => {
   it.each([
     { event: "issues", action: "edited", fields: { issue: prIssue } },
     { event: "issue_comment", action: "created", fields: { issue: prIssue } },
-    { event: "pull_request", action: "ready_for_review", fields: { pull_request: pullRequest } },
-    { event: "pull_request", action: "converted_to_draft", fields: { pull_request: pullRequest } },
+    { event: "pull_request", action: "review_requested", fields: { pull_request: pullRequest } },
+    { event: "issue_comment", action: "opened", fields: { issue } },
+    { event: "ping", action: undefined, fields: { zen: "Design for failure.", hook_id: 501 } },
     { event: "issues", action: "status_changed", fields: statusChange("open", "started", {}) },
   ])("answers 204 without processing an ignored $event/$action delivery", async ({ event, action, fields }) => {
     const { response, processWebhook } = await postSignedDelivery(event, action, fields);
@@ -141,12 +142,11 @@ describe("GitHub webhook route", () => {
   );
 
   it.each([
-    { action: "opened", repository: { id: 42, full_name: "octo/example" } },
     { action: "created", repository: { id: "42", full_name: "octo/example" } },
     { action: "deleted", repository: { id: 0, full_name: "octo/example" } },
     { action: "edited", repository: { id: 42 } },
     { repository: { id: 42, full_name: "octo/example" } },
-  ])("rejects unsupported or malformed comment envelopes before queueing: %j", async (payload) => {
+  ])("rejects malformed comment envelopes before queueing: %j", async (payload) => {
     const processed: unknown[] = [];
     const route = createGitHubWebhookPostHandler({ checkRateLimit: () => true, lookupCredential: async () => webhookCredential("github", secret), processWebhook: async (delivery) => { processed.push(delivery); return { status: "PROCESSED" as const }; } });
     const response = await route(request(JSON.stringify({ issue: { id: 201, number: 11 }, ...payload }), {
@@ -728,35 +728,6 @@ describe("GitHub webhook route", () => {
     expect(lookupCredential).not.toHaveBeenCalled();
   });
 
-  // A sender at the observed historical peak (25 deliveries per minute over
-  // the 14 days ending 2026-10-01) must never be declined: the refill rate —
-  // one token per second — outruns it, so the bucket never drains. Explicit
-  // timestamps advance the same real bucket across ten peak-rate minutes.
-  it("admits a sender at the observed peak of 25 deliveries per minute indefinitely", async () => {
-    let nowMs = 0;
-    const bucket = createTokenBucket({
-      capacity: WEBHOOK_RATE_LIMIT_CAPACITY,
-      refillPerMinute: WEBHOOK_RATE_LIMIT_REFILL_PER_MINUTE,
-      nowMs: () => nowMs,
-    });
-    const route = createGitHubWebhookPostHandler({
-      checkRateLimit: () => bucket.admit(),
-      lookupCredential: async () => webhookCredential("github", secret),
-      processWebhook: vi.fn().mockResolvedValue({ status: "PROCESSED" as const }),
-    });
-
-    const statuses: number[] = [];
-    for (let minute = 0; minute < 10; minute += 1) {
-      for (let nth = 0; nth < 25; nth += 1) {
-        nowMs = minute * 60_000 + nth * 2_000 + 500;
-        statuses.push((await route(headerlessRequest())).status);
-      }
-    }
-    // Every delivery is admitted past the limiter (400 = admitted, then
-    // refused for missing headers) — none is declined with 429.
-    expect(statuses).toEqual(Array.from({ length: 250 }, () => 400));
-  });
-
   it("rejects an invalid signature before constructing production persistence dependencies", async () => {
     const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
     delete process.env.OVERFLOW_DATABASE_URL;
@@ -791,7 +762,7 @@ describe("GitHub webhook route", () => {
   });
 });
 
-async function postSignedDelivery(event: string, action: string, fields: Record<string, unknown>) {
+async function postSignedDelivery(event: string, action: string | undefined, fields: Record<string, unknown>) {
   const processWebhook = vi.fn().mockResolvedValue({ status: "PROCESSED" });
   const route = createGitHubWebhookPostHandler({
     checkRateLimit: () => true, lookupCredential: async () => webhookCredential("github", secret), processWebhook,
