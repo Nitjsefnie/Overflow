@@ -1298,12 +1298,12 @@ changes Auth.js's base path and the URLs shown here; an override outside
 | `GET /api/auth/csrf` | `200`, `application/json` | `{ "csrfToken": "<csrf-token>" }`, with the corresponding CSRF cookie. |
 | `GET /api/auth/session` | `200`, `application/json` | `null` without a usable session; otherwise the Auth.js session object with `user` and `expires`. Overflow adds `id`, `role`, `canAdministerWebhooks` and, when available, `authenticatedAt` to a resolved member's `user`. |
 | `POST /api/auth/session` | `200`, `application/json` | Auth.js session update; requires the CSRF token and matching cookie. |
-| `GET /api/auth/signin` | `200`, `text/html` | Auth.js's GitHub sign-in page. |
+| `GET /api/auth/signin` | `302`, `Location` header | Redirects to `/sign-in`, Overflow's page for a sign-in that did not finish. A signed-in member is sent on to the dashboard. |
 | `POST /api/auth/signin/github` | `302`, `Location` header | Starts GitHub OAuth; requires the CSRF token and matching cookie. |
-| `GET /api/auth/callback/github` (also mounted for POST) | `302`, `Location` header | Completes the GitHub OAuth handshake, using its callback parameters and state cookies, and redirects back to the application or an auth error page. |
+| `GET /api/auth/callback/github` (also mounted for POST) | `302`, `Location` header | Completes the GitHub OAuth handshake, using its callback parameters and state cookies, and redirects back to the application, or to `/sign-in` when the sign-in cannot complete. |
 | `GET /api/auth/signout` | `200`, `text/html` | Auth.js's sign-out confirmation page. |
 | `POST /api/auth/signout` | `302`, `Location` header | Clears the session cookie and redirects; requires the CSRF token and matching cookie. |
-| `GET /api/auth/error` | `200`, `403` or `500`, `text/html` | Auth.js error page: the default is `200`, access-denied or verification errors use `403`, and configuration errors use `500`. |
+| `GET /api/auth/error` | `302`, `Location` header | Redirects to `/sign-in`, like `GET /api/auth/signin`. |
 | `GET /api/auth/verify-request` | `200`, `text/html` | Auth.js's built-in verification page remains reachable, though no email provider is configured. |
 
 `<auth-origin>` is the origin Auth.js uses for the request, including any
@@ -1315,11 +1315,11 @@ in Auth.js, including the POST session update; Overflow's mount adds none.
 
 For Auth.js redirects, a request carrying `X-Auth-Return-Redirect` can receive
 `200` JSON `{ "url": "<redirect-url>" }` instead. Refused sign-in, callback
-or sign-out flows normally redirect to an Auth.js error or sign-in page.
+or sign-out flows normally redirect to `/sign-in`.
 A failed POST session update answers `400` JSON `null`; an unrecognized auth
 path answers `400` JSON `"Bad request."`. Invalid Auth.js configuration answers
-`500` JSON `{ "message": "..." }` on non-page requests, or its `500` HTML
-configuration page on page GETs. Use the browser sign-in flow rather than
+`500` JSON `{ "message": "..." }` on non-page requests, or a redirect to
+`/sign-in` on page GETs. Use the browser sign-in flow rather than
 treating these framework endpoints as token-authenticated member APIs;
 [OPERATING.md](OPERATING.md#operating-an-instance-github-oauth-and-webhooks)
 describes the OAuth setup.

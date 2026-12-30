@@ -255,6 +255,9 @@ src/app/terms/*
 !src/app/team/
 src/app/team/*
 !src/app/team/*.tsx
+!src/app/sign-in/
+src/app/sign-in/*
+!src/app/sign-in/*.tsx
 !src/app/session/
 src/app/session/*
 !src/app/session/*.tsx

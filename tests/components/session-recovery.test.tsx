@@ -33,39 +33,24 @@ describe("session recovery route", () => {
     vi.clearAllMocks();
   });
 
-  it("tells an unavailable-ledger visitor the sign-in still holds and offers a retry", () => {
-    render(<SessionRecovery reason="unavailable" />);
+  // /session is public and cannot know the reader is signed in, so both copies are conditional. It is
+  // where both exits land: a redirect or a ledger read added to the route would strand either one.
+  it.each([
+    ["unavailable", /ledger could not be reached/i, /if you were signed in, that sign-in is still valid/i],
+    ["stale", /clear this sign-in and start again/i, /if you were signed in.*sign in again/i],
+    ["banana", /clear this sign-in and start again/i, /if you were signed in/i],
+    [undefined, /clear this sign-in and start again/i, /if you were signed in/i],
+  ])("renders the copy for reason %s without redirecting or touching the ledger", async (reason, heading, copy) => {
+    render(await SessionPage({ searchParams: Promise.resolve(reason === undefined ? {} : { reason }) }));
 
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/ledger could not be reached/i);
-    // /session is public, so this page cannot know the reader is signed in: the copy
-    // is conditional for the same reason the stale branch's is.
-    expect(screen.getByText(/if you were signed in, that sign-in is still valid/i)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Try the ledger again" })).toHaveAttribute("href", "/dashboard");
-  });
-
-  it("tells a stale-session visitor to clear the sign-in and offers no retry", () => {
-    render(<SessionRecovery reason="stale" />);
-
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/clear this sign-in and start again/i);
-    expect(screen.getByText(/if you were signed in/i)).toBeVisible();
-    expect(screen.getByText(/sign in again/i)).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Try the ledger again" })).not.toBeInTheDocument();
-  });
-
-  it("treats a missing reason as a stale session", () => {
-    render(<SessionRecovery reason={undefined} />);
-
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/clear this sign-in and start again/i);
-    expect(screen.queryByRole("link", { name: "Try the ledger again" })).not.toBeInTheDocument();
-  });
-
-  // The view's prop is one of the shared reasons, so an unknown word is a state only the
-  // route can be in: it arrives in the query string and the page decides what to do with it.
-  it("treats an unknown reason in the query string as a stale session", async () => {
-    render(await SessionPage({ searchParams: Promise.resolve({ reason: "banana" }) }));
-
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/clear this sign-in and start again/i);
-    expect(screen.queryByRole("link", { name: "Try the ledger again" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(heading);
+    expect(screen.getByText(copy)).toBeVisible();
+    const retry = screen.queryByRole("link", { name: "Try the ledger again" });
+    if (reason === "unavailable") expect(retry).toHaveAttribute("href", "/dashboard");
+    else expect(retry).not.toBeInTheDocument();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(mocks.getSql).not.toHaveBeenCalled();
+    expect(mocks.getCurrentUserRole).not.toHaveBeenCalled();
   });
 
   it.each(["unavailable", "stale"] as const)("submits sign-out through a server action for reason %s", async (reason) => {
@@ -76,26 +61,6 @@ describe("session recovery route", () => {
     fireEvent.click(signOutButton);
 
     await waitFor(() => expect(mocks.signOutAction).toHaveBeenCalledTimes(1));
-  });
-
-  it("renders the unavailable copy from the search param without redirecting or touching the ledger", async () => {
-    render(await SessionPage({ searchParams: Promise.resolve({ reason: "unavailable" }) }));
-
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/ledger could not be reached/i);
-    expect(mocks.redirect).not.toHaveBeenCalled();
-    expect(mocks.getSql).not.toHaveBeenCalled();
-    expect(mocks.getCurrentUserRole).not.toHaveBeenCalled();
-  });
-
-  // The same drive for the other reason: /session is where both exits land, so a
-  // redirect added to the route would strand either one of them.
-  it("renders the stale copy from the search param without redirecting or touching the ledger", async () => {
-    render(await SessionPage({ searchParams: Promise.resolve({ reason: "stale" }) }));
-
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/clear this sign-in and start again/i);
-    expect(mocks.redirect).not.toHaveBeenCalled();
-    expect(mocks.getSql).not.toHaveBeenCalled();
-    expect(mocks.getCurrentUserRole).not.toHaveBeenCalled();
   });
 
   it("narrows a repeated reason search param instead of handing the array to the view", async () => {
@@ -111,14 +76,5 @@ describe("session recovery route", () => {
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/clear this sign-in and start again/i);
     expect(screen.queryByRole("link", { name: "Try the ledger again" })).not.toBeInTheDocument();
-  });
-
-  it("falls back to the stale copy when the route is opened with an empty search-param set", async () => {
-    render(await SessionPage({ searchParams: Promise.resolve({}) }));
-
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/clear this sign-in and start again/i);
-    expect(mocks.redirect).not.toHaveBeenCalled();
-    expect(mocks.getSql).not.toHaveBeenCalled();
-    expect(mocks.getCurrentUserRole).not.toHaveBeenCalled();
   });
 });

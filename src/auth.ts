@@ -94,6 +94,8 @@ export const { handlers: { GET, POST }, auth, signIn, signOut } = NextAuth({
     }),
   ],
   session: { strategy: "jwt" },
+  // Auth.js's own pages are dead ends, its error page a 500.
+  pages: { error: "/sign-in", signIn: "/sign-in" },
   events: {
     // The per-account revocation act: for the JWT strategy
     // @auth/core 0.41.3 decodes the cookie's JWT and fires this with it

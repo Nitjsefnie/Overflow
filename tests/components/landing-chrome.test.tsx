@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Rebind cached consumers to this file's mocks when workers are shared.
@@ -10,6 +10,7 @@ afterAll(() => { vi.resetModules(); });
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   signIn: vi.fn(),
+  signInAsContributor: vi.fn(),
   signOutAction: vi.fn(),
   redirect: vi.fn((target: string) => {
     throw new Error(`the landing route must not redirect, but it redirected to ${target}`);
@@ -18,11 +19,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/auth", () => ({ auth: mocks.auth, signIn: mocks.signIn }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("@/lib/auth/sign-in-actions", () => ({ signInAsContributor: mocks.signInAsContributor, signInForRepositoryRegistration: vi.fn() }));
 vi.mock("@/lib/auth/sign-out-action", () => ({ signOutAction: mocks.signOutAction }));
 
 import { readFileSync } from "node:fs";
 import { AppShell, PublicAppShell } from "@/components/app-shell";
 import HomePage from "@/app/page";
+import SignInPage from "@/app/sign-in/page";
 
 /**
  * Signed-out renders: "/" here, "/account-data" in account-data-page.test.tsx,
@@ -137,17 +140,21 @@ describe("signed-out landing chrome", () => {
     expect(document.querySelector('a[href="/dashboard"]')).toBeNull();
   });
 
-  it.each(["MEMBER", "MODERATOR"] as const)(
-    "still sends a signed-in %s from the landing route to the dashboard",
-    async (role) => {
-      mocks.auth.mockResolvedValueOnce({ user: { id: "acc-1", role } });
+  it.each([
+    ["MEMBER", "landing", HomePage], ["MODERATOR", "landing", HomePage], ["MEMBER", "sign-in", SignInPage],
+  ] as const)("sends a signed-in %s from the %s route to the dashboard", async (role, _route, Page) => {
+    mocks.auth.mockResolvedValueOnce({ user: { id: "acc-1", role } });
+    await expect(Page()).rejects.toThrow("/dashboard");
+    expect(mocks.redirect).toHaveBeenCalledWith("/dashboard");
+  });
 
-      // The route's guard is unchanged by the chrome: a member visiting the
-      // public entry is still redirected before anything renders.
-      await expect(HomePage()).rejects.toThrow("/dashboard");
-      expect(mocks.redirect).toHaveBeenCalledWith("/dashboard");
-    },
-  );
+  it("says an unfinished sign-in did not finish and starts it again", async () => {
+    render(await SignInPage());
+    const main = screen.getByRole("main");
+    expect(within(main).getByRole("heading", { level: 1 })).toHaveTextContent("The sign-in did not finish.");
+    fireEvent.click(within(main).getByRole("button", { name: "Sign in with GitHub" }));
+    await waitFor(() => expect(mocks.signInAsContributor).toHaveBeenCalledOnce());
+  });
 
   it("renders the same footer as the member shell", () => {
     const member = render(

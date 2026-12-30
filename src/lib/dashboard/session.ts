@@ -19,6 +19,15 @@ export type MemberPageSession = {
   };
 };
 
+/** The public entry routes send a visitor whose session names a member to the dashboard. */
+export async function redirectSignedInMember(): Promise<void> {
+  const { auth } = await import("@/auth");
+  const user = (await auth())?.user as { id?: unknown; role?: unknown } | undefined;
+  if (typeof user?.id === "string" && (user.role === "MEMBER" || user.role === "MODERATOR")) {
+    redirect("/dashboard");
+  }
+}
+
 export async function requireMemberPageSession(): Promise<MemberPageSession> {
   const { auth } = await import("@/auth");
   const session = await auth();
