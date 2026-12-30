@@ -464,8 +464,8 @@
     9525
   ],
   "src/app/api/github/webhooks/route.ts": [
-    3280,
-    7686
+    3261,
+    7667
   ],
   "src/app/api/gitlab/webhooks/route.ts": [
     3376,
@@ -828,8 +828,8 @@
     4455
   ],
   "src/lib/github/webhook-schema.ts": [
-    1449,
-    5306
+    1230,
+    5338
   ],
   "src/lib/github/webhook-signature.ts": [
     169,
@@ -1056,8 +1056,8 @@
     5663
   ],
   "src/lib/webhooks/rate-limit.ts": [
-    5748,
-    8798
+    5514,
+    8566
   ],
   "src/lib/worker/failure-logger.ts": [
     2109,
