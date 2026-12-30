@@ -1068,8 +1068,8 @@
     1924
   ],
   "tests/api/api-md-route-coverage.test.ts": [
-    1321,
-    3089
+    934,
+    3194
   ],
   "tests/api/body-limits.test.ts": [
     3384,
