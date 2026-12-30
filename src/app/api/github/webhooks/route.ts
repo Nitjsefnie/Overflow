@@ -99,7 +99,7 @@ export function createGitHubWebhookPostHandler(dependencies: GitHubWebhookRouteD
       return new Response(null, { status: 401 });
     }
     if (result.status === "ignored") {
-      // Deliberately ignored (a PR-carrying issue envelope) is a success to
+      // A delivery Overflow does not use is a success to
       // GitHub — any 2xx counts as delivered — so it must not read as a
       // rejection, or the delivery log turns red on ignored traffic and hides
       // real failures. 202 stays reserved for accepted-for-processing.
