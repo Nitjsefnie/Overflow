@@ -239,7 +239,7 @@ jobs:
       # list. No continue-on-error and no
       # `if: always()` here, or a findings run finishes green.
       - name: Scan the full history
-        uses: Nitjsefnie-Actions/secret-scan@c83cdae865f6995331b407ab09993ea78e2093e6 # v1.3.1
+        uses: Nitjsefnie-Actions/secret-scan@2539009d342dd4c67745898cbc1f25ea2a6920a4 # v1.3.2
 
       # Upload once more on failure: the action rethrows a network error
       # (ETIMEDOUT, ECONNRESET) without retrying, so each first attempt is

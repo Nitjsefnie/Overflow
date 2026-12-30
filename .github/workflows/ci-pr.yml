@@ -240,7 +240,7 @@ jobs:
       # checkout, whose outgoing range is empty.
       - name: Refuse a commit whose scope names a workflow outside the ci type
         if: ${{ steps.pr.outputs.superseded != 'true' }}
-        uses: Nitjsefnie-Actions/commit-scopes@8de5cf8631e2cbb0069ebf840918c07ff5f05f74 # v1.1.0
+        uses: Nitjsefnie-Actions/commit-scopes@20534b5fc127f996cc0877dadd829f4b81f15af8 # v1.1.1
         with:
           root: ${{ steps.pr-tree.outputs.path }}
 
@@ -808,7 +808,7 @@ jobs:
       # the comment job below posts it.
       - name: Coverage gate over the suite's artifacts
         if: ${{ steps.pr.outputs.superseded != 'true' }}
-        uses: Nitjsefnie-Actions/test-ratchet/report@2f597ef7ce2a66f28095434d7642ccf8a2bf1025 # v2.7.0
+        uses: Nitjsefnie-Actions/test-ratchet/report@e42b93c734dfaf310bbfb64501b517878cc06dc7 # v2.7.2
         with:
           github-token: ${{ github.token }}
           cell: ubuntu-latest-node26.15.1
@@ -862,7 +862,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/test-ratchet/report@2f597ef7ce2a66f28095434d7642ccf8a2bf1025 # v2.7.0
+      - uses: Nitjsefnie-Actions/test-ratchet/report@e42b93c734dfaf310bbfb64501b517878cc06dc7 # v2.7.2
         with:
           github-token: ${{ github.token }}
           cell: ubuntu-latest-node26.15.1
