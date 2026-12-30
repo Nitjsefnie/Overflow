@@ -765,7 +765,7 @@ a caller who is a party to that settlement.
 | `GET /api/issues` | Query parameters `repository`, `openingLabel`, `claimState`, `page`, `pageSize`, all optional. | An array of the issue projections the board renders, one page of them. |
 | `GET /api/settlements` | None. | An array of the settlement-history rows the page renders, newest first by `settledAt`, the time the pull request merged. |
 | `GET /api/settlements/<id>` | Path parameter `id`. | `{ "settlement": <settlement proof projection>, "corrections": <correction requests raised against the settlement, or null> }`. |
-| `GET /api/calibration` | None. | `{ "comparison": <calibration comparison>, "selfWork": <self-work calibration rows, or null> }`. |
+| `GET /api/calibration` | None. | `{ "comparison": <calibration comparison>, "byRepository": <one { repositoryName, githubRepositoryId, comparison } per repository>, "selfWork": <self-work calibration rows, or null> }`. |
 
 Every `GET /api/issues` row carries `asksOutsideRepository`, a boolean that is
 always present. It is `true` while the issue carries the exact, case-sensitive
@@ -1108,7 +1108,7 @@ A dispute request carries:
 }
 ```
 
-The contributor can obtain the stored closed PR UUID from `authoredPullRequests` in their account export (`GET /api/account/export`).
+The contributor can obtain the stored closed PR UUID from `authoredPullRequests` in their account export (`POST /api/account/export`).
 
 The moderation queue also projects `comparison`: the closed and landed PR numbers, titles, canonical forge URLs, and their stored reviews and raw diffs. Missing or omitted evidence is null; commit landings show a validated forge commit link without fetching content.
 

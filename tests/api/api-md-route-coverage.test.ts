@@ -4,15 +4,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * The route-coverage guard for API.md: every route.ts handler
- * under src/app/api either appears in API.md as a path string or sits in the explicit
- * allowlist below naming where it is documented instead. The test reads files
- * only — no database, no Next.js runtime.
- *
- * The assertion is structural, never prose: the route's path string must be
- * present in API.md, and an occurrence followed by `/` does not count, so a
- * longer documented path cannot stand in for its own prefix (documenting
- * `/api/moderation/audits` does not document `/api/moderation`).
+ * The route-coverage guard for API.md: every route.ts handler under src/app/api
+ * appears there as a path string or sits in the allowlist below naming where it
+ * is documented instead, and every documented method is one its route exports.
  */
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
@@ -50,11 +44,7 @@ function routePathFor(file: string): string {
   return `/api/${segments.slice(0, -1).join("/")}`;
 }
 
-/**
- * The spelling API.md documents dynamic segments with: the App Router's
- * `[id]` directory becomes the doc's `<id>` placeholder, matching the
- * existing `GET /api/settlements/<id>` convention.
- */
+/** API.md spells the App Router's `[id]` directory as `<id>`. */
 function docPathFor(routePath: string): string {
   return routePath.replace(/\[([^\]]+)\]/g, "<$1>");
 }
@@ -86,6 +76,14 @@ describe("API.md route coverage", () => {
       .sort();
 
     expect(missing).toEqual([]);
+  });
+
+  it("names only methods the documented route exports", () => {
+    const sources = new Map(listRouteFiles(apiRoot).map((file) => [docPathFor(routePathFor(file)), readFileSync(file, "utf8")]));
+    const calls = [...doc.matchAll(/\b(GET|POST|PATCH|PUT|DELETE) (\/api\/[\w/<>-]+)/g)].filter(([, , path]) => !path!.startsWith("/api/auth/"));
+    expect(calls).not.toEqual([]);
+    expect(calls.filter(([, method, path]) => !new RegExp(`export (?:const|async function) ${method}\\b`).test(sources.get(path!) ?? ""))
+      .map(([call]) => call)).toEqual([]);
   });
 
   it("allowlists only route paths that still exist on disk", () => {
