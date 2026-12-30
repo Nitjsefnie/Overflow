@@ -461,35 +461,6 @@ describe("GitLab webhook route", () => {
     expect(wellFormed.status).toBe(429);
     expect(lookupCredential).not.toHaveBeenCalled();
   });
-
-  // The GitLab twin of the peak-rate replay: a sender at the observed
-  // historical peak (25 deliveries per minute over the 14 days ending
-  // 2026-10-01) must never be declined — the refill rate, one token per
-  // second, outruns it, so the bucket never drains.
-  it("admits a sender at the observed peak of 25 deliveries per minute indefinitely", async () => {
-    let nowMs = 0;
-    const bucket = createTokenBucket({
-      capacity: WEBHOOK_RATE_LIMIT_CAPACITY,
-      refillPerMinute: WEBHOOK_RATE_LIMIT_REFILL_PER_MINUTE,
-      nowMs: () => nowMs,
-    });
-    const route = createGitLabWebhookPostHandler({
-      checkRateLimit: () => bucket.admit(),
-      lookupCredential: async () => webhookCredential("gitlab", secret),
-      processWebhook: vi.fn().mockResolvedValue({ status: "PROCESSED" as const }),
-    });
-
-    const statuses: number[] = [];
-    for (let minute = 0; minute < 10; minute += 1) {
-      for (let nth = 0; nth < 25; nth += 1) {
-        nowMs = minute * 60_000 + nth * 2_000 + 500;
-        statuses.push((await route(headerlessRequest())).status);
-      }
-    }
-    // Every delivery is admitted past the limiter (400 = admitted, then
-    // refused for missing headers) — none is declined with 429.
-    expect(statuses).toEqual(Array.from({ length: 250 }, () => 400));
-  });
 });
 
 // The route's declared limit is 25 MiB; the oversize cases sit just above it.

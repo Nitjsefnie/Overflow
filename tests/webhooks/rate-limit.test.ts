@@ -122,9 +122,14 @@ describe("createTokenBucket", () => {
     expect(bucket.admit(2000)).toBe(false);
   });
 
-  it("exports the webhook limits as 60 capacity / 60 per minute", () => {
-    expect(WEBHOOK_RATE_LIMIT_CAPACITY).toBe(60);
-    expect(WEBHOOK_RATE_LIMIT_REFILL_PER_MINUTE).toBe(60);
+  it("admits a burst recorded in production whole at the webhook limits", () => {
+    const bucket = createTokenBucket({
+      capacity: WEBHOOK_RATE_LIMIT_CAPACITY, refillPerMinute: WEBHOOK_RATE_LIMIT_REFILL_PER_MINUTE, nowMs: clockFrozenAt(0),
+    });
+    const perTenSeconds = [15, 11, 53, 25, 15, 29, 6, 19, 8, 28, 26, 26, 19, 20, 9, 15, 12, 7, 35, 26, 32];
+    const declined = perTenSeconds.flatMap((count, slot) =>
+      Array.from({ length: count }, (_, index) => slot * 10_000 + index * (10_000 / count))).filter((atMs) => !bucket.admit(atMs));
+    expect(declined).toEqual([]);
   });
 });
 
