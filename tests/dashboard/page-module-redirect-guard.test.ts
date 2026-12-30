@@ -22,9 +22,6 @@ const APP_DIRECTORY = path.resolve(
  * src/app. Each entry names the route it serves and why the walk covers it.
  */
 const EXCEPTIONS: readonly string[] = [
-  // "/" — walked as HomePage() itself; its redirect("/dashboard") for a member
-  // session is traced by the walk's first describe.
-  "page.tsx",
   // "/moderation" — walked as ModerationPage() itself; its redirect of a
   // non-moderator to "/dashboard" is traced by the walk's second describe.
   "moderation/page.tsx",

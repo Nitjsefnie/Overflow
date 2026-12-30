@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { PublicAppShell } from "@/components/app-shell";
 import { GITHUB_REPOSITORY_REGISTRATION_SCOPE } from "@/lib/auth/github-oauth-scopes";
 import { signInAsContributor, signInForRepositoryRegistration } from "@/lib/auth/sign-in-actions";
+import { redirectSignedInMember } from "@/lib/dashboard/session";
 import { registrationAppConfigured, registrationAppInstall } from "@/lib/github/registration-app-display";
 import type { RegistrationAppDisplayProps } from "@/components/registration-app-guidance";
 import { readEnv } from "@/lib/env";
@@ -107,12 +107,7 @@ export function LandingPage({ registrationAppConfigured = false, registrationApp
 
 export default async function HomePage() {
   const appConfigured = registrationAppConfigured(process.env);
-  const { auth } = await import("@/auth");
-  const session = await auth();
-  const user = session?.user as { id?: unknown; role?: unknown } | undefined;
-  if (typeof user?.id === "string" && (user.role === "MEMBER" || user.role === "MODERATOR")) {
-    redirect("/dashboard");
-  }
+  await redirectSignedInMember();
   return (
     <PublicAppShell>
       <LandingPage registrationAppConfigured={appConfigured}
