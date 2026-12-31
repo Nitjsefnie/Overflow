@@ -10,6 +10,7 @@ import { listEligibleIssues } from "@/lib/dashboard/eligible-issues";
 import { listPickup } from "@/lib/dashboard/ledger-panels";
 import { PostgresFoldStore } from "@/lib/fold/postgres-store";
 import { isRepositorySponsor } from "@/lib/fold/repository-fold";
+import { stripNamePrefix } from "@/lib/strip-name-prefix";
 
 // GitHub logins can change or be reused. Reservations follow the immutable account id.
 // On GitLab the sponsor must have linked the id on this repository's provider and origin.
@@ -121,6 +122,29 @@ describe("sponsor reservations against PostgreSQL", () => {
       expect(outsiderOnOldLogin.eligibleHeadroom).toBe(-5);
     } finally {
       await sql`update users set github_login = ${SPONSOR_STORED_LOGIN} where id = ${seeded.sponsorId}`;
+    }
+  });
+
+  it("finds an issue on the board by what its card shows, in any case", async () => {
+    await sql`update registered_repositories set difficulty_scheme = ${sql.json({ ...validDifficultyScheme(), openingName: "offered",
+      openingLabels: [{ label: "offered: small", comparisonPoints: 3, reservePoints: 3 }] })} where id = ${seeded.repositoryId}`;
+    const [issue] = await sql<{ id: string }[]>`
+      insert into issues (github_issue_id, repository_id, issue_number, title, body, url, state,
+        opening_label, opening_comparison_points, opening_reserve_points)
+      values (${nextExternalId()}, ${seeded.repositoryId}, 2, 'Prefixed label', '',
+        'https://github.com/fixture/reserves/issues/2', 'OPEN', 'offered: small', 3, 3) returning id`;
+    const found = async (filters: { repository?: string; openingLabel?: string }) =>
+      (await listEligibleIssues(seeded.viewerId, { claimState: "ALL", ...filters })).filter(({ id }) => id === issue!.id);
+    try {
+      const [card] = await found({});
+      const shown = stripNamePrefix(card!.openingLabel, card!.openingName);
+      expect(shown).toBe("small");
+      for (const openingLabel of [shown, "SMALL", "Offered: Small"]) expect(await found({ openingLabel })).toEqual([card]);
+      expect(await found({ repository: card!.repositoryName.toUpperCase() })).toEqual([card]);
+      expect(await found({ openingLabel: "offered" })).toEqual([]);
+    } finally {
+      await sql`delete from issues where id = ${issue!.id}`;
+      await sql`update registered_repositories set difficulty_scheme = ${sql.json(validDifficultyScheme())} where id = ${seeded.repositoryId}`;
     }
   });
 

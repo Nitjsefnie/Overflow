@@ -350,8 +350,11 @@ const BOARD_QUERY = `
         or coalesce(sponsor_balances.balance, 0) > -coalesce(sponsor_credit_limits.credit_limit, ${STARTING_CREDIT_LIMIT})
         or repayment_issues.id is not null
       )
-      and ($3::text is null or repositories.owner_name = $4)
-      and ($5::text is null or issues.opening_label = $6)
+      and ($3::text is null or lower(repositories.owner_name) = lower($4::text))
+      -- A card shows the label without its catalog's name (stripNamePrefix).
+      and ($5::text is null or lower(issues.opening_label) in (
+        lower($6::text), lower((repositories.difficulty_scheme ->> 'openingName') || ': ' || $6::text)
+      ))
       and (
         $7::text = 'ALL'
         or ($8::text = 'OPEN' and issues.claim_assignee_github_login is null)
