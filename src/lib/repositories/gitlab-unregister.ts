@@ -53,7 +53,7 @@ const deleteStep: GitLabWebhookStep = "delete the project webhook";
 
 export async function deleteGitLabWebhookForUnregistration(
   dependencies: GitLabWebhookUnregistrationDependencies,
-  input: { ownerName: string; sponsorId: string },
+  input: { ownerName: string; projectId: number; sponsorId: string },
 ): Promise<GitLabWebhookDeletionOutcome> {
   const target = await dependencies.store.findGitLabWebhookTargetByOwnerName(input.ownerName);
   if (target === null) {
@@ -91,16 +91,9 @@ export async function deleteGitLabWebhookForUnregistration(
     );
   }
 
-  const reference = projectReference(input.ownerName);
-  if (reference === null) {
-    throw new RepositoryRegistrationError(
-      "UPSTREAM_FAILURE",
-      "The GitLab registration's stored path is not a path with namespace, so its project hook cannot be addressed.",
-    );
-  }
   const gateway = dependencies.createGateway(target.instanceUrl, credential.token);
   try {
-    await gateway.deleteWebhook(reference, target.githubWebhookId);
+    await gateway.deleteWebhook(input.projectId, target.githubWebhookId);
     return { kind: "DELETED" };
   } catch (error) {
     if (error instanceof GitLabApiError && error.status === 404) {
@@ -108,17 +101,4 @@ export async function deleteGitLabWebhookForUnregistration(
     }
     throw gitlabWebhookError(error, deleteStep, "unregistration");
   }
-}
-
-/**
- * Splits the stored path with namespace into the owner/name reference the
- * gateway addresses the project with. Null when the stored path cannot be a
- * path with namespace — no addressable project, so no hook deletion.
- */
-function projectReference(ownerName: string): { owner: string; name: string } | null {
-  const segments = ownerName.split("/").filter((segment) => segment.length > 0);
-  if (segments.length < 2) {
-    return null;
-  }
-  return { owner: segments.slice(0, -1).join("/"), name: segments[segments.length - 1]! };
 }

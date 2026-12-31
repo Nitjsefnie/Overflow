@@ -95,9 +95,14 @@ type GitLabHookObject = {
   id: number;
   url: string;
   push_events: boolean;
-  issues_events: boolean;
-  merge_requests_events: boolean;
-};
+} & Record<keyof typeof hookEvents, boolean>;
+
+/** GitLab silently drops an undeclared flag such as `issue_events`. */
+const hookEvents = { issues_events: true, merge_requests_events: true, note_events: true } as const;
+
+function sendsHookEvents(hook: GitLabHookObject): boolean {
+  return hook.issues_events === true && hook.merge_requests_events === true && hook.note_events === true;
+}
 
 /**
  * GitLab timestamp normalization lives with the response mappers (map.ts), so
@@ -354,7 +359,7 @@ export class GitLabGateway {
     const [history, comments, closingPullRequests] = await Promise.all([
       this.listIssueLabelEvents(repository, object.iid),
       this.listIssueComments(repository, object.iid),
-      this.getIssueClosingPullRequests(repository, object.iid),
+      this.getIssueClosingPullRequests(repository, object.iid, undefined, object.project_id),
     ]);
     return toGitHubIssue(object, history, comments, closingPullRequests);
   }
@@ -451,6 +456,7 @@ export class GitLabGateway {
     // The GitHub signature carries a GraphQL continuation page; GitLab has no
     // such page, so the parameter exists for seam parity and is never used.
     _initialPage?: unknown,
+    projectId?: number,
   ): Promise<GitLabMergeRequest[]> {
     void _initialPage;
     const objects = await this.listAllPages<GitLabMergeRequestObject>(
@@ -459,7 +465,9 @@ export class GitLabGateway {
     );
     const mapped: GitLabMergeRequest[] = [];
     for (const object of objects) {
-      mapped.push(await this.withFinalCommitAt(repository, object.iid, object));
+      // Another project's iid means nothing here, and the fold reads no window from it.
+      mapped.push(projectId !== undefined && object.project_id !== projectId
+        ? toGitLabMergeRequest(object) : await this.withFinalCommitAt(repository, object.iid, object));
     }
     return mapped;
   }
@@ -536,12 +544,7 @@ export class GitLabGateway {
       body: JSON.stringify({
         url: configuration.callbackUrl,
         token: configuration.secret,
-        // The events the GitHub side ensures, in GitLab's flag vocabulary.
-        // GitLab declares `issues_events`; an undeclared `issue_events` is
-        // dropped and the hook is created with the flag at its default.
-        issues_events: true,
-        merge_requests_events: true,
-        // Deliveries are event-scoped; a push would be noise.
+        ...hookEvents,
         push_events: false,
       }),
     });
@@ -549,11 +552,10 @@ export class GitLabGateway {
     return { id: payload.id };
   }
 
-  public async deleteWebhook(repository: GitHubRepositoryReference, webhookId: number): Promise<void> {
-    await this.request(
-      `/projects/${segment(`${repository.owner}/${repository.name}`)}/hooks/${webhookId}`,
-      { method: "DELETE" },
-    );
+  /** GitLab answers 405 under a renamed project's old path; its id stays. */
+  public async deleteWebhook(project: GitHubRepositoryReference | number, webhookId: number): Promise<void> {
+    const address = typeof project === "number" ? String(project) : segment(`${project.owner}/${project.name}`);
+    await this.request(`/projects/${address}/hooks/${webhookId}`, { method: "DELETE" });
   }
 
   public async configureWebhook(
@@ -568,15 +570,15 @@ export class GitLabGateway {
         .filter(([key, value]) => key.endsWith("_events") && key !== "issues_events" && typeof value === "boolean"));
       const after = await responseJson<GitLabHookObject>(await this.request(path, {
         method: "PUT", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...subscriptions, issues_events: true, merge_requests_events: true,
+        body: JSON.stringify({ ...subscriptions, ...hookEvents,
           url: configuration.callbackUrl, token: configuration.secret }),
       }), path);
       if (before.id !== webhookId || after.id !== webhookId || after.url !== configuration.callbackUrl
-        || after.issues_events !== true || after.merge_requests_events !== true
+        || !sendsHookEvents(after)
         || Object.entries(subscriptions).some(([key, value]) => value === true && (after as unknown as Record<string, unknown>)[key] !== true)) {
         throw new Error("GitLab webhook configuration verification failed.");
       }
-      return before.issues_events !== true || before.merge_requests_events !== true || before.url !== configuration.callbackUrl;
+      return !sendsHookEvents(before) || before.url !== configuration.callbackUrl;
     } catch (error) {
       if (error instanceof GitLabApiError) throw new GitLabApiError(error.status);
       throw error;
@@ -596,11 +598,11 @@ export class GitLabGateway {
     }
     const path = `/projects/${segment(`${repository.owner}/${repository.name}`)}/hooks/${webhookId}`;
     const hook = await responseJson<GitLabHookObject>(await this.request(path), path);
-    if (hook.issues_events === true && hook.merge_requests_events === true) return;
+    if (sendsHookEvents(hook)) return;
     await this.request(path, {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ issues_events: true, merge_requests_events: true }),
+      body: JSON.stringify(hookEvents),
     });
   }
 

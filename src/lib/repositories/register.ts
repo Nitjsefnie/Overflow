@@ -934,7 +934,7 @@ export async function drainAbandonedWebhooks(
 
 /**
  * The drain's GitLab arm: a GitLab orphan is addressed instance +
- * project path, so deleting needs the linked PAT for that exact instance. The
+ * project id, so deleting needs the linked PAT for that exact instance. The
  * registering actor's `forgeIdentity` is the only credential at hand — when
  * there is none, or it names another instance, the record stays for a drain
  * that runs beside such an identity. A GitLab 404 reads as the hook already
@@ -957,9 +957,6 @@ async function drainGitLabAbandonedWebhook(
   }
   if (instanceUrl !== record.instanceUrl) return;
 
-  const reference = gitlabProjectReference(record.ownerName);
-  if (reference === null) return;
-
   const gateway = new GitLabGateway({
     instanceUrl: record.instanceUrl,
     token: identity.token,
@@ -967,7 +964,7 @@ async function drainGitLabAbandonedWebhook(
   });
   let proven = false;
   try {
-    await gateway.deleteWebhook(reference, record.webhookId);
+    await gateway.deleteWebhook(record.githubRepositoryId, record.webhookId);
     proven = true;
   } catch (error) {
     if (error instanceof GitLabApiError && error.status === 404) {
@@ -982,20 +979,6 @@ async function drainGitLabAbandonedWebhook(
       // The record staying is safe: the next drain re-checks the registration state first.
     }
   }
-}
-
-/**
- * Splits a GitLab project's path with namespace back into the owner/name
- * reference the gateway addresses the project with. Null when the stored path
- * cannot be a path with namespace — the record then names no addressable
- * project and stays for humans instead.
- */
-function gitlabProjectReference(ownerName: string): GitHubRepositoryReference | null {
-  const segments = ownerName.split("/");
-  if (segments.length < 2 || segments.some((segment) => segment.length === 0)) {
-    return null;
-  }
-  return { owner: segments.slice(0, -1).join("/"), name: segments[segments.length - 1]! };
 }
 
 /**
@@ -1229,7 +1212,7 @@ async function unregisterGitLabRepository(
       createGateway: (instanceUrl, token) =>
         new GitLabGateway({ instanceUrl, token, fetch: dependencies.forgeFetch }),
     },
-    { ownerName: state.repository.ownerName, sponsorId: dependencies.actor.id },
+    { ownerName: state.repository.ownerName, projectId: state.repository.githubRepositoryId, sponsorId: dependencies.actor.id },
   );
 
   const outcome = await unregisterThroughStore(dependencies.store, {

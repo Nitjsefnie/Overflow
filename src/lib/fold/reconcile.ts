@@ -671,12 +671,12 @@ function pullRequestDiscardReason(error: unknown): SubjectDiscardReason | null {
   if (error instanceof GitHubApiError && error.status === 406) return "DIFF_TOO_LARGE";
   if (error instanceof GitHubGraphqlInvalidResponseError && isPullRequestOwnFieldPath(error.fieldPath, false)) return "UNREADABLE_FIELD";
   if (error instanceof GitHubResponseTooLargeError) return "RESPONSE_TOO_LARGE";
-  if (isGitHubSubjectNotFoundError(error) || (error instanceof GitHubApiError && error.status === 404)) return "NOT_FOUND";
+  if (isGitHubSubjectNotFoundError(error)
+    || ((error instanceof GitHubApiError || error instanceof GitLabApiError) && error.status === 404)) return "NOT_FOUND";
   return null;
 }
 
 function disputePullRequestDiscardReason(error: unknown): SubjectDiscardReason | null {
-  if (error instanceof GitLabApiError && error.status === 404) return "NOT_FOUND";
   if (error instanceof GitHubGraphqlRequestError && error.status === 200 && !error.rateLimited
     && /^GitHub GraphQL request failed\. NOT_FOUND: Could not resolve to a Repository\b[^;]*$/.test(error.message)) return "NOT_FOUND";
   return pullRequestDiscardReason(error);
@@ -708,7 +708,7 @@ function issueDiscardReason(error: unknown): SubjectDiscardReason | null {
 function defaultSubjectDiscardReason(error: unknown): SubjectDiscardReason | null {
   if (error instanceof GitHubResponseTooLargeError) return "RESPONSE_TOO_LARGE";
   if (error instanceof GitHubGraphqlInvalidResponseError && isPullRequestOwnFieldPath(error.fieldPath, true)) return "UNREADABLE_FIELD";
-  return isGitHubSubjectNotFoundError(error) ? "NOT_FOUND" : null;
+  return isGitHubSubjectNotFoundError(error) || (error instanceof GitLabApiError && error.status === 404) ? "NOT_FOUND" : null;
 }
 
 // A pull request's evidence read draws the same subject-alone arm the
