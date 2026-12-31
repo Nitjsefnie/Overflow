@@ -2312,11 +2312,8 @@ describe("initial PostgreSQL materialization", () => {
     }));
     const initialRun = await store.beginRun(repositoryId);
 
-    await expect(store.withRepositoryReconciliation(repositoryId, async () => store.materialize({ repositoryId, runId: initialRun, fold: initial }))).resolves.toEqual({
-      adds: 1,
-      changes: 0,
-      removals: 0,
-    });
+    await expect(store.withRepositoryReconciliation(repositoryId, async () => store.materialize({ repositoryId, runId: initialRun, fold: initial })))
+      .resolves.toEqual({ adds: 1, changes: 0, removals: 0 });
 
     const changedSnapshot = materializationSnapshot({
       repositoryId,
