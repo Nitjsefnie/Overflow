@@ -5366,7 +5366,8 @@
         33.91,
         37.67,
         20.72,
-        22.15
+        22.15,
+        34.04
       ],
       "tests/ci/base-freshness.test.ts": [
         0.58
@@ -5670,7 +5671,6 @@
         1.43
       ],
       "tests/dashboard/queries.test.ts": [
-        4.51,
         8.68,
         10.29,
         5.47,
@@ -5679,7 +5679,8 @@
         9.53,
         5.44,
         10.41,
-        5.21
+        5.21,
+        5.15
       ],
       "tests/dashboard/redirect-loop.test.ts": [
         0.12
@@ -5875,7 +5876,6 @@
         2.81
       ],
       "tests/db/migration-checksum.test.ts": [
-        3.08,
         4.5,
         3.07,
         7.32,
@@ -5884,7 +5884,8 @@
         2.14,
         7.46,
         3.05,
-        2.41
+        2.41,
+        4.54
       ],
       "tests/db/migration-compatibility.test.ts": [
         3.07,
@@ -6085,7 +6086,8 @@
         1.73,
         2.04,
         5.95,
-        1.82
+        1.82,
+        5.14
       ],
       "tests/db/sweep-walk-schema.test.ts": [
         0.29
@@ -6145,7 +6147,8 @@
         4.59,
         2.36,
         4.34,
-        2.33
+        2.33,
+        2.15
       ],
       "tests/deploy/alert-units.test.ts": [
         0.05
@@ -6246,7 +6249,8 @@
         14.47,
         31.89,
         12.65,
-        12.25
+        12.25,
+        10.53
       ],
       "tests/deploy/postgres-patch.test.ts": [
         0.08
@@ -6262,7 +6266,8 @@
         8.88,
         15.29,
         8.27,
-        8.44
+        8.44,
+        15.41
       ],
       "tests/deploy/register-path-aliases.test.ts": [
         0.3
@@ -6277,7 +6282,6 @@
         138.77
       ],
       "tests/deploy/release-check.test.ts": [
-        6.39,
         4.68,
         7.7,
         8.95,
@@ -6286,7 +6290,8 @@
         4.8,
         8.79,
         4.24,
-        4.65
+        4.65,
+        3.92
       ],
       "tests/deploy/release-prepare.test.ts": [
         4.82,
@@ -6375,7 +6380,8 @@
         3.68,
         3.74,
         1.56,
-        3.75
+        3.75,
+        2.25
       ],
       "tests/fold/done-when.test.ts": [
         0.01
@@ -6444,7 +6450,8 @@
         0.02
       ],
       "tests/fold/reconciliation-http-cooldown.test.ts": [
-        8.7
+        8.7,
+        6.42
       ],
       "tests/fold/reconciliation-jobs-store.test.ts": [
         1.7
@@ -6733,7 +6740,6 @@
         113.47
       ],
       "tests/lib/http-surface-record.test.ts": [
-        38.09,
         64.34,
         71.91,
         31.33,
@@ -6742,7 +6748,8 @@
         68.58,
         37.08,
         28.84,
-        29.79
+        29.79,
+        26.61
       ],
       "tests/lib/http-surface-snapshot.test.ts": [
         43.7,
@@ -6757,7 +6764,6 @@
         30.08
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
-        61.75,
         51.22,
         116.59,
         54.51,
@@ -6766,10 +6772,10 @@
         112.77,
         56.17,
         97.9,
-        51.38
+        51.38,
+        79.53
       ],
       "tests/lib/http/error-response.test.ts": [
-        2.14,
         3.78,
         6.0,
         2.51,
@@ -6778,7 +6784,8 @@
         5.98,
         5.52,
         3.29,
-        2.7
+        2.7,
+        5.68
       ],
       "tests/lib/journal-levels.test.ts": [
         0.52
@@ -6811,7 +6818,6 @@
         0.01
       ],
       "tests/lib/snapshot-updater-cli.test.ts": [
-        338.92,
         182.78,
         188.87,
         333.61,
@@ -6820,7 +6826,8 @@
         341.09,
         196.63,
         352.28,
-        204.93
+        204.93,
+        188.33
       ],
       "tests/lib/strip-name-prefix.test.ts": [
         0.0
