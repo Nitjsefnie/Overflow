@@ -63,6 +63,15 @@ describe("closed PR dispute filing", () => {
         createdAt: expect.any(String),
       } });
       if (result.kind !== "ok") throw new Error("Expected a filed dispute.");
+      const [named] = await sql`
+        select closed.pull_request_number as "pullRequestNumber", closed.url as "pullRequestUrl",
+          issues.issue_number as "issueNumber", issues.url as "issueUrl",
+          landing.pull_request_number as "landedPullRequestNumber", landing.url as "landedPullRequestUrl"
+        from pull_requests closed, issues, pull_requests landing
+        where closed.id = ${fixture.pullRequestId} and issues.id = ${fixture.issueId} and landing.id = ${landing.id}
+      `;
+      expect(result.value).toMatchObject({ repositoryName: fixture.ownerName, ...named });
+      expect(await store().listRequestsForAccount(fixture.contributorId)).toEqual([result.value]);
       const events = await sql`
         select target_user_id, actor_id, audit_id, prior_state, new_state, reason,
           dispute_request_id, contest_request_id, credential_kind, credential_token_id

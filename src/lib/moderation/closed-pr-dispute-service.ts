@@ -21,9 +21,16 @@ export type ClosedPrDisputeRequest = {
   comparison?: ClosedPrDisputeComparison;
   id: string;
   contributorId: string;
+  repositoryName: string;
   pullRequestId: string;
+  pullRequestNumber: number;
+  pullRequestUrl: string;
   issueId: string;
+  issueNumber: number;
+  issueUrl: string;
   landedPullRequestId: string | null;
+  landedPullRequestNumber: number | null;
+  landedPullRequestUrl: string | null;
   landedCommitUrl: string | null;
   landedCommitAuthorId: string | null;
   requestReason: string;
