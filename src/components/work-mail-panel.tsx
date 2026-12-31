@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { takeConfirmToken } from "@/components/work-mail-confirmation";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 type WorkMailState = {
@@ -8,17 +9,11 @@ type WorkMailState = {
   subscription: { address: string; confirmed: boolean } | null;
 };
 
-type Feedback = { kind: "error" | "success"; message: string };
+/** `confirming` marks what the mailed link came to: moot once the address is confirmed, as on a second opening of it. */
+type Feedback = { kind: "error" | "success"; message: string; confirming?: boolean };
 
 const ROUTE = "/api/account/work-mail";
 const JSON_HEADERS = { "content-type": "application/json" };
-
-/** The mailed link's token, taken off the URL so it stays out of history, bookmarks and the address bar. */
-function takeConfirmToken(): string | null {
-  const token = new URLSearchParams(window.location.hash.slice(1)).get("work-mail-confirm");
-  if (token !== null) window.history.replaceState(null, "", window.location.pathname + window.location.search);
-  return token;
-}
 
 async function refusalMessage(response: Response, fallback: string): Promise<string> {
   const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -72,9 +67,9 @@ export function WorkMailPanel() {
         });
         setFeedback(response.ok
           ? { kind: "success", message: "Address confirmed." }
-          : { kind: "error", message: await refusalMessage(response, unknown) });
+          : { kind: "error", message: await refusalMessage(response, unknown), confirming: true });
       } catch {
-        setFeedback({ kind: "error", message: unknown });
+        setFeedback({ kind: "error", message: unknown, confirming: true });
       }
       setLoadAttempt((attempt) => attempt + 1);
     })();
@@ -190,7 +185,7 @@ export function WorkMailPanel() {
       {loadFailed ? (
         <p className="feedback error" role="alert">Work mail could not be loaded. Refresh the page to try again.</p>
       ) : null}
-      {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
+      {feedback?.kind === "error" && !(feedback.confirming && subscription?.confirmed) ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
       {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}
     </section>
   );
