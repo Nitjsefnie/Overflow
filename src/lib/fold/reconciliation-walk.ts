@@ -79,14 +79,15 @@ export async function walkReconciliation({ pass, listing, gateway, repository, o
     await stageIssue(subject, anchor, issue, updatedAt);
   };
   const readEvidence = async (subject: GitHubSubject, disputed = false): Promise<{ evidence: PrEvidence | null; missing: boolean }> => {
+    let reviews: GitHubPullRequestReview[] = [];
     try {
-      const reviews = sanitizeForgeStrings(await gateway.getPullRequestReviews(subject));
+      reviews = sanitizeForgeStrings(await gateway.getPullRequestReviews(subject));
       const rawDiff = sanitizeForgeStrings(await gateway.getPullRequestDiff(subject));
       return { evidence: { reviews, rawDiff }, missing: false };
     } catch (error) {
       const reason = await discard(error, "pull_request", subject, disputed);
-      // A refused diff never reads; carried empty (as it folds), the cache keeps it.
-      return { evidence: !disputed && reason === "DIFF_TOO_LARGE" ? { reviews: [], rawDiff: "" } : null, missing: reason === "NOT_FOUND" };
+      // A refused diff never reads; carried empty (as it folds) beside the reviews already read, the cache keeps it.
+      return { evidence: !disputed && reason === "DIFF_TOO_LARGE" ? { reviews, rawDiff: "" } : null, missing: reason === "NOT_FOUND" };
     }
   };
   const gather = async (subject: WalkSubject, anchor: string) => {

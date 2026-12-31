@@ -1376,17 +1376,22 @@ describe("reconcileRepository", () => {
     [new GitHubGraphqlInvalidResponseError("GitHub GraphQL response was invalid. closedByPullRequestsReferences.nodes contained a null entry.", CLOSING_PULL_REQUESTS_FIELD_PATH), "UNREADABLE_FIELD", " field=closedByPullRequestsReferences.nodes"],
     [new GitHubGraphqlInvalidResponseError("GitHub GraphQL response was invalid. labels.nodes was not a list.", "labels.nodes"), "UNREADABLE_FIELD", " field=labels.nodes"],
     [new GitHubGraphqlInvalidResponseError("GitHub GraphQL response was invalid. timelineItems.nodes contained a null entry.", "timelineItems.nodes"), "UNREADABLE_FIELD", " field=timelineItems.nodes"],
+    [new GitLabApiError(404), "NOT_FOUND", ""],
   ])("completes the run when a dirty issue read answers %s, discarding only that subject", async (failure, reason, field) => {
+    const gitlab = failure instanceof GitLabApiError;
     const poison = { kind: "ISSUE" as const, id: 999, number: 42, generation: "7" };
     const good = { kind: "ISSUE" as const, id: 555, number: 43, generation: "8" };
     const dependencies = reconciliationDependencies({
       github: {
         getIssue: vi.fn(async (_reference: GitHubRepositoryReference, subject: GitHubSubject) => {
           if (subject.number === poison.number) throw failure;
-          return { ...reconciliationIssue({ id: subject.id, number: subject.number }), closingPullRequests: [] };
+          // On GitLab only the sponsor's linked id names the sponsor, never the login.
+          const issue = reconciliationIssue({ id: subject.id, number: subject.number });
+          return { ...issue, history: issue.history.map((event) => gitlab ? { ...event, actorGitHubUserId: 4004 } : event), closingPullRequests: [] };
         }),
       },
     });
+    if (gitlab) Object.assign((await dependencies.store.getRepository("repository"))!, { provider: "gitlab", sponsorForgeUserIds: [4004] });
     dependencies.store.getReconciliationEvidence = async () => ({ version: 1, formatVersion: RECONCILIATION_EVIDENCE_FORMAT,
       checkpoint: new Date(), lastFullPassAt: new Date(), lastOpenListingAt: null, omittedOversizedFacts: 0, issues: [], pullRequests: [] });
     dependencies.store.getDirtyReconciliationSubjects = async () => [poison, good];
@@ -1414,61 +1419,10 @@ describe("reconcileRepository", () => {
     }
   });
 
-  it("completes the run when a dirty GitLab issue is gone upstream, discarding only that subject", async () => {
-    // A GitLab issue can vanish between the pass that journaled its dirty row
-    // and the per-subject read of the next pass; the gateway's per-issue reads
-    // then answer GitLab's fixed 404, which the GitHub-shaped classifier does
-    // not match. The discard is keyed with the subject's generation, so a
-    // genuine re-enqueue (bumped generation) still reconciles.
-    const poison = { kind: "ISSUE" as const, id: 999, number: 42, generation: "7" };
-    const good = { kind: "ISSUE" as const, id: 555, number: 43, generation: "8" };
-    const notFound = new GitLabApiError(404);
-    const dependencies = reconciliationDependencies({
-      github: {
-        getIssue: vi.fn(async (_reference: GitHubRepositoryReference, subject: GitHubSubject) => {
-          if (subject.number === poison.number) throw notFound;
-          // On GitLab only the sponsor's linked id names the sponsor, never the login.
-          const issue = reconciliationIssue({ id: subject.id, number: subject.number });
-          return { ...issue, history: issue.history.map((event) => ({ ...event, actorGitHubUserId: 4004 })), closingPullRequests: [] };
-        }),
-      },
-    });
-    const repository = await dependencies.store.getRepository("repository");
-    Object.assign(repository!, { provider: "gitlab", sponsorForgeUserIds: [4004] });
-    dependencies.store.getReconciliationEvidence = async () => ({ version: 1, formatVersion: RECONCILIATION_EVIDENCE_FORMAT,
-      checkpoint: new Date(), lastFullPassAt: new Date(), lastOpenListingAt: null, omittedOversizedFacts: 0, issues: [], pullRequests: [] });
-    dependencies.store.getDirtyReconciliationSubjects = async () => [poison, good];
-    const discard = vi.fn().mockResolvedValue(undefined);
-    dependencies.store.discardDirtyReconciliationSubject = discard;
-    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    try {
-      await expect(reconcileRepository(dependencies, "repository")).resolves.toMatchObject({ skipped: false });
-      expect(discard).toHaveBeenCalledTimes(1);
-      expect(discard).toHaveBeenCalledWith({ repositoryId: "repository", kind: "ISSUE", githubSubjectId: 999, generation: "7" });
-      expect(dependencies.store.failRun).not.toHaveBeenCalled();
-      expect(errorLog).toHaveBeenCalledTimes(1);
-      expect(errorLog).toHaveBeenCalledWith(
-        "Reconciliation of repository repository discarded unresolvable subject kind=ISSUE number=42 reason=NOT_FOUND",
-      );
-      const materializeInput = vi.mocked(dependencies.store.materialize).mock.calls[0]![0];
-      const foldedIds = materializeInput.fold.issues.map((issue) => issue.githubIssueId);
-      expect(foldedIds).toContain(555);
-      expect(foldedIds).not.toContain(999);
-      expect(materializeInput.synchronization?.dirtySubjects).toEqual([poison, good]);
-      expect(vi.mocked(dependencies.github.getIssue).mock.calls.map(([, subject]) => subject.number)).toEqual([42, 43]);
-    } finally {
-      errorLog.mockRestore();
-    }
-  });
-
-  it("fails the run without discarding when a dirty GitLab issue read fails with a server error", async () => {
-    // The GitLab arm is 404 and nothing else: a server error is transient or
-    // run-invalidating, so it keeps whole-run retry semantics and must never
-    // discard the subject. This is the negative control against a widened
-    // classifier accepting any GitLabApiError status.
-    const serverError = new GitLabApiError(500);
-    const dependencies = reconciliationDependencies({ github: { getIssue: vi.fn(async () => { throw serverError; }) } });
+  // The issue arm is the deleted-subject class and nothing else: a GitLab server error is transient, and
+  // an issue read has no diff to cap, so neither failure may discard the subject.
+  it.each([new GitLabApiError(500), new GitHubApiError(406)])("fails the run without discarding when a dirty issue read answers %s", async (failure) => {
+    const dependencies = reconciliationDependencies({ github: { getIssue: vi.fn(async () => { throw failure; }) } });
     dependencies.store.getReconciliationEvidence = async () => ({ version: 1, formatVersion: RECONCILIATION_EVIDENCE_FORMAT,
       checkpoint: new Date(), lastFullPassAt: new Date(), lastOpenListingAt: null, omittedOversizedFacts: 0, issues: [], pullRequests: [] });
     dependencies.store.getDirtyReconciliationSubjects = async () => [
@@ -1513,17 +1467,17 @@ describe("reconcileRepository", () => {
     }
   });
 
-  it.each(["reviews", "diff"] as const)(
-    "completes the run when a merged closing pull request's %s is gone upstream, discarding and omitting only that subject",
-    async (failingFetch) => {
-      // Production-true shapes: the reviews read is GraphQL and answers a
-      // deleted pull request with the flattened NOT_FOUND message; the diff
-      // read is REST and answers GitHub's fixed 404 error.
-      const notFound = failingFetch === "diff"
-        ? new GitHubApiError(404)
-        : new Error(
-          "GitHub GraphQL request failed. NOT_FOUND: Could not resolve to a PullRequest with the number of '11'.",
-        );
+  // Production-true shapes: the reviews read is GraphQL and answers a deleted pull request with the flattened
+  // NOT_FOUND message; the diff read is REST and answers GitHub's fixed 404 error. Either read keeps the class
+  // of a body past the success-path cap, which every retry would trip again.
+  it.each([
+    ["reviews", new Error("GitHub GraphQL request failed. NOT_FOUND: Could not resolve to a PullRequest with the number of '11'."), "NOT_FOUND"],
+    ["diff", new GitHubApiError(404), "NOT_FOUND"],
+    ["reviews", new GitHubResponseTooLargeError(MAX_SUCCESS_BODY_BYTES), "RESPONSE_TOO_LARGE"],
+    ["diff", new GitHubResponseTooLargeError(MAX_SUCCESS_BODY_BYTES), "RESPONSE_TOO_LARGE"],
+  ] as const)(
+    "completes the run when a merged closing pull request's %s read answers %s, discarding and omitting only that subject",
+    async (failingFetch, failure, reason) => {
       const dependencies = reconciliationDependencies({
         github: {
           listIssues: vi.fn().mockResolvedValue([{
@@ -1531,11 +1485,11 @@ describe("reconcileRepository", () => {
             closingPullRequests: [reconciliationPullRequest({ id: 201, number: 11 }), reconciliationPullRequest({ id: 202, number: 12 })],
           }]),
           getPullRequestReviews: vi.fn(async (_reference: GitHubRepositoryReference, number: number) => {
-            if (failingFetch === "reviews" && number === 11) throw notFound;
+            if (failingFetch === "reviews" && number === 11) throw failure;
             return [];
           }),
           getPullRequestDiff: vi.fn(async (_reference: GitHubRepositoryReference, number: number) => {
-            if (failingFetch === "diff" && number === 11) throw notFound;
+            if (failingFetch === "diff" && number === 11) throw failure;
             return `diff ${number}`;
           }),
         },
@@ -1552,13 +1506,22 @@ describe("reconcileRepository", () => {
         expect(dependencies.store.failRun).not.toHaveBeenCalled();
         expect(errorLog).toHaveBeenCalledTimes(1);
         expect(errorLog).toHaveBeenCalledWith(
-          "Reconciliation of repository repository discarded unresolvable subject kind=PULL_REQUEST number=11 reason=NOT_FOUND",
+          `Reconciliation of repository repository discarded unresolvable subject kind=PULL_REQUEST number=11 reason=${reason}`,
         );
         const materializeInput = vi.mocked(dependencies.store.materialize).mock.calls[0]![0];
         expect(materializeInput.synchronization?.pullRequests).toEqual([{ id: 202, reviews: [], rawDiff: "diff 12" }]);
         expect(
           vi.mocked(dependencies.github.getPullRequestReviews).mock.calls.map(([, number]) => number).sort((a, b) => a - b),
         ).toEqual([11, 12]);
+
+        // The discard empties the subject's dirty row, so the next reconciliation completes without it.
+        dependencies.store.getDirtyReconciliationSubjects = async () => [];
+        await expect(reconcileRepository(dependencies, "repository")).resolves.toMatchObject({ skipped: false });
+        expect(dependencies.store.failRun).not.toHaveBeenCalled();
+        expect(errorLog).toHaveBeenNthCalledWith(2, `Reconciliation of repository repository skipped unresolvable subject kind=PULL_REQUEST number=11 reason=${reason}`);
+        const secondInput = vi.mocked(dependencies.store.materialize).mock.calls[1]![0];
+        expect(secondInput.synchronization?.dirtySubjects).toEqual([]);
+        expect(secondInput.synchronization?.pullRequests).toEqual([{ id: 202, reviews: [], rawDiff: "diff 12" }]);
       } finally {
         errorLog.mockRestore();
       }
@@ -1620,6 +1583,30 @@ describe("reconcileRepository", () => {
     },
   );
 
+  it.each([undefined, "SWEEP"] as const)("still deducts the review rounds of a pull request whose diff GitHub refuses (reason %s)", async (reason) => {
+    const review = { id: 3001, state: "CHANGES_REQUESTED" as const, submittedAt: "2026-09-01T11:00:00.000Z", dismissal: null };
+    const dependencies = reconciliationDependencies();
+    const [closed] = await dependencies.github.listIssues({ owner: "octo", name: "example" });
+    const merged = closed!.closingPullRequests[0]!;
+    dependencies.github.getPullRequestReviews = vi.fn(async () => [review]);
+    dependencies.github.getPullRequestDiff = vi.fn(async () => { throw new GitHubApiError(406); });
+    const f = fixture([{ ...subject(closed!.id), number: closed!.number }]);
+    f.gateway.gatherIssue = async () => closed!;
+    f.gateway.getPullRequest = async () => merged;
+    f.gateway.getPullRequestReviews = async () => [review];
+    f.gateway.getPullRequestDiff = async () => { throw new GitHubApiError(406); };
+    dependencies.github.walkReconciliation = async (_reference, input) => walkReconciliation({ ...input, listing: f.listing, gateway: f.gateway });
+    dependencies.sweep = { spend: async () => null, openPass: async () => f.pass, discardPass: async () => { await f.pass.complete(); }, discardIfInactive: async () => {} };
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await reconcileRepository(dependencies, "repository", { reason });
+      const { fold } = vi.mocked(dependencies.store.materialize).mock.calls[0]![0];
+      expect(fold.settlements.map(({ settledPoints, reviewRounds }) => ({ settledPoints, reviewRounds }))).toEqual([{ settledPoints: 6, reviewRounds: 1 }]);
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
   it("keeps the empty entry a sweep caches for a pull request whose diff GitHub refused, so the next incremental run makes no request for it", async () => {
     // The sweep is a full pass on the walk path, and the incremental run reads back the cache it wrote.
     // Dispute pull request 13 is refused the same way and stays out of that cache.
@@ -1644,67 +1631,6 @@ describe("reconcileRepository", () => {
       errorLog.mockRestore();
     }
   });
-
-  it.each(["reviews", "diff"] as const)(
-    "completes the run when a merged closing pull request's %s read answers a body over the success-path byte cap, discarding and omitting only that subject",
-    async (failingFetch) => {
-      // A body past the client's success-path cap is as fixed as the diff-cap
-      // 406: the pull request's own bytes are what tripped it, so every retry
-      // re-reads the same over-cap body and fails the same way. The failure
-      // joins the discard arm — dirty row gone, subject omitted, run completes.
-      // Both the REST diff and GraphQL reviews reads preserve this error class.
-      const overCap = new GitHubResponseTooLargeError(MAX_SUCCESS_BODY_BYTES);
-      const dependencies = reconciliationDependencies({
-        github: {
-          listIssues: vi.fn().mockResolvedValue([{
-            ...reconciliationIssue({ id: 101, number: 1 }),
-            closingPullRequests: [reconciliationPullRequest({ id: 201, number: 11 }), reconciliationPullRequest({ id: 202, number: 12 })],
-          }]),
-          getPullRequestReviews: vi.fn(async (_reference: GitHubRepositoryReference, number: number) => {
-            if (failingFetch === "reviews" && number === 11) throw overCap;
-            return [];
-          }),
-          getPullRequestDiff: vi.fn(async (_reference: GitHubRepositoryReference, number: number) => {
-            if (failingFetch === "diff" && number === 11) throw overCap;
-            return `diff ${number}`;
-          }),
-        },
-      });
-      dependencies.store.getDirtyReconciliationSubjects = vi.fn(async () => [{ kind: "PULL_REQUEST" as const, id: 201, number: 11, generation: "7" }]);
-      const discard = vi.fn().mockResolvedValue(undefined);
-      dependencies.store.discardDirtyReconciliationSubject = discard;
-      const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
-
-      try {
-        await expect(reconcileRepository(dependencies, "repository")).resolves.toMatchObject({ skipped: false });
-        expect(discard).toHaveBeenCalledTimes(1);
-        expect(discard).toHaveBeenCalledWith({ repositoryId: "repository", kind: "PULL_REQUEST", githubSubjectId: 201, generation: "7" });
-        expect(dependencies.store.failRun).not.toHaveBeenCalled();
-        expect(errorLog).toHaveBeenCalledTimes(1);
-        expect(errorLog).toHaveBeenCalledWith(
-          "Reconciliation of repository repository discarded unresolvable subject kind=PULL_REQUEST number=11 reason=RESPONSE_TOO_LARGE",
-        );
-        const materializeInput = vi.mocked(dependencies.store.materialize).mock.calls[0]![0];
-        expect(materializeInput.synchronization?.pullRequests).toEqual([{ id: 202, reviews: [], rawDiff: "diff 12" }]);
-
-        // The discard is what empties the subject's dirty row, so a subsequent
-        // reconciliation no longer carries it as dirty work and still completes
-        // instead of failing the run again.
-        dependencies.store.getDirtyReconciliationSubjects = vi.fn(async () => []);
-        await expect(reconcileRepository(dependencies, "repository")).resolves.toMatchObject({ skipped: false });
-        expect(dependencies.store.failRun).not.toHaveBeenCalled();
-        expect(errorLog).toHaveBeenNthCalledWith(
-          2,
-          "Reconciliation of repository repository skipped unresolvable subject kind=PULL_REQUEST number=11 reason=RESPONSE_TOO_LARGE",
-        );
-        const secondInput = vi.mocked(dependencies.store.materialize).mock.calls[1]![0];
-        expect(secondInput.synchronization?.dirtySubjects).toEqual([]);
-        expect(secondInput.synchronization?.pullRequests).toEqual([{ id: 202, reviews: [], rawDiff: "diff 12" }]);
-      } finally {
-        errorLog.mockRestore();
-      }
-    },
-  );
 
   it.each(["reviews", "diff"] as const)(
     "fails the run without discarding when a merged closing pull request's %s read fails with a server error",
@@ -1742,34 +1668,6 @@ describe("reconcileRepository", () => {
       }
     },
   );
-
-  it("fails the run without discarding when a dirty GitHub issue read answers the diff-cap 406", async () => {
-    // The issue arm is the deleted-subject class and nothing else: an issue
-    // read has no diff to cap, so a 406 there is not expected and keeps
-    // whole-run retry semantics. This pins the boundary against the pull
-    // request classifier's 406 branch leaking into the issue arm.
-    const diffCap = new GitHubApiError(406);
-    const dependencies = reconciliationDependencies({ github: { getIssue: vi.fn(async () => { throw diffCap; }) } });
-    dependencies.store.getReconciliationEvidence = async () => ({
-      version: 1,
-      formatVersion: RECONCILIATION_EVIDENCE_FORMAT,
-      checkpoint: new Date(),
-      lastFullPassAt: new Date(), lastOpenListingAt: null,
-      omittedOversizedFacts: 0,
-      issues: [],
-      pullRequests: [],
-    });
-    dependencies.store.getDirtyReconciliationSubjects = async () => [{ kind: "ISSUE" as const, id: 999, number: 42, generation: "7" }];
-    dependencies.store.discardDirtyReconciliationSubject = vi.fn().mockResolvedValue(undefined);
-    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      await expect(reconcileRepository(dependencies, "repository")).rejects.toMatchObject({ message: "Unable to reconcile repository." });
-      expect(dependencies.store.failRun).toHaveBeenCalledWith("run-1", "Reconciliation failed.", null);
-      expect(dependencies.store.discardDirtyReconciliationSubject).not.toHaveBeenCalled();
-    } finally {
-      errorLog.mockRestore();
-    }
-  });
 
   it("completes the run when an untracked merged closing pull request's evidence is gone upstream, journaling and omitting without a discard", async () => {
     const notFound = new Error(
@@ -1809,15 +1707,16 @@ describe("reconcileRepository", () => {
     }
   });
 
-  it.each([[404, "NOT_FOUND"], [406, "DIFF_TOO_LARGE"]] as const)("keeps a discarded pull request's last-known evidence flowing until the next full pass on a diff %i", async (status, reason) => {
+  it.each([[404, "NOT_FOUND", 3001], [406, "DIFF_TOO_LARGE", 3002]] as const)("keeps a discarded pull request's last-known evidence flowing until the next full pass on a diff %i", async (status, reason, reviewId) => {
     // Incremental pass: the pull request is dirty and cached, the refresh
     // fails with a production-true REST shape for the diff leg (gone, or over the
-    // diff cap), and the cached entry keeps flowing instead of being blanked. The final
+    // diff cap), and the cached entry keeps flowing instead of being blanked, beside
+    // the reviews just read where only the diff was refused. The final
     // assertion also pins the refresh filter's selection: a dirty cached
     // pull request is in the refresh set.
     const cachedReview = { id: 3001, state: "CHANGES_REQUESTED" as const, submittedAt: "2026-09-01T09:30:00.000Z", dismissal: null };
     const dependencies = reconciliationDependencies({
-      github: { getPullRequestReviews: vi.fn().mockResolvedValue([]), getPullRequestDiff: vi.fn(async () => { throw new GitHubApiError(status); }) },
+      github: { getPullRequestReviews: vi.fn().mockResolvedValue([{ ...cachedReview, id: 3002 }]), getPullRequestDiff: vi.fn(async () => { throw new GitHubApiError(status); }) },
     });
     dependencies.store.getReconciliationEvidence = async () => ({
       version: 1,
@@ -1843,7 +1742,7 @@ describe("reconcileRepository", () => {
         `Reconciliation of repository repository discarded unresolvable subject kind=PULL_REQUEST number=11 reason=${reason}`,
       );
       const materializeInput = vi.mocked(dependencies.store.materialize).mock.calls[0]![0];
-      expect(materializeInput.synchronization?.pullRequests).toEqual([{ id: 201, reviews: [cachedReview], rawDiff: "cached diff" }]);
+      expect(materializeInput.synchronization?.pullRequests).toEqual([{ id: 201, reviews: [{ ...cachedReview, id: reviewId }], rawDiff: "cached diff" }]);
       expect(vi.mocked(dependencies.github.getPullRequestDiff).mock.calls.map(([, number]) => number)).toEqual([11]);
     } finally {
       errorLog.mockRestore();
