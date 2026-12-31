@@ -57,6 +57,13 @@ function recalibrating(): FileableSanction {
   };
 }
 
+const secondSanction: FileableSanction = {
+  id: "00000000-0000-4000-8000-000000000009",
+  newState: "BANNED",
+  reason: "The fifth confirmed account-level pattern requires a ban.",
+  occurredAt: "2026-09-20T09:00:00.000Z",
+};
+
 function renderContent(
   sanctions: readonly FileableSanction[] | null,
   requests: readonly SanctionContestRequest[] | null,
@@ -122,12 +129,6 @@ describe("sanction contests page", () => {
   });
 
   it("withholds only the contested sanction and keeps the form for an uncontested one", () => {
-    const secondSanction: FileableSanction = {
-      id: "00000000-0000-4000-8000-000000000009",
-      newState: "BANNED",
-      reason: "The fifth confirmed account-level pattern requires a ban.",
-      occurredAt: "2026-09-20T09:00:00.000Z",
-    };
     renderContent([recalibrating(), secondSanction], [openRequest()]);
 
     // The open request covers the RECALIBRATING sanction only, so the form
@@ -165,26 +166,13 @@ describe("sanction contests page", () => {
   });
 
   it("resyncs the form's selection when the fileable list changes under it", () => {
-    const secondSanction: FileableSanction = {
-      id: "00000000-0000-4000-8000-000000000009",
-      newState: "BANNED",
-      reason: "The fifth confirmed account-level pattern requires a ban.",
-      occurredAt: "2026-09-20T09:00:00.000Z",
-    };
     const view = renderContent([recalibrating()], []);
     const selectBefore = screen.getByLabelText("Which sanction?");
     expect((selectBefore as HTMLSelectElement).value).toBe(recalibrating().id);
 
     // The server owns the list: after a refresh the filed sanction can drop
     // out of the fileable set, and a stale selection would resubmit it blind.
-    view.rerender(
-      <SanctionContestsContent
-        memberName="Ada"
-        isModerator={false}
-        sanctions={[secondSanction]}
-        requests={[]}
-      />,
-    );
+    view.rerender(<SanctionContestsContent memberName="Ada" isModerator={false} sanctions={[secondSanction]} requests={[]} />);
     const selectAfter = screen.getByLabelText("Which sanction?");
     expect((selectAfter as HTMLSelectElement).value).toBe(secondSanction.id);
   });
