@@ -78,7 +78,7 @@ function storedEvidence(row: SettlementRow) {
   };
 }
 
-function storedSettlement(row: SettlementRow): FoldSettlement {
+export function storedSettlement(row: SettlementRow): FoldSettlement {
   return {
     githubIssueId: toSafeInteger(row.github_issue_id),
     githubPullRequestId: toSafeInteger(row.github_pull_request_id),

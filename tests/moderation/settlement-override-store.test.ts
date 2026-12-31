@@ -268,153 +268,40 @@ describe("PostgreSQL settlement override requests", () => {
     await expect(decide()).resolves.toMatchObject({ kind: "ok", value: { state: "GRANTED", settledPoints: 10 } });
   });
 
-  // The grant is the missing link between the decision and the ledger: the
-  // materializer already applies granted overrides at fold time, so the only
-  // thing a grant still owes is the job that makes the fold happen now.
-  it("schedules ledger materialization exactly when a decision grants a correction", async () => {
+  // No run is waited for: a spent sweep budget holds the repository's one job for hours, and an inactive repository gets none.
+  it.each(["registered", "unregistered"])("corrects the stored settlement with the grant itself in a repository that is %s", async (registration) => {
     const store = new PostgresSettlementOverrideStore(sql);
-    const moderator = await insertUser("scheduling-moderator");
-
-    const granted = await insertSettlement();
-    const grantedRequest = await store.createRequest({
-      requesterId: granted.creditorId,
-      target: { kind: "settlement", settlementId: granted.settlementId },
-      reason: "The settled points are too low.",
-    });
-    if (grantedRequest.kind !== "ok") {
-      throw new Error("Expected the grant-path request to open.");
+    const [settlement, moderator] = [await insertSettlement({ reviewRounds: 1 }), await insertUser("granting-moderator")];
+    if (registration === "unregistered") {
+      await sql`update registered_repositories set active = false, unregistered_at = now() where id = (select repository_id from issues where id = ${settlement.issueId})`;
     }
-    await store.decideRequest({
-      actorId: moderator,
-      requestId: grantedRequest.value.id,
-      decision: "GRANT",
-      settledPoints: 8,
-      reason: "The delivered diff carries eight points of work.",
-    });
+    const decide = async (decision: { decision: "GRANT"; settledPoints: number } | { decision: "DECLINE" }) => {
+      const opened = await store.createRequest({ requesterId: settlement.creditorId, target: { kind: "settlement", settlementId: settlement.settlementId }, reason: "Mispriced." });
+      if (opened.kind !== "ok") throw new Error("Expected the request to open.");
+      return store.decideRequest({ actorId: moderator, requestId: opened.value.id, reason: "Decided on the diff.", ...decision });
+    };
+    const stored = () => sql`select status::text, settled_points, credits from settlements where id = ${settlement.settlementId}`;
 
-    const grantedRepositoryId = await repositoryIdForIssue(granted.issueId);
-    await expect(jobRows(grantedRepositoryId)).resolves.toEqual([
-      {
-        id: expect.any(String),
-        reason: "OVERRIDE",
-        state: "PENDING",
-        follow_up_requested: false,
-        attempt_count: 0,
-        lease_token: null,
-      },
-    ]);
-
-    // A grant landing while a job is RUNNING must not break its lease or queue
-    // a second row: the fold in flight may predate the grant, so the row
-    // records a follow-up instead — the same conflict semantics every enqueue uses.
-    const followUpRequest = await store.createRequest({
-      requesterId: granted.debtorId,
-      target: { kind: "settlement", settlementId: granted.settlementId },
-      reason: "A second correction for the same settlement.",
-    });
-    if (followUpRequest.kind !== "ok") {
-      throw new Error("Expected the follow-up request to open after the first was decided.");
-    }
-    await sql`
-      update repository_reconciliation_jobs
-      set state = 'RUNNING',
-          lease_token = gen_random_uuid(),
-          lease_duration_ms = 20000,
-          lease_expires_at = now() + interval '1 minute'
-      where repository_id = ${grantedRepositoryId}
-    `;
-    // The grant itself must touch neither the lease columns nor the attempt
-    // count: only the follow-up flag moves, because the fold in flight may
-    // have read GitHub before the grant happened.
-    const [runningJob] = await jobRows(grantedRepositoryId);
-    await store.decideRequest({
-      actorId: moderator,
-      requestId: followUpRequest.value.id,
-      decision: "GRANT",
-      settledPoints: 5,
-      reason: "The follow-up grant lands mid-fold.",
-    });
-    await expect(jobRows(grantedRepositoryId)).resolves.toEqual([
-      {
-        id: runningJob.id,
-        reason: "OVERRIDE",
-        state: "RUNNING",
-        follow_up_requested: true,
-        attempt_count: 0,
-        lease_token: runningJob.lease_token,
-      },
-    ]);
-
-    // DECLINE enqueues nothing: nothing was granted, so there is nothing to
-    // materialize.
-    const declined = await insertSettlement();
-    const declinedRequest = await store.createRequest({
-      requesterId: declined.creditorId,
-      target: { kind: "settlement", settlementId: declined.settlementId },
-      reason: "This correction will be refused.",
-    });
-    if (declinedRequest.kind !== "ok") {
-      throw new Error("Expected the decline-path request to open.");
-    }
-    await store.decideRequest({
-      actorId: moderator,
-      requestId: declinedRequest.value.id,
-      decision: "DECLINE",
-      reason: "The recorded evidence stands.",
-    });
-    const declinedRepositoryId = await repositoryIdForIssue(declined.issueId);
-    await expect(jobRows(declinedRepositoryId)).resolves.toEqual([]);
-
-    // The conflict path — a decision against a request that is no longer OPEN —
-    // moved no row, so it schedules nothing either.
-    await store.decideRequest({
-      actorId: moderator,
-      requestId: declinedRequest.value.id,
-      decision: "GRANT",
-      settledPoints: 3,
-      reason: "A late decision against an already-decided request.",
-    });
-    await expect(jobRows(declinedRepositoryId)).resolves.toEqual([]);
+    await decide({ decision: "DECLINE" });
+    await expect(stored()).resolves.toEqual([{ status: "UNSETTLED", settled_points: null, credits: 0 }]);
+    await decide({ decision: "GRANT", settledPoints: 8 });
+    await expect(stored()).resolves.toEqual([{ status: "SETTLED", settled_points: 8, credits: 7 }]);
+    // The change is on record like any a run makes.
+    await expect(sql`select change_kind, after_state ->> 'credits' as credits from reconciliation_changes where pull_request_id = ${settlement.pullRequestId}`)
+      .resolves.toEqual([{ change_kind: "CHANGE", credits: "7" }]);
   });
 
-  // The grant and its enqueue are one transaction on purpose: an enqueue that
-  // fails after the state flip must take the flip back with it, or the row
-  // reads GRANTED while the ledger never hears about the correction — this
-  // issue's defect, one refactor deep. The failure is injected black-box, so
-  // the pin survives either half of that refactor: moving the enqueue off the
-  // transaction client, or swallowing its error.
-  it("rolls the grant decision back when its enqueue fails", async () => {
-    const store = new PostgresSettlementOverrideStore(sql);
+  it("rolls the grant decision back when the settlement cannot be corrected", async () => {
     const settlement = await insertSettlement();
-    const moderator = await insertUser("rollback-moderator");
-    const opened = await store.createRequest({
-      requesterId: settlement.creditorId,
-      target: { kind: "settlement", settlementId: settlement.settlementId },
-      reason: "The settled points are too low.",
+    const opened = await new PostgresSettlementOverrideStore(sql).createRequest({
+      requesterId: settlement.creditorId, target: { kind: "settlement", settlementId: settlement.settlementId }, reason: "The settled points are too low.",
     });
-    if (opened.kind !== "ok") {
-      throw new Error("Expected the request to open.");
-    }
-
-    const failingStore = new PostgresSettlementOverrideStore(sqlClientFailingOverrideEnqueue(sql));
-    await expect(
-      failingStore.decideRequest({
-        actorId: moderator,
-        requestId: opened.value.id,
-        decision: "GRANT",
-        settledPoints: 8,
-        reason: "A grant whose enqueue is about to fail.",
-      }),
-    ).rejects.toThrow("injected: the override enqueue failed");
-
-    // The flip rode in the same transaction as the failed enqueue, so nothing
-    // of the decision survived: the request is still OPEN with no points, and
-    // the repository's queue row was never written.
-    await expect(sql`
-      select state::text as state, settled_points
-      from settlement_override_requests where id = ${opened.value.id}
-    `).resolves.toEqual([{ state: "OPEN", settled_points: null }]);
-    await expect(jobRows(await repositoryIdForIssue(settlement.issueId))).resolves.toEqual([]);
+    if (opened.kind !== "ok") throw new Error("Expected the request to open.");
+    await expect(new PostgresSettlementOverrideStore(sqlClientFailingCorrection(sql)).decideRequest({
+      actorId: await insertUser("rollback-moderator"), requestId: opened.value.id, decision: "GRANT", settledPoints: 8, reason: "Agreed.",
+    })).rejects.toThrow("injected: the correction failed");
+    await expect(sql`select state::text as state, settled_points from settlement_override_requests where id = ${opened.value.id}`)
+      .resolves.toEqual([{ state: "OPEN", settled_points: null }]);
   });
 
   it("queues open requests with the settlement evidence a moderator needs, and drops them once decided", async () => {
@@ -629,38 +516,20 @@ type Scaffold = {
   pullRequestUrl: string;
 };
 
-async function repositoryIdForIssue(issueId: string): Promise<string> {
-  const [row] = await sql<{ repository_id: string }[]>`
-    select repository_id from issues where id = ${issueId}
-  `;
-  return row.repository_id;
-}
-
-async function jobRows(repositoryId: string) {
-  return sql<{ id: string; reason: string; state: string; follow_up_requested: boolean; attempt_count: number; lease_token: string | null }[]>`
-    select
-      id::text as id, reason, state::text as state, follow_up_requested, attempt_count,
-      lease_token::text as lease_token
-    from repository_reconciliation_jobs
-    where repository_id = ${repositoryId}
-  `;
-}
-
 /**
  * A client whose every statement runs for real except one: inside a
- * transaction, the statement hitting `repository_reconciliation_jobs` rejects.
- * Only the transaction client is faulted, so an enqueue that escapes the
- * transaction (moved onto the outer client) runs untouched and is caught —
- * that escape is precisely the refactor this pin exists to fail on.
+ * transaction, the statement updating `settlements` rejects. Only the
+ * transaction client is faulted, so a correction that escapes the transaction
+ * (moved onto the outer client) runs untouched and is caught.
  */
-function sqlClientFailingOverrideEnqueue(real: Sql): SqlClient {
+function sqlClientFailingCorrection(real: Sql): SqlClient {
   const faultTransaction = (transaction: TransactionClient): TransactionClient => {
     // The forwarded call must reach the real client verbatim, so the forwarding
     // leg is cast once rather than re-declaring the driver's parameter types.
     const failingCall = (...callArgs: unknown[]): Promise<unknown> => {
       const query = callArgs[0] as TemplateStringsArray;
-      if (query.some((text) => text.includes("repository_reconciliation_jobs"))) {
-        return Promise.reject(new Error("injected: the override enqueue failed"));
+      if (query.some((text) => text.includes("update settlements"))) {
+        return Promise.reject(new Error("injected: the correction failed"));
       }
       return (transaction as (...forwardedArgs: unknown[]) => Promise<unknown>)(...callArgs);
     };
