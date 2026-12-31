@@ -2368,16 +2368,14 @@ describe("initial PostgreSQL materialization", () => {
       select opening_label, opening_comparison_points, opening_reserve_points
       from issues where repository_id = ${repositoryId}
     `;
-    expect(issue).toEqual({
-      opening_label: "M",
-      opening_comparison_points: 5,
-      opening_reserve_points: 5,
-    });
+    expect(issue).toEqual({ opening_label: "M", opening_comparison_points: 5, opening_reserve_points: 5 });
     const [run] = await sql<{ repository_id: string; status: string }[]>`
       select repository_id, status from reconciliation_runs where id = ${changedRun}
     `;
     expect(run).toEqual({ repository_id: repositoryId, status: "COMPLETED" });
 
+    // A priced settlement stands once its window has closed; an unpriced one still leaves with its issue.
+    await sql`update settlements set status = 'UNSETTLED', settled_points = null, credits = 0 where debtor_id = ${sponsorId}`;
     const removedRun = await store.beginRun(repositoryId);
     await expect(
       store.withRepositoryReconciliation(repositoryId, async () => store.materialize({
@@ -2551,6 +2549,9 @@ describe("initial PostgreSQL materialization", () => {
       runId: staleRunId,
       fold: foldRepository(staleSnapshot),
     }))).resolves.toEqual({ adds: 2, changes: 0, removals: 0 });
+    // Unpriced, so it may leave with its issue; a priced one would stand.
+    await sql`update settlements set status = 'UNSETTLED', settled_points = null, credits = 0
+      from issues where issues.id = settlements.issue_id and issues.github_issue_id = ${obsoleteIssueId}`;
 
     const snapshots: AuthoritativeReconciliationSnapshot[] = [
       {
