@@ -6,6 +6,7 @@ import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/se
 import { formatSigned } from "@/lib/format-signed";
 import { stripNamePrefix } from "@/lib/strip-name-prefix";
 import type { SettlementOverrideRequest } from "@/lib/overrides/service";
+import { UNLABELLED_POINTS } from "@/lib/overrides/unlabelled-points";
 
 export const metadata: Metadata = { title: "Settlement proof" };
 
@@ -33,6 +34,7 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
       );
     }
     const corrections = await listCorrections(session.user.id, settlement.id);
+    const unlabelled = settlement.settledPoints === null ? "Awaiting settlement" : UNLABELLED_POINTS;
     return (
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <article className="proof-card surface shadow-offset" aria-labelledby="settlement-proof-heading">
@@ -61,7 +63,7 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
             </div>
             <div>
               <dt>{settlement.actualName ?? "Settled points"}</dt>
-              <dd>{stripNamePrefix(settlement.settledLabel ?? "Awaiting settlement", settlement.actualName)} · {settlement.settledPoints ?? "Awaiting settlement"}</dd>
+              <dd>{stripNamePrefix(settlement.settledLabel ?? unlabelled, settlement.actualName)} · {settlement.settledPoints ?? "Awaiting settlement"}</dd>
             </div>
             <div>
               <dt>Review deduction</dt>
@@ -80,7 +82,11 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
               <dd><code>{settlement.mergeCommitOid ?? "Unavailable"}</code></dd>
             </div>
           </dl>
-          {settlement.settledLabelEventId !== undefined ? (
+          {settlement.settledLabel === null && settlement.settledPoints !== null ? (
+            <p className="proof-fingerprint">
+              A moderator granted a correction that set this figure, so the issue records no settled label for it.
+            </p>
+          ) : settlement.settledLabelEventId !== undefined ? (
             <p className="proof-fingerprint">
               Issue-owned settlement evidence <code>{settlement.settledLabelEventId ?? "unsettled"}</code>
               {settlement.settledRationaleCommentId === undefined ? null : <> · rationale <code>{settlement.settledRationaleCommentId ?? "unsettled"}</code></>}

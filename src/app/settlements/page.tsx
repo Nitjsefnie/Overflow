@@ -140,7 +140,7 @@ function statusClassName(status: SettlementStatus): string {
 
 function statusExplanation(status: SettlementStatus): string {
   if (status === "SETTLED") {
-    return "Settled from the issue owner's actual-catalog label, less one point for each distinct review round.";
+    return "Settled from the issue owner's actual-catalog label, or from a moderator's correction, less one point for each distinct review round.";
   }
   if (status === "UNCLAIMED") {
     return "Priced and recorded. Before credits move, the contributor must sign in with the GitHub account, or link the GitLab identity, that did the work.";
