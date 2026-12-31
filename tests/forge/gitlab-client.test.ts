@@ -714,6 +714,17 @@ describe("GitLab collection pagination", () => {
 });
 
 describe("GitLabGateway", () => {
+  // The sponsor's token reads more of a public project than the public does.
+  it("reads neither the confidential issues nor the internal notes of a public project", async () => {
+    const [hidden, repository] = [{ ...issue, id: 6_600_009, iid: 13, confidential: true }, { owner: "gitlab-org", name: "gitlab" }];
+    const client = gateway(jsonRouter([["/closed_by", []], ["/resource_label_events", []],
+      ["/notes", [{ ...note, id: 307, internal: true }, { ...note, id: 308, confidential: true }, note]], ["/issues?", [issue, hidden]], ["/issues/13", hidden]]));
+    const [listed, ...others] = await client.listIssues(repository);
+    expect([listed!.number, listed!.comments.map(({ id }) => id), others]).toEqual([12, ["305"], []]);
+    await expect(client.listOpenIssueIds(repository)).resolves.toEqual([issue.id]);
+    await expect(client.getIssue(repository, { id: hidden.id, number: 13 })).resolves.toBeNull();
+  });
+
   it("looks a project up by numeric id and by urlencoded path", async () => {
     const requests: string[] = [];
     const byId = gateway(async (input, init) => {

@@ -47,6 +47,10 @@ function parse(payloadValue: unknown, deliveryUuid: string | null = "uuid-1") {
 }
 
 describe("GitLab webhook issue delivery", () => {
+  it("carries a confidential issue's subject without what it says", () => {
+    expect(parse(payload({}, { confidential: true }))).toMatchObject({ subject: { kind: "ISSUE" }, issue: undefined });
+  });
+
   it("maps an issue payload onto the shared delivery vocabulary with the forge identity", () => {
     expect(parse(payload())).toEqual({
       deliveryId: "uuid-1",

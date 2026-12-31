@@ -18,6 +18,7 @@ import { GitLabApiError, responseJson, responseJsonArray } from "@/lib/gitlab/ap
 import { CollectionWalkBound } from "@/lib/gitlab/collection-walk-bound";
 import {
   hasMalformedAssignee,
+  isPublic,
   normalizeTimestamp,
   toGitHubIssue,
   toGitLabMergeRequest,
@@ -80,6 +81,8 @@ type GitLabNoteObject = {
   created_at: string;
   updated_at: string;
   system?: boolean;
+  internal?: boolean;
+  confidential?: boolean;
 };
 
 export type GitLabRestResponse = {
@@ -142,7 +145,8 @@ export class GitLabGateway {
 
   public async listOpenIssueIds(repository: GitHubRepositoryReference): Promise<number[]> {
     const path = `/projects/${segment(`${repository.owner}/${repository.name}`)}/issues?state=opened`;
-    return (await this.listAllPages<GitLabIssueObject>(path, "keyset", () => recordGraphqlResponseCost(null))).map(({ id }) => id);
+    return (await this.listAllPages<GitLabIssueObject>(path, "keyset", () => recordGraphqlResponseCost(null)))
+      .filter(isPublic).map(({ id }) => id);
   }
 
   public walkReconciliation(reference: GitHubRepositoryReference, input: ForgeWalkInput) {
@@ -217,7 +221,7 @@ export class GitLabGateway {
     const endpoint = `/projects/${segment(`${repository.owner}/${repository.name}`)}/issues`;
     const objects = await this.listAllPages<GitLabIssueObject>(`${endpoint}${since}`, "keyset");
     const issues: GitHubIssue[] = [];
-    for (const object of objects) {
+    for (const object of objects.filter(isPublic)) {
       if (hasMalformedAssignee(object)) {
         throw new GitLabApiError(0, `GitLab returned a malformed assignee from ${endpoint}.`);
       }
@@ -259,6 +263,7 @@ export class GitLabGateway {
     if (object.id !== subject.id) {
       throw new Error("GitLab issue identity did not match the dirty subject.");
     }
+    if (!isPublic(object)) return null;
     if (hasMalformedAssignee(object)) {
       throw new GitLabApiError(0, `GitLab returned a malformed assignee from ${path}.`);
     }
@@ -304,7 +309,7 @@ export class GitLabGateway {
    * The issue's human comments. GitLab records activity ("closed", "changed
    * the label") as system notes on the same notes endpoint — and some of
    * those as separate resource events instead — so a `system` note is not a
-   * comment and is dropped at this boundary.
+   * comment and is dropped at this boundary, as an internal note is.
    *
    * GitLab exposes no edited-at attribute for notes; `updated_at` differing
    * from `created_at` is the only edit witness the REST surface carries. The
@@ -319,7 +324,7 @@ export class GitLabGateway {
   ): Promise<GitHubIssueComment[]> {
     const notes = await this.listIssueCollection<GitLabNoteObject>(repository, issueIid, "notes");
     return notes.flatMap((note) => {
-      if (note.system === true) return [];
+      if (note.system === true || note.internal === true || note.confidential === true) return [];
       const createdAt = normalizeTimestamp(note.created_at);
       const updatedAt = normalizeTimestamp(note.updated_at);
       return [{

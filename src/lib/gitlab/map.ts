@@ -42,7 +42,12 @@ export type GitLabIssueObject = {
   closed_at: string | null;
   assignees?: Array<GitLabAssignee>;
   assignee?: GitLabAssignee | null;
+  confidential?: boolean;
 };
+
+export function isPublic(object: Pick<GitLabIssueObject, "confidential">): boolean {
+  return object.confidential !== true;
+}
 
 function isGitLabAssignee(entry: unknown): entry is GitLabAssignee {
   if (typeof entry !== "object" || entry === null) return false;
