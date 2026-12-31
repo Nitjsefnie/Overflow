@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import postgres, { type Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { listEligibleIssues } from "@/lib/dashboard/eligible-issues";
+import { getSettlementProof, listSettlementHistory } from "@/lib/dashboard/settlement-calibration";
 import { closeSql, getSql } from "@/lib/db/client";
 import type { EnforcementState, PullRequestState } from "@/lib/db/types";
 import type { GitHubPullRequestReview } from "@/lib/github/types";
@@ -66,6 +67,7 @@ describe("closed PR dispute filing", () => {
       const [named] = await sql`
         select closed.pull_request_number as "pullRequestNumber", closed.url as "pullRequestUrl",
           issues.issue_number as "issueNumber", issues.url as "issueUrl",
+          (select github_login from users where id = closed.author_id) as "contributorLogin",
           landing.pull_request_number as "landedPullRequestNumber", landing.url as "landedPullRequestUrl"
         from pull_requests closed, issues, pull_requests landing
         where closed.id = ${fixture.pullRequestId} and issues.id = ${fixture.issueId} and landing.id = ${landing.id}
@@ -610,6 +612,17 @@ describe("closed PR dispute decisions", () => {
     expect(await sql`select status, creditor_id from settlements where id = ${settlementId}`)
       .toEqual([{ status: "SETTLED", creditor_id: fixture.landingCreditorId }]);
     expect(await balancesOf(...accounts), "once the landing pays").toEqual([0, 6, -6]);
+  });
+
+  it("shows a reversed landing settlement with the effect it still has on the balance", async () => {
+    const fixture = await decisionFixture();
+    const settlementId = await insertLandingSettlement(fixture, fixture.landingCreditorId);
+    await store().decideDispute(decision(fixture));
+
+    expect(await balancesOf(fixture.landingCreditorId)).toEqual([0]);
+    expect((await listSettlementHistory(fixture.landingCreditorId)).map(({ id, balanceEffect }) => ({ id, balanceEffect })))
+      .toEqual([{ id: settlementId, balanceEffect: 0 }]);
+    expect(await getSettlementProof(fixture.landingCreditorId, settlementId)).toMatchObject({ balanceEffect: 0 });
   });
 
   it("reverses a landing settlement whose creditor is the contributor too", async () => {

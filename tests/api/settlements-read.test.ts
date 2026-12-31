@@ -17,7 +17,7 @@ const historyRow: SettlementHistoryProjection = {
   issueUrl: "https://github.com/octo/overflow/issues/134",
   credits: 3,
   reviewRounds: 1,
-  balanceEffect: 3,
+  balanceEffect: 3, reversed: false,
   settledAt: "2026-09-09T00:00:00.000Z",
 };
 

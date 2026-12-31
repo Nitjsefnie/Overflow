@@ -27,6 +27,14 @@ the security reason and the change.
 
 **Version history:**
 
+- 2.5.0: Each `GET /api/issues` row adds `recordedAt`, when Overflow first
+  recorded the issue; `createdAt` is now when the issue was opened on its
+  forge. Each `/api/issues` row and each dashboard open claim adds
+  `assignmentAmbiguous`: `true` where the forge names several assignees, and
+  `assigneeGitHubLogin` is then `null`. `GET /api/settlements` rows and the
+  settlement proof add `reversed`, `true` where a granted closed PR dispute
+  took the credits back; `balanceEffect` is then `0`. Closed-PR dispute
+  responses add `contributorLogin` and `landedCommitAuthorLogin`.
 - 2.4.0: Closed-PR dispute responses on `/api/disputes` and
   `/api/moderation/disputes` add `repositoryName`, `pullRequestNumber`,
   `pullRequestUrl`, `issueNumber`, `issueUrl`, `landedPullRequestNumber` and
@@ -415,14 +423,15 @@ Success is HTTP `201`. The example below shows an OAuth-hook registration
 ```
 
 `openingLabels` is the array of the repository's opening label names as
-registered. An existing issue is listed on the board once it carries one of
-these; an issue that carries none is never listed, however long the wait.
+registered. An issue is listed on the board once its sponsor has applied one of
+these to it, no later than 15 minutes after the issue was first assigned. A
+label someone else applied, or one applied later than that, does not list the
+issue, however long the wait. GitLab records no assignment history, so on a
+GitLab project the label counts whenever the sponsor applied it.
 
 `initialImportScheduled` reports whether the import of the work that already
 exists in the repository was queued, not whether it has finished: the import
-runs after the response, and an existing issue is listed on the board once it
-carries one of the repository's opening labels — an issue that carries none is
-never listed, however long the wait. If it is `false`, the repository is still
+runs after the response, and lists the issues that meet the rule above. If it is `false`, the repository is still
 registered but nothing is queued; the periodic repair sweep brings its existing
 work in later, or arrange a [reconciliation](OPERATING.md#reconciliation)
 yourself. Registering the repository again is never the remedy.
@@ -539,9 +548,12 @@ at the moment of the change, so:
   applied, however old the issue is; an opening already recorded keeps its
   points.
 
-A submission identical to the current catalog changes nothing and reports it.
+Success is HTTP `200` with `{ "repository": { "ownerName" }, "changed",
+"versionNumber", "effectiveFrom" }`. `versionNumber` is the new version's number
+and `effectiveFrom` its ISO 8601 start. A submission identical to the current
+catalog changes nothing: `changed` is `false` and both are `null`.
 Errors have the same shape as the registration errors above; the change path
-answers `CONFLICT` for an unregistered repository, and `FORBIDDEN` for anyone
+answers `CONFLICT` for a repository that was never registered or was unregistered, and `FORBIDDEN` for anyone
 but the repository's sponsor or an account that is not eligible to change
 repository catalogs.
 
@@ -767,11 +779,17 @@ a caller who is a party to that settlement.
 
 | Endpoint | Parameters | Success body (HTTP `200`) |
 | --- | --- | --- |
-| `GET /api/dashboard` | None. | The dashboard projection the *Ledger* page renders. Each entry of `registeredRepositories` carries `reconciliationLastFailureAt` as an ISO 8601 string, or `null` when there is no recorded failure. |
-| `GET /api/issues` | Query parameters `repository`, `openingLabel`, `claimState`, `page`, `pageSize`, all optional. | An array of the issue projections the board renders, one page of them. |
+| `GET /api/dashboard` | None. | The dashboard projection the *Ledger* page renders. Each entry of `registeredRepositories` carries `reconciliationLastFailureAt` as an ISO 8601 string, or `null` when there is no recorded failure. Each entry of `openClaims` carries in `reservePoints` what it adds to `reservedPoints`: `0` where the sponsor claimed the issue themselves. |
+| `GET /api/issues` | Query parameters `repository`, `openingLabel`, `claimState`, `page`, `pageSize`, all optional. | An array of the issue projections the board renders, one page of them. The caller's own issues are never among them, and neither is a reopened issue that already has a priced settlement. |
 | `GET /api/settlements` | None. | An array of the settlement-history rows the page renders, newest first by `settledAt`, the time the pull request merged. |
 | `GET /api/settlements/<id>` | Path parameter `id`. | `{ "settlement": <settlement proof projection>, "corrections": <correction requests raised against the settlement, or null> }`. |
 | `GET /api/calibration` | None. | `{ "comparison": <calibration comparison>, "byRepository": <one { repositoryName, githubRepositoryId, comparison } per repository>, "selfWork": <self-work calibration rows, or null> }`. |
+
+Every `GET /api/issues` row carries `createdAt`, when the issue was opened on its
+forge, and `recordedAt`, when Overflow first recorded it. `assignmentAmbiguous`
+is `true` where the forge names several assignees: the issue counts as claimed,
+and `assigneeGitHubLogin` is `null`. The dashboard's `openClaims` carry the same
+two assignee fields.
 
 Every `GET /api/issues` row carries `asksOutsideRepository`, a boolean that is
 always present. It is `true` while the issue carries the exact, case-sensitive
@@ -800,7 +818,8 @@ A settlement's `status` is one of `SETTLED` (credits moved), `UNCLAIMED`
 (priced, waiting for the contributor to claim their identity before credits
 move), `UNSETTLED` (merged without valid settled evidence, scored zero) or
 `DONATED` (priced and given away with `/donate`; no credits moved). Only
-`SETTLED` can give a nonzero `balanceEffect`. Once the evidence window has
+`SETTLED` can give a nonzero `balanceEffect`, and not where `reversed` is `true`:
+a granted closed PR dispute then took the credits back. Once the evidence window has
 closed, fifteen minutes after the merge, a priced settlement stands: reopening
 or deleting the issue, unlinking the pull request, or editing or deleting the
 comments behind it does not change or remove it. Only a correction granted by a
@@ -905,7 +924,7 @@ moderation body, and a query parameter named more than once is refused.
 | `PATCH /api/moderation` | `{ "targetAccountId": <uuid>, "plan": <nonblank, ≤2000 characters> }`. | `200` `{ "recalibration": <the closed recalibration> }` — only the account's own recalibration ends: `targetState` is ACTIVE, or the sanction it holds through its team owner, and its repositories come back only below RECALIBRATING. An account that is not RECALIBRATING answers `409` `CONFLICT`. A RECALIBRATING one answers `404` `NOT_FOUND` where it has no substantiated audit, and otherwise `409` `CONFLICT` where its recalibration comes only through its team owner. Every sanction another account still holds through this one (`PATCH /api/moderation/owner-sanction`) ends in the same transaction, and that account takes the highest sanction it has left, or ACTIVE; one UNDER_AUDIT stays so. |
 | `PATCH /api/moderation/reversal` | `{ "targetAccountId": <uuid>, "reason": <nonblank, ≤2000 characters> }`. | `200` `{ "reversal": <the reversed ban> }` — only the account's own ban ends: `targetState` is ACTIVE, or the sanction it holds through its team owner. Below RECALIBRATING, exactly the repositories the sanction flagged are reactivated with their flag cleared. The confirmed-pattern count is untouched, so a later substantiated audit re-bans on its own figures. An account that is not BANNED answers `409` `CONFLICT`. A BANNED one answers `404` `NOT_FOUND` where it has no substantiated audit, and otherwise `409` `CONFLICT` where its ban comes only through its team owner. Every sanction another account still holds through this one (`PATCH /api/moderation/owner-sanction`) ends in the same transaction, and that account takes the highest sanction it has left, or ACTIVE; one UNDER_AUDIT stays so. |
 | `PATCH /api/moderation/owner-sanction` | `{ "memberAccountId": <uuid>, "ownerSanctionEventId": <uuid>, "reason": <nonblank, ≤2000 characters> }`. The event must have imposed, on one of the owner's substantiated audits, a sanction of the owner's own that is still in force, also beneath a higher one it holds through its own team owner; the member must hold an open membership of the team the owner leads, and that sanction must rank above every one in force on the member (WARNED, then RECALIBRATING, then BANNED). Otherwise `409` `CONFLICT`; an unknown event or member is `404` `NOT_FOUND`. | `200` `{ "sanction": <the member's move> }` — the member takes that sanction's state as one moderation event citing the owner's event, its own confirmed-pattern count untouched; RECALIBRATING and BANNED take down the repositories it sponsors, as substantiation does, and WARNED takes down none. Nothing propagates without this request. |
-| `POST /api/moderation/recalibration/adjustment` | `{ "targetAccountId": <uuid>, "reason": <trimmed, may be blank, ≤2000 characters> }`. | `201` `{ "adjustment": <the applied credit adjustment> }` — the compensating adjustment the latest substantiated audit's snapshot supports. |
+| `POST /api/moderation/recalibration/adjustment` | `{ "targetAccountId": <uuid>, "reason": <nonblank, ≤2000 characters> }`. | `201` `{ "adjustment": <the applied credit adjustment> }` — the compensating adjustment the latest substantiated audit's snapshot supports. |
 | `POST /api/moderation/adjustments/reversal` | `{ "adjustmentId": <uuid>, "reason": <nonblank, ≤2000 characters> }`. | `201` `{ "reversal": <the mirroring adjustment> }` — negative lines and its own moderation event; the original adjustment row is untouched. |
 | `POST /api/moderation/rederivation` | `{ "repositoryId": <uuid> }`. | `200` `{ "request": <the queued re-derivation request> }`. |
 | `GET /api/moderation/contests` | None. | `200`: the array of OPEN sanction contest requests the moderation page renders — account login, the sanction's state, the filed reason, the filed date, oldest first. |
@@ -1014,7 +1033,8 @@ error envelope:
 | 404 | `NOT_FOUND` | `No settlement, calibration or correction request was found under that identifier.` | Check the identifier. |
 | 409 | `CONFLICT` | `This issue already has a correction request awaiting a moderator.` | (POST) The outcome already has an open request; wait for it to be decided instead of opening another. |
 | 409 | `CONFLICT` | `This correction request has already been decided.` | (PATCH) Another moderator decided it first. |
-| 422 | `INVALID_INPUT` | The message names the rule. | A blank reason, a missing identifier, or settled points outside 1 through 10. |
+| 422 | `INVALID_REQUEST` | `Invalid settlement correction request.` or `Invalid settlement correction decision.` | The body has another shape: a blank reason, a missing identifier, or settled points outside 1 through 10. |
+| 422 | `INVALID_INPUT` | The message names the rule. | The service refused a value the body check let through. |
 | 429 | `RATE_LIMITED` | `Too many requests of this kind. Retry after the number of seconds the Retry-After header names.` | (POST) The account's hourly bound of correction requests (`OVERFLOW_RATE_LIMIT_OVERRIDES_PER_HOUR`, default 5) is spent, the same bound the MCP `correction_open` tool draws on. Wait out the response's `Retry-After` interval, then retry. |
 | 502 | `UPSTREAM_FAILURE` | `Unable to complete the settlement correction request.` | The service behind the route failed; retry when it recovers. |
 
@@ -1059,7 +1079,9 @@ pass the service's own message through the error envelope:
 | --- | --- | --- | --- |
 | 404 | `NOT_FOUND` | `No such account or sanction event.` | Check the event id. |
 | 409 | `CONFLICT` | `This sanction cannot be contested right now.` | The event is not the account's live sanction, another request is already open on it, or the sanction has been lifted. |
-| 422 | `INVALID_INPUT` | The message names the rule. | A blank reason or a missing event id. |
+| 422 | `INVALID_REQUEST` | `Invalid sanction contest request.` | (POST) The body has another shape: a blank reason or a missing event id. |
+| 422 | `INVALID_INPUT` | The message names the rule. | The service refused a value the body check let through. |
+| 502 | `UPSTREAM_FAILURE` | `Unable to load your sanction contest requests.` | (GET) The read behind the endpoint failed; retry when it recovers. |
 | 502 | `UPSTREAM_FAILURE` | `Unable to complete the sanction contest request.` | The service behind the route failed; retry when it recovers. |
 
 ## Closed PR disputes
@@ -1105,6 +1127,7 @@ A dispute request carries:
 {
   "id": "uuid",
   "contributorId": "uuid",
+  "contributorLogin": "octocat",
   "repositoryName": "owner/repo",
   "pullRequestId": "uuid",
   "pullRequestNumber": 43,
@@ -1117,6 +1140,7 @@ A dispute request carries:
   "landedPullRequestUrl": null,
   "landedCommitUrl": "https://github.com/owner/repo/commit/landed",
   "landedCommitAuthorId": "uuid",
+  "landedCommitAuthorLogin": "octocat",
   "requestReason": "The change landed elsewhere.",
   "state": "DECIDED",
   "decision": "GRANTED",
@@ -1136,7 +1160,8 @@ The moderation queue also projects `comparison`: the closed and landed PR number
 
 `landedPullRequestId` is a UUID or null, and `landedPullRequestNumber` and
 `landedPullRequestUrl` are null exactly when it is; `landedCommitUrl` is a string or null.
-`landedCommitAuthorId` records the commit author's account UUID and is null
+`landedCommitAuthorId` records the commit author's account UUID and
+`landedCommitAuthorLogin` that account's login; both are null
 for PR landings and legacy commit evidence.
 OPEN requests have null decision, decider, decision reason/time, figure and
 award, and `decidedBySoleModerator: false`. A denial leaves figure and award
@@ -1358,7 +1383,11 @@ Authentication uses the same Overflow-issued `ovf_` tokens, sent as
 `Authorization: Bearer <token>`. Browser sessions work for the reads, but
 token auth is the intended credential: a cookie-authenticated write through
 MCP is refused, because the synthesized internal calls carry no `Origin`
-header for the same-origin guard to check.
+header for the same-origin guard to check. A request with neither credential
+answers `401` `UNAUTHENTICATED`, `Provide a bearer API token.`, with a
+`WWW-Authenticate` header that names the protected-resource metadata. A body
+that cannot be read answers `400` `INVALID_REQUEST`,
+`Unable to read the request body.`
 
 The transport is stateless streamable HTTP — one JSON-RPC request per
 `POST`, and no session state between calls. `initialize` answers with

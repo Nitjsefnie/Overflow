@@ -1,4 +1,5 @@
 import { errorResponse } from "@/lib/http/error-response";
+import { withReadableAssignee } from "@/lib/dashboard/claim-assignee";
 import {
   listEligibleIssues,
   type EligibleIssueFilters,
@@ -35,7 +36,7 @@ export function createIssuesGetHandler(dependencies: IssuesRouteDependencies) {
         session.user.id,
         parseIssueFilters(request),
       );
-      return Response.json(issues);
+      return Response.json(issues.map(withReadableAssignee));
     } catch {
       return errorResponse(502, "UPSTREAM_FAILURE", "Unable to load the eligible issues.");
     }

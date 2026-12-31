@@ -222,6 +222,14 @@ describe("settlement proof page", () => {
     expect(effect).not.toHaveTextContent("−0.5714285714285714");
   });
 
+  it("says that a granted dispute took the credits back", async () => {
+    sql.mockImplementation(async (strings: TemplateStringsArray) =>
+      strings.join("?").includes("from settlement_override_requests") ? [] : [{ ...settlementRow, dispute_granted: true }]);
+    render(await SettlementProofPage(settlementParams));
+
+    expect(screen.getByText("Your signed balance effect").nextElementSibling).toHaveTextContent(/^0 · reversed/);
+  });
+
   it("keeps the shared formatter's en-US grouping for a large negative balance effect", async () => {
     sql.mockImplementation(async (strings: TemplateStringsArray) => {
       const text = strings.join("?");

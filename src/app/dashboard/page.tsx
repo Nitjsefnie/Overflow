@@ -10,6 +10,7 @@ import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/se
 import { getSql } from "@/lib/db/client";
 import { formatInstant } from "@/lib/format-instant";
 import { plural } from "@/lib/plural";
+import { listingRule } from "@/lib/domain/listing-rule";
 import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
 import { normalizeModeratorGitHubUserIds } from "@/lib/moderation/roles";
 import { UnregisterRepositoryControl } from "@/components/unregister-repository-control";
@@ -169,9 +170,7 @@ export function DashboardContent({
                     <div>
                       <dt>Catalog</dt>
                       <dd>
-                        {repository.openingName} / {repository.actualName}; an existing issue is
-                        listed once it carries one of the opening labels (
-                        {repository.openingLabels.join(", ")})
+                        {repository.openingName} / {repository.actualName}; {listingRule(repository.openingLabels)}
                       </dd>
                     </div>
                     {repository.unavailableReason === null ? null : (

@@ -1,6 +1,6 @@
 {
   "snapshotFormat": 2,
-  "httpServerVersion": "2.4.0",
+  "httpServerVersion": "2.5.0",
   "errorEnvelope": {
     "error": {
       "code": "string",
@@ -321,6 +321,7 @@
       },
       "openClaims": {
         "assigneeGitHubLogin": "string",
+        "assignmentAmbiguous": "boolean",
         "id": "string",
         "issueNumber": "number",
         "openingLabel": "string",
@@ -363,6 +364,7 @@
     "GET /api/issues": {
       "asksOutsideRepository": "boolean",
       "assigneeGitHubLogin": "null",
+      "assignmentAmbiguous": "boolean",
       "availableHeadroom": "number",
       "claimState": "string",
       "comparisonPoints": "number",
@@ -375,6 +377,7 @@
       "issueNumber": "number",
       "openingLabel": "string",
       "openingName": "string",
+      "recordedAt": "string",
       "repositoryName": "string",
       "reservePoints": "number",
       "sponsorLogin": "string",
@@ -389,6 +392,7 @@
       "issueTitle": "string",
       "issueUrl": "string",
       "repositoryName": "string",
+      "reversed": "boolean",
       "reviewRounds": "number",
       "settledAt": "string",
       "status": "string"
@@ -869,6 +873,7 @@
     "GET /api/disputes": {
       "awardedPoints": "null",
       "contributorId": "string",
+      "contributorLogin": "string",
       "createdAt": "string",
       "decidedAt": "null",
       "decidedBy": "null",
@@ -880,6 +885,7 @@
       "issueNumber": "number",
       "issueUrl": "string",
       "landedCommitAuthorId": "string",
+      "landedCommitAuthorLogin": "string",
       "landedCommitUrl": "string",
       "landedPullRequestId": "null",
       "landedPullRequestNumber": "null",
@@ -896,6 +902,7 @@
       "request": {
         "awardedPoints": "null",
         "contributorId": "string",
+        "contributorLogin": "string",
         "createdAt": "string",
         "decidedAt": "null",
         "decidedBy": "null",
@@ -907,6 +914,7 @@
         "issueNumber": "number",
         "issueUrl": "string",
         "landedCommitAuthorId": "string",
+        "landedCommitAuthorLogin": "string",
         "landedCommitUrl": "string",
         "landedPullRequestId": "null",
         "landedPullRequestNumber": "null",
@@ -945,6 +953,7 @@
         }
       },
       "contributorId": "string",
+      "contributorLogin": "string",
       "createdAt": "string",
       "decidedAt": "null",
       "decidedBy": "null",
@@ -956,6 +965,7 @@
       "issueNumber": "number",
       "issueUrl": "string",
       "landedCommitAuthorId": "string",
+      "landedCommitAuthorLogin": "string",
       "landedCommitUrl": "string",
       "landedPullRequestId": "null",
       "landedPullRequestNumber": "null",
@@ -972,6 +982,7 @@
       "request": {
         "awardedPoints": "number",
         "contributorId": "string",
+        "contributorLogin": "string",
         "createdAt": "string",
         "decidedAt": "string",
         "decidedBy": "string",
@@ -983,6 +994,7 @@
         "issueNumber": "number",
         "issueUrl": "string",
         "landedCommitAuthorId": "string",
+        "landedCommitAuthorLogin": "string",
         "landedCommitUrl": "string",
         "landedPullRequestId": "null",
         "landedPullRequestNumber": "null",

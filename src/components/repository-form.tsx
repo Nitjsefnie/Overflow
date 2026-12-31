@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import type { ClaimPathVerdict } from "@/lib/domain/claim-path";
 import type { ActualDifficultyLabel, OpeningDifficultyLabel } from "@/lib/domain/difficulty-scheme";
+import { listingRule } from "@/lib/domain/listing-rule";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
 import { RegistrationAppHelp, RegistrationAppAlternative, type RegistrationAppDisplayProps } from "@/components/registration-app-guidance";
@@ -635,10 +636,9 @@ function catalogChangeMessage(ownerName: string, changed: boolean | undefined, v
 }
 
 function registrationMessage(ownerName: string, initialImportScheduled: boolean | undefined, claimPath: RegistrationResponse["claimPath"], openingLabelNames: string[], provider: ForgeProvider): string {
-  // An issue is listed on the board only once it carries one of the labels the
-  // catalog just registered, so both import branches say that instead of
-  // promising an appearance the import cannot deliver.
-  const listedRule = `an issue is listed once it carries one of the opening labels: ${openingLabelNames.join(", ")}.`;
+  // Both import branches say what lists an issue instead of promising an
+  // appearance the import cannot deliver.
+  const listedRule = `${listingRule(openingLabelNames)}.`;
   let message = `${ownerName} is registered.`;
   if (initialImportScheduled === true) {
     message = `${ownerName} is registered. Its existing issues are being imported; ${listedRule}`;

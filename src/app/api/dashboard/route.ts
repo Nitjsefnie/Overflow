@@ -1,4 +1,5 @@
 import { errorResponse } from "@/lib/http/error-response";
+import { withReadableAssignee } from "@/lib/dashboard/claim-assignee";
 import { getDashboard, type DashboardProjection } from "@/lib/dashboard/queries";
 import { getCurrentUserRole } from "@/lib/moderation/current-role";
 import {
@@ -13,14 +14,14 @@ export type DashboardRouteDependencies = MemberRouteDependencies & {
 };
 
 /**
- * The one field of the projection JSON cannot carry: the page reads the
- * reconciliation failure time with `toISOString()` (dashboard/page.tsx), so
- * the API hands the same ISO string and `null` stays `null`. Every other
- * field passes through untouched.
+ * The page reads the reconciliation failure time with `toISOString()`
+ * (dashboard/page.tsx), so the API hands the same ISO string and `null` stays
+ * `null`. Open claims name their assignee readably; the rest passes through.
  */
 export function serializeDashboard(projection: DashboardProjection) {
   return {
     ...projection,
+    openClaims: projection.openClaims.map(withReadableAssignee),
     registeredRepositories: projection.registeredRepositories.map((repository) => ({
       ...repository,
       reconciliationLastFailureAt: repository.reconciliationLastFailureAt

@@ -68,8 +68,9 @@ export function SettlementHistoryContent({ memberName, isModerator, settlements,
                   <p className="mono-meta">
                     {settlement.credits} {plural(settlement.credits, "credit")} · review deduction{" "}
                     {settlement.reviewRounds} · balance effect {formatSigned(settlement.balanceEffect)}
+                    {settlement.reversed ? " · reversed by a dispute" : null}
                   </p>
-                  <p className="settlement-history-note">{statusExplanation(settlement.status)}</p>
+                  <p className="settlement-history-note">{settlement.reversed ? REVERSED_EXPLANATION : statusExplanation(settlement.status)}</p>
                   <Link className="text-link" href={`/settlements/${settlement.id}`}>
                     View proof for issue #{settlement.issueNumber}
                   </Link>
@@ -120,6 +121,9 @@ export default async function SettlementHistoryPage({ searchParams }: Settlement
     );
   }
 }
+
+const REVERSED_EXPLANATION =
+  "A moderator granted a closed PR dispute about this issue, so the credits this settlement moved were taken back.";
 
 function statusLabel(status: SettlementStatus): string {
   if (status === "SETTLED") {

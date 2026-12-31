@@ -27,7 +27,7 @@ describe("eligible issue card", () => {
           availableHeadroom: -3,
           asksOutsideRepository: false,
           doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z",
+          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
         }}
       />,
     );
@@ -58,7 +58,7 @@ describe("eligible issue card", () => {
           availableHeadroom: -6,
           asksOutsideRepository: false,
           doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z",
+          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
         }}
       />,
     );
@@ -87,7 +87,7 @@ describe("eligible issue card", () => {
           availableHeadroom: -3,
           asksOutsideRepository: false,
           doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z",
+          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
         }}
       />,
     );
@@ -133,7 +133,7 @@ describe("eligible issue card", () => {
           reservePoints: 3,
           asksOutsideRepository,
           doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z",
+          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
         }}
       />,
     );
@@ -164,7 +164,7 @@ describe("eligible issue card", () => {
             reservePoints: 3 + index,
             asksOutsideRepository: true,
             doneWhen: null,
-            createdAt: "2026-09-01T10:00:00.000Z",
+            createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
           }}
         />,
       );
@@ -196,7 +196,7 @@ describe("eligible issue card", () => {
           reservePoints: 1,
           asksOutsideRepository: false,
           doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z",
+          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
         }}
       />,
     );
@@ -226,7 +226,7 @@ describe("eligible issue card", () => {
           reservePoints: 8,
           asksOutsideRepository: false,
           doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z",
+          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
         }}
       />,
     );
@@ -253,7 +253,7 @@ describe("eligible issue card", () => {
           reservePoints: 8,
           asksOutsideRepository: false,
           doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z",
+          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
         }}
       />,
     );
@@ -277,7 +277,7 @@ describe("eligible issue card", () => {
           reservePoints: 8,
           asksOutsideRepository: false,
           doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z",
+          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
         }}
       />,
     );
@@ -303,7 +303,7 @@ describe("eligible issue card", () => {
           reservePoints: 1,
           asksOutsideRepository: false,
           doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z",
+          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
         }}
       />,
     );
@@ -336,7 +336,7 @@ describe("eligible issue card", () => {
     const sql = { unsafe: async () => [{
       id: "issue-7", repository_name: "co-op/harbour", issue_number: 7, title: "Statement", url: "https://github.com/co-op/harbour/issues/7",
       opening_name: "Promise band", opening_label: "delta", opening_comparison_points: 1, opening_reserve_points: 1,
-      asks_outside_repository: false, done_when: "Done when the tide turns.", created_at: "2026-09-01T00:00:00.000Z",
+      asks_outside_repository: false, done_when: "Done when the tide turns.", created_at: "2026-09-01T00:00:00.000Z", recorded_at: "2026-09-01T00:00:00.000Z",
     }] } as unknown as DashboardSql;
     const [projected] = await listEligibleIssues("member-1", {}, { sql });
     expect(projected!.doneWhen).toEqual({ text: "Done when the tide turns.", notice: DONE_WHEN_NOTICE });
@@ -363,7 +363,7 @@ describe("eligible issue card", () => {
           availableHeadroom: -4 / 7,
           asksOutsideRepository: false,
           doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z",
+          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
         }}
       />,
     );
@@ -388,7 +388,7 @@ describe("eligible issue card", () => {
           availableHeadroom: 1234.5,
           asksOutsideRepository: false,
           doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z",
+          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
         }}
       />,
     );
@@ -419,6 +419,6 @@ function doneWhenIssue(doneWhen: EligibleIssueProjection["doneWhen"]): EligibleI
     reservePoints: 3,
     asksOutsideRepository: false,
     doneWhen,
-    createdAt: "2026-09-01T10:00:00.000Z",
+    createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
   };
 }

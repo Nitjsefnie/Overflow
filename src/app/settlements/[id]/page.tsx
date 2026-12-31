@@ -75,7 +75,7 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
             </div>
             <div>
               <dt>Your signed balance effect</dt>
-              <dd>{settlement.balanceEffect === undefined ? "Unavailable" : formatSigned(settlement.balanceEffect)}</dd>
+              <dd>{settlement.balanceEffect === undefined ? "Unavailable" : formatSigned(settlement.balanceEffect)}{settlement.reversed ? " · reversed by a granted closed PR dispute" : null}</dd>
             </div>
             <div>
               <dt>Merge commit</dt>

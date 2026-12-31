@@ -421,6 +421,7 @@ async function deriveGetIssues(): Promise<DerivedAnswer> {
         asksOutsideRepository: false,
         doneWhen: { text: "Done when the response-shape snapshot records every route.", notice: DONE_WHEN_NOTICE },
         createdAt: "2026-01-10T09:00:00.000Z",
+        recordedAt: "2026-01-10T09:05:00.000Z",
       },
     ],
   };
@@ -440,7 +441,7 @@ async function deriveGetSettlements(): Promise<DerivedAnswer> {
         issueUrl: recentSettlement.issueUrl,
         credits: 3,
         reviewRounds: 1,
-        balanceEffect: 3,
+        balanceEffect: 3, reversed: false,
         settledAt: recentSettlement.settledAt,
       },
     ],

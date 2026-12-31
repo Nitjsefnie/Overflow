@@ -21,7 +21,10 @@ export type SettlementHistoryProjection = {
   issueUrl: string;
   credits: number;
   reviewRounds: number;
+  /** What the settlement still moves on the reader's balance. */
   balanceEffect: number;
+  /** A granted closed PR dispute took these credits back. */
+  reversed: boolean;
   settledAt: string;
 };
 
@@ -57,6 +60,7 @@ export type SettlementProofProjection = {
   mergeCommitOid?: string | null;
   mergedAt?: string | null;
   balanceEffect?: number;
+  reversed?: boolean;
 };
 
 /**
@@ -146,6 +150,7 @@ type SettlementHistoryRow = {
   credits: number | string;
   review_rounds: number | string;
   balance_effect: number | string;
+  dispute_granted?: boolean;
   settled_at: string | Date;
 };
 
@@ -178,6 +183,7 @@ type SettlementProofRow = {
   merge_commit_oid?: string | null;
   merged_at?: string | Date | null;
   balance_effect?: number | string;
+  dispute_granted?: boolean;
 };
 
 type SelfWorkCalibrationProofRow = {
@@ -276,7 +282,12 @@ export async function listSettlementHistory(
         when settlements.status = 'SETTLED' and settlements.creditor_id = ${accountId} and settlements.team_id is null then settlements.credits
         when settlements.status = 'SETTLED' and settlements.debtor_id = ${accountId} then -settlements.credits
         else 0
-      end::integer as balance_effect
+      end::integer as balance_effect,
+      exists (
+        select from closed_pr_dispute_requests as disputes
+        where disputes.decision = 'GRANTED' and disputes.issue_id = settlements.issue_id
+          and disputes.landed_pull_request_id = settlements.pull_request_id
+      ) as dispute_granted
     from settlements
     join issues on issues.id = settlements.issue_id
     join pull_requests on pull_requests.id = settlements.pull_request_id
@@ -294,7 +305,7 @@ export async function listSettlementHistory(
     issueUrl: readText(row.issue_url, "Issue URL"),
     credits: readNumber(row.credits, "Credits"),
     reviewRounds: readNumber(row.review_rounds, "Review rounds"),
-    balanceEffect: readNumber(row.balance_effect, "Balance effect"),
+    ...standingEffect(row),
     settledAt: readTimestamp(row.settled_at, "Settlement time"),
   }));
 }
@@ -338,7 +349,12 @@ export async function getSettlementProof(
         when settlements.status = 'SETTLED' and settlements.creditor_id = ${accountId} and settlements.team_id is null then settlements.credits
         when settlements.status = 'SETTLED' and settlements.debtor_id = ${accountId} then -settlements.credits
         else 0
-      end::integer as balance_effect
+      end::integer as balance_effect,
+      exists (
+        select from closed_pr_dispute_requests as disputes
+        where disputes.decision = 'GRANTED' and disputes.issue_id = settlements.issue_id
+          and disputes.landed_pull_request_id = settlements.pull_request_id
+      ) as dispute_granted
     from settlements
     join issues on issues.id = settlements.issue_id
     join pull_requests on pull_requests.id = settlements.pull_request_id
@@ -391,7 +407,7 @@ export async function getSettlementProof(
     projection.mergedAt = readNullableTimestamp(row.merged_at, "Merge time");
   }
   if (row.balance_effect !== undefined) {
-    projection.balanceEffect = readNumber(row.balance_effect, "Balance effect");
+    Object.assign(projection, standingEffect(row));
   }
   return projection;
 }
@@ -752,6 +768,12 @@ export async function listAuditCandidates(
     outsiderPairCount: readNumber(row.outsider_pair_count, "Outsider pair count"),
     openAuditId: row.open_audit_id === null ? null : readText(row.open_audit_id, "Open audit identifier"),
   }));
+}
+
+/** A granted dispute reverses the landing settlement only while that settlement pays (the ledger_entries view). */
+function standingEffect(row: Pick<SettlementHistoryRow, "status" | "credits" | "dispute_granted"> & { balance_effect?: number | string }) {
+  const reversed = row.dispute_granted === true && row.status === "SETTLED" && readNumber(row.credits, "Credits") > 0;
+  return { balanceEffect: reversed ? 0 : readNumber(row.balance_effect, "Balance effect"), reversed };
 }
 
 function toCalibrationPair(row: CalibrationRow): CalibrationPair {
