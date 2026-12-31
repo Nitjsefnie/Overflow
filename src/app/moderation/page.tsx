@@ -26,7 +26,7 @@ import type { OpenSettlementOverrideRequest } from "@/lib/overrides/service";
 export const metadata: Metadata = { title: "Moderation" };
 
 export default async function ModerationPage() {
-  const session = await requireMemberPageSession();
+  const session = await requireMemberPageSession("/moderation");
   if (!isModeratorSession(session)) {
     redirect("/dashboard");
   }

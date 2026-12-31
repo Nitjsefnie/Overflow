@@ -99,7 +99,7 @@ export function MembersStandingsContent({
 }
 
 export default async function MembersStandingsPage({ searchParams }: MembersPageProps = {}) {
-  const session = await requireMemberPageSession();
+  const session = await requireMemberPageSession("/members", await searchParams);
   const query = searchParams === undefined ? {} : await searchParams;
   try {
     const { listMemberStandings, resolveMemberStandingsPage } = await import("@/lib/members/queries");

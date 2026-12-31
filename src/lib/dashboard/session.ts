@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { SESSION_RECOVERY_REASONS } from "@/lib/auth/session-recovery-reasons";
+import { signInFor } from "@/lib/auth/sign-in-destination";
 import type { UserRole } from "@/lib/db/types";
 import { getCurrentUserRole } from "@/lib/moderation/current-role";
 
@@ -19,23 +20,24 @@ export type MemberPageSession = {
   };
 };
 
-/** The public entry routes send a visitor whose session names a member to the dashboard. */
-export async function redirectSignedInMember(): Promise<void> {
+/** The public entry routes send a visitor whose session names a member on. */
+export async function redirectSignedInMember(destination = "/dashboard"): Promise<void> {
   const { auth } = await import("@/auth");
   const user = (await auth())?.user as { id?: unknown; role?: unknown } | undefined;
   if (typeof user?.id === "string" && (user.role === "MEMBER" || user.role === "MODERATOR")) {
-    redirect("/dashboard");
+    redirect(destination);
   }
 }
 
-export async function requireMemberPageSession(): Promise<MemberPageSession> {
+/** `path` and `query` name the page a signed-out visitor goes on to after the sign-in; the dashboard, where it leads anyway, names none. */
+export async function requireMemberPageSession(path?: string, query?: Parameters<typeof signInFor>[1]): Promise<MemberPageSession> {
   const { auth } = await import("@/auth");
   const session = await auth();
   const user = session?.user as
     | { id?: unknown; name?: unknown; canAdministerWebhooks?: unknown }
     | undefined;
   if (typeof user?.id !== "string") {
-    redirect("/");
+    redirect(path === undefined ? "/" : signInFor(path, query));
   }
 
   // Not the landing page: it sends any session carrying an id and a member role

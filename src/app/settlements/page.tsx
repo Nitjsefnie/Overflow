@@ -92,7 +92,7 @@ export function SettlementHistoryContent({ memberName, isModerator, settlements,
 }
 
 export default async function SettlementHistoryPage({ searchParams }: SettlementHistoryPageProps = {}) {
-  const session = await requireMemberPageSession();
+  const session = await requireMemberPageSession("/settlements", await searchParams);
   try {
     const { listSettlementHistory } = await import("@/lib/dashboard/settlement-calibration");
     const { resolveIssuesBoardPage } = await import("@/lib/dashboard/eligible-issues");

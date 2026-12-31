@@ -43,6 +43,7 @@ import {
   parseGrantedScopes,
 } from "@/lib/auth/github-oauth-scopes";
 import { authTrustHost } from "@/lib/auth/trusted-host";
+import { readTrustedOrigin } from "@/lib/security/request-origin";
 import { boundedAuthErrorLine } from "@/lib/auth/bounded-logger";
 import { GitHubScopeProbeError, readGitHubGrantedScopes } from "@/lib/auth/github-granted-scopes";
 
@@ -114,6 +115,15 @@ export const { handlers: { GET, POST }, auth, signIn, signOut } = NextAuth({
     },
   },
   callbacks: {
+    // `baseUrl` comes from the request's URL, where Next.js writes a loopback
+    // address as `localhost`: another site to the browser, without the session.
+    redirect({ url, baseUrl }) {
+      const origin = readTrustedOrigin() ?? baseUrl;
+      if (!URL.canParse(url, origin)) return origin;
+      const target = new URL(url, origin);
+      return target.origin === origin || target.origin === baseUrl
+        ? `${origin}${target.pathname}${target.search}${target.hash}` : origin;
+    },
     async signIn({ account, profile }) {
       return decideGitHubSignIn({
         profile,

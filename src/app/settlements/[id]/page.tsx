@@ -15,7 +15,7 @@ type SettlementPageProps = {
 };
 
 export default async function SettlementPage({ params }: SettlementPageProps) {
-  const session = await requireMemberPageSession();
+  const session = await requireMemberPageSession(`/settlements/${encodeURIComponent((await params).id)}`);
   const { id } = await params;
   try {
     const { getSettlementProof } = await import("@/lib/dashboard/settlement-calibration");
