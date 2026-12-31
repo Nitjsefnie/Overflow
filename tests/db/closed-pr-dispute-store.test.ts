@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import postgres, { type Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { listEligibleIssues } from "@/lib/dashboard/eligible-issues";
+import { getDashboard } from "@/lib/dashboard/queries";
 import { getSettlementProof, listSettlementHistory } from "@/lib/dashboard/settlement-calibration";
 import { closeSql, getSql } from "@/lib/db/client";
 import type { EnforcementState, PullRequestState } from "@/lib/db/types";
@@ -92,6 +93,13 @@ describe("closed PR dispute filing", () => {
       expect(after).toEqual({ enforcement_state: state, eligible: before.eligible });
     },
   );
+
+  it("does not list the contributor's own request among the enforcement notices on their dashboard", async () => {
+    const fixture = await buildFixture();
+    await insertPullRequest(fixture, "MERGED");
+    await expect(store().fileDispute(filing(fixture))).resolves.toMatchObject({ kind: "ok" });
+    expect((await getDashboard(fixture.contributorId)).enforcementNotices).toEqual([]);
+  });
 
   it("requires the stored author, even when the requester is the sponsor", async () => {
     const fixture = await buildFixture();
@@ -623,6 +631,22 @@ describe("closed PR dispute decisions", () => {
     expect((await listSettlementHistory(fixture.landingCreditorId)).map(({ id, balanceEffect }) => ({ id, balanceEffect })))
       .toEqual([{ id: settlementId, balanceEffect: 0 }]);
     expect(await getSettlementProof(fixture.landingCreditorId, settlementId)).toMatchObject({ balanceEffect: 0 });
+  });
+
+  it("names the granted dispute on the dashboard of every account whose balance it moved", async () => {
+    const fixture = await decisionFixture();
+    await insertLandingSettlement(fixture, fixture.landingCreditorId);
+    await expect(store().decideDispute(decision(fixture))).resolves.toMatchObject({ kind: "ok", value: { awardedPoints: 6 } });
+    const [closed] = await sql<{ number: number; url: string; repository: string }[]>`
+      select pull_request_number::integer as number, url, owner_name as repository from pull_requests
+      join registered_repositories on registered_repositories.id = repository_id where pull_requests.id = ${fixture.pullRequestId}`;
+    // The sponsor pays the award of 6 and gets the landing's 7 back.
+    for (const [accountId, points] of [[fixture.contributorId, 6], [fixture.landingCreditorId, -7], [fixture.sponsorId, 1]] as const) {
+      expect((await getDashboard(accountId)).balanceAdjustments).toEqual([{
+        id: fixture.requestId, kind: "DISPUTE", points, reason: "Contribution confirmed.", createdAt: expect.stringMatching(/Z$/),
+        pullRequest: { repositoryName: closed!.repository, number: closed!.number, url: closed!.url },
+      }]);
+    }
   });
 
   it("reverses a landing settlement whose creditor is the contributor too", async () => {

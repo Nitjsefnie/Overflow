@@ -28,6 +28,7 @@ const projection: DashboardProjection = {
     },
   ],
   enforcementNotices: [],
+  balanceAdjustments: [],
   openAudit: null,
 };
 

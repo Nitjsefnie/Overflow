@@ -8,6 +8,7 @@ import {
   type CalibrationComparison,
   type CalibrationPair,
 } from "@/lib/calibration/statistics";
+import { getDashboard } from "@/lib/dashboard/queries";
 import { closeSql, getSql } from "@/lib/db/client";
 import type { OpenAccountAuditStoreInput } from "@/lib/moderation/service";
 import { PostgresClosedPrDisputeStore } from "@/lib/moderation/closed-pr-dispute-store";
@@ -468,6 +469,14 @@ describe("PostgreSQL recalibration credit adjustments", () => {
       [...adjustments.map((record) => record.createdAt)].sort().reverse(),
     );
     await expect(store.listCreditAdjustments(randomUUID())).resolves.toEqual([]);
+
+    // The reason is about the sanctioned account, so its creditors read only the effect on them.
+    const target = await getDashboard(fixture.targetId);
+    expect(target.balanceAdjustments.map(({ kind, points, reason }) => [kind, points, reason])).toEqual([
+      ["MODERATION", 10, reversal.value.reason], ["MODERATION", -10, applied.value.reason]]);
+    expect(target.enforcementNotices.map(({ reason }) => reason)).not.toContain(applied.value.reason);
+    expect((await getDashboard(fixture.creditorAId)).balanceAdjustments.map(({ points, reason, pullRequest }) => [points, reason, pullRequest]))
+      .toEqual([[-6, null, null], [6, null, null]]);
   });
 
   it("refuses to apply when a positive gap rounds to a zero-point figure", async () => {

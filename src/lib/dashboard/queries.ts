@@ -1,3 +1,4 @@
+import { BALANCE_ADJUSTMENTS, toBalanceAdjustment, type BalanceAdjustmentProjection, type BalanceAdjustmentRow } from "@/lib/dashboard/balance-adjustments";
 import { NOT_PRICED, outsideGitlabClaims, reservationGroups, reservingClaims, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
 import { getSql } from "@/lib/db/client";
 import type { UnwritableClosure } from "@/lib/fold/repository-fold";
@@ -21,6 +22,7 @@ export type DashboardProjection = {
   openClaims: OpenClaimProjection[];
   registeredRepositories: RegisteredRepositoryProjection[];
   enforcementNotices: EnforcementNoticeProjection[];
+  balanceAdjustments: BalanceAdjustmentProjection[];
   openAudit: MemberOpenAuditProjection | null;
 };
 
@@ -158,6 +160,7 @@ type DashboardRow = {
   gitlab_claims?: GitlabClaimGroup[] | null;
   reserved_points: number | string | null;
   enforcement_state?: string;
+  balance_adjustments?: BalanceAdjustmentRow[] | null;
 };
 
 type OpenClaimRow = {
@@ -305,7 +308,9 @@ async function readDashboardProjection(
           and ledger_entries.amount < 0
       ), 0))::integer as given_total,
       ${RESERVATION_TOTALS},
-      (select users.enforcement_state::text from users where users.id = $1) as enforcement_state
+      (select users.enforcement_state::text from users where users.id = $1) as enforcement_state,
+      (select jsonb_agg(adjustments order by adjustments.created_at desc, adjustments.id desc)
+        from (${BALANCE_ADJUSTMENTS}) as adjustments) as balance_adjustments
     from (${reservationGroups("member")}) as claim_groups
   `, [accountId]);
   const recentSettlementRows = await sql<RecentSettlementRow[]>`
@@ -375,6 +380,9 @@ async function readDashboardProjection(
     select id, prior_state::text, new_state::text, reason, created_at
     from moderation_events
     where target_user_id = ${accountId}
+      -- A filing, a decision on one and a credit adjustment are recorded with an unchanged state; each is listed in its own place.
+      and not (prior_state = new_state and (dispute_request_id is not null or contest_request_id is not null
+        or exists (select from moderation_credit_adjustments where moderation_event_id = moderation_events.id)))
     order by created_at desc, id desc
     limit 10
   `;
@@ -432,6 +440,7 @@ async function readDashboardProjection(
       reason: readText(notice.reason, "Enforcement reason"),
       createdAt: readTimestamp(notice.created_at, "Enforcement time"),
     })),
+    balanceAdjustments: (row?.balance_adjustments ?? []).map(toBalanceAdjustment),
     openAudit: openAuditRow === undefined ? null : {
       id: readText(openAuditRow.id, "Open audit identifier"),
       openedAt: readTimestamp(openAuditRow.opened_at, "Open audit opening time"),

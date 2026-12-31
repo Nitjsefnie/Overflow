@@ -733,6 +733,7 @@ describe("dashboard projections", () => {
       openClaims: [],
       registeredRepositories: [],
       enforcementNotices: [],
+      balanceAdjustments: [],
       openAudit: null,
     });
   });
@@ -1764,7 +1765,9 @@ describe("ambiguous claim sentinel against PostgreSQL", () => {
       );
       create table moderation_credit_adjustments (
         id text primary key,
+        moderation_event_id text,
         target_account_id text,
+        reason text,
         created_at timestamptz
       );
       create table moderation_credit_adjustment_lines (
@@ -1775,7 +1778,7 @@ describe("ambiguous claim sentinel against PostgreSQL", () => {
         amount integer
       );
       create table team_distributions (id text primary key, team_id text, member_id text, points integer, created_at timestamptz);
-      create table closed_pr_dispute_requests (id text primary key, pull_request_id text, issue_id text, landed_pull_request_id text, decision text, decided_at timestamptz);
+      create table closed_pr_dispute_requests (id text primary key, pull_request_id text, issue_id text, landed_pull_request_id text, decision text, decided_reason text, decided_at timestamptz);
       create table dispute_credit_adjustments (
         id text primary key, dispute_id text, target_account_id text, created_at timestamptz
       );
@@ -1791,6 +1794,7 @@ describe("ambiguous claim sentinel against PostgreSQL", () => {
         new_state text,
         reason text,
         recalibration_plan jsonb,
+        dispute_request_id text, contest_request_id text,
         created_at timestamptz
       );
       create table calibration_audits (
