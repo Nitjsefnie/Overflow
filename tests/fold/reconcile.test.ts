@@ -830,8 +830,8 @@ describe("reconcileRepository", () => {
     expect(materialize.mock.calls[0]![0].fold.issues.map((issue: { githubIssueId: number }) => issue.githubIssueId))
       .toEqual([101, 102, 103]);
     expect(requests).toEqual([
-      { operation: "RepositoryIssues", variables: { owner: "octo", name: "example", cursor: null } },
-      { operation: "RepositoryIssues", variables: { owner: "octo", name: "example", cursor: "issues-next" } },
+      { operation: "RepositoryIssues", variables: { owner: "octo", name: "example", first: 10, cursor: null } },
+      { operation: "RepositoryIssues", variables: { owner: "octo", name: "example", first: 100, cursor: "issues-next" } },
       { operation: "IssueTimelineCounts", variables: { owner: "octo", name: "example", number3: 3, number1: 1, number2: 2 } },
       // Every issue page is collected before any issue is read, so the per-issue
       // timeline reads follow both pages, in the order the nodes arrived.
