@@ -21,6 +21,9 @@ export type SettlementRow = {
   proof_sha256: string;
   status: FoldSettlement["status"];
   donation_comment_id: string | null;
+  provider: string;
+  instance_url: string | null;
+  issue_settled_points: number | null;
   settled_label: string | null;
   settled_label_event_id: string | null;
   settled_label_actor_login: string | null;

@@ -794,7 +794,11 @@ A settlement's `status` is one of `SETTLED` (credits moved), `UNCLAIMED`
 (priced, waiting for the contributor to claim their identity before credits
 move), `UNSETTLED` (merged without valid settled evidence, scored zero) or
 `DONATED` (priced and given away with `/donate`; no credits moved). Only
-`SETTLED` can give a nonzero `balanceEffect`.
+`SETTLED` can give a nonzero `balanceEffect`. Once the evidence window has
+closed, fifteen minutes after the merge, a priced settlement stands: reopening
+or deleting the issue, unlinking the pull request, or editing or deleting the
+comments behind it does not change or remove it. Only a correction granted by a
+moderator does.
 
 The field lists of these projections are the server's compiled types, not a
 schema this document maintains; this section records the endpoints, their
