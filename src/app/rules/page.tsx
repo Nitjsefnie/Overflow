@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell, PublicAppShell } from "@/components/app-shell";
 import { DISPUTE_CONTESTABLE_CASE, DISPUTE_RULES, SANCTION_CONTEST_RULES } from "@/lib/disputes";
 import { RULES_REVISION } from "@/lib/legal-revisions";
 import { SANCTION_EFFECT_RULES } from "@/lib/sanctions";
+
+export const metadata: Metadata = { title: "Rules" };
 
 type RulesContentProps = {
   memberName: string;

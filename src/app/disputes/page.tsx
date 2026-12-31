@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { ClosedPrDisputeRequestForm } from "@/components/closed-pr-dispute-request";
 import { ClosedPrDisputeList } from "@/components/closed-pr-dispute-list";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { ClosedPrDisputeService, type ClosedPrDisputeRequest } from "@/lib/moderation/closed-pr-dispute-service";
 import { PostgresClosedPrDisputeStore } from "@/lib/moderation/closed-pr-dispute-store";
+
+export const metadata: Metadata = { title: "Closed PR disputes" };
 
 export function ClosedPrDisputesContent({ memberName, isModerator, requests }: {
   memberName: string; isModerator: boolean; requests: readonly ClosedPrDisputeRequest[] | null;

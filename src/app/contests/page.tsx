@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { SanctionContestRequestForm } from "@/components/sanction-contest-request";
@@ -9,6 +10,8 @@ import type {
   FileableSanction,
   SanctionContestRequest,
 } from "@/lib/moderation/sanction-contest-service";
+
+export const metadata: Metadata = { title: "Contest a sanction" };
 
 type SanctionContestsContentProps = {
   memberName: string;

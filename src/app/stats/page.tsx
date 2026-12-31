@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { AppShell, PublicAppShell } from "@/components/app-shell";
 import { formatInstant } from "@/lib/format-instant";
 import { formatUnsigned } from "@/lib/format-signed";
 import { plural } from "@/lib/plural";
 import { REGISTRATION_REFUSAL_LABELS, type OwnerProgressStats, type SettledWorkStats } from "@/lib/public-stats";
 import type { RegistrationRefusalKind } from "@/lib/stats/registration-attempts";
+
+export const metadata: Metadata = { title: "Statistics" };
 
 function StatsSections({ stats, progress, refreshMinutes }: { stats: SettledWorkStats; progress: OwnerProgressStats | null; refreshMinutes: number }) {
   const meanReviewRounds = stats.meanReviewRounds === null ? null : formatUnsigned(stats.meanReviewRounds);

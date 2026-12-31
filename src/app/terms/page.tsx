@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicAppShell } from "@/components/app-shell";
 import { HOSTED_INSTANCE_ORIGIN, readControllerIdentity } from "@/lib/controller-config";
 import { DISPUTE_CONTESTABLE_CASE, DISPUTE_RULES } from "@/lib/disputes";
 import { TERMS_REVISION } from "@/lib/legal-revisions";
 import { SANCTION_EFFECT_RULES } from "@/lib/sanctions";
+
+export const metadata: Metadata = { title: "Terms" };
 
 export function TermsNotice() {
   const identity = readControllerIdentity();

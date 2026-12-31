@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { type SettlementStatus } from "@/lib/dashboard/queries";
@@ -6,6 +7,8 @@ import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/se
 import { formatInstant } from "@/lib/format-instant";
 import { formatSigned } from "@/lib/format-signed";
 import { plural } from "@/lib/plural";
+
+export const metadata: Metadata = { title: "Settlement history" };
 
 type SettlementHistoryContentProps = {
   memberName: string;

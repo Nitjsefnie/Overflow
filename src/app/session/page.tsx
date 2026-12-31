@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { signOutAction } from "@/lib/auth/sign-out-action";
 import { PublicAppShell } from "@/components/app-shell";
@@ -6,6 +7,8 @@ import {
   toSessionRecoveryReason,
   type SessionRecoveryReason,
 } from "@/lib/auth/session-recovery-reasons";
+
+export const metadata: Metadata = { title: "Session recovery" };
 
 type SessionRecoveryProps = {
   reason: SessionRecoveryReason | undefined;

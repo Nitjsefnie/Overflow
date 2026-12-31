@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicAppShell } from "@/components/app-shell";
 import { HOSTED_INSTANCE_ORIGIN, HOSTED_ISSUES_URL, HOSTED_SENSITIVE_URL, readControllerIdentity } from "@/lib/controller-config";
@@ -6,6 +7,8 @@ import { ACCOUNT_DATA_REVISION } from "@/lib/legal-revisions";
 import { PROCESSING_ACTIVITIES } from "@/lib/processing-activities";
 import { SANCTION_EFFECT_RULES } from "@/lib/sanctions";
 import { WorkMailDisclosure, WorkMailRecipient } from "@/components/work-mail-disclosure";
+
+export const metadata: Metadata = { title: "Account data" };
 
 /** Link text for a channel URL: the bare URL without its scheme. */
 function displayUrl(url: string): string {
@@ -764,9 +767,7 @@ export function AccountDataNotice() {
           </li>
           <li>
             Deletion does not revoke Overflow&apos;s authorization on GitHub. Revoke it yourself at{" "}
-            <a href="https://github.com/settings/applications" rel="noreferrer">
-              github.com/settings/applications
-            </a>.
+            <a href="https://github.com/settings/applications" rel="noreferrer">github.com/settings/applications</a>.
           </li>
         </ul>
         <p>
