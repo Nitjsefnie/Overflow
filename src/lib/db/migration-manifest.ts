@@ -132,6 +132,7 @@ export const bundledMigrationNames: readonly string[] = [
   "101_reconciliation_closure_recheck.sql",
   "102_confirmed_sanction_levels.sql",
   "103_forge_numbers_per_repository.sql",
+  "105_issue_forge_created_at.sql",
 ];
 
 /**

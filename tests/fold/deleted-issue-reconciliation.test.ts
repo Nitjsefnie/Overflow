@@ -42,6 +42,12 @@ async function quietly<T>(run: () => Promise<T>) {
   try { return await run(); } finally { errors.mockRestore(); }
 }
 
+it("dates an imported issue by its opening on the forge, not by its import", async () => {
+  const f = await fixture();
+  await f.fold();
+  expect((await f.listed()).map(({ createdAt }) => createdAt)).toEqual([new Date(f.cheapest.createdAt).toISOString()]);
+});
+
 describe("an issue the forge no longer has", () => {
   const notFound = async () => { throw new Error("GitHub GraphQL request failed. NOT_FOUND: Could not resolve to an Issue with the number of 7."); };
 
@@ -178,10 +184,11 @@ async function fixture() {
     },
     forget(gone: GitHubIssue, answer: () => Promise<GitHubIssue | null>) { upstream = upstream.filter(({ id }) => id !== gone.id); answers.set(gone.id, answer); },
     unlist(row: GitHubIssue) { unlisted.add(row.id); },
-    async board() {
+    async listed() {
       const rows = await listEligibleIssues(String(viewer.id), {}, { sql: sql as unknown as DashboardSql });
-      return rows.filter((row) => row.repositoryName === `octo/repo-${githubRepositoryId}`).map((row) => row.issueNumber);
+      return rows.filter((row) => row.repositoryName === `octo/repo-${githubRepositoryId}`);
     },
+    async board() { return (await this.listed()).map((row) => row.issueNumber); },
   };
 }
 

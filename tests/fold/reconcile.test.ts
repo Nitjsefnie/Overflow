@@ -858,14 +858,14 @@ describe("reconcileRepository", () => {
     // Keep the baseline digest comparable without the provenance fields.
     const legacyFold = JSON.stringify(fold, (key, value) => (
       key === "authorGitHubUserId" || key === "creditorGitHubUserId"
-        || key === "claimAssigneeGitHubUserId" || key === "updatedAt" || key === "asksOutsideRepository" || key === "doneWhen"
+        || key === "claimAssigneeGitHubUserId" || key === "createdAt" || key === "updatedAt" || key === "asksOutsideRepository" || key === "doneWhen"
         || key === "donationCommentId" ? undefined : value
     ));
     // The fold result carries no issue or pull request body text; the JSON
     // shape is otherwise unchanged.
     expect(createHash("sha256").update(legacyFold).digest("hex")).toBe("9640faa8a1fd4b0db7d108e447da7c9d6b347d0cfaa9d47e1f38568523ad0224");
     const unstampedFold = JSON.stringify(fold, (key, value) => (
-      key === "updatedAt" || key === "asksOutsideRepository" || key === "doneWhen" || key === "donationCommentId" ? undefined : value
+      key === "createdAt" || key === "updatedAt" || key === "asksOutsideRepository" || key === "doneWhen" || key === "donationCommentId" ? undefined : value
     ));
     expect(createHash("sha256").update(unstampedFold).digest("hex")).toBe("cfb680a10c35065663b858d59c86e2688ef85205a594e9e002ac7c08422b2b2d");
   });
@@ -888,7 +888,7 @@ describe("reconcileRepository", () => {
     // Retained CLOSED evidence changes the rows, while merged pricing stays identical.
     expect(fold.pullRequests.filter((pr) => pr.state === "CLOSED")).toHaveLength(360);
     const unstampedFold = JSON.stringify({ ...fold, pullRequests: fold.pullRequests.filter((pr) => pr.state === "MERGED") }, (key, value) => (
-      key === "updatedAt" || key === "asksOutsideRepository" || key === "doneWhen" || key === "donationCommentId" ? undefined : value
+      key === "createdAt" || key === "updatedAt" || key === "asksOutsideRepository" || key === "doneWhen" || key === "donationCommentId" ? undefined : value
     ));
     expect(createHash("sha256").update(unstampedFold).digest("hex")).toBe("cfb680a10c35065663b858d59c86e2688ef85205a594e9e002ac7c08422b2b2d");
     expect(requests.filter(({ operation }) => operation === "ClosingPullRequests")).toEqual([

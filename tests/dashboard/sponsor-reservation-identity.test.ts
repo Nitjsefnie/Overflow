@@ -57,6 +57,7 @@ describe("sponsor reservations against PostgreSQL", () => {
       const self = isRepositorySponsor({ login, githubUserId: id }, (await repository)!);
       if (gitlab) expect(dashboard.reservedPoints).toBe(login !== null && !self ? 5 : 0);
     }
+    expect(dashboard.openClaims.map(({ reservePoints }) => reservePoints)).toEqual(login === null ? [] : [dashboard.reservedPoints]);
     const eligible = await listEligibleIssues(seeded.viewerId, { claimState: "ALL" });
     expect(eligible).toHaveLength(1);
     expect(dashboard.settledBalance).toBe(0);
@@ -145,6 +146,35 @@ describe("sponsor reservations against PostgreSQL", () => {
     } finally {
       await sql`delete from issues where id = ${issue!.id}`;
       await sql`update registered_repositories set difficulty_scheme = ${sql.json(validDifficultyScheme())} where id = ${seeded.repositoryId}`;
+    }
+  });
+
+  it("neither offers nor reserves a reopened issue that already has a priced settlement", async () => {
+    await reservedPointsFor({ id: null, login: null });
+    const board = async () => (await listEligibleIssues(seeded.viewerId, { claimState: "ALL" })).length;
+    const [settlement] = await sql<{ id: string; pull_request_id: string }[]>`
+      with issue as (select id, repository_id from issues where repository_id = ${seeded.repositoryId}),
+      pull_request as (
+        insert into pull_requests (github_pull_request_id, repository_id, issue_id, pull_request_number, url, title, state, merged_at)
+        select ${nextExternalId()}, repository_id, id, 3, 'https://github.com/fixture/reserves/pull/3', 'First fix', 'MERGED', now() from issue
+        returning id, issue_id, repository_id
+      ), link as (insert into pull_request_issues (pull_request_id, issue_id, repository_id) select id, issue_id, repository_id from pull_request)
+      insert into settlements (pull_request_id, issue_id, creditor_id, debtor_id, opening_comparison_points, settled_points,
+        review_rounds, credits, proof_sha256, status)
+      select id, issue_id, ${seeded.viewerId}, ${seeded.sponsorId}, 5, 5, 0, 5, ${"a".repeat(64)}, 'SETTLED' from pull_request
+      returning id, pull_request_id`;
+    try {
+      expect([await board(), (await listPickup()).unassignedIssueCount]).toEqual([0, 0]);
+      await sql`update issues set claim_assignee_github_login = 'outsider', claim_assignee_github_user_id = ${OUTSIDER_GITHUB_USER_ID}
+        where repository_id = ${seeded.repositoryId}`;
+      expect(await getDashboard(seeded.sponsorId)).toMatchObject({ reservedPoints: 0, openClaims: [] });
+      expect([await board(), (await listPickup()).outsideAssignedIssueCount]).toEqual([0, 0]);
+      await sql`update settlements set status = 'UNSETTLED', settled_points = null, credits = 0 where id = ${settlement!.id}`;
+      expect(await board()).toBe(1);
+    } finally {
+      await sql`delete from settlements where id = ${settlement!.id}`;
+      await sql`delete from pull_request_issues where pull_request_id = ${settlement!.pull_request_id}`;
+      await sql`delete from pull_requests where id = ${settlement!.pull_request_id}`;
     }
   });
 

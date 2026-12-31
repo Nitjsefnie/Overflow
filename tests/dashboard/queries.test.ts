@@ -937,7 +937,7 @@ describe("dashboard projections", () => {
           opening_comparison_points: 6,
           opening_reserve_points: 9,
           asks_outside_repository: false, done_when: null,
-          created_at: "2026-09-01T00:00:00.000Z",
+          created_at: "2026-09-01T00:00:00.000Z", recorded_at: "2026-09-01T00:00:00.000Z",
         },
         {
           id: "issue-new-high",
@@ -950,7 +950,7 @@ describe("dashboard projections", () => {
           opening_comparison_points: 6,
           opening_reserve_points: 9,
           asks_outside_repository: false, done_when: null,
-          created_at: "2026-09-02T00:00:00.000Z",
+          created_at: "2026-09-02T00:00:00.000Z", recorded_at: "2026-09-02T00:00:00.000Z",
         },
         {
           id: "issue-low",
@@ -963,7 +963,7 @@ describe("dashboard projections", () => {
           opening_comparison_points: 2,
           opening_reserve_points: 4,
           asks_outside_repository: false, done_when: null,
-          created_at: "2026-08-30T00:00:00.000Z",
+          created_at: "2026-08-30T00:00:00.000Z", recorded_at: "2026-08-30T00:00:00.000Z",
         },
       ],
     ]);
@@ -1071,7 +1071,7 @@ describe("dashboard projections", () => {
           asks_outside_repository: false, done_when: null,
           claim_assignee_github_login: "contributor",
           available_headroom: -3,
-          created_at: "2026-09-01T00:00:00.000Z",
+          created_at: "2026-09-01T00:00:00.000Z", recorded_at: "2026-09-01T00:00:00.000Z",
         },
       ],
     ]);
@@ -1613,7 +1613,7 @@ describe("ambiguous claim assignee sentinel", () => {
           asks_outside_repository: false, done_when: null,
           claim_assignee_github_login: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN,
           available_headroom: -3,
-          created_at: "2026-09-01T00:00:00.000Z",
+          created_at: "2026-09-01T00:00:00.000Z", recorded_at: "2026-09-01T00:00:00.000Z",
         },
       ],
     ]);
@@ -1675,7 +1675,7 @@ describe("ambiguous claim assignee sentinel", () => {
           asks_outside_repository: false, done_when: null,
           claim_assignee_github_login: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN,
           available_headroom: -3,
-          created_at: "2026-09-01T00:00:00.000Z",
+          created_at: "2026-09-01T00:00:00.000Z", recorded_at: "2026-09-01T00:00:00.000Z",
         },
       ],
     ]);
@@ -1731,7 +1731,7 @@ describe("ambiguous claim sentinel against PostgreSQL", () => {
         opening_reserve_points integer,
         claim_assignee_github_login text,
         claim_assignee_github_user_id bigint,
-        created_at timestamptz,
+        created_at timestamptz, forge_created_at timestamptz,
         asks_outside_repository boolean not null default false, done_when text
       );
       create table balances (account_id text, balance integer);

@@ -147,7 +147,7 @@ export type FoldIssue = {
   title: string;
   url: string;
   state: IssueState;
-  updatedAt: string;
+  createdAt: string; updatedAt: string;
   ownerGitHubLogin: string;
   openingSourceEventId: string;
   openingSourceActorLogin: string;
@@ -437,7 +437,7 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
       title: issue.title,
       url: issue.url,
       state: issue.state,
-      updatedAt: issue.updatedAt,
+      createdAt: issue.createdAt, updatedAt: issue.updatedAt,
       ownerGitHubLogin: opening.ownerGitHubLogin,
       openingLabel: opening.openingLabel,
       openingComparisonPoints: opening.openingComparisonPoints,

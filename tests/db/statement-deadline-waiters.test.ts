@@ -357,7 +357,7 @@ async function publishFold(
   const fold = {
     issues: [{
       githubIssueId, number: issue.number, title: "Deadline waiter fixture", body: "", url: "https://example.test/issue",
-      state: "CLOSED" as const, updatedAt: "2026-09-01T12:05:00.000Z", openingLabel: "M", openingComparisonPoints: 5,
+      state: "CLOSED" as const, createdAt: "2026-09-01T08:00:00.000Z", updatedAt: "2026-09-01T12:05:00.000Z", openingLabel: "M", openingComparisonPoints: 5,
       openingReservePoints: 5, ownerGitHubLogin: "deadline-waiter-sponsor",
       openingSourceEventId: `opening-${githubIssueId}`, openingSourceActorLogin: "deadline-waiter-sponsor",
       openingSourceAt: "2026-09-01T08:00:00.000Z",

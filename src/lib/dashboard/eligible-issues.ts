@@ -1,4 +1,4 @@
-import { outsideGitlabClaims, reservationGroups, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
+import { NOT_PRICED, outsideGitlabClaims, reservationGroups, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
 import { getSql } from "@/lib/db/client";
 import type { DashboardSql } from "@/lib/dashboard/queries";
 import { STARTING_CREDIT_LIMIT } from "@/lib/domain/credit-limit";
@@ -26,7 +26,10 @@ export type EligibleIssueProjection = {
   /** Opt-in: false vouches for nothing. */
   asksOutsideRepository: boolean;
   doneWhen: { text: string; notice: string } | null;
+  /** When the issue was opened on its forge. */
   createdAt: string;
+  /** When Overflow first recorded the issue. */
+  recordedAt: string;
 };
 
 export const DONE_WHEN_NOTICE =
@@ -108,6 +111,7 @@ type EligibleIssueRow = {
   asks_outside_repository: boolean;
   done_when: string | null;
   created_at: string | Date;
+  recorded_at: string | Date;
 };
 
 /**
@@ -142,7 +146,7 @@ const BOARD_QUERY = `
       from issues
       join registered_repositories as repositories on repositories.id = issues.repository_id
       join users as sponsors on sponsors.id = repositories.sponsor_id
-      where issues.state = 'OPEN'
+      where issues.state = 'OPEN' and ${NOT_PRICED}
         and repositories.active = true and repositories.unavailable_reason is null
         and sponsors.id <> $1
         and sponsors.enforcement_state in ('ACTIVE', 'WARNED', 'UNDER_AUDIT')
@@ -299,13 +303,13 @@ const BOARD_QUERY = `
       join users as sponsors on sponsors.id = repositories.sponsor_id
       left join sponsor_balances on sponsor_balances.account_id = sponsors.id
       left join sponsor_credit_limits on sponsor_credit_limits.account_id = sponsors.id
-      where issues.state = 'OPEN'
+      where issues.state = 'OPEN' and ${NOT_PRICED}
         and issues.claim_assignee_github_login is null
         and repositories.active = true and repositories.unavailable_reason is null
         and sponsors.enforcement_state in ('ACTIVE', 'WARNED', 'UNDER_AUDIT')
         and coalesce(sponsor_balances.balance, 0) <= -coalesce(sponsor_credit_limits.credit_limit, ${STARTING_CREDIT_LIMIT})
       order by repositories.sponsor_id,
-        issues.opening_reserve_points asc, issues.created_at asc,
+        issues.opening_reserve_points asc, coalesce(issues.forge_created_at, issues.created_at) asc,
         repositories.provider, coalesce(repositories.instance_url, ''),
         coalesce(repositories.forge_project_id, repositories.github_repository_id),
         issues.issue_number
@@ -333,7 +337,8 @@ const BOARD_QUERY = `
         coalesce(sponsor_balances.balance, 0)
         - coalesce(reservations.reserved_points, 0)
       ) as available_headroom,
-      issues.created_at
+      coalesce(issues.forge_created_at, issues.created_at) as created_at,
+      issues.created_at as recorded_at
     from issues
     join registered_repositories as repositories on repositories.id = issues.repository_id
     join users as sponsors on sponsors.id = repositories.sponsor_id
@@ -341,7 +346,7 @@ const BOARD_QUERY = `
     left join sponsor_credit_limits on sponsor_credit_limits.account_id = sponsors.id
     left join reservations on reservations.sponsor_id = sponsors.id
     left join repayment_issues on repayment_issues.id = issues.id
-    where issues.state = 'OPEN'
+    where issues.state = 'OPEN' and ${NOT_PRICED}
       and repositories.active = true and repositories.unavailable_reason is null
       and sponsors.id <> $2
       and sponsors.enforcement_state in ('ACTIVE', 'WARNED', 'UNDER_AUDIT')
@@ -412,6 +417,7 @@ export async function listEligibleIssues(
       asksOutsideRepository: readBoolean(row.asks_outside_repository, "Outside-repository mark"),
       doneWhen: doneWhenStatement(readNullableText(row.done_when, "Done-when statement")),
       createdAt: readTimestamp(row.created_at, "Issue creation time"),
+      recordedAt: readTimestamp(row.recorded_at, "Issue recording time"),
     };
     if (row.sponsor_login !== undefined) {
       projection.sponsorLogin = readText(row.sponsor_login, "Issue sponsor login");

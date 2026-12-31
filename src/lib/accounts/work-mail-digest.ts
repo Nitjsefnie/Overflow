@@ -18,22 +18,22 @@ export type DigestCycleDependencies = {
   transport: WorkMailTransport;
   from: string;
   dailyLimit: number;
-  listIssues?: (accountId: string, filters: EligibleIssueFilters) => Promise<Pick<EligibleIssueProjection, "createdAt">[]>;
+  listIssues?: (accountId: string, filters: EligibleIssueFilters) => Promise<Pick<EligibleIssueProjection, "recordedAt">[]>;
   readOrigin?: () => string | null;
   mintToken?: (subscriptionId: string) => string;
 };
 export type DigestCycleSummary = { due: number; sent: number; failed: number; ceiling: boolean };
 
-/** Issues on the account's open-claim board created in (watermark, t0]; the board query runs unchanged. */
+/** Issues on the account's open-claim board recorded in (watermark, t0]; the board query runs unchanged. */
 async function countNewIssues(
   listIssues: NonNullable<DigestCycleDependencies["listIssues"]>, accountId: string, watermark: Date, t0: Date,
 ): Promise<number> {
   let count = 0;
   for (let page = 1; ; page += 1) {
     const rows = await listIssues(accountId, { claimState: "OPEN", pageSize: ISSUES_BOARD_MAX_PAGE_SIZE, page });
-    count += rows.filter(({ createdAt }) => {
-      const created = Date.parse(createdAt);
-      return created > watermark.getTime() && created <= t0.getTime();
+    count += rows.filter(({ recordedAt }) => {
+      const recorded = Date.parse(recordedAt);
+      return recorded > watermark.getTime() && recorded <= t0.getTime();
     }).length;
     if (rows.length < ISSUES_BOARD_MAX_PAGE_SIZE) return count;
   }

@@ -373,7 +373,7 @@ export class PostgresFoldMaterializationStore {
 }
 
 const ISSUE_ASSIGNED_COLUMNS = [
-  "issue_number", "title", "url", "state", "github_updated_at", "asks_outside_repository", "done_when",
+  "issue_number", "title", "url", "state", "forge_created_at", "github_updated_at", "asks_outside_repository", "done_when",
   "opening_label", "opening_comparison_points", "opening_reserve_points", "owner_github_login",
   "opening_source_event_id", "opening_source_actor_login", "opening_source_at",
   "settled_label", "settled_points", "settled_label_event_id", "settled_label_actor_login",
@@ -417,7 +417,7 @@ async function upsertIssues(
         ? sql`issues.done_when`
         : sql`case when ${acceptsRawView} then ${incoming}.done_when else issues.done_when end`;
       return sql`
-        ${incoming}.issue_number as issue_number,
+        ${incoming}.issue_number as issue_number, ${incoming}.forge_created_at as forge_created_at,
         case when ${acceptsRawView} then ${incoming}.title else issues.title end as title,
         case when ${acceptsRawView} then ${incoming}.url else issues.url end as url,
         case when ${acceptsRawView} then ${incoming}.state else issues.state end as state,
@@ -455,7 +455,7 @@ async function upsertIssues(
     };
     const incoming = {
       github_issue_id: issue.githubIssueId, repository_id: repositoryId, issue_number: issue.number, title: issue.title,
-      url: issue.url, state: issue.state, github_updated_at: issue.updatedAt, owner_github_login: issue.ownerGitHubLogin,
+      url: issue.url, state: issue.state, forge_created_at: issue.createdAt, github_updated_at: issue.updatedAt, owner_github_login: issue.ownerGitHubLogin,
       opening_label: issue.openingLabel, opening_comparison_points: issue.openingComparisonPoints,
       opening_reserve_points: issue.openingReservePoints, opening_source_event_id: issue.openingSourceEventId,
       opening_source_actor_login: issue.openingSourceActorLogin, opening_source_at: issue.openingSourceAt,

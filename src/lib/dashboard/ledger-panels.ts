@@ -1,4 +1,4 @@
-import { outsideGitlabClaims, reservationGroups, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
+import { NOT_PRICED, outsideGitlabClaims, reservationGroups, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
 import { getSql } from "@/lib/db/client";
 import { readNumber, readText, type DashboardSql } from "@/lib/dashboard/queries";
 
@@ -27,7 +27,7 @@ export async function listPickup(
     from (select ${RESERVATION_TOTALS} from (${reservationGroups("all")}) as claim_groups) as reservations
     cross join (
       select coalesce(sum(opening_reserve_points), 0) as unassigned_posted_price, count(*) as unassigned_issue_count
-      from issues where state = 'OPEN' and claim_assignee_github_login is null
+      from issues where state = 'OPEN' and claim_assignee_github_login is null and ${NOT_PRICED}
     ) as unassigned
   `);
   const outside = outsideGitlabClaims(row.gitlab_claims);

@@ -1,4 +1,4 @@
-import { outsideGitlabClaims, reservationGroups, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
+import { NOT_PRICED, outsideGitlabClaims, reservationGroups, reservingClaims, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
 import { getSql } from "@/lib/db/client";
 import type { UnwritableClosure } from "@/lib/fold/repository-fold";
 import type { ReconciliationJobState } from "@/lib/fold/reconciliation-jobs";
@@ -167,7 +167,9 @@ type OpenClaimRow = {
   assignee_github_login: string;
   opening_name: string;
   opening_label: string;
-  reserve_points: number | string;
+  reserve_points: number | string | null;
+  repository_url?: string | null;
+  identity_urls?: string[] | null;
 };
 
 type RegisteredRepositoryRow = {
@@ -327,7 +329,7 @@ async function readDashboardProjection(
     order by settled_at desc, settlements.id desc
     limit 5
   `;
-  const openClaimRows = await sql<OpenClaimRow[]>`
+  const openClaimRows = await sql.unsafe<OpenClaimRow[]>(`
     select
       issues.id,
       repositories.owner_name as repository_name,
@@ -337,14 +339,15 @@ async function readDashboardProjection(
       issues.claim_assignee_github_login as assignee_github_login,
       repositories.difficulty_scheme ->> 'openingName' as opening_name,
       issues.opening_label,
-      issues.opening_reserve_points as reserve_points
+      reserving.opening_reserve_points as reserve_points, reserving.repository_url, reserving.identity_urls
     from issues
     join registered_repositories as repositories on repositories.id = issues.repository_id
-    where repositories.sponsor_id = ${accountId}
+    left join (${reservingClaims("member")}) as reserving on reserving.id = issues.id
+    where repositories.sponsor_id = $1
       and issues.state = 'OPEN'
-      and issues.claim_assignee_github_login is not null
+      and issues.claim_assignee_github_login is not null and ${NOT_PRICED}
     order by issues.created_at asc, issues.id
-  `;
+  `, [accountId]);
   // A repository owns at most one reconciliation job, enforced by a unique constraint, so a plain
   // left join cannot multiply the repository rows and needs no precedence ordering to pick a job.
   const registeredRepositoryRows = await sql<RegisteredRepositoryRow[]>`
@@ -401,7 +404,7 @@ async function readDashboardProjection(
       assigneeGitHubLogin: readText(claim.assignee_github_login, "Claim assignee"),
       openingName: readText(claim.opening_name, "Claim opening catalog name"),
       openingLabel: readText(claim.opening_label, "Claim opening label"),
-      reservePoints: readNumber(claim.reserve_points, "Claim reserve points"),
+      reservePoints: claimReserve(claim),
     })),
     registeredRepositories: registeredRepositoryRows.map((repository) => ({
       id: readText(repository.id, "Repository identifier"),
@@ -433,6 +436,12 @@ async function readDashboardProjection(
     projection.enforcementState = readText(row.enforcement_state, "Enforcement state");
   }
   return projection;
+}
+
+/** What a listed claim adds to the reserved total: nothing for the sponsor's own. */
+function claimReserve(claim: OpenClaimRow): number {
+  const points = readNumber(claim.reserve_points ?? 0, "Claim reserve points");
+  return claim.identity_urls ? outsideGitlabClaims([[claim.repository_url ?? null, claim.identity_urls, points, 1]]).points : points;
 }
 
 export async function listUnwritableClosures(

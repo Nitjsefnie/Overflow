@@ -299,7 +299,7 @@ async function originalShapeReference(
       reservePoints: Number(row.opening_reserve_points),
       asksOutsideRepository: row.asks_outside_repository === true,
       doneWhen: row.done_when === null ? null : { text: String(row.done_when), notice: DONE_WHEN_NOTICE },
-      createdAt: timestampText(row.created_at),
+      createdAt: timestampText(row.created_at), recordedAt: timestampText(row.created_at),
     };
     if (row.sponsor_login !== undefined) {
       projection.sponsorLogin = String(row.sponsor_login);
