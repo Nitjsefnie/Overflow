@@ -7,7 +7,7 @@ import CalibrationPage from "@/app/calibration/page";
 import { CalibrationPanel, SelfWorkCalibrationList } from "@/components/calibration-panel";
 import { SettlementOverrideQueue } from "@/components/settlement-override-queue";
 import type { RepositoryCalibrationEntry } from "@/lib/calibration/statistics";
-import type { SelfWorkCalibrationProjection } from "@/lib/dashboard/settlement-calibration";
+import { SELF_WORK_CALIBRATION_HISTORY_LIMIT, type SelfWorkCalibrationProjection } from "@/lib/dashboard/settlement-calibration";
 import { formatSigned } from "@/lib/format-signed";
 import { UNLABELLED_POINTS } from "@/lib/overrides/unlabelled-points";
 // Undeclared under pnpm strict mode, so the import names the locked store
@@ -757,6 +757,24 @@ describe("self-work calibration list", () => {
 });
 
 describe("calibration page", () => {
+  it("pages past a full page of calibrated closures, and back from one past the last", async () => {
+    const closures = Array.from({ length: SELF_WORK_CALIBRATION_HISTORY_LIMIT }, (_, index) => ({ ...calibrationRow, id: `calibration-${index}` }));
+    const windows: unknown[][] = [];
+    sql.mockImplementation(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      if (!strings.join("?").includes("limit")) return [];
+      windows.push(values.slice(-2));
+      return windows.length === 1 ? closures : [];
+    });
+    render(await CalibrationPage());
+    expect(screen.getByRole("link", { name: "Next page" })).toHaveAttribute("href", "/calibration?page=2");
+    cleanup();
+    render(await CalibrationPage({ searchParams: Promise.resolve({ page: "2" }) }));
+
+    expect(screen.getByRole("link", { name: "Previous page" })).toHaveAttribute("href", "/calibration");
+    expect(screen.queryByRole("link", { name: "Next page" })).toBeNull();
+    expect(windows).toEqual([[SELF_WORK_CALIBRATION_HISTORY_LIMIT, 0], [SELF_WORK_CALIBRATION_HISTORY_LIMIT, SELF_WORK_CALIBRATION_HISTORY_LIMIT]]);
+  });
+
   function respondToCalibrationPage(options: { calibrations?: unknown[] | Error } = {}) {
     sql.mockImplementation(async (strings: TemplateStringsArray) => {
       const text = strings.join("?");

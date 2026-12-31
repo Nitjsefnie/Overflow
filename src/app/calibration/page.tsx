@@ -2,13 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { CalibrationPanel, SelfWorkCalibrationList } from "@/components/calibration-panel";
-import type { SelfWorkCalibrationProjection } from "@/lib/dashboard/settlement-calibration";
+import { SELF_WORK_CALIBRATION_HISTORY_LIMIT, type SelfWorkCalibrationProjection } from "@/lib/dashboard/settlement-calibration";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
+import { numericParam, type PageQuery } from "@/lib/page-query";
 
 export const metadata: Metadata = { title: "Calibration" };
 
-export default async function CalibrationPage() {
+type CalibrationPageProps = {
+  searchParams?: Promise<PageQuery>;
+};
+
+export default async function CalibrationPage({ searchParams }: CalibrationPageProps = {}) {
   const session = await requireMemberPageSession();
+  const query = searchParams === undefined ? {} : await searchParams;
   try {
     const { loadCalibrationCohorts, getCalibrationComparison, getCalibrationComparisonByRepository } =
       await import("@/lib/dashboard/settlement-calibration");
@@ -19,14 +25,16 @@ export default async function CalibrationPage() {
     const cohorts = await loadCalibrationCohorts(session.user.id);
     const comparison = getCalibrationComparison(cohorts);
     const byRepository = getCalibrationComparisonByRepository(cohorts);
-    const calibrations = await listCalibrations(session.user.id);
+    const { resolveIssuesBoardPage } = await import("@/lib/dashboard/eligible-issues");
+    const { page } = resolveIssuesBoardPage(numericParam(query.page), SELF_WORK_CALIBRATION_HISTORY_LIMIT);
+    const calibrations = await listCalibrations(session.user.id, page);
     return (
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <CalibrationPanel comparison={comparison} byRepository={byRepository} />
         {calibrations === null ? (
           <p className="mono-meta">Your calibrated closures could not be loaded.</p>
         ) : (
-          <SelfWorkCalibrationList calibrations={calibrations} />
+          <SelfWorkCalibrationList calibrations={calibrations} page={page} />
         )}
       </AppShell>
     );
@@ -52,10 +60,10 @@ export default async function CalibrationPage() {
  * A failure here loses the list, not the comparison above it: the aggregate is
  * what the page is for, and it is already in hand by the time this runs.
  */
-async function listCalibrations(accountId: string): Promise<SelfWorkCalibrationProjection[] | null> {
+async function listCalibrations(accountId: string, page: number): Promise<SelfWorkCalibrationProjection[] | null> {
   try {
     const { listSelfWorkCalibrations } = await import("@/lib/dashboard/settlement-calibration");
-    return await listSelfWorkCalibrations(accountId);
+    return await listSelfWorkCalibrations(accountId, { page });
   } catch {
     return null;
   }

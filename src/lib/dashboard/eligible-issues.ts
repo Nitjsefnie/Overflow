@@ -79,11 +79,11 @@ export function resolveIssuesBoardPage(
 }
 
 /**
- * The one clamp every board caller passes through: whatever page and page
+ * The one clamp every paged read passes through: whatever page and page
  * size reach the query, the SQL is always paged with a limit inside the
  * documented range and an offset no caller can steer outside it.
  */
-function resolveBoardPage(
+export function resolveBoardPage(
   page: number | undefined,
   pageSize: number | undefined,
 ): { limit: number; offset: number } {

@@ -827,10 +827,12 @@ itself is still answered; in the calibration response, `selfWork` is `null`
 under the same terms and the comparison is still answered. The pages render the
 same degradation, so neither null is an API-only shape.
 
-Both list reads are capped at the most recent 200 rows — the settlement
-history on `/api/settlements` and the `selfWork` list on `/api/calibration` —
-mirroring what the pages render, so a capped list is not distinguishable from
-complete history.
+Both list reads answer the first page of what the pages list, at most 200 rows,
+so a capped list is not distinguishable from complete history. The settlement
+history on `/api/settlements` holds the most recent settlements. The `selfWork`
+list on `/api/calibration` puts the closures with no actual figure first, then
+the most recent. Only the `/settlements` and `/calibration` pages reach further
+rows.
 
 ### Read responses
 

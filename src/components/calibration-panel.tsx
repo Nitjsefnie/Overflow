@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { Pager } from "@/components/pager";
 import type {
   CalibrationComparison,
   CalibrationSummary,
   RepositoryCalibrationEntry,
 } from "@/lib/calibration/statistics";
-import type { SelfWorkCalibrationProjection } from "@/lib/dashboard/settlement-calibration";
+import { SELF_WORK_CALIBRATION_HISTORY_LIMIT, type SelfWorkCalibrationProjection } from "@/lib/dashboard/settlement-calibration";
 import { formatSigned } from "@/lib/format-signed";
 import { formatInstant } from "@/lib/format-instant";
 import { plural } from "@/lib/plural";
@@ -151,6 +152,8 @@ function RepositoryCohort({ label, heading, summary, emptyCopy }: RepositoryCoho
 
 type SelfWorkCalibrationListProps = {
   calibrations: readonly SelfWorkCalibrationProjection[];
+  /** The resolved page the reader is on, 1-based. */
+  page?: number;
 };
 
 /**
@@ -160,8 +163,8 @@ type SelfWorkCalibrationListProps = {
  * figure is invisible in it: it contributes no pair. Listing the closures
  * individually is what lets the sponsor find that one and correct it.
  */
-export function SelfWorkCalibrationList({ calibrations }: SelfWorkCalibrationListProps) {
-  if (calibrations.length === 0) {
+export function SelfWorkCalibrationList({ calibrations, page = 1 }: SelfWorkCalibrationListProps) {
+  if (calibrations.length === 0 && page === 1) {
     return (
       <section className="empty-state" aria-labelledby="no-self-work-calibrations-heading">
         <h2 id="no-self-work-calibrations-heading">No closure of your own has been calibrated yet.</h2>
@@ -173,6 +176,8 @@ export function SelfWorkCalibrationList({ calibrations }: SelfWorkCalibrationLis
   return (
     <section className="surface shadow-offset settlement-history-card" aria-labelledby="self-work-calibrations-heading">
       <h2 id="self-work-calibrations-heading">Closures calibrated against your own work</h2>
+      <p>Closures with no actual figure come first, then the newest merge.</p>
+      {calibrations.length === 0 ? <p className="mono-meta">There are no further closures.</p> : null}
       <ol className="settlement-history-list" aria-label="Self-work calibrations">
         {calibrations.map((calibration) => (
           <li key={calibration.id}>
@@ -202,6 +207,13 @@ export function SelfWorkCalibrationList({ calibrations }: SelfWorkCalibrationLis
           </li>
         ))}
       </ol>
+      <Pager
+        label="Self-work calibration pages"
+        path="/calibration"
+        page={page}
+        pageSize={SELF_WORK_CALIBRATION_HISTORY_LIMIT}
+        rowCount={calibrations.length}
+      />
     </section>
   );
 }
