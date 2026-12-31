@@ -1,18 +1,23 @@
 import { suppressionScope } from "@/lib/fold/data-subject-suppression";
 import { ForgeIdentityError, normalizeInstanceUrl } from "@/lib/forge/identities";
 
+// No later work on a reopened issue is paid.
+export const NOT_PRICED = `not exists (
+    select from settlements where settlements.issue_id = issues.id and settlements.status <> 'UNSETTLED'
+  )`;
+
 // One link set per sponsor and immutable actor id: multiple spellings of an
 // origin, or links on different instances, must never multiply an issue's price.
-export function reservationGroups(scope: "member" | "all"): string {
+export function reservingClaims(scope: "member" | "all"): string {
   return `
   with links as materialized (
     select user_id, forge_user_id, array_agg(instance_url order by instance_url) as identity_urls
     from user_forge_identities where provider = 'gitlab' ${scope === "member" ? "and user_id = $1" : ""}
     group by user_id, forge_user_id
   )
-  select repositories.sponsor_id,
+  select issues.id, repositories.sponsor_id,
     case when links.identity_urls is not null then repositories.instance_url end as repository_url,
-    links.identity_urls, sum(issues.opening_reserve_points) as points, count(*) as issue_count
+    links.identity_urls, issues.opening_reserve_points
   from issues
   join registered_repositories as repositories on repositories.id = issues.repository_id
   join users as sponsors on sponsors.id = repositories.sponsor_id
@@ -20,13 +25,20 @@ export function reservationGroups(scope: "member" | "all"): string {
     and links.forge_user_id = issues.claim_assignee_github_user_id
   where issues.state = 'OPEN' and issues.claim_assignee_github_login is not null
     and (repositories.provider = 'gitlab' or issues.claim_assignee_github_user_id is distinct from sponsors.github_user_id)
+    and ${NOT_PRICED}
   ${scope === "member" ? "and repositories.sponsor_id = $1" : ""}
-  group by repositories.sponsor_id, repository_url, links.identity_urls
   `;
 }
 
-// Unlinked claims are already known outsiders. Only linked GitLab groups
-// need the application URL parser. These raw values stay in the server projection.
+export function reservationGroups(scope: "member" | "all"): string {
+  return `
+  select sponsor_id, repository_url, identity_urls, sum(opening_reserve_points) as points, count(*) as issue_count
+  from (${reservingClaims(scope)}) as claims
+  group by sponsor_id, repository_url, identity_urls
+  `;
+}
+
+// Only linked GitLab groups need the application URL parser. These raw values stay in the server projection.
 export const RESERVATION_TOTALS = `
   coalesce(sum(points) filter (where identity_urls is null), 0) as reserved_points,
   coalesce(sum(issue_count) filter (where identity_urls is null), 0) as outside_assigned_issue_count,

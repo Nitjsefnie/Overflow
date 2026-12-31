@@ -38,14 +38,14 @@ function due(overrides: Partial<DueSubscription> = {}): DueSubscription {
   return { id, userId: `user-${id}`, address: `${id.slice(0, 8)}@example.net`, watermark: at(-hours(30)), lastNotifiedAt: null, ...overrides };
 }
 
-/** A board per account: every listed issue's creation time, served in the board's pages. */
+/** A board per account: every listed issue's recording time, served in the board's pages. */
 function fakeWorld(rows: DueSubscription[], boards: Record<string, Date[]>) {
   const calls: string[] = [];
   const listIssues = vi.fn(async (accountId: string, filters: EligibleIssueFilters) => {
     const board = boards[accountId] ?? [];
     const page = filters.page ?? 1;
     const size = filters.pageSize ?? 200;
-    return board.slice((page - 1) * size, page * size).map((created) => ({ createdAt: created.toISOString() }));
+    return board.slice((page - 1) * size, page * size).map((created) => ({ recordedAt: created.toISOString() }));
   });
   const store = {
     dbNow: vi.fn(async () => { calls.push("dbNow"); return t0; }),
