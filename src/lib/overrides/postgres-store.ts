@@ -1,5 +1,6 @@
 import { getSql } from "@/lib/db/client";
 import type { SqlClient } from "@/lib/db/types";
+import { applyGrantedCorrection } from "@/lib/fold/granted-correction";
 import { mustRecuse } from "@/lib/moderation/roles";
 import type {
   OpenSettlementOverrideRequest,
@@ -196,14 +197,8 @@ export class PostgresSettlementOverrideStore implements SettlementOverrideStore 
   ): Promise<SettlementOverrideStoreResult<SettlementOverrideRequest>> {
     const settledPoints = input.decision === "GRANT" ? input.settledPoints : null;
     const state: SettlementOverrideState = input.decision === "GRANT" ? "GRANTED" : "DECLINED";
-    // The grant and the materialization it owes belong to one atomic unit: a
-    // decision that flips a request to GRANTED but never reaches the queue
-    // leaves the settlement at its old points until unrelated traffic or the
-    // sweep happens to converge it, while the UI already reports the corrected
-    // figure. The queue already carries pending, follow-up and retry semantics,
-    // and the materializer already applies granted overrides on every run, so
-    // the grant's only missing link is this enqueue — scheduled in the same
-    // transaction as the decision, never apart from it.
+    // The grant and the outcome it corrects change in one transaction: a request that reads GRANTED beside the old
+    // figure would wait for a run that a spent sweep budget holds for hours, or that never comes to an inactive repository.
     return this.sql.begin(async (transaction) => {
       const [parties] = await transaction<{ ids: (string | null)[] }[]>`
         select array[requests.requester_id, repositories.sponsor_id, settlements.creditor_id, calibrations.user_id] as ids
@@ -229,23 +224,7 @@ export class PostgresSettlementOverrideStore implements SettlementOverrideStore 
       `;
       const row = rows[0];
       if (row !== undefined && input.decision === "GRANT") {
-        // The request is keyed on the issue, and the issue names the repository
-        // whose ledger needs folding; one statement resolves it and upserts the
-        // repository's single queue row. The arms are the shared enqueue policy
-        // (see PostgresFoldStore.reconciliationJobConflictUpdate): a RUNNING
-        // job keeps its lease and records the follow-up instead, a FAILED job
-        // is revived due now with its attempts reset. `reason` is left as first
-        // recorded. The select-based insert enqueues nothing if the issue has
-        // meanwhile been deleted out from under the request by unregistration.
-        await transaction`
-          insert into repository_reconciliation_jobs (repository_id, reason)
-          select repository_id, 'OVERRIDE' from issues where id = ${row.issue_id}
-          on conflict (repository_id) do update set
-            state = case when repository_reconciliation_jobs.state = 'RUNNING' then 'RUNNING' else 'PENDING' end::repository_reconciliation_job_state,
-                follow_up_requested = case when repository_reconciliation_jobs.state = 'RUNNING' then true else repository_reconciliation_jobs.follow_up_requested end,
-                attempt_count = case when repository_reconciliation_jobs.state = 'FAILED' then 0 else repository_reconciliation_jobs.attempt_count end,
-                run_after = case when repository_reconciliation_jobs.state = 'FAILED' then now() else repository_reconciliation_jobs.run_after end
-        `;
+        await applyGrantedCorrection(transaction, row.issue_id, input.settledPoints);
       }
       if (row !== undefined) {
         return { kind: "ok", value: toRequest(row) };

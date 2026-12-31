@@ -41,7 +41,7 @@ type UnwritableClosureRow = {
 
 export async function materializeSettlements(
   sql: TransactionClient,
-  input: { repositoryId: string; runId: string; fold: FoldResult },
+  input: { runId: string; fold: Pick<FoldResult, "settlements"> },
   issueIds: Map<number, string>,
   pullRequestIds: Map<number, string>,
   existingRows: readonly SettlementRow[],
@@ -234,7 +234,7 @@ async function updateSelfWorkCalibration(
 
 export async function materializeSelfWorkCalibrations(
   sql: TransactionClient,
-  input: { repositoryId: string; runId: string; fold: FoldResult },
+  input: { runId: string; fold: Pick<FoldResult, "selfWorkCalibrations"> },
   issueIds: Map<number, string>,
   pullRequestIds: Map<number, string>,
   existingRows: readonly SelfWorkCalibrationRow[],
@@ -496,6 +496,10 @@ function selfWorkCalibrationState(calibration: SelfWorkCalibration): JSONValue {
 }
 
 function selfWorkCalibrationStateFromRow(row: SelfWorkCalibrationRow): JSONValue {
+  return selfWorkCalibrationState(storedSelfWorkCalibration(row));
+}
+
+export function storedSelfWorkCalibration(row: SelfWorkCalibrationRow): SelfWorkCalibration {
   return {
     githubIssueId: toSafeInteger(row.github_issue_id),
     githubPullRequestId: toSafeInteger(row.github_pull_request_id),
@@ -509,8 +513,9 @@ function selfWorkCalibrationStateFromRow(row: SelfWorkCalibrationRow): JSONValue
     rationaleCommentId: row.settled_rationale_comment_id,
     rationaleActorLogin: row.settled_rationale_actor_login,
     rationaleCommentedAt: nullableTimestampToIso(row.settled_rationale_commented_at),
-    mergeCommitOid: row.merge_commit_oid,
-    mergedAt: nullableTimestampToIso(row.merged_at),
+    // Null only on a row whose pull request is not merged, which no fold writes.
+    mergeCommitOid: row.merge_commit_oid as string,
+    mergedAt: nullableTimestampToIso(row.merged_at) as string,
   };
 }
 
