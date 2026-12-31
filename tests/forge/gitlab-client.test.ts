@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { selectClosingPullRequest } from "@/lib/fold/closing-settlement";
 import { MAX_WALK_ITEMS, MAX_WALK_PAGES } from "@/lib/gitlab/collection-walk-bound";
 import { GitLabGateway, GitLabApiError, gitlabCollectionTotal } from "@/lib/gitlab/client";
 import { logField } from "@/lib/webhooks/log-field";
@@ -875,6 +876,22 @@ describe("GitLabGateway", () => {
     // Timestamp normalization happens once, at the gateway boundary: the
     // fixtures above carry all three GitLab timestamp shapes and come back ISO UTC.
     expect(pullRequest.mergedAt).toBe("2026-09-11T10:00:00.000Z");
+  });
+
+  // A project that merges by fast-forward creates no merge commit: GitLab answers `merge_commit_sha: null`
+  // on every merged merge request there, with the landed commit in `squash_commit_sha` or `sha`.
+  it.each([
+    ["the squash commit", "c".repeat(40)],
+    ["the branch head", null],
+  ])("settles a fast-forward merge that landed %s", async (_name, squashCommitSha) => {
+    const client = gateway(jsonRouter([
+      ["/merge_requests/17/commits", [{ committed_date: "2026-09-11T09:45:00.000Z" }]],
+      ["/merge_requests/17", { ...mergeRequest, merge_commit_sha: null, squash_commit_sha: squashCommitSha }],
+    ]));
+    const pullRequest = await client.getPullRequest({ owner: "gitlab-org", name: "gitlab" }, 17);
+    const selection = selectClosingPullRequest([{ ...pullRequest!, reviews: [], rawDiff: "diff" }],
+      { githubRepositoryId: 278964, provider: "gitlab" } as Parameters<typeof selectClosingPullRequest>[1]);
+    expect(selection).toMatchObject({ kind: "SELECTED", pullRequest: { mergeCommitOid: squashCommitSha ?? "b".repeat(40) } });
   });
 
   // Route order matters in jsonRouter: "/merge_requests/17" is a prefix of
