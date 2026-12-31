@@ -884,8 +884,8 @@
     1400
   ],
   "src/lib/moderation/credit-adjustment-store.ts": [
-    4512,
-    25926
+    4221,
+    25407
   ],
   "src/lib/moderation/rederivation-service.ts": [
     1490,
@@ -1484,8 +1484,8 @@
     3843
   ],
   "tests/repositories/error-catalog.test.ts": [
-    8744,
-    45637
+    8591,
+    44934
   ],
   "tests/scripts/check-page-geometry-board.test.ts": [
     944,
