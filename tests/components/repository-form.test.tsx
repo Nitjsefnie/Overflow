@@ -1126,6 +1126,54 @@ describe("repository form forge selection", () => {
   });
 });
 
+describe("a failed labels read", () => {
+  it.each([
+    ["the labels route's reason", { error: { code: "GITHUB_CREDENTIALS", message: "Sign out and sign in again." } }, "Sign out and sign in again."],
+    ["advice where the answer has none", {}, "Check that the repository is public"],
+  ])("announces the failure with %s", async (_name, answer, reason) => {
+    stubFormApi(() => Response.json({}), () => Response.json(answer, { status: 401 }));
+    render(<RepositoryForm />);
+    fireEvent.change(screen.getByLabelText("GitHub repository"), { target: { value: "co-op/harbour" } });
+
+    const failure = await screen.findByRole("alert");
+
+    expect(failure).toHaveTextContent("could not read the labels of co-op/harbour");
+    expect(failure).toHaveTextContent(reason);
+  });
+});
+
+describe("an incomplete catalog", () => {
+  it("marks the entries that are missing and moves the focus to the first", async () => {
+    stubFormApi(() => Response.json({}));
+    render(<RepositoryForm initialValues={{ ...initialValues, actualLabels: initialValues.actualLabels.map((entry) => entry.points >= 7 && entry.points <= 8 ? { ...entry, label: "" } : entry) }} />);
+    const missing = screen.getByLabelText("Actual label for 7 points");
+    await waitFor(() => expect(missing).toBeEnabled());
+    expect(document.querySelector("[aria-invalid]")).toBeNull();
+
+    fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
+
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect([...document.querySelectorAll('[aria-invalid="true"]')]).toEqual([missing, screen.getByLabelText("Actual label for 8 points")]);
+    expect(missing).toHaveFocus();
+  });
+});
+
+describe("removing an opening label", () => {
+  it("moves the keyboard focus to the next row, and to the add button after the last", () => {
+    render(<RepositoryForm initialValues={{ ...initialValues, openingLabels: ["rill", "stream", "brook"].map((label) => ({ label, comparisonPoints: 1, reservePoints: 1 })) }} />);
+    const remove = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      act(() => { button.focus(); });
+      fireEvent.click(button);
+    };
+
+    remove("Remove label 2");
+    expect(screen.getByRole("button", { name: "Remove label 2" })).toHaveFocus();
+    remove("Remove label 2");
+    expect(screen.getByRole("button", { name: "Add opening label" })).toHaveFocus();
+  });
+});
+
 async function selectLoadedOption(label: string, value: string): Promise<HTMLElement> {
   const select = await screen.findByLabelText(label);
   await waitFor(() => expect(select).toBeEnabled());

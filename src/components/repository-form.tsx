@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type FormEvent, type MouseEvent, type SetStateAction } from "react";
+import { flushSync } from "react-dom";
+import { PendingButton } from "@/components/pending-button";
 import type { ClaimPathVerdict } from "@/lib/domain/claim-path";
 import type { ActualDifficultyLabel, OpeningDifficultyLabel } from "@/lib/domain/difficulty-scheme";
 import { listingRule } from "@/lib/domain/listing-rule";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
+import { isGitLabProjectShape, parseSingleRepository } from "@/lib/repositories/form-reference";
 import { RegistrationAppHelp, RegistrationAppAlternative, type RegistrationAppDisplayProps } from "@/components/registration-app-guidance";
 
 export type RepositoryFormValues = {
@@ -76,13 +79,6 @@ const defaultValues: RepositoryFormValues = {
 // unchanged before the form reads its labels, so typing does not fire one request per keystroke.
 const labelsFetchDebounceMs = 300;
 
-// The project reference the GitLab path accepts, mirrored from the
-// registration rule (register.ts): a positive numeric id or a namespaced path.
-function isGitLabProjectShape(project: string): boolean {
-  const submitted = project.trim();
-  return /^\d+$/.test(submitted) || submitted.includes("/");
-}
-
 const gitlabIntro = "You need a verified GitLab identity linked to the instance you register through. Its catalogs stay yours to name.";
 
 const copy = {
@@ -137,6 +133,8 @@ export function RepositoryForm({
   const referenceName = reference?.name;
   const [catalogLabels, setCatalogLabels] = useState<string[]>([]);
   const [labelsStatus, setLabelsStatus] = useState<LabelsStatus>("idle");
+  const [labelsRefusal, setLabelsRefusal] = useState<string | null>(null);
+  const [marksMissing, setMarksMissing] = useState(false);
   const labelsSequence = useRef(0);
   const lastReferenceKey = useRef<string | null | undefined>(undefined);
 
@@ -223,15 +221,17 @@ export function RepositoryForm({
     }
 
     setLabelsStatus("loading");
+    setLabelsRefusal(null);
     const timer = setTimeout(() => {
       fetch(labelsRequest.url, {
         credentials: "same-origin",
       })
         .then(async (response) => {
+          const body = (await response.json().catch(() => null)) as { labels?: unknown; error?: { message?: string } } | null;
           if (!response.ok) {
+            if (labelsSequence.current === sequence) setLabelsRefusal(body?.error?.message ?? null);
             throw new Error(`The labels request failed with HTTP ${response.status}.`);
           }
-          const body = (await response.json().catch(() => null)) as { labels?: unknown } | null;
           if (body === null || !Array.isArray(body.labels) || body.labels.some((label) => typeof label !== "string")) {
             throw new Error("The labels response was not understood.");
           }
@@ -298,9 +298,15 @@ export function RepositoryForm({
       return;
     }
     if (!hasCompleteCatalog(values)) {
-      setFeedback({ kind: "error", message: "Give every catalog entry a label and a points mapping." });
+      const form = event.currentTarget;
+      flushSync(() => {
+        setMarksMissing(true);
+        setFeedback({ kind: "error", message: "Give every catalog entry a label and a points mapping." });
+      });
+      form.querySelector<HTMLElement>('[aria-invalid="true"]:enabled')?.focus();
       return;
     }
+    setMarksMissing(false);
     const repeated = repeatedLabel(values);
     if (repeated !== undefined) {
       setFeedback({ kind: "error", message: `The label "${repeated}" is picked more than once. Each label can stand in only one entry of the two catalogs.` });
@@ -350,6 +356,16 @@ export function RepositoryForm({
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  const missing = (present: boolean) => ({ "aria-invalid": (marksMissing && !present) || undefined });
+
+  function removeRow(event: MouseEvent<HTMLButtonElement>, index: number) {
+    const rows = event.currentTarget.closest("fieldset")!;
+    flushSync(() => removeOpeningLabel(setValues, index));
+    // The last button of the fieldset adds a label.
+    const buttons = rows.querySelectorAll("button");
+    (buttons[index]!.disabled ? buttons[buttons.length - 1]! : buttons[index]!).focus();
   }
 
   // Only OAuth-hook registration needs the webhook-administration hint.
@@ -466,6 +482,7 @@ export function RepositoryForm({
               <span>Opening catalog display name</span>
               <input
                 value={values.openingName}
+                {...missing(isNamed(values.openingName))}
                 onChange={(event) => setValues((current) => ({ ...current, openingName: event.target.value }))}
                 required
               />
@@ -474,6 +491,7 @@ export function RepositoryForm({
               <span>Actual catalog display name</span>
               <input
                 value={values.actualName}
+                {...missing(isNamed(values.actualName))}
                 onChange={(event) => setValues((current) => ({ ...current, actualName: event.target.value }))}
                 required
               />
@@ -481,15 +499,15 @@ export function RepositoryForm({
           </div>
 
           {labelsStatus === "error" && provider === "github" && reference !== null ? (
-            <p className="labels-fetch-error">
-              Overflow could not read the labels of {reference.owner}/{reference.name}. Check that the repository is
-              public and that the owner and name are correct, then edit the GitHub repository field to try again.
+            <p className="labels-fetch-error" role="alert">
+              Overflow could not read the labels of {reference.owner}/{reference.name}. {labelsRefusal
+                ?? "Check that the repository is public and that the owner and name are correct."} Edit the GitHub repository field to try again.
             </p>
           ) : null}
           {labelsStatus === "error" && provider === "gitlab" && instanceUrl !== "" ? (
-            <p className="labels-fetch-error">
-              Overflow could not read the labels of {project.trim()} on {instanceUrl}. Check that the project id or path
-              is correct and that your linked GitLab identity still has access, then edit the Project field to try again.
+            <p className="labels-fetch-error" role="alert">
+              Overflow could not read the labels of {project.trim()} on {instanceUrl}. {labelsRefusal
+                ?? "Check that the project id or path is correct and that your linked GitLab identity still has access."} Edit the Project field to try again.
             </p>
           ) : null}
 
@@ -503,6 +521,7 @@ export function RepositoryForm({
                     <span>Opening label {index + 1}</span>
                     <select
                       value={openingLabel.label}
+                      {...missing(isNamed(openingLabel.label))}
                       onChange={(event) => updateOpeningLabel(setValues, index, "label", event.target.value)}
                       disabled={labelsStatus !== "ready"}
                       required
@@ -520,6 +539,7 @@ export function RepositoryForm({
                       min="1"
                       max="10"
                       value={Number.isNaN(openingLabel.comparisonPoints) ? "" : openingLabel.comparisonPoints}
+                      {...missing(isPointValue(openingLabel.comparisonPoints))}
                       onChange={(event) =>
                         updateOpeningLabel(setValues, index, "comparisonPoints", event.target.valueAsNumber)
                       }
@@ -533,6 +553,7 @@ export function RepositoryForm({
                       min="1"
                       max="10"
                       value={Number.isNaN(openingLabel.reservePoints) ? "" : openingLabel.reservePoints}
+                      {...missing(isPointValue(openingLabel.reservePoints))}
                       onChange={(event) => updateOpeningLabel(setValues, index, "reservePoints", event.target.valueAsNumber)}
                       required
                     />
@@ -540,7 +561,7 @@ export function RepositoryForm({
                   <button
                     className="quiet-button"
                     type="button"
-                    onClick={() => removeOpeningLabel(setValues, index)}
+                    onClick={(event) => removeRow(event, index)}
                     disabled={values.openingLabels.length === 1}
                   >
                     Remove label {index + 1}
@@ -561,6 +582,7 @@ export function RepositoryForm({
                     <span>Actual label for {actualLabel.points} point{actualLabel.points === 1 ? "" : "s"}</span>
                     <select
                       value={actualLabel.label}
+                      {...missing(isNamed(actualLabel.label))}
                       onChange={(event) => updateActualLabel(setValues, actualLabel.points, event.target.value)}
                       disabled={labelsStatus !== "ready"}
                       required
@@ -580,9 +602,9 @@ export function RepositoryForm({
           {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
           {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}
           {feedback?.kind === "warning" ? <p className="feedback warning" role="status">{feedback.message}</p> : null}
-          <button className="action-button" type="submit" disabled={isSubmitting}>
+          <PendingButton className="action-button" type="submit" pending={isSubmitting}>
             {isSubmitting ? text.submitting : text.submit}
-          </button>
+          </PendingButton>
         </>
       )}
     </form>
@@ -742,47 +764,6 @@ function removeOpeningLabel(
   }));
 }
 
-/**
- * The single repository a submission or a labels read is about, or null, by the
- * same rules the server's parseGitHubRepository applies, so the labels the form
- * reads are read from exactly the repository a registration would verify.
- */
-function parseSingleRepository(value: string): { owner: string; name: string } | null {
-  const submitted = value.trim();
-  const shorthand = submitted.match(/^([^/\s]+)\/([^/\s]+)$/);
-  if (shorthand !== null) {
-    return toRepositoryReference(shorthand[1]!, shorthand[2]!);
-  }
-  try {
-    const url = new URL(submitted);
-    const path = url.pathname.split("/").filter(Boolean);
-    return (
-      url.protocol === "https:" &&
-      url.hostname.toLowerCase() === "github.com" &&
-      url.username.length === 0 &&
-      url.password.length === 0 &&
-      url.port.length === 0 &&
-      url.search.length === 0 &&
-      url.hash.length === 0 &&
-      path.length === 2
-    ) ? toRepositoryReference(path[0]!, path[1]!) : null;
-  } catch {
-    return null;
-  }
-}
-
-function toRepositoryReference(owner: string, repositoryName: string): { owner: string; name: string } | null {
-  const name = repositoryName.replace(/\.git$/i, "");
-  if (!isGitHubRepositorySegment(owner) || !isGitHubRepositorySegment(name)) {
-    return null;
-  }
-  return { owner, name };
-}
-
-function isGitHubRepositorySegment(value: string): boolean {
-  return /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(value);
-}
-
 /** The fetched labels no other row of either catalog has picked; the row's own selection stays available. */
 function labelOptions(labels: string[], values: RepositoryFormState, own: { label: string }): string[] {
   const picked = new Set([...values.openingLabels, ...values.actualLabels].map((row) => row.label));
@@ -803,7 +784,7 @@ function clearLabelSelections(current: RepositoryFormState): RepositoryFormState
 }
 
 function hasCompleteCatalog(values: RepositoryFormState): boolean {
-  if (values.openingName.trim().length === 0 || values.actualName.trim().length === 0) {
+  if (!isNamed(values.openingName) || !isNamed(values.actualName)) {
     return false;
   }
   if (values.openingLabels.length === 0 || values.actualLabels.length !== 10) {
@@ -814,9 +795,13 @@ function hasCompleteCatalog(values: RepositoryFormState): boolean {
     return false;
   }
   return [
-    ...values.openingLabels.map((label) => label.label.trim().length > 0 && isPointValue(label.comparisonPoints) && isPointValue(label.reservePoints)),
-    ...values.actualLabels.map((label) => label.label.trim().length > 0 && isPointValue(label.points)),
+    ...values.openingLabels.map((label) => isNamed(label.label) && isPointValue(label.comparisonPoints) && isPointValue(label.reservePoints)),
+    ...values.actualLabels.map((label) => isNamed(label.label) && isPointValue(label.points)),
   ].every(Boolean);
+}
+
+function isNamed(value: string): boolean {
+  return value.trim().length > 0;
 }
 
 function isPointValue(value: number): boolean {
