@@ -10,6 +10,7 @@ import type { DifficultyScheme } from "@/lib/domain/difficulty-scheme";
 import type { EnforcementState, SqlClient } from "@/lib/db/types";
 import type { NewRegisteredRepository } from "@/lib/repositories/register";
 import {
+  changeRepositoryCatalog,
   RepositoryOwnerNameConflictError,
   RepositoryRegistrationEnforcementError,
   RepositorySchemeChangeForbiddenError,
@@ -894,6 +895,24 @@ describe("unregistering a repository against the real registered_repositories co
       code: "23514",
       constraint_name: "registered_repositories_unregister_state_check",
     });
+  });
+
+  it("refuses a catalog change for a repository its sponsor unregistered", async () => {
+    const submission = await registeredViaStore();
+    await store.unregisterRepository({ ownerName: submission.ownerName, sponsorId: submission.sponsorId, provider: "github" });
+    const [owner = "", name = ""] = submission.ownerName.split("/");
+    const scheme = changedScheme();
+    const github = {
+      getRepository: async () => ({ id: submission.githubRepositoryId, owner, name, ownerType: "USER" as const, fullName: submission.ownerName,
+        visibility: "PUBLIC" as const, url: `https://github.com/${submission.ownerName}`, canAdminister: true }),
+      listRepositoryLabels: async () => new Set([...scheme.openingLabels, ...scheme.actualLabels].map(({ label }) => label)),
+    } as unknown as Parameters<typeof changeRepositoryCatalog>[0]["github"];
+
+    await expect(changeRepositoryCatalog({ actor: { id: submission.sponsorId, role: "MEMBER", enforcementState: "ACTIVE" }, github, store },
+      { repositoryUrl: submission.ownerName, ...scheme })).rejects.toMatchObject({ code: "CONFLICT" });
+    const [row] = await sql<{ difficulty_scheme: unknown }[]>`
+      select difficulty_scheme from registered_repositories where github_repository_id = ${submission.githubRepositoryId}`;
+    expect(row!.difficulty_scheme).toEqual(difficultyScheme());
   });
 
   it("reactivates a sponsor-unregistered registration with the submitted catalog as the next version", async () => {

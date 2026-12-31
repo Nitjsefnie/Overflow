@@ -1399,8 +1399,7 @@ export async function changeRepositoryCatalog(
       scheme: difficultyScheme,
       effectiveFrom: new Date(),
     });
-    // Unreachable through the flow above — the registration was just found —
-    // but a null here must not spread into a result that claims a change.
+    // The row outlives an unregistration, so the lookup above still finds it.
     if (change === null) {
       throw new RepositoryRegistrationError("CONFLICT", "This GitHub repository is not registered, so there is no catalog to change.");
     }
@@ -1608,8 +1607,7 @@ async function changeGitLabRepositoryCatalog(
       scheme: difficultyScheme,
       effectiveFrom: new Date(),
     });
-    // Unreachable through the flow above — the registration was just found —
-    // but a null here must not spread into a result that claims a change.
+    // The row outlives an unregistration, so the lookup above still finds it.
     if (change === null) {
       throw new RepositoryRegistrationError("CONFLICT", "This GitLab project is not registered, so there is no catalog to change.");
     }
