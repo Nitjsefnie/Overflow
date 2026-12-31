@@ -221,7 +221,7 @@ describe("Forge identities panel", () => {
     expect(screen.getByLabelText(/instance url/i)).toHaveValue("");
     expect(screen.getByLabelText(/personal access token/i)).toHaveValue("");
     fillLinkForm();
-    expect(screen.getByRole("button", { name: "Link identity" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Link identity" })).toHaveAttribute("aria-disabled", "true");
     expect(refresh).toHaveBeenCalledTimes(1);
     await act(async () => {
       resolveList(Response.json({ identities: [existingIdentity] }));
