@@ -3,6 +3,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import SettlementProofPage from "@/app/settlements/[id]/page";
+import { UNLABELLED_POINTS } from "@/lib/overrides/unlabelled-points";
 
 // Rebind cached consumers to this file's mocks when workers are shared.
 vi.hoisted(() => { vi.resetModules(); });
@@ -108,6 +109,21 @@ describe("settlement proof page", () => {
     expect(proof.outerHTML).toBe(emptyHistoryProof);
     expect(within(proof).getByText("Delivered band").nextElementSibling).toHaveTextContent("landed/4 · 4");
     expect(screen.getByRole("button", { name: "Report this settlement as incorrect" })).toBeVisible();
+  });
+
+  // A granted correction prices the work and leaves the issue's label null.
+  it("reads a settled figure that no GitHub label backs as unlabelled, not as awaiting settlement", async () => {
+    sql.mockImplementation(async (strings: TemplateStringsArray) =>
+      strings.join("?").includes("from settlement_override_requests") ? [] : [{
+        ...settlementRow, settled_label: null, settled_label_event_id: null, settled_label_actor_login: null,
+        settled_label_applied_at: null, settled_rationale_comment_id: null, settled_rationale_actor_login: null,
+        settled_rationale_commented_at: null,
+      }]);
+    render(await SettlementProofPage(settlementParams));
+
+    const proof = screen.getByRole("article", { name: "co-op/harbour settlement" });
+    expect(within(proof).getByText("Delivered band").nextElementSibling).toHaveTextContent(`${UNLABELLED_POINTS} · 4`);
+    expect(within(proof).queryByText("unsettled")).toBeNull();
   });
 
   it("offers ledger recovery without reading corrections when the settlement proof query fails", async () => {
