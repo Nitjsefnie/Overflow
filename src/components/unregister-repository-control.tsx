@@ -7,6 +7,8 @@ import { unknownOutcome } from "@/lib/http/unknown-outcome";
 type UnregisterRepositoryControlProps = {
   /** The stored owner/name path the DELETE submission carries. */
   ownerName: string;
+  /** Set for a GitLab project only. */
+  instanceUrl?: string | null;
 };
 
 type UnregisterResponse = {
@@ -15,15 +17,14 @@ type UnregisterResponse = {
 };
 
 /**
- * The sponsor's unregister control on a registered-repositories row (issue
- * 48). The DELETE behind it is idempotent and the row stays listed after it
- * (the dashboard's projection cannot expose the unregistration instant), so
- * the control never removes itself: a confirmed press fires the deletion, and
- * on success the sponsor reads the departure and the refreshed ledger hands
- * the row back with the control still offered — which is exactly what makes a
- * retry converge.
+ * The sponsor's unregister control on a registered-repositories row. The DELETE
+ * behind it is idempotent and the row stays listed after it (the dashboard's
+ * projection cannot expose the unregistration instant), so the control never
+ * removes itself: a confirmed press fires the deletion, and on success the
+ * sponsor reads the departure and the refreshed ledger hands the row back with
+ * the control still offered — which is exactly what makes a retry converge.
  */
-export function UnregisterRepositoryControl({ ownerName }: UnregisterRepositoryControlProps) {
+export function UnregisterRepositoryControl({ ownerName, instanceUrl }: UnregisterRepositoryControlProps) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -62,8 +63,7 @@ export function UnregisterRepositoryControl({ ownerName }: UnregisterRepositoryC
    * pair has unmounted and taken the focused node with it (activeElement
    * falls back to <body>), and the effect above could only no-op against the
    * disabled trigger. On the isSubmitting true→false transition the trigger is
-   * enabled again, so focusing it lands — restoring the reader's place on the
-   * success and error paths alike. Same previous-value guard as above.
+   * enabled again, so focusing it lands, on success and error alike.
    */
   useEffect(() => {
     if (isSubmitting === wasSubmittingRef.current) {
@@ -84,7 +84,9 @@ export function UnregisterRepositoryControl({ ownerName }: UnregisterRepositoryC
         method: "DELETE",
         headers: { "content-type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ repositoryUrl: ownerName }),
+        body: JSON.stringify(
+          instanceUrl ? { provider: "gitlab", instanceUrl, project: ownerName } : { repositoryUrl: ownerName },
+        ),
       });
       const body = (await response.json().catch(() => null)) as UnregisterResponse | null;
       if (!response.ok) {

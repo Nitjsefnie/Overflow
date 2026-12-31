@@ -16,6 +16,7 @@ const projection: DashboardProjection = {
     {
       id: "00000000-0000-4000-8000-000000000002",
       ownerName: "octo/overflow",
+      instanceUrl: null,
       visibility: "PUBLIC",
       active: true,
       openingName: "Opening",
