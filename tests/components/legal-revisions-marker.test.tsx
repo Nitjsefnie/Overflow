@@ -240,7 +240,7 @@ describe("legal revision markers", () => {
     // of this file's expectation — that is what makes the bump reviewable: the
     // bump and the pin it trips arrive in the same diff.
     expect(TERMS_REVISION.version).toBe("1.6");
-    expect(ACCOUNT_DATA_REVISION.version).toBe("1.25");
+    expect(ACCOUNT_DATA_REVISION.version).toBe("1.26");
     expect(RULES_REVISION.version).toBe("1.9");
   });
 
