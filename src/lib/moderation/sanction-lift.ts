@@ -1,5 +1,6 @@
 import type { JSONValue } from "postgres";
 import type { EnforcementState, TransactionClient } from "@/lib/db/types";
+import { enqueueReconciliationJob } from "@/lib/fold/reconciliation-job-store";
 import type { CalibrationCohortSnapshot } from "@/lib/moderation/service";
 import { LADDER_RANK, standingSanctions, stateInForce, type StandingSanction } from "@/lib/moderation/standing-sanctions";
 import { credentialKind, credentialTokenId } from "@/lib/moderation/writer-credential";
@@ -105,7 +106,8 @@ function reactivates(lift: Lift): boolean {
  * sanction flagged, so one inactive for any other reason stays as it was; a
  * recalibration's takes every inactive row. Neither takes one the sponsor
  * unregistered, and both clear the flag on what comes back: it is non-null
- * exactly while a row is sanction-deactivated (migration 060).
+ * exactly while a row is sanction-deactivated (migration 060). What comes back
+ * is read again at once: webhooks had no effect while it was inactive.
  */
 async function writeLift(
   transaction: TransactionClient,
@@ -122,6 +124,7 @@ async function writeLift(
       and (${priorState === "RECALIBRATING"} or sanction_deactivated_at is not null)
     returning id
   `;
+  for (const { id } of reactivated) await enqueueReconciliationJob(transaction, id, "REGISTRATION");
   await transaction`
     insert into moderation_events (
       target_user_id,
