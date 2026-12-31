@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { SettlementCorrections } from "@/components/settlement-corrections";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
+import { unsettledStatus } from "@/lib/dashboard/unsettled-status";
 import { formatSigned } from "@/lib/format-signed";
 import { stripNamePrefix } from "@/lib/strip-name-prefix";
 import type { SettlementOverrideRequest } from "@/lib/overrides/service";
@@ -34,7 +35,8 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
       );
     }
     const corrections = await listCorrections(session.user.id, settlement.id);
-    const unlabelled = settlement.settledPoints === null ? "Awaiting settlement" : UNLABELLED_POINTS;
+    const unsettled = settlement.status === "UNSETTLED" ? unsettledStatus(settlement.settledAt) : null;
+    const unlabelled = settlement.settledPoints === null ? unsettled?.label ?? "Awaiting settlement" : UNLABELLED_POINTS;
     return (
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <article className="proof-card surface shadow-offset" aria-labelledby="settlement-proof-heading">
@@ -63,7 +65,7 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
             </div>
             <div>
               <dt>{settlement.actualName ?? "Settled points"}</dt>
-              <dd>{stripNamePrefix(settlement.settledLabel ?? unlabelled, settlement.actualName)} · {settlement.settledPoints ?? "Awaiting settlement"}</dd>
+              <dd>{stripNamePrefix(settlement.settledLabel ?? unlabelled, settlement.actualName)}{settlement.settledPoints === null ? null : ` · ${settlement.settledPoints}`}</dd>
             </div>
             <div>
               <dt>Review deduction</dt>
@@ -82,6 +84,7 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
               <dd><code>{settlement.mergeCommitOid ?? "Unavailable"}</code></dd>
             </div>
           </dl>
+          {unsettled === null ? null : <p>{unsettled.explanation}</p>}
           {settlement.settledLabel === null && settlement.settledPoints !== null ? (
             <p className="proof-fingerprint">
               A moderator granted a correction that set this figure, so the issue records no settled label for it.
