@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { IssueCard } from "@/components/issue-card";
+import { Pager } from "@/components/pager";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import type { EligibleIssueFilters, EligibleIssueProjection } from "@/lib/dashboard/eligible-issues";
+import { numericParam, type PageQuery } from "@/lib/page-query";
 
 export const metadata: Metadata = { title: "Eligible issues" };
 
 type IssuesPageProps = {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+  searchParams?: Promise<PageQuery>;
 };
 
 type IssuesBoardContentProps = {
@@ -20,7 +22,7 @@ type IssuesBoardContentProps = {
   /** The resolved rows-per-page the page was served at. */
   pageSize: number;
   /** The raw query state the reader arrived with, carried into the pager links. */
-  queryState: Record<string, string | string[] | undefined>;
+  queryState: PageQuery;
 };
 
 export function IssuesBoardContent({
@@ -31,10 +33,6 @@ export function IssuesBoardContent({
   pageSize,
   queryState,
 }: IssuesBoardContentProps) {
-  const hasPrevious = page > 1;
-  // A full page (== pageSize) means a next page may exist; a short page is
-  // the last one.
-  const hasNext = issues.length === pageSize;
   return (
     <AppShell memberName={memberName} isModerator={isModerator}>
       <section className="page-heading" aria-labelledby="eligible-issues-title">
@@ -76,35 +74,29 @@ export function IssuesBoardContent({
           </Link>
         </section>
       )}
-      {hasPrevious || hasNext ? (
-        <nav aria-label="Eligible issue pages">
-          {hasPrevious ? (
-            <Link className="text-link" href={issuesHref(queryState, page - 1)}>
-              Previous page
-            </Link>
-          ) : null}
-          {hasNext ? (
-            <Link className="text-link" href={issuesHref(queryState, page + 1)}>
-              Next page
-            </Link>
-          ) : null}
-        </nav>
-      ) : null}
+      <Pager
+        label="Eligible issue pages"
+        path="/issues"
+        page={page}
+        pageSize={pageSize}
+        rowCount={issues.length}
+        queryState={queryState}
+      />
     </AppShell>
   );
 }
 
-function repositoryValue(queryState: Record<string, string | string[] | undefined>): string {
+function repositoryValue(queryState: PageQuery): string {
   const value = queryState.repository;
   return typeof value === "string" ? value : "";
 }
 
-function openingLabelValue(queryState: Record<string, string | string[] | undefined>): string {
+function openingLabelValue(queryState: PageQuery): string {
   const value = queryState.openingLabel;
   return typeof value === "string" ? value : "";
 }
 
-function claimStateValue(queryState: Record<string, string | string[] | undefined>): string {
+function claimStateValue(queryState: PageQuery): string {
   const value = queryState.claimState;
   return value === "CLAIMED" || value === "ALL" ? value : "OPEN";
 }
@@ -115,7 +107,7 @@ function claimStateValue(queryState: Record<string, string | string[] | undefine
  * produce falls back to the unclaimed board — the same reading the API route
  * applies to its query string.
  */
-function readFilters(query: Record<string, string | string[] | undefined>): EligibleIssueFilters {
+function readFilters(query: PageQuery): EligibleIssueFilters {
   const repository = singleValue(query.repository);
   const openingLabel = singleValue(query.openingLabel);
   const requestedClaimState = singleValue(query.claimState);
@@ -166,38 +158,4 @@ export default async function IssuesPage({ searchParams }: IssuesPageProps = {})
       </AppShell>
     );
   }
-}
-
-/**
- * The page window's numbers straight from the query string: anything the
- * query module would not read as a number stays undefined, so the module's
- * own defaults and clamp remain the only page arithmetic.
- */
-function numericParam(value: string | string[] | undefined): number | undefined {
-  if (typeof value !== "string") {
-    return undefined;
-  }
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-/**
- * The pager's href for one page of the current board view: every query
- * parameter the reader arrived with rides along unchanged, and only the page
- * itself is replaced (omitted for the first page).
- */
-function issuesHref(queryState: Record<string, string | string[] | undefined>, page: number): string {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(queryState)) {
-    if (typeof value === "string") {
-      params.set(key, value);
-    }
-  }
-  if (page > 1) {
-    params.set("page", String(page));
-  } else {
-    params.delete("page");
-  }
-  const queryString = params.toString();
-  return queryString.length > 0 ? `/issues?${queryString}` : "/issues";
 }

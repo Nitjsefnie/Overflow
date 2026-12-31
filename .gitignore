@@ -282,6 +282,7 @@ src/lib/stats/*
 !src/lib/legal-revisions.ts
 !src/lib/opening-catalog-examples.ts
 !src/lib/controller-config.ts
+!src/lib/page-query.ts
 !src/lib/plural.ts
 !src/lib/public-stats.ts
 !src/lib/strip-name-prefix.ts
