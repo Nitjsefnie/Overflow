@@ -15,6 +15,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: { default: "Overflow — cooperative credit", template: "%s — Overflow" },
   description: "A cooperative ledger for open-source work.",
+  icons: "/mark.svg",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
