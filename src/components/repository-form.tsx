@@ -518,9 +518,9 @@ export function RepositoryForm({
                       type="number"
                       min="1"
                       max="10"
-                      value={openingLabel.comparisonPoints}
+                      value={Number.isNaN(openingLabel.comparisonPoints) ? "" : openingLabel.comparisonPoints}
                       onChange={(event) =>
-                        updateOpeningLabel(setValues, index, "comparisonPoints", Number(event.target.value))
+                        updateOpeningLabel(setValues, index, "comparisonPoints", event.target.valueAsNumber)
                       }
                       required
                     />
@@ -531,8 +531,8 @@ export function RepositoryForm({
                       type="number"
                       min="1"
                       max="10"
-                      value={openingLabel.reservePoints}
-                      onChange={(event) => updateOpeningLabel(setValues, index, "reservePoints", Number(event.target.value))}
+                      value={Number.isNaN(openingLabel.reservePoints) ? "" : openingLabel.reservePoints}
+                      onChange={(event) => updateOpeningLabel(setValues, index, "reservePoints", event.target.valueAsNumber)}
                       required
                     />
                   </label>
