@@ -1456,4 +1456,24 @@ describe("opening resolution under a changed catalog", () => {
 
     expect(result.issues[0]).toMatchObject({ openingLabel: "XL", openingComparisonPoints: 10 });
   });
+
+  // Without a stored opening each label is read by the catalog in force when it was applied; one already
+  // stored under the catalog of the issue's creation is immutable and keeps it.
+  it.each([
+    ["a label only v2 has", "XL", undefined, 10],
+    ["a label v2 dropped", "M", undefined, null],
+    ["a label v2 dropped, already stored under v1", "M", { openingSourceEventId: "opening-1", openingComparisonPoints: 5, openingReservePoints: 5 }, 5],
+  ])("resolves %s, applied after the change to an issue older than it", (_name, label, stored, points) => {
+    const snapshot = renamedOpeningSnapshot();
+    const issue = snapshot.issues[0]!;
+    Object.assign(issue, { labels: [label], state: "OPEN", closedAt: null, closingPullRequests: [], history: [
+      { kind: "LABELED", id: "opening-1", actorLogin: "sponsor", actorGitHubUserId: null, label, createdAt: "2026-09-02T09:30:00.000Z" },
+    ] });
+    if (stored !== undefined) snapshot.storedOpenings = new Map([[issue.id, stored]]);
+
+    const result = foldRepository(snapshot);
+
+    expect(result.issues.map((folded) => [folded.openingLabel, folded.openingComparisonPoints])).toEqual(points === null ? [] : [[label, points]]);
+    expect(result.policyViolations.map(({ code }) => code)).toEqual(points === null ? ["OPENING_LABEL_MISSING"] : []);
+  });
 });

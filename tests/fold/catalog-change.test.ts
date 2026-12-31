@@ -158,6 +158,11 @@ describe("changing a repository's difficulty catalog", () => {
     `;
     expect(settledLater).toMatchObject({ settled_points: 7, settled_label: "delivered/6", status: "SETTLED" });
 
+    expect(await foldStore.getStoredOpenings(repositoryId)).toEqual(new Map([
+      [closureAIssueId, { openingSourceEventId: `opening-${closureAIssueId}`, openingComparisonPoints: 5, openingReservePoints: 5 }],
+      [closureBIssueId, { openingSourceEventId: `opening-${closureBIssueId}`, openingComparisonPoints: 2, openingReservePoints: 2 }],
+    ]));
+
     // The current catalog (what the dashboard reads) is v2, and the version
     // history holds both, in order.
     const [current] = await sql<{ scheme: unknown }[]>`

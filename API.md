@@ -529,9 +529,12 @@ version begins governing
 at the moment of the change, so:
 
 - closures whose evidence window closed before the change keep resolving at
-  their recorded figures, and
+  their recorded figures,
 - closures whose evidence window closes after the change are priced by the new
-  catalog.
+  catalog, and
+- an issue's opening label is read by the catalog in force when the label was
+  applied, however old the issue is; an opening already recorded keeps its
+  points.
 
 A submission identical to the current catalog changes nothing and reports it.
 Errors have the same shape as the registration errors above; the change path

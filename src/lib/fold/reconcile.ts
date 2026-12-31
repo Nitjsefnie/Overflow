@@ -1,4 +1,5 @@
 import { openListingDue, unlistedOpenIssues } from "@/lib/fold/unlisted-open-issues";
+import type { StoredOpening } from "@/lib/fold/stored-opening";
 import { discardInactivePassAfterRun, discardSweepPass, holdSweepPass, StagedPassDataUnreadable, type ReconciliationSweepControl, type SweepPass } from "@/lib/fold/sweep-pass";
 import type { ReconciliationJobReason } from "@/lib/fold/reconciliation-jobs";
 import { readEnv } from "@/lib/env";
@@ -107,6 +108,7 @@ export type ReconciliationStore = {
   getReconciliationEvidence(repositoryId: string): Promise<ReconciliationEvidence | null>;
   getDirtyReconciliationSubjects(repositoryId: string): Promise<DirtyReconciliationSubject[]>;
   getNoClosingPullRequestClosures?(repositoryId: string): Promise<GitHubSubject[]>;
+  getStoredOpenings?(repositoryId: string): Promise<Map<number, StoredOpening>>;
   // Required: an undiscarded dirty row would re-journal the unresolvable
   // subject on every run. Production stores discard eagerly for that reason.
   discardDirtyReconciliationSubject(input: {
@@ -533,6 +535,7 @@ async function reconcileRepositoryAfterRepositoryRead(
           },
           users,
           forgeIdentities,
+          storedOpenings: repository.difficultySchemeVersions?.length > 1 ? await dependencies.store.getStoredOpenings?.(repositoryId) : undefined,
           // Opening-unreadable issues are never priced; their rows stay.
           issues: githubIssues.filter((issue) => issue.openingEvidenceUnreadable !== true).map((issue) => ({
             ...issue,
