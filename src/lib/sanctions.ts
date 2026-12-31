@@ -32,8 +32,8 @@
  *   - no settlement for work merged under the sanction, and no retroactive
  *     settlement after a reversal: a settlement requires participation
  *     eligibility at the merge time (isParticipationEligibleAt in
- *     src/lib/fold/repository-fold.ts reads the moderation event history at
- *     the pull request's merged time), and a reversal does not re-run the
+ *     src/lib/fold/repository-fold.ts reads the sponsor's and the author's
+ *     moderation event history at the pull request's merged time), and a reversal does not re-run the
  *     merges that fell inside the sanction.
  *   - reversal by a moderator inside the product, recorded as a moderation
  *     event: closeRecalibration and reverseBan in
@@ -43,6 +43,7 @@
  */
 export const SANCTION_EFFECT_RULES = [
   "A recalibrating or banned sanction deactivates the repositories the account sponsors.",
+  "Work that merges while its author is recalibrating or banned earns no credits in any repository, and no retroactive settlement follows a reversal.",
   "While a repository is inactive, its folds become no-ops and its webhooks are received and processed without effect.",
   "Work merged while a repository is inactive is not settled, and no retroactive settlement follows a reversal.",
   "A recalibration or a ban can be reversed by a moderator inside the product; the reversal is recorded as a moderation event.",

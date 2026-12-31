@@ -5,6 +5,7 @@ import { IssueCard } from "@/components/issue-card";
 import { Pager } from "@/components/pager";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import type { EligibleIssueFilters, EligibleIssueProjection } from "@/lib/dashboard/eligible-issues";
+import { isParticipationEligible, type EnforcementState } from "@/lib/db/types";
 import { numericParam, type PageQuery } from "@/lib/page-query";
 
 export const metadata: Metadata = { title: "Eligible issues" };
@@ -23,6 +24,8 @@ type IssuesBoardContentProps = {
   pageSize: number;
   /** The raw query state the reader arrived with, carried into the pager links. */
   queryState: PageQuery;
+  /** The reader's own enforcement state. */
+  enforcementState?: EnforcementState | null;
 };
 
 export function IssuesBoardContent({
@@ -32,6 +35,7 @@ export function IssuesBoardContent({
   page,
   pageSize,
   queryState,
+  enforcementState = null,
 }: IssuesBoardContentProps) {
   const filtered = repositoryValue(queryState).trim() !== "" || openingLabelValue(queryState).trim() !== ""
     || claimStateValue(queryState) !== "OPEN";
@@ -45,6 +49,12 @@ export function IssuesBoardContent({
           the oldest issue.
         </p>
       </section>
+      {enforcementState === null || isParticipationEligible(enforcementState) ? null : (
+        <p className="feedback warning">
+          Your account is {enforcementState === "BANNED" ? "banned" : "recalibrating"}: work that merges while this
+          sanction is in force earns no credits. <Link href="/contests">Contest the sanction</Link>
+        </p>
+      )}
       <form className="surface" method="get" action="/issues" aria-label="Filter eligible issues">
         <label className="field">
           <span>Repository</span>
@@ -148,6 +158,8 @@ export default async function IssuesPage({ searchParams }: IssuesPageProps = {})
       page: resolved.page,
       pageSize: resolved.pageSize,
     });
+    const { PostgresRepositoryStore } = await import("@/lib/repositories/postgres-store");
+    const enforcementState = await new PostgresRepositoryStore().getEnforcementState(session.user.id);
     return (
       <IssuesBoardContent
         memberName={session.user.name}
@@ -156,6 +168,7 @@ export default async function IssuesPage({ searchParams }: IssuesPageProps = {})
         page={resolved.page}
         pageSize={resolved.pageSize}
         queryState={query}
+        enforcementState={enforcementState}
       />
     );
   } catch {

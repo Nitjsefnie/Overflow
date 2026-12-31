@@ -61,14 +61,14 @@ export interface LegalRevision {
 
 export const TERMS_REVISION: LegalRevision = {
   document: "terms",
-  version: "1.5",
-  effectiveDate: "2026-12-09",
+  version: "1.6",
+  effectiveDate: "2027-01-01",
 };
 
 export const ACCOUNT_DATA_REVISION: LegalRevision = {
   document: "account-data",
-  version: "1.24",
-  effectiveDate: "2026-12-31",
+  version: "1.25",
+  effectiveDate: "2027-01-01",
 };
 
 // The rules page is a legal document too, and a stronger one for disputes: the
@@ -77,6 +77,6 @@ export const ACCOUNT_DATA_REVISION: LegalRevision = {
 // page, not only on the notice that points at it.
 export const RULES_REVISION: LegalRevision = {
   document: "rules",
-  version: "1.8",
-  effectiveDate: "2026-12-09",
+  version: "1.9",
+  effectiveDate: "2027-01-01",
 };

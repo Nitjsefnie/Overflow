@@ -4,12 +4,14 @@ import { AppShell } from "@/components/app-shell";
 import { SanctionContestRequestForm } from "@/components/sanction-contest-request";
 import { SANCTION_CONTESTABLE_CASE, SANCTION_CONTEST_RULES } from "@/lib/disputes";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
+import { getSql } from "@/lib/db/client";
 import { formatInstant } from "@/lib/format-instant";
 import { PostgresSanctionContestStore } from "@/lib/moderation/sanction-contest-store";
 import type {
   FileableSanction,
   SanctionContestRequest,
 } from "@/lib/moderation/sanction-contest-service";
+import { standingSanctions } from "@/lib/moderation/standing-sanctions";
 
 export const metadata: Metadata = { title: "Contest a sanction" };
 
@@ -17,6 +19,8 @@ type SanctionContestsContentProps = {
   memberName: string;
   isModerator: boolean;
   sanctions: readonly FileableSanction[] | null;
+  /** Whether a warning stands: a sanction in force, but none that a contest can target. */
+  warned?: boolean;
   requests: readonly SanctionContestRequest[] | null;
 };
 
@@ -31,6 +35,7 @@ export function SanctionContestsContent({
   memberName,
   isModerator,
   sanctions,
+  warned = false,
   requests,
 }: SanctionContestsContentProps) {
   // The one-open rule is per sanction, so the withholding is per sanction too:
@@ -73,6 +78,11 @@ export function SanctionContestsContent({
           // as a substantive denial, so the failed state names the load
           // instead, exactly as the history section below does.
           <p className="mono-meta">Your live sanctions could not be loaded.</p>
+        ) : sanctions.length === 0 && warned ? (
+          <p className="mono-meta">
+            A warning is in force on this account. It stands and cannot be contested: a contest targets a
+            recalibration or a ban.
+          </p>
         ) : sanctions.length === 0 ? (
           <p className="mono-meta">
             There is no live sanction on this account — nothing to contest. A contest targets the sanction
@@ -118,8 +128,10 @@ export default async function SanctionContestsPage() {
   // wear the "no live sanction" verdict, which is a substantive claim on this
   // page, and a failed history read must never wear silence either.
   let sanctions: FileableSanction[] | null = null;
+  let warned = false;
   let requests: SanctionContestRequest[] | null = null;
   try {
+    warned = (await standingSanctions(getSql(), session.user.id)).some(({ state }) => state === "WARNED");
     sanctions = await store.listFileableSanctions(session.user.id);
   } catch {
     // sanctions stays null; the form region names the failed load.
@@ -134,6 +146,7 @@ export default async function SanctionContestsPage() {
       memberName={session.user.name}
       isModerator={isModeratorSession(session)}
       sanctions={sanctions}
+      warned={warned}
       requests={requests}
     />
   );
