@@ -41,8 +41,7 @@ async function countNewIssues(
 
 /**
  * One pass over the due subscriptions: a row is mailed at most once per slot,
- * claimed before the send. A failed send waits for the next day's digest, which
- * counts its issues too. The (watermark, t0] window keeps one issue from
+ * claimed before the send. The next digest also counts the issues of a failed one. The (watermark, t0] window keeps one issue from
  * counting toward two digests sent.
  * shortcut: re-entering issues are not new, and an insert whose transaction began before t0 and committed after the
  * read can be missed; upgrade by recording when an issue entered eligibility.

@@ -12,7 +12,7 @@ function clearHash() {
   window.history.replaceState(null, "", window.location.pathname + window.location.search);
 }
 
-/** The mailed link's token, taken off the URL so it stays out of history, bookmarks and the address bar, or kept from before the sign-in. */
+/** The mailed token, off the URL or kept from before the sign-in. */
 export function takeConfirmToken(): string | null {
   const token = hashToken();
   if (token !== null) clearHash();
@@ -25,7 +25,6 @@ export function takeConfirmToken(): string | null {
   }
 }
 
-/** Keeps the token of a confirmation link opened signed out in this tab, since the sign-in returns to a bare dashboard. */
 export function KeepWorkMailConfirmation() {
   useEffect(() => {
     const token = hashToken();
@@ -34,7 +33,7 @@ export function KeepWorkMailConfirmation() {
       window.sessionStorage.setItem(KEY, token);
       clearHash();
     } catch {
-      // A browser that refuses storage leaves the link as it was: it works again once signed in.
+      // Without storage the link still works once signed in.
     }
   }, []);
   return null;
