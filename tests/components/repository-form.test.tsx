@@ -1108,6 +1108,33 @@ describe("removing an opening label", () => {
   });
 });
 
+describe("a repository with too few labels", () => {
+  /** The labels GitHub gives a new repository; the two catalogs need eleven at least. */
+  const defaultLabels = ["bug", "documentation", "duplicate", "enhancement", "good first issue", "help wanted", "invalid", "question", "wontfix"];
+
+  /** What the form says outside its options once the labels are read. */
+  async function adviceFor(labels: string[]): Promise<string[]> {
+    stubFormApi(() => Response.json({}), () => Response.json({ labels }));
+    const { container, unmount } = render(<RepositoryForm />);
+    fireEvent.change(screen.getByLabelText("GitHub repository"), { target: { value: "co-op/harbour" } });
+    await waitFor(() => expect(screen.getByLabelText("Opening label 1")).toBeEnabled());
+    const advice = [...container.querySelectorAll("p")].map((paragraph) => paragraph.textContent ?? "");
+    unmount();
+    return advice;
+  }
+
+  it("says that the catalogs cannot be filled before the sponsor starts picking", async () => {
+    const enough = await adviceFor(repositoryLabels);
+    const tooFew = await adviceFor(defaultLabels);
+
+    const added = tooFew.filter((line) => !enough.includes(line));
+    expect(added).not.toEqual([]);
+    expect(added.join(" ")).toContain("9 labels");
+    expect(added.join(" ")).toContain("13 different labels");
+    expect(added.join(" ")).toContain("gh label create");
+  });
+});
+
 async function selectLoadedOption(label: string, value: string): Promise<HTMLElement> {
   const select = await screen.findByLabelText(label);
   await waitFor(() => expect(select).toBeEnabled());
