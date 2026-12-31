@@ -518,8 +518,9 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
           sponsor_id: string;
           provider: string;
           difficulty_scheme: DifficultyScheme;
+          unregistered_at: Date | null;
         }[]>`
-          select id, github_repository_id, sponsor_id, provider, difficulty_scheme
+          select id, github_repository_id, sponsor_id, provider, difficulty_scheme, unregistered_at
           from registered_repositories
           where ${this.numbered(input.githubRepositoryId, input.instanceUrl ?? null)}
           limit 1
@@ -536,6 +537,7 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
         if (row.sponsor_id !== input.sponsorId) {
           throw new RepositorySchemeChangeForbiddenError(input.githubRepositoryId);
         }
+        if (row.unregistered_at !== null) return null;
         if (sameDifficultyScheme(row.difficulty_scheme, input.scheme)) {
           return { changed: false, versionNumber: null, effectiveFrom: null };
         }
