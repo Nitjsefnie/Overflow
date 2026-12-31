@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeInstanceUrl } from "@/lib/forge/identities";
+import { isPublic } from "@/lib/gitlab/map";
 import type { GitHubWebhookDelivery, SupportedGitHubWebhookEvent } from "@/lib/github/webhook-schema";
 
 /**
@@ -83,6 +84,7 @@ const gitlabIssueAttributesSchema = z.object({
   updated_at: z.iso.datetime({ offset: true }),
   url: z.url({ protocol: /^https?$/ }),
   action: z.string().trim().min(1),
+  confidential: z.boolean().optional(),
 });
 
 const gitlabMergeRequestAttributesSchema = z.object({
@@ -165,7 +167,7 @@ export function parseGitLabWebhookDeliveryDetailed(
         id: parsed.data.object_attributes.id,
         number: parsed.data.object_attributes.iid,
       },
-      issue: {
+      issue: !isPublic(parsed.data.object_attributes) ? undefined : {
         state: parsed.data.object_attributes.state === "opened" ? "OPEN" : "CLOSED",
         updatedAt: parsed.data.object_attributes.updated_at,
         title: parsed.data.object_attributes.title,
