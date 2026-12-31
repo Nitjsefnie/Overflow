@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { signOutAction } from "@/lib/auth/sign-out-action";
+import { KeepWorkMailConfirmation } from "@/components/work-mail-confirmation";
 
 type AppShellProps = {
   memberName: string;
@@ -97,6 +98,7 @@ type PublicAppShellProps = {
 export function PublicAppShell({ children }: PublicAppShellProps) {
   return (
     <div className="app-shell">
+      <KeepWorkMailConfirmation />
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>

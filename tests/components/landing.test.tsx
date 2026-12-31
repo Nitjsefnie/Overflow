@@ -23,6 +23,7 @@ vi.mock("next/headers", async () => (await import("../support/trusted-origin")).
 useTrustedOrigin();
 
 import HomePage, { LandingPage, metadata } from "@/app/page";
+import { WorkMailPanel } from "@/components/work-mail-panel";
 import { GITHUB_REPOSITORY_REGISTRATION_SCOPE } from "@/lib/auth/github-oauth-scopes";
 import { registrationAppInstall } from "@/lib/github/registration-app-display";
 import { OVERFLOW_OPENING_CATALOG } from "@/lib/opening-catalog-examples";
@@ -32,6 +33,29 @@ describe("landing page", () => {
     signIn.mockReset();
     recordRegistrationAttempt.mockClear();
     vi.unstubAllEnvs();
+  });
+
+  // A signed-out reader of the confirmation mail is redirected here with the fragment, and GitHub returns them to a bare /dashboard.
+  it("carries a work-mail confirmation link through the sign-in it needs", async () => {
+    const requests: [string, unknown][] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      requests.push([url, init?.body === undefined ? null : JSON.parse(String(init.body))]);
+      return Response.json({ enabled: true, subscription: { address: "reader@mail.example.org", confirmed: false } });
+    });
+    try {
+      window.history.replaceState(null, "", "/#work-mail-confirm=mailed-token");
+      render(await HomePage());
+      fireEvent.click(screen.getByRole("button", { name: "Sign in with GitHub to contribute" }));
+      await waitFor(() => expect(signIn).toHaveBeenCalled());
+      cleanup();
+      window.history.replaceState(null, "", "/dashboard");
+      render(<WorkMailPanel />);
+      await screen.findByTestId("work-mail-state");
+      expect(requests).toContainEqual(["/api/account/work-mail/confirm", { token: "mailed-token" }]);
+    } finally {
+      vi.unstubAllGlobals();
+      window.history.replaceState(null, "", "/");
+    }
   });
 
   it.each([registrationAppInstall("overflow-registration"), null])("explains configured registration on the landing page with install %o", (install) => {

@@ -278,6 +278,19 @@ describe("work mail panel", () => {
     expect(requests()).toContainEqual(["/api/account/work-mail/confirm", "POST"]);
   });
 
+  it("does not call the link of an address that is already confirmed invalid", async () => {
+    window.history.replaceState(null, "", `/dashboard#work-mail-confirm=${randomBytes(32).toString("base64url")}`);
+    // The first click used the token up; the reader opens the mail's only link again.
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => Promise.resolve(init?.method === "POST"
+      ? Response.json({ error: { code: "INVALID_CONFIRMATION", message: "The confirmation link is invalid or has expired." } }, { status: 400 })
+      : state(true, { address: "reader@mail.example.org", confirmed: true })));
+    render(<WorkMailPanel />);
+    await expectState("confirmed");
+    await waitFor(() => expect(requests().filter(([, method]) => method === "GET")).toHaveLength(2));
+    await act(async () => {});
+    expect(within(panel()).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("posts no confirmation without the confirm hash", async () => {
     window.history.replaceState(null, "", "/dashboard#unrelated=1");
     render(<WorkMailPanel />);
