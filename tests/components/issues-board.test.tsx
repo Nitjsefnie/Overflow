@@ -85,6 +85,16 @@ describe("issues board page", () => {
     expect(screen.queryByRole("navigation", { name: "Eligible issue pages" })).not.toBeInTheDocument();
   });
 
+  it.each([{ openingLabel: "small" }, { repository: "co-op/harbour" }, { claimState: "CLAIMED" }])(
+    "does not call the board empty when the filter %o hid every row", async (query) => {
+      respondWith({ issues: [] });
+      render(await IssuesPage({ searchParams: Promise.resolve(query) }));
+
+      expect(screen.queryByRole("heading", { name: "No eligible issues are open." })).toBeNull();
+      expect(screen.getByRole("link", { name: "Clear the filters" })).toHaveAttribute("href", "/issues");
+    },
+  );
+
   it("renders the error empty state when the board query fails", async () => {
     respondWith({ issues: new Error("Board unavailable") });
     const { container } = render(await IssuesPage());

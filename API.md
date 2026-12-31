@@ -810,7 +810,9 @@ parameters, and their status behavior.
 On `/api/issues`, a filter is applied only when the request names exactly one
 value for it — a parameter named more than once is left unset. `claimState`
 understands `CLAIMED` and `ALL`; anything unrecognized, including no value at
-all, reads the unclaimed board (`OPEN`).
+all, reads the unclaimed board (`OPEN`). `repository` and `openingLabel` ignore
+case, and `openingLabel` matches a label either whole or without the
+`<opening catalog name>: ` it starts with, the way the board's cards show it.
 
 The board is served one page at a time. `page` is 1-based: an omitted,
 malformed, or non-positive value reads as the first page. `pageSize` is rows

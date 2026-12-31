@@ -33,12 +33,17 @@ export function IssuesBoardContent({
   pageSize,
   queryState,
 }: IssuesBoardContentProps) {
+  const filtered = repositoryValue(queryState).trim() !== "" || openingLabelValue(queryState).trim() !== ""
+    || claimStateValue(queryState) !== "OPEN";
   return (
     <AppShell memberName={memberName} isModerator={isModerator}>
       <section className="page-heading" aria-labelledby="eligible-issues-title">
         <p className="eyebrow">External cooperative work</p>
         <h1 id="eligible-issues-title">Eligible issues</h1>
-        <p>Higher configured reserves appear first; ties keep the oldest issue first.</p>
+        <p>
+          Issues of the sponsor with the highest settled balance appear first, then higher configured reserves, then
+          the oldest issue.
+        </p>
       </section>
       <form className="surface" method="get" action="/issues" aria-label="Filter eligible issues">
         <label className="field">
@@ -65,6 +70,14 @@ export function IssuesBoardContent({
             <IssueCard key={issue.id} issue={issue} />
           ))}
         </div>
+      ) : filtered ? (
+        <section className="empty-state" aria-labelledby="no-matching-issues-heading">
+          <h2 id="no-matching-issues-heading">No issue matches these filters.</h2>
+          <p>Check the repository and the label against an issue card, or read the board without filters.</p>
+          <Link className="text-link" href="/issues">
+            Clear the filters
+          </Link>
+        </section>
       ) : (
         <section className="empty-state" aria-labelledby="no-issues-heading">
           <h2 id="no-issues-heading">No eligible issues are open.</h2>
