@@ -91,17 +91,17 @@ describe("a granted settlement override survives reconciliation", () => {
     await reconcileRepository({ store, github }, repositoryId);
   });
 
-  it("leaves a repository's issue alone when another repository's forge reports the same issue number", async () => {
-    const stored = () => sql`select * from issues where repository_id = ${repositoryId} order by id`;
-    const original = await stored();
-    expect(original).toHaveLength(2);
+  it("imports a repository whose forge reports another repository's issue and pull request numbers, and leaves the other alone", async () => {
+    const stored = async (id: string) => [await sql`select * from issues where repository_id = ${id} order by id`,
+      await sql`select * from pull_requests where repository_id = ${id} order by id`];
+    const original = await stored(repositoryId);
+    expect(original.map((rows) => rows.length)).toEqual([2, 2]);
     const other = await insertRepository(sponsorId, { githubRepositoryId: 8_300_009, ownerName: "example/other", githubWebhookId: 8_300_010 });
     const listIssues: ReconciliationGateway["listIssues"] = async (...args) => (await github.listIssues(...args)).map((issue) => ({ ...issue,
-      title: "Another issue", state: "OPEN" as const, closedAt: null, updatedAt: "2099-01-01T00:00:00.000Z", closingPullRequests: [] }));
-    // Until the table-wide keys go, the second repository's run is refused.
-    await expect(reconcileRepository({ store, github: { ...github, getRepositoryById: verifiedRepositoryAt("example/other"), listIssues } }, other))
-      .rejects.toThrow("Unable to reconcile repository.");
-    expect(await stored()).toEqual(original);
+      closingPullRequests: issue.closingPullRequests.map((pull) => ({ ...pull, repositoryGitHubId: 8_300_009, repositoryNameWithOwner: "example/other" })) }));
+    await reconcileRepository({ store, github: { ...github, getRepositoryById: verifiedRepositoryAt("example/other"), listIssues } }, other);
+    expect((await stored(other)).map((rows) => rows.length)).toEqual([2, 2]);
+    expect(await stored(repositoryId)).toEqual(original);
   });
 
   it("rebuilds the corrected settlement on every reconciliation, with credits recomputed from the rule", async () => {

@@ -154,6 +154,7 @@ export type AbandonedWebhookCleanup = {
    */
   instanceUrl: string | null;
 };
+export type AbandonedWebhookKey = Pick<AbandonedWebhookCleanup, "githubRepositoryId" | "provider" | "instanceUrl" | "webhookId">;
 
 export type RepositoryRegistrationStore = {
   /** `instanceUrl` names the GitLab instance that numbered the project; without it the number is GitHub's. */
@@ -232,19 +233,17 @@ export type RepositoryRegistrationStore = {
   } | null>;
   /**
    * Durably records a webhook Overflow created and may have orphaned, before the
-   * compensating deletion is attempted. Re-saving the same repository, provider
-   * and webhook triple rewrites the earlier record.
+   * compensating deletion is attempted. Re-saving the same key rewrites the earlier record.
    */
   saveAbandonedWebhookCleanup(record: AbandonedWebhookCleanup): Promise<void>;
   /** Every recorded abandoned webhook, oldest first, so a drain works through them in order. */
   listAbandonedWebhookCleanups(): Promise<AbandonedWebhookCleanup[]>;
   /**
    * Removes the record once the webhook is proven gone; clearing an absent
-   * record resolves. Provider-scoped: a GitLab record and a GitHub record can
-   * share the repository and webhook ids (migration 041's primary key), and
-   * retiring one must never retire the other.
+   * record resolves. Scoped to the forge: two instances can share the repository
+   * and webhook ids, and retiring one record must never retire the other.
    */
-  clearAbandonedWebhookCleanup(githubRepositoryId: number, provider: "github" | "gitlab", webhookId: number): Promise<void>;
+  clearAbandonedWebhookCleanup(record: AbandonedWebhookKey): Promise<void>;
 };
 
 export type RepositoryCatalogChange = {
@@ -836,7 +835,7 @@ async function abandonCreatedGitLabWebhook(
 
   if (proven) {
     try {
-      await dependencies.store.clearAbandonedWebhookCleanup(repository.id, "gitlab", webhookId);
+      await dependencies.store.clearAbandonedWebhookCleanup(record);
     } catch {
       // The record staying is safe: the drain re-checks the registration state before deleting.
     }
@@ -884,7 +883,7 @@ export async function drainAbandonedWebhooks(
         // unregistered_at is null both while the sponsor holds the registration and
         // after a moderation deactivation (which owns `active` alone), so any row
         // still holding this exact webhook id spares the deletion: the hook is wanted.
-        await dependencies.store.clearAbandonedWebhookCleanup(record.githubRepositoryId, record.provider, record.webhookId);
+        await dependencies.store.clearAbandonedWebhookCleanup(record);
         continue;
       }
 
@@ -923,7 +922,7 @@ export async function drainAbandonedWebhooks(
       }
 
       try {
-        await dependencies.store.clearAbandonedWebhookCleanup(record.githubRepositoryId, record.provider, record.webhookId);
+        await dependencies.store.clearAbandonedWebhookCleanup(record);
       } catch {
         // The record staying is safe: the next drain re-checks the registration state first.
       }
@@ -978,7 +977,7 @@ async function drainGitLabAbandonedWebhook(
 
   if (proven) {
     try {
-      await dependencies.store.clearAbandonedWebhookCleanup(record.githubRepositoryId, "gitlab", record.webhookId);
+      await dependencies.store.clearAbandonedWebhookCleanup(record);
     } catch {
       // The record staying is safe: the next drain re-checks the registration state first.
     }
@@ -1896,7 +1895,7 @@ async function abandonCreatedWebhook(
 
   if (proven) {
     try {
-      await dependencies.store.clearAbandonedWebhookCleanup(githubRepositoryId, "github", webhookId);
+      await dependencies.store.clearAbandonedWebhookCleanup(record);
     } catch {
       // The record staying is safe: the drain re-checks the registration state before deleting.
     }

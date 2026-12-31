@@ -1131,157 +1131,44 @@ describe("unregistering a repository against the real registered_repositories co
   describe("the abandoned webhook cleanup records the drain reads", () => {
     // The cleanup table is shared across the file's tests, so every assertion here scopes
     // to the rows its own repository ids produced and every test leaves its rows cleared.
+    async function recordsOf(...ids: number[]) {
+      return (await store.listAbandonedWebhookCleanups()).filter(({ githubRepositoryId: id }) => ids.includes(id));
+    }
+
     it("stores, lists oldest first, and clears a cleanup record against the migrated schema", async () => {
-      const githubRepositoryId = externalId++;
-      const webhookId = externalId++;
-      await store.saveAbandonedWebhookCleanup({
-        githubRepositoryId,
-        ownerName: "drain/repo",
-        webhookId,
-        createdAt: "2020-01-02T03:04:05.000Z",
-        provider: "github",
-        instanceUrl: null,
-      });
-      await store.saveAbandonedWebhookCleanup({
-        githubRepositoryId: githubRepositoryId + 1,
-        ownerName: "drain/repo-2",
-        webhookId,
-        createdAt: "2020-01-01T00:00:00.000Z",
-        provider: "github",
-        instanceUrl: null,
-      });
+      const [githubRepositoryId, webhookId] = [externalId++, externalId++];
+      const later = { githubRepositoryId, ownerName: "drain/repo", webhookId, createdAt: "2020-01-02T03:04:05.000Z",
+        provider: "github" as const, instanceUrl: null };
+      const earlier = { ...later, githubRepositoryId: externalId++, ownerName: "drain/repo-2", createdAt: "2020-01-01T00:00:00.000Z" };
+      await store.saveAbandonedWebhookCleanup(later);
+      await store.saveAbandonedWebhookCleanup(earlier);
+      const stored = () => recordsOf(later.githubRepositoryId, earlier.githubRepositoryId);
+      expect(await stored()).toEqual([earlier, later]);
 
-      const records = await store.listAbandonedWebhookCleanups();
-      expect(records.filter(({ githubRepositoryId: id }) => id >= githubRepositoryId)).toEqual([
-        {
-          githubRepositoryId: githubRepositoryId + 1,
-          ownerName: "drain/repo-2",
-          webhookId,
-          createdAt: "2020-01-01T00:00:00.000Z",
-          provider: "github",
-          instanceUrl: null,
-        },
-        {
-          githubRepositoryId,
-          ownerName: "drain/repo",
-          webhookId,
-          createdAt: "2020-01-02T03:04:05.000Z",
-          provider: "github",
-          instanceUrl: null,
-        },
-      ]);
-
-      await store.clearAbandonedWebhookCleanup(githubRepositoryId, "github", webhookId);
-      const remaining = await store.listAbandonedWebhookCleanups();
-      expect(remaining.filter(({ githubRepositoryId: id }) => id >= githubRepositoryId)).toEqual([
-        {
-          githubRepositoryId: githubRepositoryId + 1,
-          ownerName: "drain/repo-2",
-          webhookId,
-          createdAt: "2020-01-01T00:00:00.000Z",
-          provider: "github",
-          instanceUrl: null,
-        },
-      ]);
-      await store.clearAbandonedWebhookCleanup(githubRepositoryId + 1, "github", webhookId);
+      await store.clearAbandonedWebhookCleanup(later);
+      expect(await stored()).toEqual([earlier]);
+      await store.clearAbandonedWebhookCleanup(earlier);
     });
 
-    it("upserts on the same repository and webhook id and tolerates clearing an absent record", async () => {
-      const githubRepositoryId = externalId++;
-      const webhookId = externalId++;
-      const record = {
-        githubRepositoryId,
-        ownerName: "drain/repo",
-        webhookId,
-        createdAt: "2020-01-02T03:04:05.000Z",
-        provider: "github" as const,
-        instanceUrl: null,
-      };
-      await store.saveAbandonedWebhookCleanup(record);
-      await store.saveAbandonedWebhookCleanup({
-        ...record,
-        ownerName: "drain/renamed",
-        createdAt: "2021-02-03T04:05:06.000Z",
-      });
+    it("holds one record per forge instance under the same repository and webhook ids, rewriting and clearing each alone", async () => {
+      const [githubRepositoryId, webhookId] = [externalId++, externalId++];
+      const github = { githubRepositoryId, ownerName: "octo/repo", webhookId, createdAt: "2020-01-02T03:04:05.000Z",
+        provider: "github" as const, instanceUrl: null };
+      const gitlab = { ...github, ownerName: "gitlab-group/project", createdAt: "2020-01-03T03:04:05.000Z",
+        provider: "gitlab" as const, instanceUrl: "https://gitlab.example.com" };
+      const elsewhere = { ...gitlab, createdAt: "2020-01-04T03:04:05.000Z", instanceUrl: "https://gitlab.example.org" };
+      for (const record of [github, gitlab, elsewhere]) await store.saveAbandonedWebhookCleanup(record);
+      expect(await recordsOf(githubRepositoryId)).toEqual([github, gitlab, elsewhere]);
 
-      const records = await store.listAbandonedWebhookCleanups();
-      expect(records.filter(({ githubRepositoryId: id }) => id === githubRepositoryId)).toEqual([
-        {
-          githubRepositoryId,
-          ownerName: "drain/renamed",
-          webhookId,
-          createdAt: "2021-02-03T04:05:06.000Z",
-          provider: "github",
-          instanceUrl: null,
-        },
-      ]);
+      const renamed = [github, gitlab, elsewhere].map((record, index) => ({ ...record, ownerName: "drain/renamed", createdAt: `2021-02-0${index + 1}T04:05:06.000Z` }));
+      for (const record of renamed) await store.saveAbandonedWebhookCleanup(record);
+      expect(await recordsOf(githubRepositoryId)).toEqual(renamed);
 
-      await store.clearAbandonedWebhookCleanup(githubRepositoryId, "github", webhookId);
-      const remaining = await store.listAbandonedWebhookCleanups();
-      expect(remaining.filter(({ githubRepositoryId: id }) => id === githubRepositoryId)).toEqual([]);
-      await expect(store.clearAbandonedWebhookCleanup(githubRepositoryId, "github", webhookId)).resolves.toBeUndefined();
-    });
-
-    it("stores a GitLab record with its instance URL and round-trips it", async () => {
-      const githubRepositoryId = externalId++;
-      const webhookId = externalId++;
-      await store.saveAbandonedWebhookCleanup({
-        githubRepositoryId,
-        ownerName: "gitlab-group/project",
-        webhookId,
-        createdAt: "2020-01-02T03:04:05.000Z",
-        provider: "gitlab",
-        instanceUrl: "https://gitlab.example.com",
-      });
-
-      const records = await store.listAbandonedWebhookCleanups();
-      expect(records.filter(({ githubRepositoryId: id }) => id === githubRepositoryId)).toEqual([
-        {
-          githubRepositoryId,
-          ownerName: "gitlab-group/project",
-          webhookId,
-          createdAt: "2020-01-02T03:04:05.000Z",
-          provider: "gitlab",
-          instanceUrl: "https://gitlab.example.com",
-        },
-      ]);
-      await store.clearAbandonedWebhookCleanup(githubRepositoryId, "gitlab", webhookId);
-    });
-
-    it("holds a GitLab and a GitHub record under the same repository and webhook ids, and clearing one provider leaves the other", async () => {
-      // The primary key is (repository, provider, webhook): a GitLab orphan and
-      // a GitHub orphan can share both numeric ids, and the compensating cleanup
-      // of one forge must never retire the other forge's record.
-      const githubRepositoryId = externalId++;
-      const webhookId = externalId++;
-      await store.saveAbandonedWebhookCleanup({
-        githubRepositoryId,
-        ownerName: "octo/repo",
-        webhookId,
-        createdAt: "2020-01-02T03:04:05.000Z",
-        provider: "github",
-        instanceUrl: null,
-      });
-      await store.saveAbandonedWebhookCleanup({
-        githubRepositoryId,
-        ownerName: "gitlab-group/project",
-        webhookId,
-        createdAt: "2020-01-03T03:04:05.000Z",
-        provider: "gitlab",
-        instanceUrl: "https://gitlab.example.com",
-      });
-
-      await store.clearAbandonedWebhookCleanup(githubRepositoryId, "github", webhookId);
-      expect(
-        (await store.listAbandonedWebhookCleanups())
-          .filter(({ githubRepositoryId: id }) => id === githubRepositoryId)
-          .map(({ provider, instanceUrl }) => ({ provider, instanceUrl })),
-      ).toEqual([{ provider: "gitlab", instanceUrl: "https://gitlab.example.com" }]);
-
-      await store.clearAbandonedWebhookCleanup(githubRepositoryId, "gitlab", webhookId);
-      expect(
-        (await store.listAbandonedWebhookCleanups()).filter(({ githubRepositoryId: id }) => id === githubRepositoryId),
-      ).toEqual([]);
+      while (renamed.length > 0) {
+        await store.clearAbandonedWebhookCleanup(renamed.shift()!);
+        expect(await recordsOf(githubRepositoryId)).toEqual(renamed);
+      }
+      await expect(store.clearAbandonedWebhookCleanup(github)).resolves.toBeUndefined();
     });
   });
 
