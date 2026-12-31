@@ -8,6 +8,7 @@ import {
   assessReconciliationFairness,
   type ReconciliationFairnessAssessment,
 } from "@/lib/fold/reconciliation-fairness";
+import type { StoredOpening } from "@/lib/fold/stored-opening";
 import type { RepositoryCoordinator } from "@/lib/fold/repository-coordination";
 import type { GitHubGraphqlBudgetAssessment } from "@/lib/github/rate-limit-budget";
 import type { GitHubSubject } from "@/lib/github/types";
@@ -48,6 +49,14 @@ export class PostgresReconciliationPacingStore {
       join issues on issues.id = unwritable_closures.issue_id
       where issues.repository_id = ${repositoryId} and unwritable_closures.kind = 'NO_CLOSING_PULL_REQUEST'`;
     return rows.map((row) => ({ id: Number(row.github_issue_id), number: row.issue_number }));
+  }
+
+  public async getStoredOpenings(repositoryId: string): Promise<Map<number, StoredOpening>> {
+    const rows = await this.sql<{ github_issue_id: string; opening_source_event_id: string; opening_comparison_points: number; opening_reserve_points: number }[]>`
+      select github_issue_id, opening_source_event_id, opening_comparison_points, opening_reserve_points from issues
+      where repository_id = ${repositoryId} and opening_source_event_id is not null`;
+    return new Map(rows.map((row) => [Number(row.github_issue_id), { openingSourceEventId: row.opening_source_event_id,
+      openingComparisonPoints: Number(row.opening_comparison_points), openingReservePoints: Number(row.opening_reserve_points) }]));
   }
 
   public async discardDirtyReconciliationSubject(input: {

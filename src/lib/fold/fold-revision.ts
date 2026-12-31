@@ -8,7 +8,7 @@ import type { SqlClient, TransactionClient } from "@/lib/db/types";
  * deliberately bumped integer rather than a hash of the fold source, because
  * a hash churns on every unrelated edit.
  */
-export const FOLD_REVISION = 7;
+export const FOLD_REVISION = 8;
 
 /**
  * True when the repository holds a derived row stamped below the revision: one

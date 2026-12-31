@@ -3,6 +3,7 @@ import { diffFingerprint } from "@/lib/fold/diff-fingerprint";
 import type { EnforcementState, IssueState, PullRequestState } from "@/lib/db/types";
 import { isParticipationEligibleAt } from "@/lib/fold/moderation-history";
 import { isSelfWorkAt, type FoldTeamMembership } from "@/lib/fold/team-membership";
+import { matchesStoredOpening, type StoredOpening } from "@/lib/fold/stored-opening";
 import { difficultySchemeInForceAt, type DifficultyScheme, type DifficultySchemeVersion } from "@/lib/domain/difficulty-scheme";
 import { foldLedger, type LedgerEntry } from "@/lib/domain/ledger";
 import { asksOutsideRepository } from "@/lib/fold/outside-repository-mark";
@@ -62,7 +63,7 @@ export type RepositoryFoldSnapshot = {
     /** registered_repositories.created_at as ISO-8601 — the moment Overflow began watching. */
     registeredAt: string;
     sponsor: FoldUser;
-    /** The catalog in force now — what the dashboard reads and openings resolve by. */
+    /** The catalog in force now. */
     difficultyScheme: DifficultyScheme;
     /**
      * The repository's catalog history, earliest first. Empty means the current
@@ -84,6 +85,8 @@ export type RepositoryFoldSnapshot = {
    */
   forgeIdentities?: FoldForgeIdentity[];
   issues: RepositoryFoldIssue[];
+  /** Openings already materialized, by GitHub issue id; read only where the catalog has changed. */
+  storedOpenings?: ReadonlyMap<number, StoredOpening>;
 };
 
 /** A cached issue as the fold reads it: no body text, which the fold never reads. */
@@ -376,19 +379,17 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
   // An unreadable registration time leaves evidence reachable.
   const registeredAtTime = Date.parse(snapshot.repository.registeredAt);
 
+  const schemeAt = (at: number) => difficultySchemeInForceAt(
+    snapshot.repository.difficultySchemeVersions ?? [], at, snapshot.repository.difficultyScheme);
+
   for (const issue of snapshot.issues) {
-    // An opening is pinned to the catalog governing when the issue was created:
-    // the materialized opening rating is immutable, so re-resolving it under a
-    // catalog the sponsor later changed would either fail the run or look like
-    // a mutation. Settled evidence resolves by its own window below. With no
-    // version history the current catalog governs every creation instant,
-    // which is the one-catalog behavior.
-    const openingScheme = difficultySchemeInForceAt(
-      snapshot.repository.difficultySchemeVersions ?? [],
-      Date.parse(issue.createdAt),
-      snapshot.repository.difficultyScheme,
-    );
-    const resolution = resolveOpening(issue, openingScheme, snapshot.repository);
+    // Each label is read by the catalog in force when it was applied. A stored
+    // opening is immutable, so one priced by the catalog of the issue's creation keeps it.
+    let resolution = resolveOpening(issue, schemeAt, snapshot.repository);
+    const stored = snapshot.storedOpenings?.get(issue.id);
+    if (stored !== undefined && !(resolution.kind === "resolved" && matchesStoredOpening(resolution.opening, stored))) {
+      resolution = resolveOpening(issue, () => schemeAt(Date.parse(issue.createdAt)), snapshot.repository);
+    }
     if (resolution.kind === "refused") {
       policyViolations.push({ ...resolution.violation, githubIssueId: issue.id });
       continue;
@@ -408,17 +409,13 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
     // sponsor appending a later catalog never re-prices an earlier settled
     // figure. The selector never reads the clock: the instant is
     // GitHub's merge time, stable across every re-derivation of the same
-    // evidence. The opening above is likewise pinned to its issue's creation.
+    // evidence.
     const settledResolution = pullRequest === null
       ? null
       : resolveSettledDifficulty(
           issue,
           pullRequest,
-          difficultySchemeInForceAt(
-            snapshot.repository.difficultySchemeVersions ?? [],
-            Date.parse(pullRequest.mergedAt) + EVIDENCE_ORDERING_GRACE_MS,
-            snapshot.repository.difficultyScheme,
-          ),
+          schemeAt(Date.parse(pullRequest.mergedAt) + EVIDENCE_ORDERING_GRACE_MS),
           snapshot.repository,
         );
     // Said once for both gated recording sites. A closure's evidence window
@@ -588,7 +585,7 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
   };
 }
 
-function resolveOpening(issue: RepositoryFoldIssue, scheme: DifficultyScheme, sponsor: FoldSponsor): OpeningResolutionResult {
+function resolveOpening(issue: RepositoryFoldIssue, schemeAt: (at: number) => DifficultyScheme, sponsor: FoldSponsor): OpeningResolutionResult {
   const ownerLogin = normalizedNonblankLogin(issue.authorLogin);
   // Deliberately no guard on the sponsor's own login. `isRepositorySponsor`
   // decides who the rater is, and where GitHub named a numeric account id that
@@ -601,7 +598,7 @@ function resolveOpening(issue: RepositoryFoldIssue, scheme: DifficultyScheme, sp
   if (ownerLogin === null || !validTimestamp(issue.createdAt)) {
     return { kind: "refused", violation: { code: "OPENING_LABEL_MISSING" } };
   }
-  const openingByLabel = new Map(scheme.openingLabels.map((entry) => [entry.label, entry]));
+  const configuredEntry = (label: string, at: string) => schemeAt(Date.parse(at)).openingLabels.find((entry) => entry.label === label);
   const orderedHistory = issue.history.filter(validIssueHistoryEvent).sort(compareHistoryItems);
   // Bounded by TIME rather than by position in the history. Ordering here is
   // decided by whichever event GitHub happened to record first, and creating an
@@ -622,7 +619,7 @@ function resolveOpening(issue: RepositoryFoldIssue, scheme: DifficultyScheme, sp
   // not as an opening that never happened.
   const openingCandidate = (event: GitHubIssueHistoryEvent): event is OpeningLabelEvent =>
     event.kind === "LABELED" &&
-    openingByLabel.has(event.label) &&
+    configuredEntry(event.label, event.createdAt) !== undefined &&
     Date.parse(event.createdAt) >= issueCreatedTime &&
     Date.parse(event.createdAt) <= openingDeadline;
   const sourceIndex = orderedHistory.findIndex(
@@ -634,11 +631,11 @@ function resolveOpening(issue: RepositoryFoldIssue, scheme: DifficultyScheme, sp
     return { kind: "refused", violation: openingRefusal(orderedHistory.filter(openingCandidate), sponsor) };
   }
   const source = orderedHistory[sourceIndex] as OpeningLabelEvent;
-  const configured = openingByLabel.get(source.label)!;
+  const configured = configuredEntry(source.label, source.createdAt)!;
   const mutated = orderedHistory.slice(sourceIndex + 1).some(
     (event) =>
       (event.kind === "LABELED" || event.kind === "UNLABELED") &&
-      openingByLabel.has(event.label),
+      configuredEntry(event.label, source.createdAt) !== undefined,
   );
 
   return {

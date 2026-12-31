@@ -11,6 +11,7 @@ import { PostgresReconciliationPacingStore } from "@/lib/fold/reconciliation-pac
 import { PostgresRepositoryLookupStore } from "@/lib/fold/repository-lookup-store";
 import { PostgresRepositorySizeStore } from "@/lib/fold/repository-size";
 import { PostgresFoldMaterializationStore, type RepositoryFoldRevisionCounts, type RepositoryRederivationRequest } from "@/lib/fold/fold-materialization-store";
+import type { StoredOpening } from "@/lib/fold/stored-opening";
 import { PostgresSponsorCredentialStore } from "@/lib/fold/sponsor-credential-store";
 import { RepositoryCoordinator } from "@/lib/fold/repository-coordination";
 import type { ReconciliationDeltas, ReconciliationHeldBy, ReconciliationRepository, ReconciliationStore, RepositoryUnavailableReason } from "@/lib/fold/reconcile";
@@ -187,6 +188,10 @@ export class PostgresFoldStore implements ReconciliationStore, WebhookDeliverySt
 
   public async getNoClosingPullRequestClosures(repositoryId: string): Promise<GitHubSubject[]> {
     return this.reconciliationPacing.getNoClosingPullRequestClosures(repositoryId);
+  }
+
+  public async getStoredOpenings(repositoryId: string): Promise<Map<number, StoredOpening>> {
+    return this.reconciliationPacing.getStoredOpenings(repositoryId);
   }
 
   public async discardDirtyReconciliationSubject(input: {
