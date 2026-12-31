@@ -12,7 +12,7 @@ import { readTrustedOrigin } from "@/lib/security/request-origin";
 
 export const WORK_MAIL_DIGEST_INTERVAL_MS = 60 * 60 * 1000;
 
-export type DigestStore = Pick<PostgresWorkMailStore, "dbNow" | "listDueSubscriptions" | "hasIssueCreatedAfter" | "claimDigestSlot">;
+export type DigestStore = Pick<PostgresWorkMailStore, "dbNow" | "listDueSubscriptions" | "hasIssueCreatedAfter" | "claimDigestSlot" | "restoreWatermark">;
 export type DigestCycleDependencies = {
   store: DigestStore;
   transport: WorkMailTransport;
@@ -41,8 +41,9 @@ async function countNewIssues(
 
 /**
  * One pass over the due subscriptions: a row is mailed at most once per slot,
- * claimed before the send and never retried. The (watermark, t0] window keeps
- * one issue from counting toward two digests.
+ * claimed before the send. A failed send waits for the next day's digest, which
+ * counts its issues too. The (watermark, t0] window keeps one issue from
+ * counting toward two digests sent.
  * shortcut: re-entering issues are not new, and an insert whose transaction began before t0 and committed after the
  * read can be missed; upgrade by recording when an issue entered eligibility.
  */
@@ -80,15 +81,16 @@ export async function runWorkMailDigestCycle(dependencies: DigestCycleDependenci
     // Fixed log lines: a send error or reply can carry the address.
     try {
       const result = await transport.send(digest(claim.address, count, row.id));
-      if (result.ok) summary.sent += 1;
-      else {
-        summary.failed += 1;
-        console.warn(`Work mail digest was not sent (reply code ${result.code ?? "none"}).`);
+      if (result.ok) {
+        summary.sent += 1;
+        continue;
       }
+      console.warn(`Work mail digest was not sent (reply code ${result.code ?? "none"}).`);
     } catch {
-      summary.failed += 1;
       console.warn("Work mail digest was not sent.");
     }
+    summary.failed += 1;
+    await store.restoreWatermark(row.id, t0, row.lastNotifiedAt);
   }
   return summary;
 }

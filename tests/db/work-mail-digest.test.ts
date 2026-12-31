@@ -200,6 +200,32 @@ describe("the digest cycle over the real store and board", () => {
     expect(day!.sent).toBe(1);
   });
 
+  // The notice promises what is new "since your last one": a mail the server refused was none.
+  it("counts the issues of a digest that could not be sent in the next day's digest", async () => {
+    const row = await subscriber("2 hours");
+    await openIssue("1 hour");
+    await expect(cycle(store, recordingTransport({ ok: false, code: 451 }))).resolves.toMatchObject({ sent: 0, failed: 1 });
+
+    await sql`update issues set created_at = created_at - interval '25 hours'`;
+    await sql`update contributor_work_mail_subscriptions set confirmed_at = confirmed_at - interval '25 hours',
+              last_notified_at = last_notified_at - interval '25 hours', last_digest_at = last_digest_at - interval '25 hours'`;
+    const transport = recordingTransport();
+    await cycle(store, transport);
+    expect(transport.sent.map((message) => message.to)).toEqual([row.address]);
+  });
+
+  // The fold pays nothing for work merged under either sanction, and the mail says "issues you can take".
+  it.each(["RECALIBRATING", "BANNED"])("offers no work to a %s account", async (state) => {
+    const sanctioned = await subscriber("2 hours");
+    await sql`update users set enforcement_state = ${state} where id = ${sanctioned.userId}`;
+    const warned = await subscriber("2 hours");
+    await sql`update users set enforcement_state = 'WARNED' where id = ${warned.userId}`;
+    await openIssue("1 hour");
+    const transport = recordingTransport();
+    await cycle(store, transport);
+    expect(transport.sent.map((message) => message.to)).toEqual([warned.address]);
+  });
+
   it("carries a one-click opt-out that verifies to the subscription", async () => {
     vi.stubEnv("OVERFLOW_TOKEN_ENCRYPTION_KEY", tokenKey);
     const row = await subscriber("2 hours");
