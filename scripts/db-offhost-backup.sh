@@ -14,8 +14,8 @@
 # 3. Posting as the configured Discord identity to a dedicated backups
 #    channel through the mailbox CLI, with a connector the job brings up for
 #    itself and stops afterwards when none is running.
-# 4. Deleting the job's own posted messages older than 14 days from that
-#    channel, matching the privacy notice's backup-lifetime promise
+# 4. Deleting every backup copy older than 14 days from that channel, whichever
+#    identity posted it, matching the privacy notice's backup-lifetime promise
 #    (src/app/account-data/page.tsx).
 #
 # Every failure exits nonzero, which the unit's OnFailure= turns into mail.
@@ -329,11 +329,11 @@ if ! send_output=$("$mb" send "$identity" nobody "$filename" "$body" \
 fi
 printf '%s\n' "$send_output"
 
-# Delete this job's own backup messages older than 14 days in that channel,
-# matching the privacy notice's backup-lifetime promise. One generous page;
-# a message older than the window that the first page misses is swept on a
-# later run. Only messages authored by this identity and older than the cutoff go, and
-# an unparseable stamp is kept (deletion is destructive; missing the window
+# Delete the backup copies older than 14 days in that channel, matching the
+# privacy notice's backup-lifetime promise. One generous page; a message older
+# than the window that the first page misses is swept on a later run. A copy is
+# known by its attachment's name, not by who posted it: an earlier identity's
+# copies expire too. An unparseable stamp is kept (deletion is destructive; missing the window
 # one night is safe and self-healing).
 cutoff=$(( $(date -u +%s) - 14 * 24 * 60 * 60 ))
 if ! messages=$("$mb" conversation "$identity" 100 \
@@ -343,17 +343,18 @@ fi
 
 stale_ids=$(printf '%s' "$messages" | python3 -c '
 import json
+import re
 import sys
 from datetime import datetime
 
 cutoff = float(sys.argv[1])
-identity = sys.argv[2]
+backup_name = re.compile(r"overflow-reduced-\d{8}T\d{6}Z(-\d+)?\.sql\.xz\.age")
 try:
     messages = json.load(sys.stdin)
 except ValueError:
     sys.exit(3)
 for message in messages:
-    if message.get("from") != identity:
+    if not any(backup_name.fullmatch(file.get("filename") or "") for file in message.get("attachments") or []):
         continue
     created = (message.get("created") or "").replace("Z", "+00:00")
     try:
@@ -363,7 +364,7 @@ for message in messages:
         continue
     if msg_id and epoch < cutoff:
         print(msg_id)
-' "$cutoff" "$identity") || fail "the 14-day sweep could not read the channel listing"
+' "$cutoff") || fail "the 14-day sweep could not read the channel listing"
 
 for stale_id in $stale_ids; do
     if ! "$mb" message "$identity" delete "$stale_id" \
