@@ -2173,7 +2173,7 @@ function createHarness(options: HarnessOptions = {}) {
           ...record,
         }));
       },
-      async clearAbandonedWebhookCleanup(githubRepositoryId, provider, webhookId) {
+      async clearAbandonedWebhookCleanup({ githubRepositoryId, provider, webhookId }) {
         callOrder.push(`clearAbandonedWebhookCleanup:${webhookId}`);
         if (options.clearAbandonedFailure !== undefined) {
           throw options.clearAbandonedFailure;

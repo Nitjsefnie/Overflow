@@ -104,7 +104,7 @@ function fixture(options: {
     async listAbandonedWebhookCleanups() {
       return [];
     },
-    async clearAbandonedWebhookCleanup(githubRepositoryId: number, provider: "github" | "gitlab", webhookId: number) {
+    async clearAbandonedWebhookCleanup({ githubRepositoryId, provider, webhookId }: Parameters<RepositoryRegistrationStore["clearAbandonedWebhookCleanup"]>[0]) {
       abandonedClears.push({ githubRepositoryId, provider, webhookId });
     },
     async findGitLabWebhookTargetByOwnerName() {

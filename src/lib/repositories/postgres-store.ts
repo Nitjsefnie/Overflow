@@ -8,7 +8,7 @@ import {
 } from "@/lib/db/types";
 import type { DifficultyScheme } from "@/lib/domain/difficulty-scheme";
 import type {
-  AbandonedWebhookCleanup, NewRegisteredRepository, RegisteredRepository, RepositoryCatalogChange,
+  AbandonedWebhookCleanup, AbandonedWebhookKey, NewRegisteredRepository, RegisteredRepository, RepositoryCatalogChange,
   RepositoryRegistrationState, RepositoryRegistrationStore, RepositoryUnregisterOutcome,
 } from "@/lib/repositories/register";
 import {
@@ -660,20 +660,13 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
   // concurrent edit of this file lands beside it, not inside it.
 
   public async saveAbandonedWebhookCleanup(record: AbandonedWebhookCleanup): Promise<void> {
-    // No conflict target: the next release's key also holds the instance.
     await this.sql`
-      with rewritten as (
-        update abandoned_webhook_cleanups
-        set owner_name = ${record.ownerName}, created_at = ${record.createdAt}::timestamptz
-        where github_repository_id = ${record.githubRepositoryId} and provider = ${record.provider}
-          and instance_url is not distinct from ${record.instanceUrl}::text and webhook_id = ${record.webhookId}
-        returning 1
-      )
       insert into abandoned_webhook_cleanups
         (github_repository_id, owner_name, webhook_id, created_at, provider, instance_url)
-      select ${record.githubRepositoryId}::bigint, ${record.ownerName}::text, ${record.webhookId}::bigint,
-        ${record.createdAt}::timestamptz, ${record.provider}::text, ${record.instanceUrl}::text
-      where not exists (select from rewritten)
+      values (${record.githubRepositoryId}, ${record.ownerName}, ${record.webhookId}, ${record.createdAt}::timestamptz,
+        ${record.provider}, ${record.instanceUrl})
+      on conflict (github_repository_id, provider, coalesce(instance_url, ''), webhook_id) do update set
+        owner_name = excluded.owner_name, created_at = excluded.created_at
     `;
   }
 
@@ -692,10 +685,11 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
     return rows.map(toAbandonedWebhookCleanup);
   }
 
-  public async clearAbandonedWebhookCleanup(githubRepositoryId: number, provider: "github" | "gitlab", webhookId: number): Promise<void> {
+  public async clearAbandonedWebhookCleanup(record: AbandonedWebhookKey): Promise<void> {
     await this.sql`
       delete from abandoned_webhook_cleanups
-      where github_repository_id = ${githubRepositoryId} and provider = ${provider} and webhook_id = ${webhookId}
+      where github_repository_id = ${record.githubRepositoryId} and provider = ${record.provider}
+        and instance_url is not distinct from ${record.instanceUrl}::text and webhook_id = ${record.webhookId}
     `;
   }
 }

@@ -108,5 +108,6 @@ export const appliedMigrationNames: readonly string[] = [
   "101_reconciliation_closure_recheck.sql",
   "102_confirmed_sanction_levels.sql",
   "103_forge_numbers_per_repository.sql",
+  "104_forge_numbers_without_global_keys.sql",
   "105_issue_forge_created_at.sql",
 ];
