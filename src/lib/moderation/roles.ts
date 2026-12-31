@@ -1,4 +1,4 @@
-import type { UserRole } from "@/lib/db/types";
+import type { SqlClient, TransactionClient, UserRole } from "@/lib/db/types";
 
 /**
  * The role an account gets when it signs in.
@@ -63,4 +63,15 @@ export function normalizeModeratorGitHubUserIds(value: string | undefined): Set<
     }
   }
   return ids;
+}
+
+/** Whether the moderator is a party to what it would decide, and another live moderator could decide it instead. */
+export async function mustRecuse(
+  sql: SqlClient | TransactionClient, moderatorId: string, parties: readonly (string | null)[],
+): Promise<boolean> {
+  if (!parties.includes(moderatorId)) return false;
+  const [other] = await sql`
+    select id from users where role = 'MODERATOR' and deleted_at is null and id <> ${moderatorId} limit 1
+  `;
+  return other !== undefined;
 }

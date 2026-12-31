@@ -99,6 +99,18 @@ describe("PostgreSQL recalibration credit adjustments", () => {
     await expect(Promise.all([one, two])).resolves.toMatchObject([{ kind: "ok" }, { kind }]);
   });
 
+  it("keeps an adjustment and its reversal from a moderator it debits or credits while another can decide", async () => {
+    const [cohort, store] = [await seedActionableCohort(), new PostgresRecalibrationCreditStore(sql)];
+    await openSubstantiatedAudit(cohort);
+    const applied = await store.applyRecalibrationCreditAdjustment(adjustmentOf(cohort));
+    expectOk(applied);
+    for (const actorId of [cohort.targetId, applied.value.lines[0]!.creditorId]) {
+      await sql`update users set role = 'MODERATOR' where id = ${actorId}`;
+      const reversal = { ...adjustmentOf(cohort), actorId, adjustmentId: applied.value.id };
+      await expect(store.reverseModerationCreditAdjustment(reversal)).resolves.toEqual({ kind: "forbidden" });
+    }
+  });
+
   // Every event written holds BANNED on both sides, the second ban's included; `laterBans` holds the reasons of the bans among them.
   it.each([
     ["a contest filed and denied", 2, [], async ({ targetId }, banId) => {

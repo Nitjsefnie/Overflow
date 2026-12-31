@@ -20,7 +20,7 @@ import {
 } from "@/lib/moderation/service";
 import { findMissingCitedRecord, type CitedRecord } from "@/lib/moderation/cited-records";
 import { applyOwnerSanction } from "@/lib/moderation/owner-sanction";
-import { normalizeModeratorGitHubUserIds } from "@/lib/moderation/roles";
+import { mustRecuse, normalizeModeratorGitHubUserIds } from "@/lib/moderation/roles";
 import { deactivateSanctionedRepositories, liftSanctions } from "@/lib/moderation/sanction-lift";
 import { standingSanctions, stateInForce } from "@/lib/moderation/standing-sanctions";
 import { deriveSubstantiatedState, type SubstantiatedEnforcementState } from "@/lib/moderation/transitions";
@@ -218,6 +218,7 @@ export class PostgresModerationStore implements ModerationStore {
       if (audit.state !== "OPEN") {
         return { kind: "conflict" };
       }
+      if (await mustRecuse(transaction, input.actorId, [target.id])) return { kind: "forbidden" };
 
       const newState = stateInForce(await standingSanctions(transaction, target.id), audit.prior_enforcement_state === "UNDER_AUDIT");
       await transaction`
@@ -269,6 +270,7 @@ export class PostgresModerationStore implements ModerationStore {
       if (audit.state !== "OPEN") {
         return { kind: "conflict" };
       }
+      if (await mustRecuse(transaction, input.actorId, [target.id])) return { kind: "forbidden" };
 
       const confirmedPatternCount = toSafeInteger(target.confirmed_miscalibration_count) + 1;
       const confirmedState = deriveSubstantiatedState(confirmedPatternCount);
@@ -355,6 +357,7 @@ export class PostgresModerationStore implements ModerationStore {
       if (target.enforcement_state !== level) {
         return { kind: "invalid_state" };
       }
+      if (await mustRecuse(transaction, input.actorId, [target.id])) return { kind: "forbidden" };
 
       // The event anchors on the latest substantiated audit; without one the
       // store refuses rather than writes an event with no anchor.

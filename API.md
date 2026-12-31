@@ -909,7 +909,7 @@ moderation body, and a query parameter named more than once is refused.
 | `POST /api/moderation/adjustments/reversal` | `{ "adjustmentId": <uuid>, "reason": <nonblank, ≤2000 characters> }`. | `201` `{ "reversal": <the mirroring adjustment> }` — negative lines and its own moderation event; the original adjustment row is untouched. |
 | `POST /api/moderation/rederivation` | `{ "repositoryId": <uuid> }`. | `200` `{ "request": <the queued re-derivation request> }`. |
 | `GET /api/moderation/contests` | None. | `200`: the array of OPEN sanction contest requests the moderation page renders — account login, the sanction's state, the filed reason, the filed date, oldest first. |
-| `POST /api/moderation/contests` | `{ "requestId": <uuid>, "decision": "GRANTED" \| "DENIED", "reason": <nonblank, ≤2000 characters> }`. | `200` `{ "request": <the decided contest request>, "sanctionLifted": <boolean>, "sanctionAlreadyGone": <boolean> }`. The deciding-moderator rule is enforced server-side: where the deciding moderator imposed the sanction and another live moderator exists, `403` `FORBIDDEN` carries the rule in the message; a sole-moderator decision is recorded on the request's `decidedBySoleModerator`. A granted contest lifts the contested sanction and no other, in the decision's transaction — `sanctionLifted` says so. The account takes the highest sanction it has left, or ACTIVE; a RECALIBRATING or BANNED one can still be contested. Where no sanction of the account's own is left, whether or not its state changes, every sanction another account still holds through this one ends too, and that account takes the highest it has left, or ACTIVE; one UNDER_AUDIT stays so. Where the sanction had already gone, the grant is recorded without a lift and `sanctionAlreadyGone` says so, with the journal line `sanction.contest.decide.already_gone` recording the same distinction. A denial moves nothing. |
+| `POST /api/moderation/contests` | `{ "requestId": <uuid>, "decision": "GRANTED" \| "DENIED", "reason": <nonblank, ≤2000 characters> }`. | `200` `{ "request": <the decided contest request>, "sanctionLifted": <boolean>, "sanctionAlreadyGone": <boolean> }`. The deciding-moderator rule is enforced server-side: where the deciding moderator imposed the sanction or is under it, and another live moderator exists, `403` `FORBIDDEN` carries the rule in the message; a sole-moderator decision is recorded on the request's `decidedBySoleModerator`. A granted contest lifts the contested sanction and no other, in the decision's transaction — `sanctionLifted` says so. The account takes the highest sanction it has left, or ACTIVE; a RECALIBRATING or BANNED one can still be contested. Where no sanction of the account's own is left, whether or not its state changes, every sanction another account still holds through this one ends too, and that account takes the highest it has left, or ACTIVE; one UNDER_AUDIT stays so. Where the sanction had already gone, the grant is recorded without a lift and `sanctionAlreadyGone` says so, with the journal line `sanction.contest.decide.already_gone` recording the same distinction. A denial moves nothing. |
 
 Body limits: `32 KiB` on every moderation route except
 `PATCH /api/moderation/<id>`, `PATCH /api/moderation/reversal` and
@@ -932,7 +932,7 @@ the code tells the causes apart:
 
 | HTTP | Code | Cause |
 | --- | --- | --- |
-| 403 | `FORBIDDEN` | The acting account is not allowed the action. |
+| 403 | `FORBIDDEN` | The acting account is not allowed the action. A moderator cannot decide an audit, end a sanction, or apply or reverse a credit adjustment that is about their own account, or that credits it, while another live moderator exists. |
 | 404 | `NOT_FOUND` | The named record does not exist. |
 | 409 | `CONFLICT` | The record's transition is not available from its current state. |
 | 422 | `INVALID_INPUT` | The input broke a rule the service judges: a blank reason, an inverted sample window, a malformed timestamp. |
@@ -1010,6 +1010,7 @@ error envelope:
 | --- | --- | --- | --- |
 | 403 | `FORBIDDEN` | `Only the creditor or the debtor of a settlement, or the account a self-work calibration belongs to, can report it as incorrect.` | The credential's account is not a party to the named outcome. |
 | 403 | `FORBIDDEN` | `Moderator authorization is required.` | (GET/PATCH) The credential's account is not a moderator. |
+| 403 | `FORBIDDEN` | `A party to the outcome may not decide its correction while another moderator can.` | (PATCH) The deciding moderator opened the request, sponsors the repository, or is the settlement's creditor. Another moderator decides it. |
 | 404 | `NOT_FOUND` | `No settlement, calibration or correction request was found under that identifier.` | Check the identifier. |
 | 409 | `CONFLICT` | `This issue already has a correction request awaiting a moderator.` | (POST) The outcome already has an open request; wait for it to be decided instead of opening another. |
 | 409 | `CONFLICT` | `This correction request has already been decided.` | (PATCH) Another moderator decided it first. |

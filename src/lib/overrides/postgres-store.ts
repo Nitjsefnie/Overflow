@@ -1,5 +1,6 @@
 import { getSql } from "@/lib/db/client";
 import type { SqlClient } from "@/lib/db/types";
+import { mustRecuse } from "@/lib/moderation/roles";
 import type {
   OpenSettlementOverrideRequest,
   SelfWorkCalibrationOverrideEvidence,
@@ -204,6 +205,16 @@ export class PostgresSettlementOverrideStore implements SettlementOverrideStore 
     // the grant's only missing link is this enqueue — scheduled in the same
     // transaction as the decision, never apart from it.
     return this.sql.begin(async (transaction) => {
+      const [parties] = await transaction<{ ids: (string | null)[] }[]>`
+        select array[requests.requester_id, repositories.sponsor_id, settlements.creditor_id, calibrations.user_id] as ids
+        from settlement_override_requests as requests
+        join issues on issues.id = requests.issue_id
+        join registered_repositories as repositories on repositories.id = issues.repository_id
+        left join settlements on settlements.issue_id = issues.id
+        left join self_work_calibrations as calibrations on calibrations.issue_id = issues.id
+        where requests.id = ${input.requestId} and requests.state = 'OPEN'
+      `;
+      if (await mustRecuse(transaction, input.actorId, parties?.ids ?? [])) return { kind: "forbidden_party" };
       const rows = await transaction<RequestRow[]>`
         update settlement_override_requests
         set state = ${state}::settlement_override_state,

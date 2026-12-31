@@ -25,6 +25,7 @@ import {
   distributeAdjustmentLines,
 } from "@/lib/moderation/adjustment";
 import type { CalibrationCohortSnapshot } from "@/lib/moderation/service";
+import { mustRecuse } from "@/lib/moderation/roles";
 import { parseStoredSnapshot } from "@/lib/moderation/snapshot";
 import { credentialKind, credentialTokenId } from "@/lib/moderation/writer-credential";
 import type { RouteCredentialReference } from "@/lib/security/route-credential";
@@ -36,21 +37,18 @@ export type RecalibrationCreditConflict =
   | { cause: "ALREADY_REVERSED" };
 
 /**
- * The structured refusals the credit actions map: `not_found` to NOT_FOUND,
- * `conflict` to CONFLICT, `not_actionable` to INVALID_INPUT. `not_actionable`
- * exists only on the action results — apply is where a failed trigger
- * surfaces.
+ * The structured refusals the credit actions map: `not_actionable` to
+ * INVALID_INPUT, the others to the code of their name.
  */
 export type RecalibrationCreditFailure =
   | { kind: "not_found" }
   | { kind: "conflict"; detail: RecalibrationCreditConflict }
+  | { kind: "forbidden" }
   | { kind: "not_actionable"; actionability: CalibrationActionability };
 
 /**
- * The preview's refusals: a missing audit or drifted evidence only. A read
- * never refuses on actionability — a failed trigger rides the ok shape with
- * `figure: null` — so this union carries no `not_actionable` variant and a
- * preview can never be refused as non-actionable.
+ * The preview's refusals: a missing audit or drifted evidence only. A failed
+ * trigger rides the ok shape with `figure: null`.
  */
 export type RecalibrationPreviewFailure =
   | { kind: "not_found" }
@@ -246,6 +244,9 @@ export class PostgresRecalibrationCreditStore implements RecalibrationCreditStor
         };
       }
 
+      const parties = [target.id, ...evaluation.lines.map(({ creditorId }) => creditorId)];
+      if (await mustRecuse(transaction, input.actorId, parties)) return { kind: "forbidden" };
+
       const { comparison, ...cohortDefinition } = snapshot;
       const [event] = await transaction<{ id: string }[]>`
         insert into moderation_events (
@@ -374,10 +375,11 @@ export class PostgresRecalibrationCreditStore implements RecalibrationCreditStor
         order by settlement_id
       `;
       if (originalLines.length === 0) {
-        // An applied adjustment always carries lines summing to its positive
-        // total; an empty one is corruption this store refuses to mirror.
+        // An applied adjustment always carries lines: an empty one is corruption.
         throw new Error("An applied adjustment without lines cannot be reversed.");
       }
+      const parties = [original.target_account_id, ...originalLines.map((line) => line.creditor_id)];
+      if (await mustRecuse(transaction, input.actorId, parties)) return { kind: "forbidden" };
 
       const [target] = await transaction<{ id: string; enforcement_state: EnforcementState }[]>`
         select id, enforcement_state from users where id = ${original.target_account_id} for no key update
