@@ -25,6 +25,41 @@ async function refundLostLeaseAttempt(sql: SqlClient | TransactionClient, jobId:
     where id = ${jobId} and state <> ${"RUNNING"} and attempt_count = ${attemptCount}`;
 }
 
+/** Queues the repository's run on the caller's connection, so it commits with the caller's transaction. */
+export async function enqueueReconciliationJob(sql: SqlClient | TransactionClient, repositoryId: string, reason: ReconciliationJobReason): Promise<void> {
+  // A repository owns exactly one row, so a burst of events collapses onto it
+  // rather than queueing one fold per event. A job that is merely backing off
+  // keeps its `run_after`, which is what stops a webhook storm from walking a
+  // failing repository's backoff forward and hammering GitHub past it; a FAILED job is revived as due now with its attempts
+  // reset, which is what makes the sweep an autonomous repair path, and
+  // `last_failure_at` survives that revival as the visible evidence that this
+  // repository has been failing. An event arriving mid-fold leaves the RUNNING
+  // job alone and records `follow_up_requested` instead, because the fold in
+  // flight may have read GitHub before the event happened. The update never
+  // touches the lease columns. A sweep upgrades the reason so the queued
+  // job can repair a missing cache; later events preserve that authority.
+  // The state arm needs its cast: a `case` of bare literals is text, which
+  // will not assign to an enum column.
+  await sql`
+    insert into repository_reconciliation_jobs (repository_id, reason)
+    values (${repositoryId}, ${reason})
+    on conflict (repository_id) do update
+    set ${reconciliationJobConflictUpdate(sql)}
+  `;
+}
+
+/** Shared lifecycle policy for ordinary events and explicit re-derivation requests. */
+function reconciliationJobConflictUpdate(sql: SqlClient | TransactionClient) {
+  return sql`
+    sweep_generation = repository_reconciliation_jobs.sweep_generation + case when excluded.reason = 'SWEEP' then 1 else 0 end,
+    reason = case when excluded.reason = 'SWEEP' then excluded.reason else repository_reconciliation_jobs.reason end,
+    state = case when repository_reconciliation_jobs.state = 'RUNNING' then 'RUNNING' else 'PENDING' end::repository_reconciliation_job_state,
+        follow_up_requested = case when repository_reconciliation_jobs.state = 'RUNNING' then true else repository_reconciliation_jobs.follow_up_requested end,
+        attempt_count = case when repository_reconciliation_jobs.state = 'FAILED' then 0 else repository_reconciliation_jobs.attempt_count end,
+        run_after = case when repository_reconciliation_jobs.state = 'FAILED' then now() else repository_reconciliation_jobs.run_after end
+  `;
+}
+
 export class PostgresReconciliationJobStore {
   private readonly sql: SqlClient;
 
@@ -36,25 +71,7 @@ export class PostgresReconciliationJobStore {
     repositoryId: string,
     reason: ReconciliationJobReason,
   ): Promise<void> {
-    // A repository owns exactly one row, so a burst of events collapses onto it
-    // rather than queueing one fold per event. A job that is merely backing off
-    // keeps its `run_after`, which is what stops a webhook storm from walking a
-    // failing repository's backoff forward and hammering GitHub past it; a FAILED job is revived as due now with its attempts
-    // reset, which is what makes the sweep an autonomous repair path, and
-    // `last_failure_at` survives that revival as the visible evidence that this
-    // repository has been failing. An event arriving mid-fold leaves the RUNNING
-    // job alone and records `follow_up_requested` instead, because the fold in
-    // flight may have read GitHub before the event happened. The update never
-    // touches the lease columns. A sweep upgrades the reason so the queued
-    // job can repair a missing cache; later events preserve that authority.
-    // The cast on the state arm is required: a `case` whose branches are both
-    // bare literals resolves to text, which will not assign to an enum column.
-    await this.sql`
-      insert into repository_reconciliation_jobs (repository_id, reason)
-      values (${repositoryId}, ${reason})
-      on conflict (repository_id) do update
-      set ${this.reconciliationJobConflictUpdate()}
-    `;
+    await enqueueReconciliationJob(this.sql, repositoryId, reason);
   }
 
   public async enqueueWebhookReconciliation(repositoryId: string, delivery: GitHubWebhookDelivery): Promise<void> {
@@ -70,7 +87,7 @@ export class PostgresReconciliationJobStore {
         set subject_number = excluded.subject_number, generation = excluded.generation`;
       await transaction`insert into repository_reconciliation_jobs (repository_id, reason)
         values (${repositoryId}, 'WEBHOOK') on conflict (repository_id) do update
-        set ${this.reconciliationJobConflictUpdate()}`;
+        set ${reconciliationJobConflictUpdate(transaction)}`;
     });
   }
 
@@ -81,21 +98,9 @@ export class PostgresReconciliationJobStore {
       insert into repository_reconciliation_jobs (repository_id, reason, rederivation_requested_at, rederivation_generation)
       values (${repositoryId}, 'REDERIVATION', ${at}, 1)
       on conflict (repository_id) do update
-      set ${this.reconciliationJobConflictUpdate()},
+      set ${reconciliationJobConflictUpdate(this.sql)},
           rederivation_requested_at = greatest(coalesce(repository_reconciliation_jobs.rederivation_requested_at, ${at}), ${at}),
           rederivation_generation = repository_reconciliation_jobs.rederivation_generation + 1
-    `;
-  }
-
-  /** Shared lifecycle policy for ordinary events and explicit re-derivation requests. */
-  private reconciliationJobConflictUpdate() {
-    return this.sql`
-      sweep_generation = repository_reconciliation_jobs.sweep_generation + case when excluded.reason = 'SWEEP' then 1 else 0 end,
-      reason = case when excluded.reason = 'SWEEP' then excluded.reason else repository_reconciliation_jobs.reason end,
-      state = case when repository_reconciliation_jobs.state = 'RUNNING' then 'RUNNING' else 'PENDING' end::repository_reconciliation_job_state,
-          follow_up_requested = case when repository_reconciliation_jobs.state = 'RUNNING' then true else repository_reconciliation_jobs.follow_up_requested end,
-          attempt_count = case when repository_reconciliation_jobs.state = 'FAILED' then 0 else repository_reconciliation_jobs.attempt_count end,
-          run_after = case when repository_reconciliation_jobs.state = 'FAILED' then now() else repository_reconciliation_jobs.run_after end
     `;
   }
 
