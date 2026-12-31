@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettlementCorrections } from "@/components/settlement-corrections";
 import type { SettlementOverrideRequest } from "@/lib/overrides/service";
 
@@ -39,7 +39,23 @@ function request(overrides: Partial<SettlementOverrideRequest> = {}): Settlement
   };
 }
 
+afterEach(() => { refresh.mockReset(); vi.unstubAllGlobals(); });
+
 describe("settlement corrections section", () => {
+  it("keeps the report's confirmation and moves the focus to it when the refreshed history withholds the form", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
+    const { rerender } = render(<SettlementCorrections target={settlementTarget} requests={[]} />);
+    refresh.mockImplementation(() => rerender(<SettlementCorrections target={settlementTarget} requests={[request()]} />));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "The label is wrong." } });
+    const report = screen.getByRole("button", { name: "Report this settlement as incorrect" });
+    report.focus();
+    fireEvent.click(report);
+
+    await waitFor(() => expect(screen.getByText("Awaiting a moderator")).toBeVisible());
+    expect(report).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveFocus();
+  });
+
   it("offers the report form when nothing is open", () => {
     render(<SettlementCorrections target={settlementTarget} requests={[]} />);
 

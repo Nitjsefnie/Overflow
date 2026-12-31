@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SuccessLine } from "@/components/success-line";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import type { FileableSanction } from "@/lib/moderation/sanction-contest-service";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
@@ -21,10 +22,9 @@ type ContestResponse = {
  * The sanction side of the disputes framework's filing form: the account picks
  * one of its live sanctions and says why it should be contested.
  *
- * With no live sanction there is nothing to name, so the caller renders the
- * page's explanation instead of this form. The one-open-per-sanction rule is
- * the database's (migration 061's partial unique index), so any withholding in
- * the page around this form is presentation, not enforcement.
+ * The list is empty when every live sanction is already contested; the form
+ * stays mounted then, so its confirmation outlives the refresh. Migration 061's
+ * partial unique index enforces one open request per sanction, not this form.
  */
 export function SanctionContestRequestForm({ sanctions }: SanctionContestRequestFormProps) {
   const router = useRouter();
@@ -87,44 +87,53 @@ export function SanctionContestRequestForm({ sanctions }: SanctionContestRequest
 
   return (
     <div className="override-request">
-      <label className="field" htmlFor="sanction-contest-sanction">
-        <span>Which sanction?</span>
-        <select
-          id="sanction-contest-sanction"
-          name="sanctionEventId"
-          value={sanctionEventId}
-          onChange={(event) => setSanctionEventId(event.target.value)}
-          className="field-input"
-        >
-          {sanctions.map((sanction) => (
-            <option key={sanction.id} value={sanction.id}>
-              {sanction.newState} · {formatInstant(sanction.occurredAt)} · {sanction.reason}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field" htmlFor="sanction-contest-reason">
-        <span>Why should this sanction be contested?</span>
-        <textarea
-          id="sanction-contest-reason"
-          name="reason"
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          rows={3}
-          maxLength={MAX_REASON_LENGTH}
-          required
-        />
-      </label>
-      <button
-        className="action-button"
-        type="button"
-        disabled={pending}
-        onClick={() => void fileContest()}
-      >
-        Request the contest
-      </button>
+      {sanctions.length === 0 ? (
+        <p className="mono-meta">
+          One open request at a time; this one is still with a moderator. A denied request allows a
+          fresh one on the same sanction.
+        </p>
+      ) : (
+        <>
+          <label className="field" htmlFor="sanction-contest-sanction">
+            <span>Which sanction?</span>
+            <select
+              id="sanction-contest-sanction"
+              name="sanctionEventId"
+              value={sanctionEventId}
+              onChange={(event) => setSanctionEventId(event.target.value)}
+              className="field-input"
+            >
+              {sanctions.map((sanction) => (
+                <option key={sanction.id} value={sanction.id}>
+                  {sanction.newState} · {formatInstant(sanction.occurredAt)} · {sanction.reason}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field" htmlFor="sanction-contest-reason">
+            <span>Why should this sanction be contested?</span>
+            <textarea
+              id="sanction-contest-reason"
+              name="reason"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              rows={3}
+              maxLength={MAX_REASON_LENGTH}
+              required
+            />
+          </label>
+          <button
+            className="action-button"
+            type="button"
+            disabled={pending}
+            onClick={() => void fileContest()}
+          >
+            Request the contest
+          </button>
+        </>
+      )}
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
-      {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}
+      {feedback?.kind === "success" ? <SuccessLine message={feedback.message} /> : null}
     </div>
   );
 }

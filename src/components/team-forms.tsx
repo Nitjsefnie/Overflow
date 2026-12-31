@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { SuccessLine } from "@/components/success-line";
 import { formatInstant } from "@/lib/format-instant";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import type { TeamMember } from "@/lib/teams/store";
@@ -96,6 +97,7 @@ export function AddMemberForm() {
  * The member list, with the lead's Remove buttons. The one feedback line sits
  * under the list, not in a row: a removed member's row unmounts on the refresh,
  * and a status line inside it could vanish before a screen reader announces it.
+ * The removed row takes its focused button with it, so a success takes the focus.
  */
 export function TeamMemberList({ members, leadId, isLead }: { members: readonly TeamMember[]; leadId: string; isLead: boolean }) {
   const { pending, feedback, send } = useTeamRequest();
@@ -116,7 +118,7 @@ export function TeamMemberList({ members, leadId, isLead }: { members: readonly 
           </li>
         ))}
       </ul>
-      <FeedbackLine feedback={feedback} />
+      {feedback?.kind === "success" ? <SuccessLine message={feedback.message} /> : <FeedbackLine feedback={feedback} />}
     </>
   );
 }

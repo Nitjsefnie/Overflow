@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { redirect, refresh } = vi.hoisted(() => ({ redirect: vi.fn(), refresh: vi.fn() }));
 
@@ -66,7 +66,21 @@ function renderContent(
   );
 }
 
+afterEach(() => { refresh.mockReset(); vi.unstubAllGlobals(); });
+
 describe("sanction contests page", () => {
+  it("keeps the filing's confirmation and moves the focus to it when the refresh leaves nothing to file", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
+    const { rerender } = renderContent([recalibrating()], []);
+    refresh.mockImplementation(() => rerender(
+      <SanctionContestsContent memberName="Ada" isModerator={false} sanctions={[recalibrating()]} requests={[openRequest()]} />,
+    ));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "The rounds were counted twice." } });
+    fireEvent.click(screen.getByRole("button", { name: "Request the contest" }));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Request the contest" })).toBeNull());
+    expect(screen.getByRole("status")).toHaveFocus();
+  });
   it("links to the closed PR dispute filing page", () => {
     renderContent([], []);
     expect(screen.getByRole("link", { name: "Closed PR disputes" })).toHaveAttribute("href", "/disputes");

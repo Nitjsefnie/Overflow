@@ -12,9 +12,8 @@ type SettlementCorrectionsProps = {
  * What a member can do about a priced outcome they believe is wrong, and what
  * has already been done about it.
  *
- * The form is withheld while a request is open, because the ledger holds one
- * open request per issue; the reason is stated rather than the button being
- * silently absent.
+ * The form withholds its fields while a request is open, because the ledger
+ * holds one open request per issue, and says so.
  * When history is unreadable (`null`), keep the form available so a transient
  * read failure does not cost a member their recourse. The database's partial
  * unique index `settlement_override_requests_one_open_idx` (migration 009),
@@ -69,11 +68,7 @@ export function SettlementCorrections({ target, requests }: SettlementCorrection
           ))}
         </ol>
       )}
-      {open === undefined ? (
-        <SettlementOverrideRequestForm target={target} />
-      ) : (
-        <p className="mono-meta">One correction request at a time; this one is still with a moderator.</p>
-      )}
+      <SettlementOverrideRequestForm target={target} awaiting={open !== undefined} />
     </section>
   );
 }
