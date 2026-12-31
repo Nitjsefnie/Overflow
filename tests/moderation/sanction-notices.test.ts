@@ -60,6 +60,42 @@ async function confirmAudit(accountId: string, actorId: string) {
   return confirmed.value.targetState;
 }
 
+describe("what a sanctioned account is told", () => {
+  it("does not tell a warned account that no sanction is in force on it", async () => {
+    const accountId = await insertUser();
+    await expect(confirmAudit(accountId, await insertUser("MODERATOR"))).resolves.toBe("WARNED");
+    viewer.id = accountId;
+    const { default: SanctionContestsPage } = await import("@/app/contests/page");
+    const page = renderToStaticMarkup(await SanctionContestsPage());
+    expect(page).not.toContain("There is no live sanction on this account");
+    expect(page).toContain("A warning is in force on this account.");
+  });
+});
+
+describe("work offered to an account whose work is not paid", () => {
+  // The fold writes no settlement for a pull request whose author was recalibrating or banned at its merge.
+  it("says so on the board of a recalibrating or banned contributor", async () => {
+    const [accountId, moderatorId, sponsorId] = [await insertUser(), await insertUser("MODERATOR"), await insertUser()];
+    const id = externalId++;
+    await sql`
+      with repository as (
+        insert into registered_repositories (github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme)
+        values (${id}, ${`owner/offered-${id}`}, ${sponsorId}, 'PUBLIC', ${id}, ${sql.json(validDifficultyScheme())}) returning id
+      )
+      insert into issues (github_issue_id, repository_id, issue_number, title, url, state, opening_label, opening_comparison_points, opening_reserve_points)
+      select ${id}, id, 1, 'Offered work', 'https://example.test/issue', 'OPEN', 'M', 5, 5 from repository`;
+    viewer.id = accountId;
+    const { default: IssuesPage } = await import("@/app/issues/page");
+    for (const [state, notice] of [["WARNED", null], ["RECALIBRATING", "Your account is recalibrating"], ["BANNED", "Your account is banned"]] as const) {
+      await expect(confirmAudit(accountId, moderatorId)).resolves.toBe(state);
+      const board = renderToStaticMarkup(await IssuesPage());
+      expect(board).toContain("Offered work");
+      if (notice === null) expect(board).not.toContain("earns no credits");
+      else expect(board).toContain(notice);
+    }
+  });
+});
+
 describe("lifting a sanction", () => {
   // Webhooks had no effect while the repository was inactive, so its stored issues are those of the day it went down.
   it.each(["RECALIBRATING", "BANNED"] as const)("queues a fold for each repository that comes back from %s", async (state) => {

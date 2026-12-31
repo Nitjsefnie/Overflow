@@ -29,6 +29,7 @@ function respondWith(options: { issues?: unknown[] | Error } = {}) {
       }
       return options.issues ?? [];
     }
+    if (text.includes("select enforcement_state")) return [];
     throw new Error(`Unexpected query: ${text}`);
   };
   sql.mockImplementation(async (strings: TemplateStringsArray) => respond(strings.join("?")));
