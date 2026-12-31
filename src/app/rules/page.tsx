@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell, PublicAppShell } from "@/components/app-shell";
 import { DISPUTE_CONTESTABLE_CASE, DISPUTE_RULES, SANCTION_CONTEST_RULES } from "@/lib/disputes";
+import { OPENING_LABEL_RULE } from "@/lib/domain/listing-rule";
 import { RULES_REVISION } from "@/lib/legal-revisions";
 import { SANCTION_EFFECT_RULES } from "@/lib/sanctions";
 
@@ -70,6 +71,7 @@ function RulesSections() {
             , a GitHub Action that provides /claim, /unclaim and /release. On GitLab, Overflow does not check for
             comment-based claiming: a project member who can assign issues assigns the contributor.
           </li>
+          <li>To offer an issue, put an opening-catalog label on it. {OPENING_LABEL_RULE}</li>
           <li>
             Between the closing pull request&apos;s final commit and fifteen minutes after its merge, put an
             actual-catalog label on the issue, then a comment, to settle the work. The comment must be nonblank, but its
@@ -82,7 +84,10 @@ function RulesSections() {
       <section className="surface rules-card" aria-labelledby="rules-contributors-heading">
         <h2 id="rules-contributors-heading">Contributors</h2>
         <ul className="rules-list">
-          <li>Claim your issue.</li>
+          <li>
+            Claim your issue: comment /claim on it. Where the repository does not offer that command, ask in a comment
+            to be assigned. The claim holds once the issue is assigned to you.
+          </li>
           <li>Follow the repository&apos;s own rules — read its README, CONTRIBUTING and issue templates.</li>
           <li>Send a pull request with &quot;Fixes #N&quot;.</li>
         </ul>
