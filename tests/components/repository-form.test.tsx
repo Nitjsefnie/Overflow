@@ -241,6 +241,16 @@ function expectDescribedByOwnHelp(fieldset: HTMLElement): void {
 }
 
 describe("repository registration form", () => {
+  it.each(["Comparison points for opening label 1", "Reserve points for opening label 1"])("lets %s be emptied, and submits nothing until it holds a figure", (field) => {
+    const { submitCalls } = stubFormApi(() => Response.json({ repository: { ownerName: "co-op/harbour" } }));
+    render(<RepositoryForm initialValues={initialValues} />);
+    fireEvent.change(screen.getByLabelText(field), { target: { value: "" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
+
+    expect(screen.getByLabelText(field)).toHaveValue(null);
+    expect(submitCalls).toHaveLength(0);
+  });
+
   it("hides App registration when this instance has no registration App", async () => {
     const { submitCalls } = stubFormApi(() => Response.json({ repository: { ownerName: "co-op/harbour" } }));
     render(<RepositoryForm initialValues={initialValues} />);
