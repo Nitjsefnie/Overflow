@@ -340,20 +340,6 @@ describe("changing a registered GitLab project's catalog (PATCH)", () => {
     expect(f.calls.some((call) => call.op === "appendDifficultySchemeVersion")).toBe(false);
   });
 
-  it("refuses a GitLab-shaped body whose forge id belongs to a GitHub registration", async () => {
-    // Never let a GitLab-shaped body move a GitHub row: the stored provider is
-    // the row's forge identity, and a catalog change cannot migrate it.
-    const f = fixture({ storedProvider: "github" });
-    const error = await changeRepositoryCatalog(f.dependencies, input()).catch((error: unknown) => error);
-    expect(error).toMatchObject({
-      name: "RepositoryRegistrationError",
-      code: "CONFLICT",
-    });
-    expect((error as Error).message).toMatch(/collides with forge id .* provider 'github'/);
-    expect((error as Error).message).toContain("catalog change refused");
-    expect(f.calls.some((call) => call.op === "appendDifficultySchemeVersion")).toBe(false);
-  });
-
   it("answers the sponsor refusal before any label request", async () => {
     const f = fixture({ registeredRow: { ...registeredRow(), sponsorId: "someone-else" } });
     const error = await changeRepositoryCatalog(f.dependencies, input()).catch((error: unknown) => error);

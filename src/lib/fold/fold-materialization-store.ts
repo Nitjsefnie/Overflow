@@ -476,9 +476,9 @@ async function upsertIssues(
         select ${identifierList(sql, Object.keys(incoming))} from incoming
         where not exists (
           select from issues, lateral (select ${assigned(sql`incoming`)}) as next
-          where issues.github_issue_id = incoming.github_issue_id and to_jsonb(next) <@ to_jsonb(issues)
+          where issues.repository_id = incoming.repository_id and issues.github_issue_id = incoming.github_issue_id and to_jsonb(next) <@ to_jsonb(issues)
         )
-        on conflict (github_issue_id) do update
+        on conflict (repository_id, github_issue_id) do update
         set (${identifierList(sql, ISSUE_ASSIGNED_COLUMNS)}, updated_at) = (
           select ${identifierList(sql, ISSUE_ASSIGNED_COLUMNS.map((column) => `next.${column}`))}, now()
           from (select ${assigned(sql`excluded`)}) as next
@@ -487,7 +487,8 @@ async function upsertIssues(
       )
       select ${returned} from written
       union all
-      select ${returned} from issues where github_issue_id = ${issue.githubIssueId} and not exists (select from written)
+      select ${returned} from issues
+      where repository_id = ${repositoryId} and github_issue_id = ${issue.githubIssueId} and not exists (select from written)
     `;
     if (row === undefined) {
       throw new Error("Issue materialization returned no row.");
@@ -535,17 +536,18 @@ async function upsertPullRequests(
         select ${identifierList(sql, Object.keys(incoming))} from incoming
         where not exists (
           select from pull_requests, lateral (select ${assigned("incoming")}) as next
-          where pull_requests.github_pull_request_id = incoming.github_pull_request_id
+          where pull_requests.repository_id = incoming.repository_id
+            and pull_requests.github_pull_request_id = incoming.github_pull_request_id
             and to_jsonb(next) <@ to_jsonb(pull_requests)
         )
-        on conflict (github_pull_request_id) do update
+        on conflict (repository_id, github_pull_request_id) do update
         set (${identifierList(sql, PULL_REQUEST_ASSIGNED_COLUMNS)}, updated_at) = (${assigned("excluded")}, now())
         returning id, github_pull_request_id
       )
       select id, github_pull_request_id from written
       union all
       select id, github_pull_request_id from pull_requests
-      where github_pull_request_id = ${pullRequest.githubPullRequestId} and not exists (select from written)
+      where repository_id = ${repositoryId} and github_pull_request_id = ${pullRequest.githubPullRequestId} and not exists (select from written)
     `;
     if (row === undefined) {
       throw new Error("Pull request materialization returned no row.");

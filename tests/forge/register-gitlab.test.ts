@@ -415,19 +415,6 @@ describe("GitLab repository registration", () => {
     expect(f.calls.find((call) => call.op === "createRepository")).toBeDefined();
   });
 
-  it("refuses a GitLab registration whose forge id is already held by a GitHub row", async () => {
-    // An unregistered GitHub row under the same numeric id would be silently
-    // re-pointed by the on-conflict insert, re-folding GitHub-era settlements
-    // against a GitLab project. The refusal names the collision.
-    const f = fixture({ existingProvider: "github" });
-    await expect(registerRepository(f.dependencies, input())).rejects.toMatchObject({
-      name: "RepositoryRegistrationError",
-      code: "CONFLICT",
-      message: /collides with forge id .* provider 'github'/,
-    });
-    expect(f.calls.some((call) => call.op === "createRepository")).toBe(false);
-  });
-
   it("rejects a malformed numeric project id before any gateway call", async () => {
     const f = fixture();
     await expect(registerRepository(f.dependencies, input({ project: "0" }))).rejects.toMatchObject({

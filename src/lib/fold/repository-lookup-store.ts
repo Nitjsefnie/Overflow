@@ -14,6 +14,7 @@ import type { RegisteredRepository } from "@/lib/repositories/register";
 type RepositoryRow = {
   id: string;
   github_repository_id: number | string;
+  scheme_repository_id: number | string;
   owner_name: string;
   active: boolean;
   created_at: string | Date;
@@ -119,7 +120,8 @@ export class PostgresRepositoryLookupStore {
     const [row] = await this.sql<RepositoryRow[]>`
       select
         repositories.id,
-        repositories.github_repository_id,
+        coalesce(repositories.forge_project_id, repositories.github_repository_id) as github_repository_id,
+        repositories.github_repository_id as scheme_repository_id,
         repositories.owner_name,
         repositories.active,
         repositories.created_at,
@@ -175,7 +177,7 @@ export class PostgresRepositoryLookupStore {
     if (row === undefined) {
       return null;
     }
-    const difficultySchemeVersions = await this.listDifficultySchemeVersions(row.github_repository_id);
+    const difficultySchemeVersions = await this.listDifficultySchemeVersions(row.scheme_repository_id);
     // The ids the evidence carries for the sponsor (the GitHub id on GitHub, the
     // linked identity on the repository's origin elsewhere) decide the fold's
     // sponsor check, and the sponsor is suppressed when a suppression in the

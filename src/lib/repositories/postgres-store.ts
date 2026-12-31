@@ -78,6 +78,17 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
     return tokenKeySetFrom(this.tokenEncryptionKey, this.previousTokenEncryptionKey);
   }
 
+  /** A GitLab row's own `github_repository_id` is Overflow's; readers get the instance's. */
+  private columns() {
+    return this.sql`id, coalesce(forge_project_id, github_repository_id) as github_repository_id, owner_name, sponsor_id,
+      visibility, github_webhook_id, registration_method`;
+  }
+
+  private numbered(id: number, instanceUrl: string | null) {
+    return instanceUrl === null ? this.sql`github_repository_id = ${id}`
+      : this.sql`provider = 'gitlab' and instance_url = ${instanceUrl} and forge_project_id = ${id}`;
+  }
+
   public async findRepositoryProviderById(githubRepositoryId: number): Promise<string | null> {
     const [row] = await this.sql<{ provider: string | null }[]>`
       select provider
@@ -201,13 +212,10 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
     return row === undefined ? null : { repositoryId: row.id };
   }
 
-  public async findRepositoryByGitHubId(githubRepositoryId: number): Promise<RegisteredRepository | null> {
+  public async findRepositoryByGitHubId(githubRepositoryId: number, instanceUrl: string | null = null): Promise<RegisteredRepository | null> {
     const [row] = await this.sql<RepositoryRow[]>`
-      select
-        id, github_repository_id, owner_name, sponsor_id,
-        visibility, github_webhook_id, registration_method
-      from registered_repositories
-      where github_repository_id = ${githubRepositoryId}
+      select ${this.columns()} from registered_repositories
+      where ${this.numbered(githubRepositoryId, instanceUrl)}
       limit 1
     `;
     return row === undefined ? null : toRegisteredRepository(row);
@@ -215,11 +223,7 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
 
   public async findRepositoryRegistrationStateByOwnerName(ownerName: string): Promise<RepositoryRegistrationState | null> {
     const [row] = await this.sql<RepositoryStateRow[]>`
-      select
-        id, github_repository_id, owner_name, sponsor_id,
-        visibility, github_webhook_id, registration_method,
-        unregistered_at
-      from registered_repositories
+      select ${this.columns()}, unregistered_at from registered_repositories
       where owner_name = ${ownerName}
       limit 1
     `;
@@ -253,14 +257,10 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
     };
   }
 
-  public async findRepositoryRegistrationState(githubRepositoryId: number): Promise<RepositoryRegistrationState | null> {
+  public async findRepositoryRegistrationState(githubRepositoryId: number, instanceUrl: string | null = null): Promise<RepositoryRegistrationState | null> {
     const [row] = await this.sql<RepositoryStateRow[]>`
-      select
-        id, github_repository_id, owner_name, sponsor_id,
-        visibility, github_webhook_id, registration_method,
-        unregistered_at
-      from registered_repositories
-      where github_repository_id = ${githubRepositoryId}
+      select ${this.columns()}, unregistered_at from registered_repositories
+      where ${this.numbered(githubRepositoryId, instanceUrl)}
       limit 1
     `;
     return row === undefined ? null : toRegistrationState(row);
@@ -275,11 +275,7 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
   ): Promise<RepositoryRegistrationState | null> {
     if (input.forgeProjectId !== undefined) {
       const [row] = await this.sql<RepositoryStateRow[]>`
-        select
-          id, github_repository_id, owner_name, sponsor_id,
-          visibility, github_webhook_id, registration_method,
-          unregistered_at
-        from registered_repositories
+        select ${this.columns()}, unregistered_at from registered_repositories
         where provider = ${input.provider}
           and instance_url = ${input.instanceUrl}
           and forge_project_id = ${input.forgeProjectId}
@@ -288,20 +284,14 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
       return row === undefined ? null : toRegistrationState(row);
     }
 
-    // The interface contract names exactly one of the two keys, so an input
-    // with neither is a caller bug; the guard exists to keep the tagged
-    // template's parameter honest, never to answer a lookup.
+    // An input with neither key is a caller bug.
     const ownerName = input.ownerName;
     if (ownerName === undefined) {
       throw new Error("The forge identity names neither a project id nor a project path.");
     }
 
     const [row] = await this.sql<RepositoryStateRow[]>`
-      select
-        id, github_repository_id, owner_name, sponsor_id,
-        visibility, github_webhook_id, registration_method,
-        unregistered_at
-      from registered_repositories
+      select ${this.columns()}, unregistered_at from registered_repositories
       where provider = ${input.provider}
         and instance_url = ${input.instanceUrl}
         and owner_name = ${ownerName}
@@ -322,12 +312,7 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
       // sequentially, and a concurrent createRepository reactivation cannot
       // interleave between them.
       const [row] = await transaction<UnregisterLockRow[]>`
-        select
-          id, github_repository_id, owner_name, sponsor_id,
-          visibility, github_webhook_id, registration_method,
-          unregistered_at,
-          provider
-        from registered_repositories
+        select ${this.columns()}, unregistered_at, provider from registered_repositories
         where owner_name = ${input.ownerName}
         limit 1
         for update
@@ -361,9 +346,7 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
         set active = false, unregistered_at = now(), updated_at = now(),
           webhook_credential_id = null, encrypted_webhook_secret = null, webhook_configured_at = null, webhook_rederivation_owed_at = null
         where id = ${row.id} and sponsor_id = ${input.sponsorId}
-        returning
-          id, github_repository_id, owner_name, sponsor_id,
-          visibility, github_webhook_id, registration_method
+        returning ${this.columns()}
       `;
       // Unreachable through the flow above — the lock guarantees the row —
       // but a zero-row write after a passed sponsor lock must not read as
@@ -425,7 +408,7 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
             webhook_configured_at
           )
           select
-            ${repository.githubRepositoryId},
+            ${repository.provider === "gitlab" ? this.sql`nextval('gitlab_repository_ids')` : repository.githubRepositoryId},
             ${repository.ownerName},
             eligible_sponsor.id,
             ${repository.visibility},
@@ -439,7 +422,9 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
             ${encryptedSecret},
             ${credential == null ? null : new Date()}
           from eligible_sponsor
-          on conflict (github_repository_id) do update set
+          on conflict ${repository.provider === "gitlab"
+            ? this.sql`(provider, instance_url, forge_project_id) where provider <> 'github'` : this.sql`(github_repository_id)`}
+          do update set
             owner_name = excluded.owner_name,
             sponsor_id = excluded.sponsor_id,
             visibility = excluded.visibility,
@@ -457,9 +442,7 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
             sanction_deactivated_at = null,
             updated_at = now()
           where registered_repositories.unregistered_at is not null
-          returning
-            id, github_repository_id, owner_name, sponsor_id,
-            visibility, github_webhook_id, registration_method
+          returning *
         ),
         first_version as (
           insert into repository_difficulty_scheme_versions (
@@ -479,10 +462,7 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
             now()
           from inserted
         )
-        select
-          id, github_repository_id, owner_name, sponsor_id,
-          visibility, github_webhook_id, registration_method
-        from inserted
+        select ${this.columns()} from inserted
       `;
       if (row === undefined) {
         // The CTE rejects the write three ways: absent, deleted or ineligible
@@ -524,6 +504,7 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
     githubRepositoryId: number;
     sponsorId: string;
     provider: "github" | "gitlab";
+    instanceUrl?: string;
     scheme: DifficultyScheme;
     effectiveFrom: Date;
   }): Promise<RepositoryCatalogChange | null> {
@@ -533,13 +514,14 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
         // and the provider check below holds at write time.
         const [row] = await transaction<{
           id: string;
+          github_repository_id: string;
           sponsor_id: string;
           provider: string;
           difficulty_scheme: DifficultyScheme;
         }[]>`
-          select id, sponsor_id, provider, difficulty_scheme
+          select id, github_repository_id, sponsor_id, provider, difficulty_scheme
           from registered_repositories
-          where github_repository_id = ${input.githubRepositoryId}
+          where ${this.numbered(input.githubRepositoryId, input.instanceUrl ?? null)}
           limit 1
           for update
         `;
@@ -565,7 +547,7 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
         const [history] = await transaction<{ latest_effective_from: Date | string | null }[]>`
           select max(effective_from) as latest_effective_from
           from repository_difficulty_scheme_versions
-          where github_repository_id = ${input.githubRepositoryId}
+          where github_repository_id = ${row.github_repository_id}
         `;
         const latestEffectiveFrom = history?.latest_effective_from;
         if (
@@ -587,11 +569,11 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
             effective_from
           )
           values (
-            ${input.githubRepositoryId},
+            ${row.github_repository_id},
             (
               select coalesce(max(version_number), 0) + 1
               from repository_difficulty_scheme_versions
-              where github_repository_id = ${input.githubRepositoryId}
+              where github_repository_id = ${row.github_repository_id}
             ),
             ${this.sql.json(input.scheme)},
             ${input.effectiveFrom}
@@ -618,8 +600,7 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
 
   public async findActiveRepositoryById(repositoryId: string): Promise<RegisteredRepository | null> {
     const [row] = await this.sql<RepositoryRow[]>`
-      select id, github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, registration_method
-      from registered_repositories
+      select ${this.columns()} from registered_repositories
       where id = ${repositoryId} and active = true
       limit 1
     `;
@@ -786,7 +767,7 @@ function canonicalDifficultyScheme(scheme: DifficultyScheme): unknown {
 // driver copies the server's error fields onto the thrown error verbatim, so the failing
 // constraint arrives as the snake_case `constraint_name`.
 const ownerNameConstraint = "registered_repositories_owner_name_key";
-const webhookIdConstraint = "registered_repositories_github_webhook_id_key";
+const webhookIdConstraint = "registered_repositories_webhook_unique";
 
 function uniqueViolationConstraint(error: unknown): string | null {
   if (typeof error !== "object" || error === null) {

@@ -54,7 +54,7 @@ function registrationDependencies(s: Scenario = {}): RepositoryRegistrationDepen
   };
   const store = {
     async findRepositoryRegistrationState() { return s.existing ? { repository: registered, unregisteredAt: null } : null; },
-    async findRepositoryProviderById() { return s.otherProvider ? (s.forge === "gitlab" ? "github" : "gitlab") : null; },
+    async findRepositoryProviderById() { return s.otherProvider ? "gitlab" : null; },
     async createRepository() {
       if (s.collision) throw new RepositoryWebhookIdConflictError(501);
       return s.race ? null : registered;
@@ -170,7 +170,6 @@ describe("registration refusal counts", () => {
     ["GitHub App race", { app: "installed", race: true }, "ALREADY_REGISTERED", 409],
     ["GitLab race", { forge: "gitlab", race: true }, "ALREADY_REGISTERED", 409],
     ["GitHub cross-forge collision", { otherProvider: true }, "ALREADY_REGISTERED", 409],
-    ["GitLab cross-forge collision", { forge: "gitlab", otherProvider: true }, "ALREADY_REGISTERED", 409],
   ] as const)("counts %s once", async (_name, scenario, kind, status) => {
     const settings: Scenario = scenario;
     const fixture = route(settings);

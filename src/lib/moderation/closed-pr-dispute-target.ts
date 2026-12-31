@@ -46,7 +46,8 @@ export async function resolveDisputeTarget(
   if (input.pullRequestUrl !== undefined) {
     const parsed = parsePullRequestUrl(input.pullRequestUrl);
     if (parsed === null) return { kind: 'invalid_input' };
-    [repository] = await sql<Repository[]>`select id, owner_name, provider, instance_url, sponsor_id, github_repository_id, unregistered_at
+    [repository] = await sql<Repository[]>`select id, owner_name, provider, instance_url, sponsor_id,
+        coalesce(forge_project_id, github_repository_id) as github_repository_id, unregistered_at
       from registered_repositories where provider = ${parsed.provider}
       and ((${parsed.provider === 'github'} and lower(owner_name) = ${parsed.ownerName.toLowerCase()})
         or (${parsed.provider === 'gitlab'} and owner_name = ${parsed.ownerName} and instance_url = ${parsed.origin}))`;
@@ -57,7 +58,7 @@ export async function resolveDisputeTarget(
   const findRecorded = () => sql<DisputeTarget[]>`
     select pr.id, pr.author_id, pr.issue_id, pr.repository_id, pr.state,
       repositories.owner_name, repositories.provider, repositories.instance_url, repositories.sponsor_id,
-      repositories.github_repository_id
+      coalesce(repositories.forge_project_id, repositories.github_repository_id) as github_repository_id
     from pull_requests pr join registered_repositories repositories on repositories.id = pr.repository_id
     where ${input.pullRequestId !== undefined} and pr.id = ${input.pullRequestId ?? null}::uuid
       or (${input.pullRequestUrl !== undefined} and pr.repository_id = ${repository?.id ?? null}::uuid and pr.pull_request_number = ${number ?? null})
