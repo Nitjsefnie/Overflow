@@ -15,6 +15,8 @@ export function emptyDashboard(): DashboardProjection {
     availableHeadroom: 0,
     recentSettlements: [],
     openClaims: [],
+    claimedIssues: [],
+    refusedOpeningLabels: [],
     registeredRepositories: [],
     enforcementNotices: [],
     balanceAdjustments: [],

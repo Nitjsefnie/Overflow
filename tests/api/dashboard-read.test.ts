@@ -12,6 +12,8 @@ const projection: DashboardProjection = {
   availableHeadroom: 80,
   recentSettlements: [],
   openClaims: [],
+  claimedIssues: [],
+  refusedOpeningLabels: [],
   registeredRepositories: [
     {
       id: "00000000-0000-4000-8000-000000000002",

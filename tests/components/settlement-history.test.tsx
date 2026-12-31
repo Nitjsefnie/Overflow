@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined
 
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { emptyDashboard } from "../support/empty-dashboard";
 import { DashboardContent } from "@/app/dashboard/page";
 import { SettlementHistoryContent } from "@/app/settlements/page";
 import { AppShell } from "@/components/app-shell";
@@ -177,19 +178,7 @@ describe("settlement history page", () => {
       <DashboardContent
         memberName="Ada Lovelace"
         isModerator={false}
-        dashboard={{
-          settledBalance: 12,
-          earnedTotal: 19,
-          givenTotal: 7,
-          reservedPoints: 4,
-          availableHeadroom: 8,
-          recentSettlements: [],
-          openClaims: [],
-          registeredRepositories: [],
-          enforcementNotices: [],
-          balanceAdjustments: [],
-          openAudit: null,
-        }}
+        dashboard={emptyDashboard()}
       />,
     );
     expect(screen.getByRole("link", { name: "See the full settlement history" })).toHaveAttribute(

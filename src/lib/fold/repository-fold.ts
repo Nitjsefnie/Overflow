@@ -255,9 +255,6 @@ export type SettlementEvidenceViolationCode = "SETTLED_LABEL_UNAUTHORIZED" | "SE
  * who applied it". The unattributable one has no account to accuse: an opening-catalog application
  * WAS made, but no account was ever compared against the sponsor, and what the sentence reports is
  * that the repository's own sponsor record is what needs fixing. An absence has nothing to report.
- * The three are a union on `code` rather than one shape with nullable columns: a consumer that
- * switches on the code gets the fields typed where they exist and is not made to handle a case that
- * cannot happen.
  * The label and one actor login are STRUCTURED facts for tooling to group and filter on, and
  * `reason` is the PROSE a moderator reads. The sponsor's stored login appears only in that prose,
  * so it is not redundant. Only the prose can carry the discriminator where an account has taken the
@@ -271,6 +268,7 @@ type OpeningRefusal =
       /** The same refusal in the words a moderator reads. */
       reason: string;
     }
+  | { code: "OPENING_LABEL_LATE"; /** Applied after the opening window closed. */ openingLabel: string; reason: string }
   | {
       code: "OPENING_LABEL_UNAUTHORIZED";
       /** The opening-catalog label the refused application applied. */
@@ -585,12 +583,9 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
 
 function resolveOpening(issue: RepositoryFoldIssue, schemeAt: (at: number) => DifficultyScheme, sponsor: FoldSponsor): OpeningResolutionResult {
   const ownerLogin = normalizedNonblankLogin(issue.authorLogin);
-  // Deliberately no guard on the sponsor's own login. `isRepositorySponsor`
-  // decides who the rater is, and where GitHub named a numeric account id that
-  // decision is already made — a stored login that reads as blank must not
-  // overturn it, because refusing the opening here is exactly the loss this
-  // fold exists to stop. Where no id is reported on either side the predicate
-  // refuses on the blank login by itself.
+  // Deliberately no guard on the sponsor's own login: `isRepositorySponsor`
+  // decides who the rater is, by a numeric account id where GitHub named one,
+  // and refuses on a blank login by itself where no id is reported.
   // Neither of these is a fact about a label's authority — there is no label to
   // read an actor from yet — so both stay the absence refusal.
   if (ownerLogin === null || !validTimestamp(issue.createdAt)) {
@@ -626,7 +621,9 @@ function resolveOpening(issue: RepositoryFoldIssue, schemeAt: (at: number) => Di
       isRepositorySponsor({ login: event.actorLogin, githubUserId: event.actorGitHubUserId }, sponsor),
   );
   if (sourceIndex < 0) {
-    return { kind: "refused", violation: openingRefusal(orderedHistory.filter(openingCandidate), sponsor) };
+    const late = orderedHistory.find((event): event is OpeningLabelEvent => event.kind === "LABELED"
+      && configuredEntry(event.label, event.createdAt) !== undefined && Date.parse(event.createdAt) > openingDeadline);
+    return { kind: "refused", violation: openingRefusal(orderedHistory.filter(openingCandidate), late, sponsor) };
   }
   const source = orderedHistory[sourceIndex] as OpeningLabelEvent;
   const configured = configuredEntry(source.label, source.createdAt)!;
@@ -666,11 +663,10 @@ function resolveOpening(issue: RepositoryFoldIssue, schemeAt: (at: number) => Di
  * history to the labels still STANDING at the merge, while an opening is decided by the
  * applications themselves, so a label applied here and removed again is still refused by name.
  * Candidates arrive already bounded by the opening window, so a label applied before the issue
- * existed or after the opening deadline never reaches here as a candidate: that is a timing
- * refusal, and it reads as missing rather than being absorbed into an authority or an attribution
- * one.
+ * existed or after the opening deadline never reaches here as a candidate. With no candidate, a
+ * label applied after the deadline is refused as `OPENING_LABEL_LATE`, whoever applied it.
  */
-function openingRefusal(candidates: OpeningLabelEvent[], sponsor: FoldSponsor): OpeningRefusal {
+function openingRefusal(candidates: OpeningLabelEvent[], late: OpeningLabelEvent | undefined, sponsor: FoldSponsor): OpeningRefusal {
   const sponsorLogin = comparableSponsorLogin(sponsor);
   // Only name candidates whose accounts could be compared. Among candidates
   // at the earliest instant, order ids to choose a deterministic diagnostic
@@ -682,16 +678,19 @@ function openingRefusal(candidates: OpeningLabelEvent[], sponsor: FoldSponsor): 
     .filter((candidate) => candidate.actorGitHubUserId !== null || sponsorLogin !== null)
     .sort((left, right) => compareHistoryItems(left, right) || left.id.localeCompare(right.id))[0];
   if (attributable === undefined) {
-    // Empty candidates is the absence: no opening-catalog application landed
-    // inside the window, so there is nothing to attribute — that is what
-    // OPENING_LABEL_MISSING is for. Candidates present but none attributable is
+    // Empty candidates: no opening-catalog application landed inside the
+    // window, so there is nothing to attribute. Candidates present but none attributable is
     // different: the label WAS applied, every application is by an account
     // GitHub named no id for, and the sponsor's record stores no login, so no
     // account was ever compared and none can be accused. Recording that as the
     // absence would read as nothing ever priced, when the record needing repair
     // is the repository's own sponsor record.
     if (candidates.length === 0) {
-      return { code: "OPENING_LABEL_MISSING" };
+      return late === undefined ? { code: "OPENING_LABEL_MISSING" } : {
+        code: "OPENING_LABEL_LATE",
+        openingLabel: late.label,
+        reason: `The opening label \`${late.label}\` was applied more than fifteen minutes after the issue's first assignment.`,
+      };
     }
     return { code: "OPENING_LABEL_UNATTRIBUTABLE", reason: unattributedLabelReason("opening", sponsor) };
   }

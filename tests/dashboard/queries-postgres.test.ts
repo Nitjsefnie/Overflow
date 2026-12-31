@@ -207,6 +207,64 @@ describe("audit targeting against PostgreSQL", () => {
     ]);
   });
 
+  it("shows a contributor the open issues they claimed in other members' active repositories", async () => {
+    const sponsorId = await insertUser("ines");
+    const contributorId = await insertUser("joan");
+    const [{ github_user_id: contributor }] = await sql<{ github_user_id: string }[]>`select github_user_id from users where id = ${contributorId}`;
+    await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login, encrypted_token)
+      values (${contributorId}, 'gitlab', 'https://gitlab.example', 4242, 'joan-gl', 'token')`;
+    const claim = async (number: number, ownerName: string, sponsor: string, assignee: string, { active = true, state = "OPEN", instance = null as string | null } = {}) => {
+      const repositoryId = await insertRepository({ ownerName, sponsorId: sponsor, active });
+      if (instance !== null) {
+        await sql`update registered_repositories set provider = 'gitlab', instance_url = ${instance}, forge_project_id = ${number} where id = ${repositoryId}`;
+      }
+      await sql`insert into issues (github_issue_id, repository_id, issue_number, title, url, state, opening_label,
+          opening_comparison_points, opening_reserve_points, claim_assignee_github_login, claim_assignee_github_user_id)
+        values (${nextExternalId()}, ${repositoryId}, ${number}, 'Mend the net', ${`https://forge.example/${number}`}, ${state}, 'size/M', 4, 4, 'joan', ${assignee})`;
+    };
+    await claim(1, "example/quay", sponsorId, contributor);
+    await claim(2, "example/own", contributorId, contributor);
+    await claim(3, "example/gone", sponsorId, contributor, { active: false });
+    await claim(4, "example/done", sponsorId, contributor, { state: "CLOSED" });
+    await claim(5, "example/other", sponsorId, "999");
+    await claim(6, "group/linked", sponsorId, "4242", { instance: "https://GitLab.example" });
+    await claim(7, "group/elsewhere", sponsorId, "4242", { instance: "https://other.example" });
+    await claim(8, "group/same-number", sponsorId, contributor, { instance: "https://gitlab.example" });
+    await claim(9, "example/same-number", sponsorId, "4242");
+
+    const { claimedIssues } = await getDashboard(contributorId);
+    expect(claimedIssues.map(({ issueNumber }) => issueNumber)).toEqual([1, 6]);
+    expect(claimedIssues[0]).toEqual({ id: expect.any(String), repositoryName: "example/quay", issueNumber: 1, title: "Mend the net",
+      url: "https://forge.example/1", openingName: "Scope", openingLabel: "size/M" });
+    expect((await getDashboard(sponsorId)).claimedIssues).toEqual([]);
+  });
+
+  it("shows a sponsor the open issues whose opening label the ledger refused", async () => {
+    const sponsorId = await insertUser("kira");
+    const repositoryId = await insertRepository({ ownerName: "example/slip", sponsorId, active: true });
+    await sql`insert into repository_reconciliation_evidence (repository_id, version, format_version, checkpoint, last_full_pass_at)
+      values (${repositoryId}, 1, 1, now(), now())`;
+    const refuse = async (githubIssueId: number, code: string, state: string | null) => {
+      await sql`insert into repository_policy_violations (repository_id, violation)
+        values (${repositoryId}, ${sql.json({ code, githubIssueId, openingLabel: "size/M", openingSourceActorLogin: "triage-helper", reason: "Refused." })})`;
+      if (state !== null) {
+        await sql`insert into repository_reconciliation_evidence_facts (repository_id, kind, subject_key, payload)
+          values (${repositoryId}, 'issue', ${String(githubIssueId)}, ${sql.json({ number: githubIssueId % 100, title: "Mend the net", url: "https://forge.example/1", state })})`;
+      }
+    };
+    await refuse(9_901, "OPENING_LABEL_UNAUTHORIZED", "OPEN");
+    await refuse(9_902, "OPENING_LABEL_LATE", null);
+    await refuse(9_903, "OPENING_LABEL_LATE", "CLOSED");
+    await refuse(9_904, "OPENING_LABEL_MISSING", "OPEN");
+
+    const common = { repositoryName: "example/slip", openingLabel: "size/M", openingLabelActorLogin: "triage-helper", reason: "Refused." };
+    expect((await getDashboard(sponsorId)).refusedOpeningLabels).toEqual([
+      { ...common, forgeIssueId: 9_901, issueNumber: 1, issueTitle: "Mend the net", issueUrl: "https://forge.example/1" },
+      { ...common, forgeIssueId: 9_902, issueNumber: null, issueTitle: null, issueUrl: null },
+    ]);
+    expect((await getDashboard(seeded.carolId)).refusedOpeningLabels).toEqual([]);
+  });
+
   it("carries each registered repository's own unavailability into the member dashboard", async () => {
     const sponsorId = await insertUser("frank");
     // Registered inactive so the moderation repository listing above keeps its exact answer.

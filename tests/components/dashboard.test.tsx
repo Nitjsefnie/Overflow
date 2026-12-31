@@ -674,6 +674,24 @@ describe("member dashboard", () => {
     expect(within(section).getByRole("heading", { name: "Account audit" })).toBeVisible();
   });
 
+  it("lists the issues the member claimed and the opening labels that do not count", () => {
+    renderDashboard({
+      claimedIssues: [{ id: "issue-5", repositoryName: "co-op/quay", issueNumber: 5, title: "Mend the net",
+        url: "https://github.com/co-op/quay/issues/5", openingName: "Offer band", openingLabel: "shoal" }],
+      refusedOpeningLabels: [
+        { repositoryName: "co-op/harbour", forgeIssueId: 71, issueNumber: 7, issueTitle: "Chart the reef", issueUrl: "https://github.com/co-op/harbour/issues/7",
+          openingLabel: "deep", openingLabelActorLogin: null, reason: "Applied too late." },
+        { repositoryName: "co-op/unread", forgeIssueId: 72, issueNumber: null, issueTitle: null, issueUrl: null,
+          openingLabel: "deep", openingLabelActorLogin: "helper", reason: "Applied by `helper`." },
+      ],
+    });
+
+    expect(cellValue("claimed-issues-heading", "Mend the net", "Catalog")).toBe("Offer band: shoal");
+    expect(cellValue("refused-opening-labels-heading", "Chart the reef", "Reason")).toBe("Applied too late.");
+    expect(cellValue("refused-opening-labels-heading", "co-op/unread", "Reason")).toBe("Applied by `helper`.");
+    expect(screen.getByRole("link", { name: "co-op/harbour #7: Chart the reef" })).toHaveAttribute("href", "https://github.com/co-op/harbour/issues/7");
+  });
+
   it("keeps the three list sections' empty states rendering without any list item", () => {
     renderDashboard();
 

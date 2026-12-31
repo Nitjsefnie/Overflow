@@ -11,7 +11,7 @@ import { getSql } from "@/lib/db/client";
 import { formatInstant } from "@/lib/format-instant";
 import { formatSigned } from "@/lib/format-signed";
 import { plural } from "@/lib/plural";
-import { listingRule } from "@/lib/domain/listing-rule";
+import { listingRule, OPENING_LABEL_RULE } from "@/lib/domain/listing-rule";
 import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
 import { normalizeModeratorGitHubUserIds } from "@/lib/moderation/roles";
 import { UnregisterRepositoryControl } from "@/components/unregister-repository-control";
@@ -151,6 +151,29 @@ export function DashboardContent({
           </ol>
         </section>
       )}
+      <section className="surface" aria-labelledby="claimed-issues-heading">
+        <h2 id="claimed-issues-heading">Issues you claimed</h2>
+        {dashboard.claimedIssues.length === 0 ? <p>No open issue of another member is assigned to you.</p> : (
+          <ul className="facts-list">
+            {dashboard.claimedIssues.map((claim) => (
+              <li key={claim.id}>
+                <dl className="issue-facts">
+                  <div>
+                    <dt>Issue</dt>
+                    <dd>
+                      <a href={claim.url}>{claim.repositoryName} #{claim.issueNumber}: {claim.title}</a>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Catalog</dt>
+                    <dd>{catalogPhrase(claim)}</dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <section className="surface" aria-labelledby="open-claims-heading">
         <h2 id="open-claims-heading">Open claims</h2>
         {dashboard.openClaims.length === 0 ? <p>No open claims are reserving your ledger.</p> : (
@@ -170,11 +193,7 @@ export function DashboardContent({
                   </div>
                   <div>
                     <dt>Catalog</dt>
-                    <dd>
-                      {claim.openingLabel.startsWith(`${claim.openingName}: `)
-                        ? claim.openingLabel
-                        : `${claim.openingName}: ${claim.openingLabel}`}
-                    </dd>
+                    <dd>{catalogPhrase(claim)}</dd>
                   </div>
                   <div>
                     <dt>Reserve</dt>
@@ -186,6 +205,35 @@ export function DashboardContent({
           </ul>
         )}
       </section>
+      {dashboard.refusedOpeningLabels.length === 0 ? null : (
+        <section className="surface" aria-labelledby="refused-opening-labels-heading">
+          <h2 id="refused-opening-labels-heading">Opening labels that do not count</h2>
+          <p>
+            These open issues stay off the board. {OPENING_LABEL_RULE} Until then you can remove a refused label and
+            put it on again.
+          </p>
+          <ul className="facts-list">
+            {dashboard.refusedOpeningLabels.map((refused) => (
+              <li key={`${refused.repositoryName}-${refused.forgeIssueId}`}>
+                <dl className="issue-facts">
+                  <div>
+                    <dt>Issue</dt>
+                    <dd>
+                      {refused.issueUrl === null ? refused.repositoryName : (
+                        <a href={refused.issueUrl}>{refused.repositoryName} #{refused.issueNumber}: {refused.issueTitle}</a>
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Reason</dt>
+                    <dd>{refused.reason}</dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="surface" aria-labelledby="registered-repositories-heading">
         <h2 id="registered-repositories-heading">Registered repositories</h2>
         {dashboard.registeredRepositories.length === 0 ? <p>No repositories are registered to this account.</p> : (
@@ -282,6 +330,11 @@ export function DashboardContent({
       </section>
     </AppShell>
   );
+}
+
+/** The opening label under its catalog's name, which a label may already carry. */
+function catalogPhrase({ openingName, openingLabel }: { openingName: string; openingLabel: string }): string {
+  return openingLabel.startsWith(`${openingName}: `) ? openingLabel : `${openingName}: ${openingLabel}`;
 }
 
 /** The reason is a stored enum; the sponsor is owed the plain reading of it, whatever the schema later admits. */

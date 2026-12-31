@@ -368,6 +368,29 @@ async function deriveGetDashboard(): Promise<DerivedAnswer> {
           reservePoints: 4,
         },
       ],
+      claimedIssues: [
+        {
+          id: "00000000-0000-4000-8000-000000000008",
+          repositoryName: "octo/overflow",
+          issueNumber: 913,
+          title: "A claimed issue",
+          url: "https://github.com/Nitjsefnie/Overflow/issues/913",
+          openingName: "Opening",
+          openingLabel: "opening:medium",
+        },
+      ],
+      refusedOpeningLabels: [
+        {
+          repositoryName: "octo/overflow",
+          forgeIssueId: 914,
+          issueNumber: 914,
+          issueTitle: "A refused opening label",
+          issueUrl: "https://github.com/Nitjsefnie/Overflow/issues/914",
+          openingLabel: "opening:medium",
+          openingLabelActorLogin: "claimant",
+          reason: "The label was not the sponsor's.",
+        },
+      ],
       registeredRepositories: [
         {
           id: "00000000-0000-4000-8000-000000000004",
