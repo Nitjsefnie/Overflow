@@ -155,6 +155,7 @@ export type ModerationStoreResult<T> =
   | { kind: "ok"; value: T }
   | { kind: "not_found" }
   | { kind: "conflict" }
+  | { kind: "forbidden" }
   | { kind: "invalid_state" };
 
 export type ModeratorSummary = {
@@ -699,12 +700,16 @@ function normalizeReason(value: unknown): string {
   return value.trim();
 }
 
+const ownCaseMessage = "A moderator may not decide their own case while another moderator can.";
+
 function unwrapStoreResult<T>(result: ModerationStoreResult<T>): T {
   switch (result.kind) {
     case "ok":
       return result.value;
     case "not_found":
       throw new ModerationServiceError("NOT_FOUND", "The requested moderation record was not found.");
+    case "forbidden":
+      throw new ModerationServiceError("FORBIDDEN", ownCaseMessage);
     case "conflict":
     case "invalid_state":
       throw new ModerationServiceError("CONFLICT", "The requested moderation transition is not available.");
@@ -725,6 +730,8 @@ function unwrapCreditResult<T>(result: { kind: "ok"; value: T } | RecalibrationC
   switch (result.kind) {
     case "not_found":
       throw new ModerationServiceError("NOT_FOUND", "The requested moderation record was not found.");
+    case "forbidden":
+      throw new ModerationServiceError("FORBIDDEN", ownCaseMessage);
     case "conflict":
       throw new ModerationServiceError("CONFLICT", creditConflictMessage(result.detail));
     case "not_actionable":

@@ -453,6 +453,23 @@ describe("sanction contest decision path", () => {
     expect(row).toMatchObject({ state: "OPEN", decision: null, decided_by: null, decided_reason: null });
   }, 60_000);
 
+  it("lets a sanctioned moderator decide its own case only as the sole live moderator", async () => {
+    const { imposerId, deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
+    await sql`update users set role = 'MODERATOR' where id = ${accountId}`;
+    const [moderation, credential, reason] = [new PostgresModerationStore(sql), null, "My own case."];
+    const requestId = await fileOpenRequest(accountId, sanctionEvent.id, reason);
+    const auditId = await insertAudit(accountId, "OPEN");
+    await insertAudit(accountId, "SUBSTANTIATED");
+    const own = { actorId: accountId, targetAccountId: accountId, reason, plan: reason, credential };
+    await expect(decide(requestId, accountId, "GRANTED", reason)).resolves.toEqual({ kind: "forbidden_imposer" });
+    await expect(moderation.dismissAccountAudit({ ...own, auditId })).resolves.toEqual({ kind: "forbidden" });
+    await expect(moderation.reverseBan(own)).resolves.toEqual({ kind: "forbidden" });
+    await sql`update users set enforcement_state = 'RECALIBRATING' where id = ${accountId}`;
+    await expect(moderation.closeRecalibration(own)).resolves.toEqual({ kind: "forbidden" });
+    await sql`update users set role = 'MEMBER' where id in (${imposerId}, ${deciderId})`;
+    await expect(moderation.dismissAccountAudit({ ...own, auditId })).resolves.toMatchObject({ kind: "ok" });
+  }, 60_000);
+
   it("keeps the imposer from a second contest of its ban, and lifts nothing for one open over the first's decision", async () => {
     const { imposerId, deciderId, accountId, sanctionEvent } = await decisionFixture("BANNED");
     const firstId = await fileOpenRequest(accountId, sanctionEvent.id, "First contest.");

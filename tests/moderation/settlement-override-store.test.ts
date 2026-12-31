@@ -256,6 +256,18 @@ describe("PostgreSQL settlement override requests", () => {
     ).resolves.toEqual({ kind: "not_found" });
   });
 
+  it.each(["creditorId", "debtorId"] as const)("lets the settlement's %s decide its correction only as the sole live moderator", async (party) => {
+    const [store, settlement, otherId] = [new PostgresSettlementOverrideStore(sql), await insertSettlement(), await insertUser("second-moderator")];
+    const actorId = settlement[party];
+    await sql`update users set role = case when id in (${actorId}, ${otherId}) then 'MODERATOR' else 'MEMBER' end::user_role`;
+    const opened = await store.createRequest({ requesterId: settlement.creditorId, target: { kind: "settlement", settlementId: settlement.settlementId }, reason: "Mispriced." });
+    if (opened.kind !== "ok") throw new Error("Expected the request to open.");
+    const decide = () => store.decideRequest({ actorId, requestId: opened.value.id, decision: "GRANT", settledPoints: 10, reason: "Agreed." });
+    await expect(decide()).resolves.toEqual({ kind: "forbidden_party" });
+    await sql`update users set role = 'MEMBER' where id = ${otherId}`;
+    await expect(decide()).resolves.toMatchObject({ kind: "ok", value: { state: "GRANTED", settledPoints: 10 } });
+  });
+
   // The grant is the missing link between the decision and the ledger: the
   // materializer already applies granted overrides at fold time, so the only
   // thing a grant still owes is the job that makes the fold happen now.

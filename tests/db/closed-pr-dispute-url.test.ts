@@ -315,9 +315,10 @@ describe("closed PR URL filing", () => {
     expect(await file()).toMatchObject({ status: 200, body: { request: { contributorId: f.accountId, issueId: f.issueId, state: "OPEN" } } });
   });
 
+  const anotherAccount = async (id: string) => (await sql<{ id: string }[]>`select id from users where id <> ${id} order by id limit 1`)[0]!.id;
   it.each([
-    ["a reversed ban", "BANNED", (id: string) => new PostgresModerationStore(sql).reverseBan({ actorId: id, targetAccountId: id, reason: "Lifted.", credential: null })],
-    ["a closed recalibration", "RECALIBRATING", (id: string) => new PostgresModerationStore(sql).closeRecalibration({ actorId: id, targetAccountId: id, plan: "Lifted.", credential: null })],
+    ["a reversed ban", "BANNED", async (id: string) => new PostgresModerationStore(sql).reverseBan({ actorId: await anotherAccount(id), targetAccountId: id, reason: "Lifted.", credential: null })],
+    ["a closed recalibration", "RECALIBRATING", async (id: string) => new PostgresModerationStore(sql).closeRecalibration({ actorId: await anotherAccount(id), targetAccountId: id, plan: "Lifted.", credential: null })],
     ["a granted contest", "BANNED", async (id: string) => {
       const [request] = await sql`insert into sanction_contest_requests (account_id, sanction_event_id, request_reason)
         select target_user_id, id, 'Contested.' from moderation_events where target_user_id = ${id} returning id`;

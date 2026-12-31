@@ -101,6 +101,7 @@ export type SettlementOverrideStoreResult<T> =
   | { kind: "ok"; value: T }
   | { kind: "not_found" }
   | { kind: "forbidden" }
+  | { kind: "forbidden_party" }
   | { kind: "conflict" };
 
 export type SettlementOverrideDecisionInput =
@@ -304,6 +305,8 @@ function unwrap<T>(result: SettlementOverrideStoreResult<T>, conflictMessage: st
         "FORBIDDEN",
         "Only the creditor or the debtor of a settlement, or the account a self-work calibration belongs to, can report it as incorrect.",
       );
+    case "forbidden_party":
+      throw new SettlementOverrideError("FORBIDDEN", "A party to the outcome may not decide its correction while another moderator can.");
     case "conflict":
       throw new SettlementOverrideError("CONFLICT", conflictMessage);
   }

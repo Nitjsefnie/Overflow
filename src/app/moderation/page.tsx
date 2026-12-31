@@ -250,7 +250,7 @@ export default async function ModerationPage() {
         <h2 id="sanction-contests-heading">Sanction contest requests</h2>
         <p>
           A sanctioned account can ask for its sanction to be contested. The deciding moderator is not the one
-          who imposed the sanction where any other moderator exists; with exactly one live moderator, that
+          who imposed the sanction, or who is under it, where any other moderator exists; with exactly one live moderator, that
           moderator decides and the record says so. A granted contest lifts the sanction it contested.
         </p>
         {openContests === null ? (

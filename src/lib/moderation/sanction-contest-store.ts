@@ -157,7 +157,7 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
    * in the route: the request row is locked FOR UPDATE, the imposer is read
    * off the sanction event's actor_id, and the live moderator set is read
    * with the roster's own semantics (role MODERATOR, deleted_at is null).
-   * Where the imposer decides with any other live moderator present the
+   * Where the imposer or the account decides beside another live moderator the
    * result is forbidden_imposer and nothing is written; alone, they may
    * decide, and the row says the decision came from the only live moderator.
    */
@@ -213,9 +213,9 @@ export class PostgresSanctionContestStore implements SanctionContestStore {
         where role = 'MODERATOR' and deleted_at is null
         order by id
       `;
-      const decidingModeratorIsImposer = sanctionEvent.actor_id === input.moderatorAccountId;
+      const conflicted = [sanctionEvent.actor_id, request.account_id].includes(input.moderatorAccountId);
       const soleModerator = liveModerators.length === 1 && liveModerators[0]!.id === input.moderatorAccountId;
-      if (decidingModeratorIsImposer && liveModerators.length > 1) {
+      if (conflicted && liveModerators.length > 1) {
         return { kind: "forbidden_imposer" };
       }
 

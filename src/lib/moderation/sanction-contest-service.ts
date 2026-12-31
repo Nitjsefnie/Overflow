@@ -266,7 +266,7 @@ function throwForStoreRefusal(result: SanctionContestStoreResult<unknown>): neve
     case "forbidden_imposer":
       throw new SanctionContestError(
         "FORBIDDEN",
-        "The moderator who imposed the sanction may not decide its contest while another moderator can.",
+        "The moderator who imposed the sanction, or who is under it, may not decide its contest while another moderator can.",
       );
     case "invalid_input":
       throw new SanctionContestError("INVALID_INPUT", "A nonblank decision reason is required.");
