@@ -101,12 +101,12 @@ describe("GitHubGateway incremental issue reads", () => {
       { id: 101, updatedAt: "2026-09-08T10:00:00Z" }, { id: 102, updatedAt: "2026-09-08T10:00:00Z" },
     ]);
     expect(requests.map(({ variables }) => variables)).toEqual([
-      { owner: "octo", name: "overflow", cursor: null, since: "2026-09-08T10:00:00Z" },
-      { owner: "octo", name: "overflow", cursor: "next", since: "2026-09-08T10:00:00Z" },
+      { owner: "octo", name: "overflow", first: 10, cursor: null, since: "2026-09-08T10:00:00Z" },
+      { owner: "octo", name: "overflow", first: 100, cursor: "next", since: "2026-09-08T10:00:00Z" },
     ]);
     for (const { query } of requests) {
       expect(query).toMatch(/\$since:\s*DateTime/);
-      expect(query).toMatch(/issues\([^)]*filterBy:\s*\{\s*since:\s*\$since\s*\}/);
+      expect(query).toMatch(/issues\(first: \$first,[^)]*filterBy:\s*\{\s*since:\s*\$since\s*\}/);
       expect(query).toMatch(/orderBy:\s*\{\s*field:\s*UPDATED_AT,\s*direction:\s*DESC\s*\}/);
       expect(query).toMatch(/\bupdatedAt\b/);
     }
@@ -225,7 +225,7 @@ describe("GitHubGateway GraphQL source adapter", () => {
     const [issue] = await gateway.listIssues({ owner: "octo", name: "overflow" });
     expect(issue?.labels).toEqual(Array.from({ length: 25 }, (_, index) => `label-${index}`));
     expect(requests).toEqual([
-      { operation: "RepositoryIssues", variables: { owner: "octo", name: "overflow", cursor: null } },
+      { operation: "RepositoryIssues", variables: { owner: "octo", name: "overflow", first: 10, cursor: null } },
       // Without detector options, this fixture requests the complete timeline
       // before the label continuation.
       { operation: "IssueTimeline", variables: { owner: "octo", name: "overflow", issueNumber: 1, cursor: null } },
@@ -263,7 +263,7 @@ describe("GitHubGateway GraphQL source adapter", () => {
     expect(issue?.history.map((event) => event.id))
       .toEqual(Array.from({ length: 60 }, (_, index) => `event-${index}`));
     expect(requests).toEqual([
-      { operation: "RepositoryIssues", variables: { owner: "octo", name: "overflow", cursor: null } },
+      { operation: "RepositoryIssues", variables: { owner: "octo", name: "overflow", first: 10, cursor: null } },
       { operation: "IssueTimeline", variables: { owner: "octo", name: "overflow", issueNumber: 1, cursor: null } },
       { operation: "IssueTimeline", variables: { owner: "octo", name: "overflow", issueNumber: 1, cursor: "timeline-next" } },
     ]);
@@ -320,7 +320,7 @@ describe("GitHubGateway GraphQL source adapter", () => {
       repositoryNameWithOwner: node.repository.nameWithOwner,
     })));
     expect(requests).toEqual([
-      { operation: "RepositoryIssues", variables: { owner: "octo", name: "overflow", cursor: null } },
+      { operation: "RepositoryIssues", variables: { owner: "octo", name: "overflow", first: 10, cursor: null } },
       { operation: "IssueTimeline", variables: {
         owner: "octo", name: "overflow", issueNumber: 1, cursor: null,
       } },

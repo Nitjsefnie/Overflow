@@ -543,7 +543,7 @@ export class GitHubGateway implements ForgeGateway {
     const data = await this.graphql.query<{
       repository: { issues: GitHubGraphqlPage<GitHubGraphqlIssueNode> } | null;
       rateLimit?: { cost: number; limit: number; remaining: number; resetAt: string } | null;
-    }>(issuesQuery, { owner: repository.owner, name: repository.name, cursor, since });
+    }>(issuesQuery, { owner: repository.owner, name: repository.name, first: cursor === null ? 10 : 100 /* a page is charged by its size; most runs find little new */, cursor, since });
     if (readEnv("DEBUG_GITHUB_COST") && data.rateLimit != null) {
       console.info("GitHub RepositoryIssues cost", {
         repository: `${repository.owner}/${repository.name}`, cursor,
@@ -1055,10 +1055,10 @@ const issueFields = `
 `;
 
 const issuesQuery = `
-  query RepositoryIssues($owner: String!, $name: String!, $cursor: String, $since: DateTime) {
+  query RepositoryIssues($owner: String!, $name: String!, $first: Int!, $cursor: String, $since: DateTime) {
     rateLimit { cost limit remaining resetAt }
     repository(owner: $owner, name: $name) {
-      issues(first: 100, after: $cursor, filterBy: { since: $since }, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      issues(first: $first, after: $cursor, filterBy: { since: $since }, orderBy: { field: UPDATED_AT, direction: DESC }) {
         nodes { ${issueFields} }
         pageInfo { hasNextPage endCursor }
       }
