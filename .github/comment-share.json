@@ -572,8 +572,8 @@
     3203
   ],
   "src/components/sanction-contest-request.tsx": [
-    611,
-    3543
+    560,
+    3718
   ],
   "src/components/settlement-corrections.tsx": [
     1333,
@@ -582,10 +582,6 @@
   "src/components/settlement-override-queue.tsx": [
     904,
     3629
-  ],
-  "src/components/settlement-override-request.tsx": [
-    450,
-    2809
   ],
   "src/components/unregister-repository-control.tsx": [
     1430,
@@ -1170,10 +1166,6 @@
   "tests/components/field-control-styles.test.tsx": [
     1584,
     5047
-  ],
-  "tests/components/issues-board.test.tsx": [
-    1053,
-    6794
   ],
   "tests/components/landing-chrome.test.tsx": [
     1742,
