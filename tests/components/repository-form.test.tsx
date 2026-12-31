@@ -302,6 +302,7 @@ describe("repository registration form", () => {
   });
 
   describe.each([
+    [undefined, "success", ""],
     ["EVIDENCE_FOUND", "success", ""],
     ["NO_EVIDENCE_FOUND", "warning", " Overflow found no workflow in this repository that it recognizes as assigning the author of an issue comment. The check reads only workflow text and does not recognize every workflow that does this, so confirm that a workflow or an installed app assigns the commenter. If nothing does, contributors cannot claim issues themselves by commenting, and someone who can assign issues in this repository must assign them before any credit is reserved; add a workflow triggered by issue_comment that assigns the commenter, as Overflow's own .github/workflows/claim.yml does."],
     ["NOT_CHECKED", "warning", " Overflow could not read this repository's workflows, so it does not know whether comment-based claiming is set up. Check yourself whether an installed app or a workflow triggered by issue_comment assigns the comment author."],
@@ -328,22 +329,6 @@ describe("repository registration form", () => {
         expect(feedback).not.toHaveAttribute("aria-live");
       }
     });
-  });
-
-  it("keeps the existing success message for missing claimPath", async () => {
-    stubFormApi(() => Response.json({
-      repository: { ownerName: "co-op/harbour" },
-      initialImportScheduled: true,
-    }, { status: 201 }));
-    render(<RepositoryForm initialValues={initialValues} />);
-
-    fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
-
-    const feedback = await screen.findByRole("status");
-    expect(feedback).toHaveClass("feedback", "success");
-    expect(feedback.textContent).toBe(
-      "co-op/harbour is registered. Its existing issues are being imported; an issue is listed once you, its sponsor, apply one of the opening labels (moonlit ridge, granite path) to it, no later than 15 minutes after its first assignment.",
-    );
   });
 
   it.each([403, 429, 502])("shows an HTTP %s API response's error message verbatim", async (status) => {
@@ -412,16 +397,17 @@ describe("repository registration form", () => {
     for (const points of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
       expect(screen.getByText(`${points} point${points === 1 ? "" : "s"}`)).toBeVisible();
     }
+    expect(screen.queryByText("1 points")).toBeNull();
 
     await selectLoadedOption("Actual label for 7 points", "shelf");
     expect(screen.getByLabelText("Actual label for 7 points")).toHaveValue("shelf");
     expect(openingLabel).toHaveValue("moonlit ridge");
   });
 
-  it.each(["Opening catalog", "Actual catalog"])("describes the %s fieldset by the help paragraph inside it", (name) => {
-    render(<RepositoryForm initialValues={initialValues} />);
+  it.each(["registration", "catalog-change"] as const)("describes each fieldset of the %s form by the help paragraph inside it", (variant) => {
+    render(<RepositoryForm variant={variant} initialValues={initialValues} />);
 
-    expectDescribedByOwnHelp(screen.getByRole("group", { name }));
+    for (const name of ["Opening catalog", "Actual catalog"]) expectDescribedByOwnHelp(screen.getByRole("group", { name }));
   });
 
   it("gives every catalog fieldset its own description id when two forms share a page", () => {
@@ -437,15 +423,6 @@ describe("repository registration form", () => {
     expect(ids).toHaveLength(4);
     expect(ids.every((id) => id !== null && id !== "")).toBe(true);
     expect(new Set(ids).size).toBe(4);
-  });
-
-  it("reads the actual catalog's point stamps with the plural each count takes", () => {
-    render(<RepositoryForm initialValues={initialValues} />);
-
-    expect(screen.queryByText("1 points")).toBeNull();
-    expect(screen.getByText("1 point")).toBeVisible();
-    expect(screen.getByText("2 points")).toBeVisible();
-    expect(screen.getByText("10 points")).toBeVisible();
   });
 
   it("keeps an opening-label select focused throughout a multi-step edit", async () => {
@@ -466,12 +443,16 @@ describe("repository registration form", () => {
     expect(openingLabel).toHaveValue("moonlit ridge");
   });
 
-  it.each(["co-op/harbour co-op/other", "co-op/harbour%20two"])("rejects the reference %s before contacting the API", (repositoryUrl) => {
+  it.each([
+    ["registration", "Register one repository", "co-op/harbour co-op/other"],
+    ["registration", "Register one repository", "co-op/harbour%20two"],
+    ["catalog-change", "Change a repository's difficulty catalog", "not a repository"],
+  ] as const)("rejects a noncanonical reference in the %s form (%s, %s) before contacting the API", (variant, form, repositoryUrl) => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    render(<RepositoryForm initialValues={{ ...initialValues, repositoryUrl }} />);
+    render(<RepositoryForm variant={variant} initialValues={{ ...initialValues, repositoryUrl }} />);
 
-    fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
+    fireEvent.submit(screen.getByRole("form", { name: form }));
 
     expect(screen.getByRole("alert").textContent).toBe("Enter one owner/name or one GitHub repository URL.");
     expect(fetchMock).not.toHaveBeenCalled();
@@ -490,48 +471,12 @@ describe("repository registration form", () => {
     expect(JSON.parse(String(submitCalls[0]!.init.body))).toEqual(initialValues);
     expect((await screen.findByRole("status")).textContent).toBe("co-op/harbour is registered.");
   });
-
-  it("says the initial import could not be scheduled when the registration failed to enqueue it", async () => {
-    const { submitCalls } = stubFormApi(() => Response.json(
-      { repository: { ownerName: "co-op/harbour" }, initialImportScheduled: false },
-      { status: 201, headers: { "content-type": "application/json" } },
-    ));
-    render(<RepositoryForm initialValues={initialValues} />);
-
-    fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
-
-    await waitFor(() => expect(submitCalls).toHaveLength(1));
-    expect((await screen.findByRole("status")).textContent).toBe(
-      "co-op/harbour is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; an issue is listed once you, its sponsor, apply one of the opening labels (moonlit ridge, granite path) to it, no later than 15 minutes after its first assignment.",
-    );
-  });
-
-  it("says the existing issues are on their way when the registration scheduled the import", async () => {
-    const { submitCalls } = stubFormApi(() => Response.json(
-      { repository: { ownerName: "co-op/harbour" }, initialImportScheduled: true },
-      { status: 201, headers: { "content-type": "application/json" } },
-    ));
-    render(<RepositoryForm initialValues={initialValues} />);
-
-    fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
-
-    await waitFor(() => expect(submitCalls).toHaveLength(1));
-    expect((await screen.findByRole("status")).textContent).toBe(
-      "co-op/harbour is registered. Its existing issues are being imported; an issue is listed once you, its sponsor, apply one of the opening labels (moonlit ridge, granite path) to it, no later than 15 minutes after its first assignment.",
-    );
-  });
 });
 
 describe("repository catalog change form", () => {
   function changeForm(overrides: Partial<RepositoryFormValues> = {}) {
     return <RepositoryForm variant="catalog-change" initialValues={{ ...initialValues, ...overrides }} />;
   }
-
-  it.each(["Opening catalog", "Actual catalog"])("describes the %s fieldset by the help paragraph inside it", (name) => {
-    render(changeForm());
-
-    expectDescribedByOwnHelp(screen.getByRole("group", { name }));
-  });
 
   it("submits the catalog as a PATCH with the registration payload shape and announces the change", async () => {
     const { submitCalls } = stubFormApi(() => Response.json({
@@ -604,19 +549,6 @@ describe("repository catalog change form", () => {
       expect((await screen.findByRole("alert")).textContent).toBe(`Overflow did not say whether ${unknown} before trying again.`);
     });
   });
-
-  it("rejects a noncanonical repository reference before contacting the API", () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    render(<RepositoryForm variant="catalog-change" />);
-
-    fireEvent.change(screen.getByLabelText("GitHub repository"), { target: { value: "not a repository" } });
-    fireEvent.submit(screen.getByRole("form", { name: "Change a repository's difficulty catalog" }));
-
-    const feedback = screen.getByRole("alert");
-    expect(feedback.textContent).toContain("Enter one owner/name or one GitHub repository URL.");
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
 });
 
 describe("repository form catalog label selectboxes", () => {
@@ -634,7 +566,7 @@ describe("repository form catalog label selectboxes", () => {
     expect(init?.credentials).toBe("same-origin");
   });
 
-  it("renders the fetched labels as the options of both catalogs' selectboxes", async () => {
+  it("renders the fetched labels as the options of both catalogs' selectboxes and picks none", async () => {
     stubFormApi(() => Response.json({ repository: { ownerName: "co-op/harbour" } }, { status: 201 }));
     render(<RepositoryForm />);
 
@@ -643,22 +575,13 @@ describe("repository form catalog label selectboxes", () => {
     const opening = screen.getByLabelText("Opening label 1");
     await waitFor(() => expect(opening).toBeEnabled());
     const actual = screen.getByLabelText("Actual label for 1 point");
+    expect(opening).toHaveValue("");
+    expect(actual).toHaveValue("");
     for (const label of repositoryLabels) {
       expect(within(opening).getByRole("option", { name: label })).toBeInTheDocument();
       expect(within(actual).getByRole("option", { name: label })).toBeInTheDocument();
     }
     expect(within(opening).getByRole("option", { name: "Select a label" })).toHaveAttribute("disabled");
-  });
-
-  it("keeps the placeholder selectboxes empty until a label is picked", async () => {
-    stubFormApi(() => Response.json({ repository: { ownerName: "co-op/harbour" } }, { status: 201 }));
-    render(<RepositoryForm />);
-
-    fireEvent.change(screen.getByLabelText("GitHub repository"), { target: { value: "co-op/harbour" } });
-
-    await waitFor(() => expect(screen.getByLabelText("Opening label 1")).toBeEnabled());
-    expect(screen.getByLabelText("Opening label 1")).toHaveValue("");
-    expect(screen.getByLabelText("Actual label for 1 point")).toHaveValue("");
   });
 
   it("hides a label picked in one row from every other row of both catalogs", async () => {
@@ -832,6 +755,12 @@ describe("repository form catalog label selectboxes", () => {
 });
 
 describe("repository form forge selection", () => {
+  async function chooseGitLabInstance(): Promise<void> {
+    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    await within(screen.getByLabelText("Instance")).findByRole("option", { name: "https://gitlab.example (gl-user)" });
+    fireEvent.change(screen.getByLabelText("Instance"), { target: { value: "https://gitlab.example" } });
+  }
+
   /** Submits a full GitLab registration; returns the recorded submit calls. */
   async function submitGitLabRegistration(
     submitResponse: () => Response,
@@ -843,14 +772,8 @@ describe("repository form forge selection", () => {
     );
     render(<RepositoryForm registrationAppConfigured />);
     fireEvent.change(screen.getByRole("combobox", { name: "GitHub registration method" }), { target: { value: "app" } });
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    await chooseGitLabInstance();
     expect(screen.queryByRole("combobox", { name: "GitHub registration method" })).not.toBeInTheDocument();
-    const instance = await waitFor(() => {
-      const select = screen.getByLabelText("Instance") as HTMLSelectElement;
-      expect(within(select).getByRole("option", { name: "https://gitlab.example (gl-user)" })).toBeInTheDocument();
-      return select;
-    });
-    fireEvent.change(instance, { target: { value: "https://gitlab.example" } });
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: " group/proj " } });
     await selectLoadedOption("Opening label 1", "sea");
     await selectLoadedOption("Opening label 2", "ocean");
@@ -1004,13 +927,7 @@ describe("repository form forge selection", () => {
     );
     render(<RepositoryForm />);
 
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
-    const instance = await waitFor(() => {
-      const select = screen.getByLabelText("Instance") as HTMLSelectElement;
-      expect(within(select).getByRole("option", { name: "https://gitlab.example (gl-user)" })).toBeInTheDocument();
-      return select;
-    });
-    fireEvent.change(instance, { target: { value: "https://gitlab.example" } });
+    await chooseGitLabInstance();
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "group/proj" } });
     await selectLoadedOption("Opening label 1", "pier");
     await selectLoadedOption("Actual label for 2 points", "pier");
@@ -1033,13 +950,7 @@ describe("repository form forge selection", () => {
     );
     render(<RepositoryForm />);
 
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
-    const instance = await waitFor(() => {
-      const select = screen.getByLabelText("Instance") as HTMLSelectElement;
-      expect(within(select).getByRole("option", { name: "https://gitlab.example (gl-user)" })).toBeInTheDocument();
-      return select;
-    });
-    fireEvent.change(instance, { target: { value: "https://gitlab.example" } });
+    await chooseGitLabInstance();
     // The project is still missing: no labels read yet.
     await flushMicrotasks();
     expect(labelsCalls(fetchMock)).toHaveLength(0);

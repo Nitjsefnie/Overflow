@@ -83,9 +83,7 @@ describe("sanction contest decision control", () => {
       }),
     });
 
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("Contest for mira was granted.");
-    });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Contest for mira was granted."));
     expect(refresh).toHaveBeenCalled();
   });
 
@@ -104,9 +102,7 @@ describe("sanction contest decision control", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Deny the contest" }));
 
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("Contest for mira was denied.");
-    });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Contest for mira was denied."));
     const call = fetchMock.mock.calls[0]?.[1] as { body: string } | undefined;
     expect(JSON.parse(call!.body)).toMatchObject({ requestId, decision: "DENIED" });
   });
@@ -122,9 +118,7 @@ describe("sanction contest decision control", () => {
         target: { value: "The audit overcounted the review rounds." },
       });
       fireEvent.click(screen.getByRole("button", { name: "Grant the contest" }));
-      await waitFor(() => {
-        expect(screen.getByRole("status")).toBeInTheDocument();
-      });
+      await screen.findByRole("status");
       const feedback = rendered.container.querySelector(".feedback.success");
       rendered.unmount();
       return feedback?.textContent;
