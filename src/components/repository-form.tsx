@@ -536,7 +536,7 @@ export function RepositoryForm({
               example,{" "}
               <code>
                 {provider === "gitlab"
-                  ? `glab label create <name> --repo ${project.trim() || "<group>/<project>"}`
+                  ? `glab label create --name <name> --repo ${(instanceUrl || "https://gitlab.com").replace(/\/$/, "")}/${project.trim().includes("/") ? project.trim() : "<group>/<project>"}`
                   : `gh label create <name> --repo ${reference !== null ? `${reference.owner}/${reference.name}` : "<owner>/<repo>"}`}
               </code>
               ) and edit the repository field to reload them.

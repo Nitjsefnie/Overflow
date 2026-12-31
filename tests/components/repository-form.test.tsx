@@ -1076,14 +1076,31 @@ describe("a repository with too few labels", () => {
   }
 
   it("says that the catalogs cannot be filled before the sponsor starts picking", async () => {
-    const enough = await adviceFor(repositoryLabels);
-    const tooFew = await adviceFor(defaultLabels);
+    stubFormApi(() => Response.json({}), () => Response.json({ labels: [] }));
+    const initial = render(<RepositoryForm />);
+    expect([...initial.container.querySelectorAll("p")].some((p) => (p.textContent ?? "").includes("different labels"))).toBe(false);
+    initial.unmount();
 
-    const added = tooFew.filter((line) => !enough.includes(line));
-    expect(added).not.toEqual([]);
-    expect(added.join(" ")).toContain("9 labels");
-    expect(added.join(" ")).toContain("13 different labels");
-    expect(added.join(" ")).toContain("gh label create");
+    const enough = await adviceFor(repositoryLabels);
+    expect(enough.some((line) => line.includes("different labels"))).toBe(false);
+    const tooFew = await adviceFor(defaultLabels);
+    const added = tooFew.filter((line) => !enough.includes(line)).join(" ");
+    expect(added).toContain("9 labels");
+    expect(added).toContain("13 different labels");
+    expect(added).toContain("gh label create <name> --repo co-op/harbour");
+  });
+
+  it("shows a glab --name command with the chosen GitLab instance and path", async () => {
+    stubFormApi(() => Response.json({}), () => Response.json({ labels: defaultLabels }), () => Response.json({ identities: [gitlabIdentity] }));
+    const { container, unmount } = render(<RepositoryForm />);
+    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    fireEvent.change(await screen.findByLabelText("Instance"), { target: { value: "https://gitlab.example" } });
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "group/proj" } });
+    await waitFor(() => expect(screen.getByLabelText("Opening label 1")).toBeEnabled());
+    const text = [...container.querySelectorAll("p")].map((p) => p.textContent ?? "").join(" ");
+    expect(text).toContain("glab label create --name <name> --repo https://gitlab.example/group/proj");
+    expect(text).not.toContain("gh label create");
+    unmount();
   });
 });
 
