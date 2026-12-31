@@ -241,7 +241,7 @@ describe("legal revision markers", () => {
     // bump and the pin it trips arrive in the same diff.
     expect(TERMS_REVISION.version).toBe("1.6");
     expect(ACCOUNT_DATA_REVISION.version).toBe("1.26");
-    expect(RULES_REVISION.version).toBe("1.9");
+    expect(RULES_REVISION.version).toBe("1.10");
   });
 
   it("dates the revisions that say what a sanctioned author's work earns from when they take effect", () => {
