@@ -29,7 +29,6 @@ export async function redirectSignedInMember(destination = "/dashboard"): Promis
   }
 }
 
-/** `path` and `query` name the page a signed-out visitor goes on to after the sign-in; the dashboard, where it leads anyway, names none. */
 export async function requireMemberPageSession(path?: string, query?: Parameters<typeof signInFor>[1]): Promise<MemberPageSession> {
   const { auth } = await import("@/auth");
   const session = await auth();
