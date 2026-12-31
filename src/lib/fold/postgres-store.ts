@@ -97,8 +97,8 @@ export class PostgresFoldStore implements ReconciliationStore, WebhookDeliverySt
     return this.repositoryLookup.markRepositoryUnavailable(input);
   }
 
-  public async findRepositoryByOwnerName(ownerName: string): Promise<Pick<RegisteredRepository, "id" | "registrationMethod"> | null> {
-    return this.repositoryLookup.findRepositoryByOwnerName(ownerName);
+  public async listActiveRepositoryIdsByOwnerName(ownerName: string): Promise<string[]> {
+    return this.repositoryLookup.listActiveRepositoryIdsByOwnerName(ownerName);
   }
 
   public async listActiveRepositoryIds(): Promise<string[]> {

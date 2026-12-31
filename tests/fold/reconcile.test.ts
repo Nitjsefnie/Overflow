@@ -2034,7 +2034,7 @@ describe("reconcileRepository", () => {
   it("reconciles exactly one owner/name repository or every active repository through the same path", async () => {
     const reconcile = vi.fn().mockResolvedValue({ repositoryId: "repository", adds: 0, changes: 0, removals: 0 });
     const store = {
-      findRepositoryByOwnerName: vi.fn().mockResolvedValue({ id: "repository" }),
+      listActiveRepositoryIdsByOwnerName: vi.fn().mockResolvedValue(["repository"]),
       listActiveRepositoryIds: vi.fn().mockResolvedValue(["repository", "repository-2"]),
     };
     const write = vi.fn();
@@ -2050,7 +2050,7 @@ describe("reconcileRepository", () => {
   });
 
   it("rejects malformed CLI arguments instead of broadening a scoped reconciliation", async () => {
-    const dependencies = { store: { findRepositoryByOwnerName: vi.fn(), listActiveRepositoryIds: vi.fn() }, reconcile: vi.fn(), write: vi.fn() };
+    const dependencies = { store: { listActiveRepositoryIdsByOwnerName: vi.fn(), listActiveRepositoryIds: vi.fn() }, reconcile: vi.fn(), write: vi.fn() };
 
     await expect(runReconciliationCli(["--repository", "octo/example", "unexpected"], dependencies)).rejects.toThrow(
       "Usage: pnpm reconcile [--repository owner/name]",

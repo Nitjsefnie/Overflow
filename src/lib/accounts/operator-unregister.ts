@@ -65,7 +65,7 @@ export async function operatorUnregister(
         provider: row.provider, instanceUrl: row.instance_url,
       });
     }
-    const outcome = await store.unregisterRepository({ ownerName: row.owner_name, sponsorId: account.id, provider: row.provider });
+    const outcome = await store.unregisterRepository({ ownerName: row.owner_name, sponsorId: account.id, provider: row.provider, instanceUrl: row.instance_url });
     results.push({ ...repositories[index]!, outcome: outcome.kind });
   }
   const complete = results.every(({ outcome }) => outcome === "UNREGISTERED" || outcome === "ALREADY_UNREGISTERED");

@@ -98,14 +98,7 @@ export type RepositoryUnregisterOutcome =
   | { kind: "UNREGISTERED"; repository: RegisteredRepository }
   | { kind: "ALREADY_UNREGISTERED"; repository: RegisteredRepository }
   | { kind: "NOT_REGISTERED" }
-  | { kind: "FORBIDDEN" }
-  /**
-   * The row is held by another forge than the one the caller resolved it
-   * under. Decided inside the write transaction, so a
-   * registration that moved the row between the caller's provider read and
-   * the write is refused rather than deactivated across forges.
-   */
-  | { kind: "PROVIDER_CONFLICT"; githubRepositoryId: number; storedProvider: string };
+  | { kind: "FORBIDDEN" };
 export type RepositoryRegistrationGateway = ClaimActionReleaseGateway & {
   getRepository(repository: GitHubRepositoryReference): Promise<GitHubRepository>;
   /**
@@ -182,7 +175,7 @@ export type RepositoryRegistrationStore = {
     githubRepositoryId: number;
     sponsorId: string;
     provider: "github" | "gitlab";
-    instanceUrl?: string;
+    instanceUrl?: string | null;
     scheme: DifficultyScheme;
     effectiveFrom: Date;
   }): Promise<RepositoryCatalogChange | null>;
@@ -212,21 +205,19 @@ export type RepositoryRegistrationStore = {
    * the invariant the check constraint pins — an active row was never
    * unregistered — holds after every path. The row is locked by owner_name
    * for the whole decision, so a concurrent reactivation cannot interleave.
-   * `provider` is the forge the caller resolved the row under; a row another
-   * forge holds answers PROVIDER_CONFLICT, decided under the same lock.
+   * A path names a row only together with its forge and instance.
    */
   unregisterRepository(input: {
     ownerName: string;
     sponsorId: string;
     provider: "github" | "gitlab";
+    instanceUrl?: string | null;
   }): Promise<RepositoryUnregisterOutcome>;
   /**
-   * The GitLab registration holding this owner/name path, with the hook
-   * target fields the unregistration's forge-first deletion needs (issue
-   * 547). Null when no row holds the path AND when a GitHub registration
-   * holds it — the GitHub flow owns those rows' hook deletion.
+   * The GitLab registration holding this path on this instance, with the hook
+   * target fields the unregistration's forge-first deletion needs.
    */
-  findGitLabWebhookTargetByOwnerName(ownerName: string): Promise<{
+  findGitLabWebhookTargetByOwnerName(ownerName: string, instanceUrl: string): Promise<{
     sponsorId: string;
     githubWebhookId: number | null;
     instanceUrl: string | null;
@@ -314,7 +305,7 @@ function forgeCollisionMessage(
   expectedProvider: "github" | "gitlab",
   githubRepositoryId: number,
   storedProvider: string,
-  refused: "registration" | "unregistration" | "catalog change",
+  refused: "registration" | "catalog change",
 ): string {
   const subject = expectedProvider === "github" ? "GitHub repository" : "GitLab project";
   return `${subject} ${githubRepositoryId} collides with forge id ${githubRepositoryId} already registered as provider '${storedProvider}'. `
@@ -1040,18 +1031,6 @@ export async function unregisterRepository(
     );
   }
 
-  // The target lookup matches the stored owner name, which is not
-  // forge-qualified, so a GitLab row can resolve here; the guard runs before
-  // the webhook deletion and before the store write, so a GitHub-shaped
-  // unregistration never deactivates a registration another forge holds.
-  const storedProvider = await dependencies.store.findRepositoryProviderById(state.repository.githubRepositoryId);
-  if (storedProvider !== null && storedProvider !== "github") {
-    throw new RepositoryRegistrationError(
-      "CONFLICT",
-      forgeCollisionMessage("github", state.repository.githubRepositoryId, storedProvider, "unregistration"),
-    );
-  }
-
   // The sponsor check precedes every GitHub request: an outsider asking for
   // an unregistration must not move anything on GitHub, and the stored
   // sponsor is already in hand from the lookup above. The store re-checks
@@ -1093,14 +1072,6 @@ export async function unregisterRepository(
     throw new RepositoryRegistrationError(
       "NOT_FOUND",
       `No registration holds the GitHub path ${ownerName}, so there is nothing to unregister.`,
-    );
-  }
-  if (outcome.kind === "PROVIDER_CONFLICT") {
-    // The row moved to another forge between the guard's read and the write;
-    // the store decided this under its lock, so the guard's refusal stands.
-    throw new RepositoryRegistrationError(
-      "CONFLICT",
-      forgeCollisionMessage("github", outcome.githubRepositoryId, outcome.storedProvider, "unregistration"),
     );
   }
   if (outcome.kind === "FORBIDDEN") {
@@ -1202,8 +1173,8 @@ async function unregisterGitLabRepository(
   const deletion = await deleteGitLabWebhookForUnregistration(
     {
       store: {
-        findGitLabWebhookTargetByOwnerName: (ownerName) =>
-          dependencies.store.findGitLabWebhookTargetByOwnerName(ownerName),
+        findGitLabWebhookTargetByOwnerName: (ownerName, instanceUrl) =>
+          dependencies.store.findGitLabWebhookTargetByOwnerName(ownerName, instanceUrl),
         getForgeToken: (userId, instanceUrl) =>
           dependencies.getForgeToken !== undefined
             ? dependencies.getForgeToken(userId, instanceUrl)
@@ -1212,13 +1183,14 @@ async function unregisterGitLabRepository(
       createGateway: (instanceUrl, token) =>
         new GitLabGateway({ instanceUrl, token, fetch: dependencies.forgeFetch }),
     },
-    { ownerName: state.repository.ownerName, projectId: state.repository.githubRepositoryId, sponsorId: dependencies.actor.id },
+    { ownerName: state.repository.ownerName, instanceUrl, projectId: state.repository.githubRepositoryId, sponsorId: dependencies.actor.id },
   );
 
   const outcome = await unregisterThroughStore(dependencies.store, {
     ownerName: state.repository.ownerName,
     sponsorId: dependencies.actor.id,
     provider: "gitlab",
+    instanceUrl,
   });
   if (outcome.kind === "NOT_REGISTERED") {
     // The row vanished between the lookup and the write. The registration is
@@ -1226,14 +1198,6 @@ async function unregisterGitLabRepository(
     throw new RepositoryRegistrationError(
       "NOT_FOUND",
       "No GitLab registration matches that instance and project, so there is nothing to unregister.",
-    );
-  }
-  if (outcome.kind === "PROVIDER_CONFLICT") {
-    // The forge-identity lookup matched a GitLab row, but the row moved to
-    // another forge before the write; the store decided this under its lock.
-    throw new RepositoryRegistrationError(
-      "CONFLICT",
-      forgeCollisionMessage("gitlab", outcome.githubRepositoryId, outcome.storedProvider, "unregistration"),
     );
   }
   if (outcome.kind === "FORBIDDEN") {
@@ -1265,7 +1229,7 @@ async function findUnregisterTarget(
 
 async function unregisterThroughStore(
   store: RepositoryRegistrationStore,
-  input: { ownerName: string; sponsorId: string; provider: "github" | "gitlab" },
+  input: Parameters<RepositoryRegistrationStore["unregisterRepository"]>[0],
 ): Promise<RepositoryUnregisterOutcome> {
   try {
     return await store.unregisterRepository(input);

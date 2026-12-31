@@ -997,79 +997,6 @@ describe("unregistering a registered repository", () => {
     expect(harness.callOrder).toEqual([]);
   });
 
-  it("refuses a GitHub-shaped unregistration whose forge id a GitLab registration holds, before any webhook or store write", async () => {
-    // The target lookup matches the stored owner name, which is not
-    // forge-qualified, so a GitLab row resolves here; the guard must refuse
-    // before the webhook block and before the store write.
-    const harness = createHarness({ existing: registeredRepository() });
-    harness.dependencies.store.findRepositoryProviderById = async () => "gitlab";
-
-    const error = await unregisterRepository(harness.dependencies, { repositoryUrl: "octo/overflow" }).catch((error: unknown) => error);
-    expect(error).toMatchObject({ name: "RepositoryRegistrationError", code: "CONFLICT" });
-    const message = (error as Error).message;
-    expect(message).toMatch(/collides with forge id .* provider 'gitlab'/);
-    expect(message).toContain("unregistration refused");
-    expect(harness.callOrder).toEqual([]);
-    expect(harness.unregisterInputs).toEqual([]);
-    expect(harness.deletedWebhookIds).toEqual([]);
-    expect(harness.deleteWebhookReferences).toEqual([]);
-  });
-
-  it("refuses the cross-forge collision before the sponsor check on the unregistration path", async () => {
-    // The guard precedes the sponsor check: a non-sponsor asking to
-    // unregister a row another forge holds learns the collision, not the
-    // sponsor refusal — and still moves nothing.
-    const harness = createHarness({ existing: { ...registeredRepository(), sponsorId: "someone-else" } });
-    harness.dependencies.store.findRepositoryProviderById = async () => "gitlab";
-
-    const error = await unregisterRepository(harness.dependencies, { repositoryUrl: "octo/overflow" }).catch((error: unknown) => error);
-    expect(error).toMatchObject({ name: "RepositoryRegistrationError", code: "CONFLICT" });
-    const message = (error as Error).message;
-    expect(message).toMatch(/collides with forge id/);
-    expect(message).toMatch(/unregistration refused\.$/);
-    expect(message).not.toContain("Only the repository's sponsor can unregister it.");
-    expect(harness.callOrder).toEqual([]);
-    expect(harness.unregisterInputs).toEqual([]);
-    expect(harness.deletedWebhookIds).toEqual([]);
-  });
-
-  it("maps the store's write-time provider refusal on the unregistration path to the guard's CONFLICT", async () => {
-    // The row flips forge between the guard's read and the write:
-    // the guard sees github and passes, the transaction sees gitlab and
-    // refuses without deactivating. The refusal reads exactly as the guard's
-    // would have, and the flow ends there — no drain runs after it.
-    const harness = createHarness({
-      existing: registeredRepository(),
-      abandonedRecords: [{ githubRepositoryId: 77, ownerName: "octo/abandoned", webhookId: 9, createdAt: "2026-09-01T00:00:00.000Z" }],
-    });
-    harness.dependencies.store.findRepositoryProviderById = async () => "github";
-    // The harness rows carry no provider, so the mock stands in for the race:
-    // this case pins the mapping of the store's refusal, not the race itself.
-    const unregister = vi.spyOn(harness.dependencies.store, "unregisterRepository")
-      .mockResolvedValueOnce({ kind: "PROVIDER_CONFLICT", githubRepositoryId: 42, storedProvider: "gitlab" });
-
-    const error = await unregisterRepository(harness.dependencies, { repositoryUrl: "octo/overflow" }).catch((error: unknown) => error);
-    expect(error).toMatchObject({ name: "RepositoryRegistrationError", code: "CONFLICT" });
-    expect((error as Error).message).toBe(
-      "GitHub repository 42 collides with forge id 42 already registered as provider 'gitlab'. "
-        + "An id's forge history never migrates between forges; unregistration refused.",
-    );
-    expect(unregister).toHaveBeenCalledExactlyOnceWith({ ownerName: "octo/overflow", sponsorId: "moderator-id", provider: "github" });
-    expect(harness.callOrder).toEqual(["deleteWebhook:501"]);
-  });
-
-  it("carries an unregistration past the forge guard when the stored provider is github", async () => {
-    const harness = createHarness({ existing: registeredRepository() });
-    harness.dependencies.store.findRepositoryProviderById = async () => "github";
-
-    await expect(unregisterRepository(harness.dependencies, { repositoryUrl: "octo/overflow" })).resolves.toMatchObject({
-      repository: { id: "registered-repository-id" },
-      webhookDeleted: true,
-      alreadyUnregistered: false,
-    });
-    expect(harness.callOrder).toEqual(["deleteWebhook:501", "unregisterRepository:octo/overflow"]);
-  });
-
   it("refuses someone other than the repository's sponsor before contacting GitHub", async () => {
     const harness = createHarness({ existing: { ...registeredRepository(), sponsorId: "someone-else-id" } });
 
@@ -1162,7 +1089,7 @@ describe("unregistering a GitLab registration by forge identity", () => {
     // Never the GitHub-shaped path finder: a nested group's path is not a
     // two-segment owner/name reference.
     expect(harness.stateLookupsByOwnerName).toEqual([]);
-    expect(harness.unregisterInputs).toEqual([{ ownerName: "group/subgroup/project", sponsorId: "moderator-id", provider: "gitlab" }]);
+    expect(harness.unregisterInputs).toEqual([{ ownerName: "group/subgroup/project", sponsorId: "moderator-id", provider: "gitlab", instanceUrl }]);
     expect(harness.callOrder).toEqual(["unregisterRepository:group/subgroup/project"]);
     expect(harness.githubCalls).toEqual([]);
   });
@@ -1415,7 +1342,7 @@ describe("unregistering a GitLab registration by forge identity", () => {
       webhookDeleted: false,
       alreadyUnregistered: false,
     });
-    expect(harness.unregisterInputs).toEqual([{ ownerName: "group/subgroup/project", sponsorId: "moderator-id", provider: "gitlab" }]);
+    expect(harness.unregisterInputs).toEqual([{ ownerName: "group/subgroup/project", sponsorId: "moderator-id", provider: "gitlab", instanceUrl }]);
   });
 
   it("leaves the row untouched when the sponsor has no identity on the instance, so a relink converges", async () => {
