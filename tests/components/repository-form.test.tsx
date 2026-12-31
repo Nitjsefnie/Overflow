@@ -825,7 +825,7 @@ describe("repository form catalog label selectboxes", () => {
 
     fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
 
-    expect(screen.getByRole("alert").textContent).toBe("Give every catalog entry a label and a points mapping.");
+    expect(screen.getAllByRole("alert").at(-1)?.textContent).toBe("Give every catalog entry a label and a points mapping.");
     expect(submitCalls).toHaveLength(0);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

@@ -572,15 +572,15 @@ dd {
 }
 
 /*
- * The labels of a row start on a common line. A points label wraps to three
- * lines in its narrow column while the label beside it takes one, and an
- * end-aligned row lifts the wrapped fields' tops above the short one's, so the
- * four controls appear to start at three different heights. Only the fields
- * move: the controls that are not fields — the Remove button, the points
- * stamp — keep the row's end alignment and stay level with the inputs.
+ * The labels of a row start on a common line, however many lines each takes.
+ * The Remove button and the points stamp stay level with the inputs.
  */
 .catalog-row > .field {
   align-self: start;
+}
+
+.field [aria-invalid="true"] {
+  background: #ffd9d2;
 }
 
 .actual-row {
@@ -647,7 +647,7 @@ button:is(:disabled, [aria-disabled="true"]) {
   font-weight: 750;
 }
 
-.feedback.error,.field [aria-invalid="true"] {
+.feedback.error {
   background: #ffd9d2;
   color: var(--debit-ink);
 }
