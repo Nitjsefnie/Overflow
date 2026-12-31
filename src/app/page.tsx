@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicAppShell } from "@/components/app-shell";
 import { GITHUB_REPOSITORY_REGISTRATION_SCOPE } from "@/lib/auth/github-oauth-scopes";
+import { readSignInDestination } from "@/lib/auth/sign-in-destination";
 import { signInAsContributor, signInForRepositoryRegistration } from "@/lib/auth/sign-in-actions";
 import { redirectSignedInMember } from "@/lib/dashboard/session";
 import { registrationAppConfigured, registrationAppInstall } from "@/lib/github/registration-app-display";
@@ -16,7 +17,9 @@ export const metadata: Metadata = {
   title: "Overflow — cooperative points",
 };
 
-export function LandingPage({ registrationAppConfigured = false, registrationAppInstall = null }: RegistrationAppDisplayProps) {
+type LandingPageProps = RegistrationAppDisplayProps & { /** The page a signed-out visitor asked for. */ destination?: string | null };
+
+export function LandingPage({ registrationAppConfigured = false, registrationAppInstall = null, destination = null }: LandingPageProps) {
   return (
     <main className="landing-page" id="main-content">
       <section className="landing-hero" aria-labelledby="landing-title">
@@ -28,7 +31,9 @@ export function LandingPage({ registrationAppConfigured = false, registrationApp
         <p className="landing-trade">
           You start at 0 points; take an issue and earn its points when your pull request merges; spend points on issues you post, which stay on offer until you are {STARTING_CREDIT_LIMIT} points below zero.
         </p>
+        {destination === null ? null : <p role="status">The page you opened needs a sign-in. Sign in with GitHub to go on to it.</p>}
         <form action={signInAsContributor}>
+          {destination === null ? null : <input type="hidden" name="next" value={destination} />}
           <button className="action-button" type="submit">
             Sign in with GitHub to contribute
           </button>
@@ -105,12 +110,13 @@ export function LandingPage({ registrationAppConfigured = false, registrationApp
   );
 }
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: { searchParams?: Promise<{ next?: string | string[] }> } = {}) {
   const appConfigured = registrationAppConfigured(process.env);
-  await redirectSignedInMember();
+  const destination = readSignInDestination((await searchParams)?.next);
+  await redirectSignedInMember(destination ?? undefined);
   return (
     <PublicAppShell>
-      <LandingPage registrationAppConfigured={appConfigured}
+      <LandingPage registrationAppConfigured={appConfigured} destination={destination}
         registrationAppInstall={appConfigured ? registrationAppInstall(readEnv("GITHUB_REGISTRATION_APP_SLUG")) : null} />
     </PublicAppShell>
   );

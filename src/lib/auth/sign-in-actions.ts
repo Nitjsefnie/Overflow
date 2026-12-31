@@ -4,6 +4,7 @@ import {
   GITHUB_CONTRIBUTOR_SCOPE,
   GITHUB_REPOSITORY_REGISTRATION_SCOPE,
 } from "@/lib/auth/github-oauth-scopes";
+import { readSignInDestination } from "@/lib/auth/sign-in-destination";
 import { assertTrustedServerActionOrigin } from "@/lib/security/server-action-origin";
 import { recordRegistrationAttempt } from "@/lib/stats/registration-attempts";
 
@@ -14,11 +15,11 @@ import { recordRegistrationAttempt } from "@/lib/stats/registration-attempts";
  * least-privilege.
  */
 
-/** Public identity only; lands on the member destination. */
-export async function signInAsContributor(): Promise<void> {
+/** Public identity only; lands on the page the form names in `next`, or on the dashboard. */
+export async function signInAsContributor(form?: FormData): Promise<void> {
   await assertTrustedServerActionOrigin();
   const { signIn } = await import("@/auth");
-  await signIn("github", { redirectTo: "/dashboard" }, { scope: GITHUB_CONTRIBUTOR_SCOPE });
+  await signIn("github", { redirectTo: readSignInDestination(form?.get("next")) ?? "/dashboard" }, { scope: GITHUB_CONTRIBUTOR_SCOPE });
 }
 
 /**

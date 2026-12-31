@@ -24,7 +24,7 @@ type CalibrationProofPageProps = {
  * correct it reaches it.
  */
 export default async function CalibrationProofPage({ params }: CalibrationProofPageProps) {
-  const session = await requireMemberPageSession();
+  const session = await requireMemberPageSession(`/calibration/${encodeURIComponent((await params).id)}`);
   const { id } = await params;
   try {
     const { getSelfWorkCalibrationProof } = await import("@/lib/dashboard/settlement-calibration");

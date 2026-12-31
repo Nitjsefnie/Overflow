@@ -89,7 +89,7 @@ export function TeamContent({ memberName, isModerator, viewerId, team }: TeamCon
 }
 
 export default async function TeamPage() {
-  const session = await requireMemberPageSession();
+  const session = await requireMemberPageSession("/team");
   let team: TeamView | null | undefined;
   try {
     team = await new PostgresTeamStore().getTeamForAccount(session.user.id);

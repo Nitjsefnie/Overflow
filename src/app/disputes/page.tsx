@@ -33,7 +33,7 @@ export function ClosedPrDisputesContent({ memberName, isModerator, requests }: {
 }
 
 export default async function ClosedPrDisputesPage() {
-  const session = await requireMemberPageSession();
+  const session = await requireMemberPageSession("/disputes");
   let requests: ClosedPrDisputeRequest[] | null = null;
   try {
     const service = new ClosedPrDisputeService(new PostgresClosedPrDisputeStore());

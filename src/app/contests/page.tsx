@@ -121,7 +121,7 @@ export function SanctionContestsContent({
 }
 
 export default async function SanctionContestsPage() {
-  const session = await requireMemberPageSession();
+  const session = await requireMemberPageSession("/contests");
   const store = new PostgresSanctionContestStore();
   // Each read tracks its own failure: a failed read leaves its value null and
   // the page answers for it honestly — a failed sanctions read must never

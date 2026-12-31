@@ -57,7 +57,7 @@ describe("GitHub authorization URL", () => {
     vi.stubEnv("AUTH_SECRET", "test-only-secret-that-is-long-enough-0123456789");
     vi.stubEnv("AUTH_GITHUB_ID", "placeholder-client-id");
     vi.stubEnv("AUTH_GITHUB_SECRET", "placeholder-client-secret");
-    vi.stubEnv("AUTH_URL", "https://overflow.test");
+    for (const name of ["OVERFLOW_APP_URL", "AUTH_URL"]) vi.stubEnv(name, "https://overflow.test");
     vi.stubEnv("AUTH_TRUST_HOST", "true");
   });
 

@@ -11,7 +11,7 @@ import { readEnv } from "@/lib/env";
 export const metadata: Metadata = { title: "Register a repository" };
 
 export default async function NewRepositoryPage() {
-  const session = await requireMemberPageSession();
+  const session = await requireMemberPageSession("/repositories/new");
   const tokenSummary = await new PostgresApiTokenStore().getTokenSummary(session.user.id);
   const appConfigured = registrationAppConfigured(process.env);
   return (

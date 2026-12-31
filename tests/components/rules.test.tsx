@@ -59,6 +59,16 @@ describe("rules page", () => {
     expect(claim).toHaveAttribute("href", "https://github.com/Nitjsefnie-Actions/claim");
   });
 
+  it.each(MOUNT_POINTS)("tells a contributor how to claim an issue: %s", (_name, page) => {
+    render(page);
+
+    // The command is what the reader types, or the link is what they follow; the sentence around it is free.
+    const contributors = screen.getByRole("region", { name: "Contributors" });
+    const command = within(contributors).queryAllByText(/\/claim\b/);
+    const links = within(contributors).queryAllByRole("link", { name: /claim/i });
+    expect([...command, ...links]).not.toEqual([]);
+  });
+
   it("exposes six named section landmarks", () => {
     render(<RulesContent memberName="Ada" isModerator={false} />);
 

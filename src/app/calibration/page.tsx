@@ -13,7 +13,7 @@ type CalibrationPageProps = {
 };
 
 export default async function CalibrationPage({ searchParams }: CalibrationPageProps = {}) {
-  const session = await requireMemberPageSession();
+  const session = await requireMemberPageSession("/calibration", await searchParams);
   const query = searchParams === undefined ? {} : await searchParams;
   try {
     const { loadCalibrationCohorts, getCalibrationComparison, getCalibrationComparisonByRepository } =

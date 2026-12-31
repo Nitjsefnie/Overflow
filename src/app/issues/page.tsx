@@ -144,7 +144,7 @@ function singleValue(value: string | string[] | undefined): string | undefined {
 }
 
 export default async function IssuesPage({ searchParams }: IssuesPageProps = {}) {
-  const session = await requireMemberPageSession();
+  const session = await requireMemberPageSession("/issues", await searchParams);
   try {
     const {
       listEligibleIssues,
