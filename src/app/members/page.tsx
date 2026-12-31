@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { formatSigned } from "@/lib/format-signed";
 import type { MemberStanding } from "@/lib/members/queries";
+
+export const metadata: Metadata = { title: "Member standings" };
 
 type MembersPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;

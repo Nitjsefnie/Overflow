@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { SettlementCorrections } from "@/components/settlement-corrections";
@@ -6,6 +7,8 @@ import { formatInstant } from "@/lib/format-instant";
 import type { SettlementOverrideRequest } from "@/lib/overrides/service";
 import { UNLABELLED_POINTS } from "@/lib/overrides/unlabelled-points";
 import { stripNamePrefix } from "@/lib/strip-name-prefix";
+
+export const metadata: Metadata = { title: "Calibration proof" };
 
 type CalibrationProofPageProps = {
   params: Promise<{ id: string }>;

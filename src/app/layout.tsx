@@ -13,7 +13,7 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Overflow — cooperative credit",
+  title: { default: "Overflow — cooperative credit", template: "%s — Overflow" },
   description: "A cooperative ledger for open-source work.",
 };
 

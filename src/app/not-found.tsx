@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicAppShell } from "@/components/app-shell";
+
+export const metadata: Metadata = { title: "Page not found" };
 
 /**
  * Without this file an unknown URL renders Next.js's own 404 — unstyled, no

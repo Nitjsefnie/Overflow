@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { ClosedPrDisputeList } from "@/components/closed-pr-dispute-list";
@@ -21,6 +22,8 @@ import {
   type MemberPageSession,
 } from "@/lib/dashboard/session";
 import type { OpenSettlementOverrideRequest } from "@/lib/overrides/service";
+
+export const metadata: Metadata = { title: "Moderation" };
 
 export default async function ModerationPage() {
   const session = await requireMemberPageSession();

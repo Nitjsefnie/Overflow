@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { readEnv } from "@/lib/env";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
@@ -18,6 +19,8 @@ import { WorkMailPanel } from "@/components/work-mail-panel";
 import { readContributorMailConfig } from "@/lib/accounts/work-mail-config";
 import { PostgresWorkMailStore } from "@/lib/accounts/work-mail-store";
 import { confirmSignInForAccountDeletion } from "@/lib/auth/account-deletion-sign-in-action";
+
+export const metadata: Metadata = { title: "Ledger" };
 
 type DashboardContentProps = {
   memberName: string;

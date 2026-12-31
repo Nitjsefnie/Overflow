@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { CalibrationPanel, SelfWorkCalibrationList } from "@/components/calibration-panel";
 import type { SelfWorkCalibrationProjection } from "@/lib/dashboard/settlement-calibration";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
+
+export const metadata: Metadata = { title: "Calibration" };
 
 export default async function CalibrationPage() {
   const session = await requireMemberPageSession();

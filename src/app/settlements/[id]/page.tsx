@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { SettlementCorrections } from "@/components/settlement-corrections";
@@ -5,6 +6,8 @@ import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/se
 import { formatSigned } from "@/lib/format-signed";
 import { stripNamePrefix } from "@/lib/strip-name-prefix";
 import type { SettlementOverrideRequest } from "@/lib/overrides/service";
+
+export const metadata: Metadata = { title: "Settlement proof" };
 
 type SettlementPageProps = {
   params: Promise<{ id: string }>;

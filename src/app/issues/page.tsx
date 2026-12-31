@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { IssueCard } from "@/components/issue-card";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import type { EligibleIssueFilters, EligibleIssueProjection } from "@/lib/dashboard/eligible-issues";
+
+export const metadata: Metadata = { title: "Eligible issues" };
 
 type IssuesPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;

@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { AddMemberForm, CreateTeamForm, DistributeForm, TeamMemberList } from "@/components/team-forms";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { formatInstant } from "@/lib/format-instant";
 import { PostgresTeamStore, type TeamView } from "@/lib/teams/store";
+
+export const metadata: Metadata = { title: "Team" };
 
 type TeamContentProps = {
   memberName: string;

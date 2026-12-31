@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { ApiTokenPanel } from "@/components/api-token-panel";
 import { RepositoryForm } from "@/components/repository-form";
@@ -6,6 +7,8 @@ import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/se
 import { PostgresApiTokenStore } from "@/lib/tokens/postgres-store";
 import { registrationAppConfigured, registrationAppInstall } from "@/lib/github/registration-app-display";
 import { readEnv } from "@/lib/env";
+
+export const metadata: Metadata = { title: "Register a repository" };
 
 export default async function NewRepositoryPage() {
   const session = await requireMemberPageSession();

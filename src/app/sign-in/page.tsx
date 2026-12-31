@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicAppShell } from "@/components/app-shell";
 import { signInAsContributor } from "@/lib/auth/sign-in-actions";
 import { redirectSignedInMember } from "@/lib/dashboard/session";
+
+export const metadata: Metadata = { title: "Sign-in did not finish" };
 
 /** Where Auth.js sends every sign-in that ended without a session (`pages` in src/auth.ts). */
 export default async function SignInPage() {
