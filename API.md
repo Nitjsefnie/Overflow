@@ -27,6 +27,10 @@ the security reason and the change.
 
 **Version history:**
 
+- 2.4.0: Closed-PR dispute responses on `/api/disputes` and
+  `/api/moderation/disputes` add `repositoryName`, `pullRequestNumber`,
+  `pullRequestUrl`, `issueNumber`, `issueUrl`, `landedPullRequestNumber` and
+  `landedPullRequestUrl`.
 - 2.3.0: `DELETE /api/account` adds the `409` `TEAM_LEAD_BLOCKED` refusal: the
   account leads a team that has another current member or a positive balance,
   and `error.team` names that team (`id`, `name`).
@@ -1101,9 +1105,16 @@ A dispute request carries:
 {
   "id": "uuid",
   "contributorId": "uuid",
+  "repositoryName": "owner/repo",
   "pullRequestId": "uuid",
+  "pullRequestNumber": 43,
+  "pullRequestUrl": "https://github.com/owner/repo/pull/43",
   "issueId": "uuid",
+  "issueNumber": 7,
+  "issueUrl": "https://github.com/owner/repo/issues/7",
   "landedPullRequestId": null,
+  "landedPullRequestNumber": null,
+  "landedPullRequestUrl": null,
   "landedCommitUrl": "https://github.com/owner/repo/commit/landed",
   "landedCommitAuthorId": "uuid",
   "requestReason": "The change landed elsewhere.",
@@ -1123,7 +1134,8 @@ The contributor can obtain the stored closed PR UUID from `authoredPullRequests`
 
 The moderation queue also projects `comparison`: the closed and landed PR numbers, titles, canonical forge URLs, and their stored reviews and raw diffs. Missing or omitted evidence is null; commit landings show a validated forge commit link without fetching content.
 
-`landedPullRequestId` is a UUID or null; `landedCommitUrl` is a string or null.
+`landedPullRequestId` is a UUID or null, and `landedPullRequestNumber` and
+`landedPullRequestUrl` are null exactly when it is; `landedCommitUrl` is a string or null.
 `landedCommitAuthorId` records the commit author's account UUID and is null
 for PR landings and legacy commit evidence.
 OPEN requests have null decision, decider, decision reason/time, figure and

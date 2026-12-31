@@ -18,9 +18,16 @@ import type {
 type RequestRow = {
   id: string;
   contributor_id: string;
+  repository_name: string;
   pull_request_id: string;
+  pull_request_number: number;
+  pull_request_url: string;
   issue_id: string;
+  issue_number: number;
+  issue_url: string;
   landed_pull_request_id: string | null;
+  landed_pull_request_number: number | null;
+  landed_pull_request_url: string | null;
   landed_commit_url: string | null;
   landed_commit_author_id: string | null;
   request_reason: string;
@@ -34,6 +41,31 @@ type RequestRow = {
   awarded_points: number | null;
   created_at: string | Date;
 };
+
+/** The dispute columns every answer carries, with what a reader calls the rows it names. The caller adds the rest. */
+function selectRequests(sql: SqlClient | TransactionClient) {
+  return sql`
+    select disputes.id, disputes.contributor_id, repositories.owner_name as repository_name,
+      disputes.pull_request_id, closed.pull_request_number, closed.url as pull_request_url,
+      disputes.issue_id, issues.issue_number, issues.url as issue_url,
+      disputes.landed_pull_request_id, landing.pull_request_number as landed_pull_request_number,
+      landing.url as landed_pull_request_url, disputes.landed_commit_url, disputes.landed_commit_author_id,
+      disputes.request_reason, disputes.state, disputes.decision, disputes.decided_by,
+      disputes.decided_by_sole_moderator, disputes.decided_reason, disputes.decided_at,
+      disputes.moderator_figure, disputes.awarded_points, disputes.created_at
+    from closed_pr_dispute_requests as disputes
+    join pull_requests as closed on closed.id = disputes.pull_request_id
+    join registered_repositories as repositories on repositories.id = closed.repository_id
+    join issues on issues.id = disputes.issue_id
+    left join pull_requests as landing on landing.id = disputes.landed_pull_request_id
+  `;
+}
+
+async function readRequest(transaction: TransactionClient, id: string): Promise<ClosedPrDisputeRequest> {
+  const [row] = await transaction<RequestRow[]>`${selectRequests(transaction)} where disputes.id = ${id}`;
+  if (row === undefined) throw new Error("Closed PR dispute was not readable after its write.");
+  return toRequest(row);
+}
 
 export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
   private readonly sql: SqlClient;
@@ -133,16 +165,14 @@ export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
         }
       }
 
-      const [row] = await transaction<RequestRow[]>`
+      const [row] = await transaction<{ id: string }[]>`
         insert into closed_pr_dispute_requests (
           contributor_id, pull_request_id, issue_id, landed_pull_request_id, landed_commit_url, landed_commit_author_id, request_reason
         ) values (
           ${input.accountId}, ${pullRequest.id}, ${pullRequest.issue_id},
           ${landedPullRequestId}, ${landedCommitUrl}, ${landedCommitAuthorId}, ${input.reason}
         )
-        returning id, contributor_id, pull_request_id, issue_id, landed_pull_request_id, landed_commit_url, landed_commit_author_id,
-          request_reason, state, decision, decided_by, decided_by_sole_moderator, decided_reason,
-          decided_at, moderator_figure, awarded_points, created_at
+        returning id
       `;
       if (row === undefined) throw new Error("Closed PR dispute insert returned no row.");
 
@@ -156,7 +186,7 @@ export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
           ${account.enforcement_state}, ${input.reason}, ${row.id}, clock_timestamp()
         )
       `;
-      return { kind: "ok", value: toRequest(row) };
+      return { kind: "ok", value: await readRequest(transaction, row.id) };
     });
   }
 
@@ -167,10 +197,10 @@ export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
     if (!parsed.success) return { kind: "invalid_input" };
     const { decision, figure, decidedReason } = parsed.data;
     return this.sql.begin(async (transaction): Promise<ClosedPrDisputeStoreResult<ClosedPrDisputeRequest>> => {
-      const [request] = await transaction<(RequestRow & { decision_time: Date })[]>`
-        select id, contributor_id, pull_request_id, issue_id, landed_pull_request_id, landed_commit_url, landed_commit_author_id,
-          request_reason, state, decision, decided_by, decided_by_sole_moderator, decided_reason,
-          decided_at, moderator_figure, awarded_points, created_at, now() as decision_time
+      const [request] = await transaction<(Pick<RequestRow, "id" | "contributor_id" | "pull_request_id" | "issue_id"
+        | "landed_pull_request_id" | "landed_commit_author_id" | "state"> & { decision_time: Date })[]>`
+        select id, contributor_id, pull_request_id, issue_id, landed_pull_request_id, landed_commit_author_id,
+          state, now() as decision_time
         from closed_pr_dispute_requests where id = ${input.requestId} for update
       `;
       if (request === undefined) return { kind: "not_found" };
@@ -217,15 +247,13 @@ export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
         awardedPoints = Math.max(0, figure! - countReviewRoundsAsOf(reviews.data.reviews, request.decision_time.valueOf()).length);
       }
 
-      const [row] = await transaction<RequestRow[]>`
+      const [row] = await transaction<{ id: string }[]>`
         update closed_pr_dispute_requests set state = 'DECIDED', decision = ${decision},
           decided_by = ${input.moderatorAccountId}, decided_by_sole_moderator = ${soleModerator},
           decided_reason = ${decidedReason}, decided_at = now(),
           moderator_figure = ${decision === "GRANTED" ? figure! : null}, awarded_points = ${awardedPoints}
         where id = ${request.id}
-        returning id, contributor_id, pull_request_id, issue_id, landed_pull_request_id, landed_commit_url, landed_commit_author_id,
-          request_reason, state, decision, decided_by, decided_by_sole_moderator, decided_reason,
-          decided_at, moderator_figure, awarded_points, created_at
+        returning id
       `;
       if (row === undefined) throw new Error("Closed PR dispute decision returned no row.");
       // Stamp history after the user lock: transaction start may predate a sanction we waited for.
@@ -249,7 +277,7 @@ export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
           values (${adjustment.id}, null, ${request.contributor_id}, ${awardedPoints})
         `;
       }
-      return { kind: "ok", value: toRequest(row) };
+      return { kind: "ok", value: await readRequest(transaction, row.id) };
     }).catch((error: unknown): ClosedPrDisputeStoreResult<ClosedPrDisputeRequest> => {
       if (typeof error === "object" && error !== null && "code" in error && error.code === "23505"
         && "constraint_name" in error && (error.constraint_name === "closed_pr_dispute_requests_one_grant_per_pull_request"
@@ -262,14 +290,11 @@ export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
 
   public async listRequestsForModeration(): Promise<ClosedPrDisputeRequest[]> {
     const rows = await this.sql<RequestRow[]>`
-      select id, contributor_id, pull_request_id, issue_id, landed_pull_request_id, landed_commit_url, landed_commit_author_id,
-        request_reason, state, decision, decided_by, decided_by_sole_moderator, decided_reason,
-        decided_at, moderator_figure, awarded_points, created_at
-      from closed_pr_dispute_requests
-      order by (state = 'OPEN') desc,
-        case when state = 'OPEN' then created_at end asc,
-        case when state = 'OPEN' then id end asc,
-        decided_at desc, id desc
+      ${selectRequests(this.sql)}
+      order by (disputes.state = 'OPEN') desc,
+        case when disputes.state = 'OPEN' then disputes.created_at end asc,
+        case when disputes.state = 'OPEN' then disputes.id end asc,
+        disputes.decided_at desc, disputes.id desc
     `;
     const comparisons = await disputeComparisons(this.sql, rows.map((row) => row.id));
     return rows.map((row) => ({ ...toRequest(row), comparison: comparisons.get(row.id) }));
@@ -277,11 +302,8 @@ export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
 
   public async listRequestsForAccount(accountId: string): Promise<ClosedPrDisputeRequest[]> {
     const rows = await this.sql<RequestRow[]>`
-      select id, contributor_id, pull_request_id, issue_id, landed_pull_request_id, landed_commit_url, landed_commit_author_id,
-        request_reason, state, decision, decided_by, decided_by_sole_moderator, decided_reason,
-        decided_at, moderator_figure, awarded_points, created_at
-      from closed_pr_dispute_requests where contributor_id = ${accountId}
-      order by created_at desc, id desc
+      ${selectRequests(this.sql)} where disputes.contributor_id = ${accountId}
+      order by disputes.created_at desc, disputes.id desc
     `;
     return rows.map(toRequest);
   }
@@ -291,9 +313,16 @@ function toRequest(row: RequestRow): ClosedPrDisputeRequest {
   return {
     id: row.id,
     contributorId: row.contributor_id,
+    repositoryName: row.repository_name,
     pullRequestId: row.pull_request_id,
+    pullRequestNumber: row.pull_request_number,
+    pullRequestUrl: row.pull_request_url,
     issueId: row.issue_id,
+    issueNumber: row.issue_number,
+    issueUrl: row.issue_url,
     landedPullRequestId: row.landed_pull_request_id,
+    landedPullRequestNumber: row.landed_pull_request_number,
+    landedPullRequestUrl: row.landed_pull_request_url,
     landedCommitUrl: row.landed_commit_url,
     landedCommitAuthorId: row.landed_commit_author_id,
     requestReason: row.request_reason,

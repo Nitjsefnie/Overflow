@@ -13,10 +13,19 @@ export function ClosedPrDisputeList({ requests, moderation = false }: {
       {requests.map((request) => (
         <li key={request.id}>
           <p className="override-state">{request.state === "OPEN" ? "Open — still with a moderator" : `Decided — ${request.decision}`}</p>
-          <p>Closed PR: {request.pullRequestId} · issue: {request.issueId}</p>
+          <p>
+            Closed PR: <a href={request.pullRequestUrl}>{request.repositoryName} #{request.pullRequestNumber}</a> · issue:{" "}
+            <a href={request.issueUrl}>#{request.issueNumber}</a>
+          </p>
           {moderation ? <p>Contributor: {request.contributorId}</p> : null}
           <p>Filed {formatInstant(request.createdAt)}: “{request.requestReason}”</p>
-          {moderation && request.comparison ? <ClosedPrDisputeComparisonView comparison={request.comparison} landingAccount={request.landedCommitAuthorId} /> : <p>Landed evidence: {request.landedPullRequestId ?? request.landedCommitUrl ?? "not recorded"}</p>}
+          {moderation && request.comparison ? <ClosedPrDisputeComparisonView comparison={request.comparison} landingAccount={request.landedCommitAuthorId} /> : (
+            <p>
+              Landed evidence:{" "}
+              {request.landedPullRequestUrl === null ? request.landedCommitUrl ?? "not recorded"
+                : <a href={request.landedPullRequestUrl}>#{request.landedPullRequestNumber}</a>}
+            </p>
+          )}
           {request.decidedReason === null ? null : (
             <p className="mono-meta">
               Decided {request.decidedAt === null ? "at an unknown time" : formatInstant(request.decidedAt)}: “{request.decidedReason}”

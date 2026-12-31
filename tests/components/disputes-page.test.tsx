@@ -14,6 +14,8 @@ vi.mock("@/lib/auth/sign-out-action", () => ({ signOutAction: vi.fn() }));
 const requestId = "00000000-0000-4000-8000-000000000004";
 const open: ClosedPrDisputeRequest = {
   id: requestId, contributorId: requestId, pullRequestId: requestId, issueId: requestId,
+  repositoryName: "owner/repo", pullRequestNumber: 43, pullRequestUrl: "https://github.com/owner/repo/pull/43",
+  issueNumber: 7, issueUrl: "https://github.com/owner/repo/issues/7", landedPullRequestNumber: null, landedPullRequestUrl: null,
   landedPullRequestId: null, landedCommitUrl: "https://example.test/commit/landed", landedCommitAuthorId: null,
   requestReason: "My closed change landed elsewhere.", state: "OPEN", decision: null,
   decidedBy: null, decidedBySoleModerator: false, decidedReason: null,
@@ -56,6 +58,15 @@ describe("closed PR dispute page and filing", () => {
     expect(entries[1]).toHaveTextContent("3");
     expect(entries[1]).toHaveTextContent("decided by the sole moderator");
     expect(within(history).queryByRole("button")).toBeNull();
+  });
+  it("names the pull requests and the issue by repository and number, each linked to its forge page", () => {
+    const ids = { pullRequestId: "closed-row-id", issueId: "issue-row-id", landedPullRequestId: "landed-row-id" };
+    renderPage([{ ...open, ...ids, landedPullRequestNumber: 44, landedPullRequestUrl: "https://github.com/owner/repo/pull/44" }]);
+    const history = screen.getByRole("list", { name: "Your closed PR disputes" });
+    expect(within(history).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["owner/repo #43", open.pullRequestUrl], ["#7", open.issueUrl], ["#44", "https://github.com/owner/repo/pull/44"],
+    ]);
+    for (const id of Object.values(ids)) expect(history).not.toHaveTextContent(id);
   });
   it("keeps filing available when history fails", () => {
     renderPage(null);
