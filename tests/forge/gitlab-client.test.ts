@@ -901,7 +901,7 @@ describe("GitLabGateway", () => {
     ]));
     const pullRequest = await client.getPullRequest({ owner: "gitlab-org", name: "gitlab" }, 17);
     const selection = selectClosingPullRequest([{ ...pullRequest!, reviews: [], rawDiff: "diff" }],
-      { githubRepositoryId: 278964, provider: "gitlab" } as Parameters<typeof selectClosingPullRequest>[1]);
+      { githubRepositoryId: 278964, provider: "gitlab" } as Parameters<typeof selectClosingPullRequest>[1], null, () => "PRICED");
     expect(selection).toMatchObject({ kind: "SELECTED", pullRequest: { mergeCommitOid: squashCommitSha ?? "b".repeat(40) } });
   });
 

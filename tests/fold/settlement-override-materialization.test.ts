@@ -380,6 +380,13 @@ describe("a granted correction to a self-work calibration survives reconciliatio
     await expect(calibrationFacts(uncorrectedCalibrationIssueId)).resolves.toMatchObject({
       actual_points: null,
     });
+
+    // Reopened, and closed again by an outsider's merge after the grant: the grant was about the sponsor's own work.
+    const listIssues: ReconciliationGateway["listIssues"] = async (...args) => (await github.listIssues(...args)).map((issue) => ({ ...issue,
+      updatedAt: "2099-01-01T12:05:00.000Z", closedAt: "2099-01-01T12:05:00.000Z", closingPullRequests: [...issue.closingPullRequests,
+        { ...issue.closingPullRequests[0]!, id: issue.id + 1_000, number: issue.number + 100, mergedAt: "2099-01-01T12:00:00.000Z", authorLogin: "outsider", authorGitHubUserId: 4003 }] }));
+    await reconcileOnce(store, { ...github, listIssues }, repositoryId);
+    await expect(settlementFacts(correctedCalibrationIssueId)).resolves.toMatchObject({ status: "UNSETTLED", settled_points: null, credits: 0 });
   });
 
   it("converges the corrected calibration through the queue, without the moderator waiting on other traffic", async () => {

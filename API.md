@@ -823,7 +823,8 @@ a granted closed PR dispute then took the credits back. Once the evidence window
 closed, fifteen minutes after the merge, a priced settlement stands: reopening
 or deleting the issue, unlinking the pull request, or editing or deleting the
 comments behind it does not change or remove it. Only a correction granted by a
-moderator does.
+moderator does. An issue reopened without a priced settlement is settled for the
+later merge that closes it.
 
 The field lists of these projections are the server's compiled types, not a
 schema this document maintains; this section records the endpoints, their

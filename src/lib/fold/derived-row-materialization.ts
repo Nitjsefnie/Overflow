@@ -1,7 +1,7 @@
 import type { JSONValue } from "postgres";
 import type { TransactionClient } from "@/lib/db/types";
 import { FOLD_REVISION } from "@/lib/fold/fold-revision";
-import { nullableTimestampToIso, toSafeInteger, recordChange, requiredId, type SettlementRow } from "@/lib/fold/postgres-row-mapping";
+import { nullableTimestampToIso, timestampToIso, toSafeInteger, recordChange, requiredId, type SettlementRow } from "@/lib/fold/postgres-row-mapping";
 import type { FoldResult, FoldSettlement, SelfWorkCalibration, UnwritableClosure } from "@/lib/fold/repository-fold";
 import type { ReconciliationDeltas } from "@/lib/fold/reconcile";
 import { applyGrantedSelfWorkCalibrationOverride, applyGrantedSettlementOverride } from "@/lib/overrides/apply";
@@ -105,14 +105,17 @@ export async function materializeSettlements(
  * read back here and applied to the fold's result before the row is written.
  * Where an issue has been corrected more than once the most recent grant wins,
  * so the map is filled in decision order and later grants overwrite earlier
- * ones.
+ * ones. A grant older than the merge that now holds the outcome was about the
+ * work before a reopening, so it corrects nothing here.
  */
 export async function loadGrantedSettlementOverrides(
   sql: TransactionClient,
   repositoryId: string,
+  fold: Pick<FoldResult, "settlements" | "selfWorkCalibrations">,
 ): Promise<Map<number, number>> {
-  const rows = await sql<{ github_issue_id: number | string; settled_points: number | string }[]>`
-    select issues.github_issue_id, overrides.settled_points
+  const mergedAt = new Map([...fold.settlements, ...fold.selfWorkCalibrations].map((row) => [row.githubIssueId, Date.parse(row.mergedAt)]));
+  const rows = await sql<{ github_issue_id: number | string; settled_points: number | string; decided_at: Date | string }[]>`
+    select issues.github_issue_id, overrides.settled_points, overrides.decided_at
     from settlement_override_requests as overrides
     join issues on issues.id = overrides.issue_id
     where issues.repository_id = ${repositoryId}
@@ -122,7 +125,9 @@ export async function loadGrantedSettlementOverrides(
   `;
   const grantedPoints = new Map<number, number>();
   for (const row of rows) {
-    grantedPoints.set(toSafeInteger(row.github_issue_id), toSafeInteger(row.settled_points));
+    const issueId = toSafeInteger(row.github_issue_id);
+    if (Date.parse(timestampToIso(row.decided_at)) < (mergedAt.get(issueId) ?? 0)) continue;
+    grantedPoints.set(issueId, toSafeInteger(row.settled_points));
   }
   return grantedPoints;
 }
