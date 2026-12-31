@@ -13,10 +13,10 @@ vi.mock("@/lib/moderation/current-role", () => ({ getCurrentUserRole: vi.fn() })
 const moderatorId = "00000000-0000-4000-8000-000000000001";
 const requestId = "00000000-0000-4000-8000-000000000002";
 const decided: ClosedPrDisputeRequest = {
-  id: requestId, contributorId: requestId, pullRequestId: requestId, issueId: requestId,
+  id: requestId, contributorId: requestId, contributorLogin: "contributor", pullRequestId: requestId, issueId: requestId,
   repositoryName: "owner/repo", pullRequestNumber: 43, pullRequestUrl: "https://github.com/owner/repo/pull/43",
   issueNumber: 7, issueUrl: "https://github.com/owner/repo/issues/7", landedPullRequestNumber: null, landedPullRequestUrl: null,
-  landedPullRequestId: null, landedCommitUrl: "https://example.test/commit/landed", landedCommitAuthorId: null,
+  landedPullRequestId: null, landedCommitUrl: "https://example.test/commit/landed", landedCommitAuthorId: null, landedCommitAuthorLogin: null,
   requestReason: "My closed change landed elsewhere.", state: "DECIDED", decision: "GRANTED",
   decidedBy: moderatorId, decidedBySoleModerator: true, decidedReason: "The evidence supports the claim.",
   moderatorFigure: 5, awardedPoints: 3,

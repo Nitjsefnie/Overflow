@@ -1991,7 +1991,7 @@ describe("settlement history", () => {
         issueUrl: "https://github.com/co-op/harbour/issues/9",
         credits: 4,
         reviewRounds: 3,
-        balanceEffect: 4,
+        balanceEffect: 4, reversed: false,
         settledAt: "2026-09-03T00:00:00.000Z",
       },
       {
@@ -2003,7 +2003,7 @@ describe("settlement history", () => {
         issueUrl: "https://github.com/co-op/harbour/issues/8",
         credits: 0,
         reviewRounds: 1,
-        balanceEffect: 0,
+        balanceEffect: 0, reversed: false,
         settledAt: "2026-09-02T00:00:00.000Z",
       },
       {
@@ -2015,7 +2015,7 @@ describe("settlement history", () => {
         issueUrl: "https://github.com/co-op/harbour/issues/7",
         credits: 6,
         reviewRounds: 0,
-        balanceEffect: -6,
+        balanceEffect: -6, reversed: false,
         settledAt: "2026-09-01T00:00:00.000Z",
       },
     ]);

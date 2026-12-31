@@ -580,7 +580,7 @@ describe("member dashboard", () => {
     expect(cellValue("open-claims-heading", "co-op/harbour", "Catalog")).toBe("Offer band: shoal");
     expect(cellValue("open-claims-heading", "co-op/harbour", "Reserve")).toBe("7");
     expect(cellValue("registered-repositories-heading", "co-op/harbour", "Catalog")).toBe(
-      "Offer band / Delivered band; an existing issue is listed once it carries one of the opening labels (shoal, delta)",
+      "Offer band / Delivered band; an issue is listed once you, its sponsor, apply one of the opening labels (shoal, delta) to it, no later than 15 minutes after its first assignment",
     );
     expect(cellValue("enforcement-notices-heading", "2026-09-02", "Recorded")).toBe("2026-09-02 00:00 UTC");
     expect(cellValue("enforcement-notices-heading", "2026-09-02", "Transition")).toBe(

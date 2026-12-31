@@ -7,11 +7,11 @@ import { derivedAnswer, memberRequest, mutationRequest, withAppUrl, type Derived
 import { fixtureMemberId, fixtureTargetId, fixtureOverrideRequestId } from "./http-surface-fixtures.ts";
 
 const filed: ClosedPrDisputeRequest = {
-  id: fixtureOverrideRequestId, contributorId: fixtureMemberId, repositoryName: "example/repo",
+  id: fixtureOverrideRequestId, contributorId: fixtureMemberId, contributorLogin: "contributor", repositoryName: "example/repo",
   pullRequestId: fixtureTargetId, pullRequestNumber: 12, pullRequestUrl: "https://github.com/example/repo/pull/12",
   issueId: fixtureTargetId, issueNumber: 7, issueUrl: "https://github.com/example/repo/issues/7",
   landedPullRequestId: null, landedPullRequestNumber: null, landedPullRequestUrl: null, landedCommitUrl: "https://github.com/example/repo/commit/landed",
-  landedCommitAuthorId: fixtureMemberId,
+  landedCommitAuthorId: fixtureMemberId, landedCommitAuthorLogin: "contributor",
   requestReason: "The closed change landed elsewhere.", state: "OPEN", decision: null,
   decidedBy: null, decidedBySoleModerator: false, decidedReason: null, decidedAt: null,
   moderatorFigure: null, awardedPoints: null, createdAt: "2026-10-01T10:00:00.000Z",

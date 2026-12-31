@@ -23,7 +23,7 @@ const settled: SettlementHistoryProjection = {
   issueUrl: "https://github.com/co-op/harbour/issues/9",
   credits: 4,
   reviewRounds: 3,
-  balanceEffect: 4,
+  balanceEffect: 4, reversed: false,
   settledAt: "2026-09-03T00:00:00.000Z",
 };
 
@@ -36,7 +36,7 @@ const unsettled: SettlementHistoryProjection = {
   issueUrl: "https://github.com/co-op/harbour/issues/8",
   credits: 0,
   reviewRounds: 1,
-  balanceEffect: 0,
+  balanceEffect: 0, reversed: false,
   settledAt: "2026-09-02T00:00:00.000Z",
 };
 
@@ -49,7 +49,7 @@ const unclaimed: SettlementHistoryProjection = {
   issueUrl: "https://github.com/co-op/harbour/issues/7",
   credits: 6,
   reviewRounds: 0,
-  balanceEffect: -6,
+  balanceEffect: -6, reversed: false,
   settledAt: "2026-09-01T00:00:00.000Z",
 };
 
@@ -62,7 +62,7 @@ const donated: SettlementHistoryProjection = {
   issueUrl: "https://github.com/co-op/harbour/issues/6",
   credits: 6,
   reviewRounds: 1,
-  balanceEffect: 0,
+  balanceEffect: 0, reversed: false,
   settledAt: "2026-08-31T00:00:00.000Z",
 };
 
@@ -138,6 +138,7 @@ describe("settlement history page", () => {
     { figures: { credits: 2, reviewRounds: 1, balanceEffect: 2 }, line: "2 credits · review deduction 1 · balance effect +2" },
     { figures: { credits: 3, balanceEffect: -4 / 7 }, line: "3 credits · review deduction 3 · balance effect −0.57" },
     { figures: { credits: 3, balanceEffect: 1234.5 }, line: "3 credits · review deduction 3 · balance effect +1,234.5" },
+    { figures: { credits: 3, balanceEffect: 0, reversed: true }, line: "3 credits · review deduction 3 · balance effect 0 · reversed by a dispute" },
   ])("reads the figures $figures as a reader writes them", ({ figures, line }) => {
     renderHistory([{ ...settled, ...figures }]);
 

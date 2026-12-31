@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createIssuesGetHandler } from "@/app/api/issues/route";
+import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
 import { DONE_WHEN_NOTICE, type EligibleIssueProjection } from "@/lib/dashboard/eligible-issues";
 
 const memberId = "00000000-0000-4000-8000-000000000001";
@@ -16,7 +17,7 @@ const eligibleIssue: EligibleIssueProjection = {
   reservePoints: 5,
   asksOutsideRepository: false,
   doneWhen: null,
-  createdAt: "2026-09-09T00:00:00.000Z",
+  createdAt: "2026-09-09T00:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
 };
 
 beforeEach(() => {
@@ -42,6 +43,16 @@ function issuesRequest(query = ""): Request {
 }
 
 describe("GET /api/issues", () => {
+  it("does not name the internal placeholder of an issue with several assignees as a GitHub login", async () => {
+    const dependencies = issueDependencies({ listEligibleIssues: vi.fn().mockResolvedValue([
+      { ...eligibleIssue, claimState: "CLAIMED", assigneeGitHubLogin: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN },
+    ]) });
+
+    const response = await createIssuesGetHandler(dependencies)(issuesRequest("?claimState=ALL"));
+
+    await expect(response.text()).resolves.not.toContain(AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN);
+  });
+
   it("answers an anonymous request with the 401 sign-in refusal, before the query runs", async () => {
     const dependencies = issueDependencies({
       getSession: vi.fn().mockResolvedValue(null),
@@ -78,7 +89,7 @@ describe("GET /api/issues", () => {
     const response = await createIssuesGetHandler(dependencies)(issuesRequest());
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual([eligibleIssue]);
+    await expect(response.json()).resolves.toEqual([{ ...eligibleIssue, assignmentAmbiguous: false }]);
     expect(dependencies.listEligibleIssues).toHaveBeenCalledExactlyOnceWith(
       memberId,
       { repository: undefined, openingLabel: undefined, claimState: "OPEN", page: undefined, pageSize: undefined },

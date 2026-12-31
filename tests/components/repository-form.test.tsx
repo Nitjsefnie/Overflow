@@ -307,8 +307,8 @@ describe("repository registration form", () => {
     ["NOT_CHECKED", "warning", " Overflow could not read this repository's workflows, so it does not know whether comment-based claiming is set up. Check yourself whether an installed app or a workflow triggered by issue_comment assigns the comment author."],
   ])("claimPath: %s", (claimPath, kind, claimMessage) => {
     it.each([
-      [true, "co-op/harbour is registered. Its existing issues are being imported; an issue is listed once it carries one of the opening labels: moonlit ridge, granite path."],
-      [false, "co-op/harbour is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; an issue is listed once it carries one of the opening labels: moonlit ridge, granite path."],
+      [true, "co-op/harbour is registered. Its existing issues are being imported; an issue is listed once you, its sponsor, apply one of the opening labels (moonlit ridge, granite path) to it, no later than 15 minutes after its first assignment."],
+      [false, "co-op/harbour is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; an issue is listed once you, its sponsor, apply one of the opening labels (moonlit ridge, granite path) to it, no later than 15 minutes after its first assignment."],
       [undefined, "co-op/harbour is registered."],
     ])("composes the complete message with initialImportScheduled: %s", async (initialImportScheduled, importMessage) => {
       stubFormApi(() => Response.json({
@@ -342,7 +342,7 @@ describe("repository registration form", () => {
     const feedback = await screen.findByRole("status");
     expect(feedback).toHaveClass("feedback", "success");
     expect(feedback.textContent).toBe(
-      "co-op/harbour is registered. Its existing issues are being imported; an issue is listed once it carries one of the opening labels: moonlit ridge, granite path.",
+      "co-op/harbour is registered. Its existing issues are being imported; an issue is listed once you, its sponsor, apply one of the opening labels (moonlit ridge, granite path) to it, no later than 15 minutes after its first assignment.",
     );
   });
 
@@ -502,7 +502,7 @@ describe("repository registration form", () => {
 
     await waitFor(() => expect(submitCalls).toHaveLength(1));
     expect((await screen.findByRole("status")).textContent).toBe(
-      "co-op/harbour is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; an issue is listed once it carries one of the opening labels: moonlit ridge, granite path.",
+      "co-op/harbour is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; an issue is listed once you, its sponsor, apply one of the opening labels (moonlit ridge, granite path) to it, no later than 15 minutes after its first assignment.",
     );
   });
 
@@ -517,7 +517,7 @@ describe("repository registration form", () => {
 
     await waitFor(() => expect(submitCalls).toHaveLength(1));
     expect((await screen.findByRole("status")).textContent).toBe(
-      "co-op/harbour is registered. Its existing issues are being imported; an issue is listed once it carries one of the opening labels: moonlit ridge, granite path.",
+      "co-op/harbour is registered. Its existing issues are being imported; an issue is listed once you, its sponsor, apply one of the opening labels (moonlit ridge, granite path) to it, no later than 15 minutes after its first assignment.",
     );
   });
 });
@@ -1120,7 +1120,7 @@ describe("repository form forge selection", () => {
     const feedback = await screen.findByRole("status");
     expect(feedback).toHaveClass("feedback", "warning");
     expect(feedback.textContent).toBe(
-      "group/proj is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; an issue is listed once it carries one of the opening labels: sea, ocean, shelf."
+      "group/proj is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; an issue is listed once you, its sponsor, apply one of the opening labels (sea, ocean, shelf) to it, no later than 15 minutes after its first assignment."
         + " Overflow does not check GitLab repositories for comment-based claiming: GitLab CI has no issue-comment trigger. On GitLab, a contributor claims an issue by being assigned to it by a project member who can assign issues.",
     );
   });

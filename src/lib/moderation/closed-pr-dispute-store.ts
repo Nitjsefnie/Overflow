@@ -18,6 +18,7 @@ import type {
 type RequestRow = {
   id: string;
   contributor_id: string;
+  contributor_login: string;
   repository_name: string;
   pull_request_id: string;
   pull_request_number: number;
@@ -30,6 +31,7 @@ type RequestRow = {
   landed_pull_request_url: string | null;
   landed_commit_url: string | null;
   landed_commit_author_id: string | null;
+  landed_commit_author_login: string | null;
   request_reason: string;
   state: ClosedPrDisputeState;
   decision: ClosedPrDisputeDecision | null;
@@ -45,15 +47,18 @@ type RequestRow = {
 /** The dispute columns every answer carries, with what a reader calls the rows it names. The caller adds the rest. */
 function selectRequests(sql: SqlClient | TransactionClient) {
   return sql`
-    select disputes.id, disputes.contributor_id, repositories.owner_name as repository_name,
+    select disputes.id, disputes.contributor_id, contributors.github_login as contributor_login, repositories.owner_name as repository_name,
       disputes.pull_request_id, closed.pull_request_number, closed.url as pull_request_url,
       disputes.issue_id, issues.issue_number, issues.url as issue_url,
       disputes.landed_pull_request_id, landing.pull_request_number as landed_pull_request_number,
       landing.url as landed_pull_request_url, disputes.landed_commit_url, disputes.landed_commit_author_id,
+      landing_authors.github_login as landed_commit_author_login,
       disputes.request_reason, disputes.state, disputes.decision, disputes.decided_by,
       disputes.decided_by_sole_moderator, disputes.decided_reason, disputes.decided_at,
       disputes.moderator_figure, disputes.awarded_points, disputes.created_at
     from closed_pr_dispute_requests as disputes
+    join users as contributors on contributors.id = disputes.contributor_id
+    left join users as landing_authors on landing_authors.id = disputes.landed_commit_author_id
     join pull_requests as closed on closed.id = disputes.pull_request_id
     join registered_repositories as repositories on repositories.id = closed.repository_id
     join issues on issues.id = disputes.issue_id
@@ -313,6 +318,7 @@ function toRequest(row: RequestRow): ClosedPrDisputeRequest {
   return {
     id: row.id,
     contributorId: row.contributor_id,
+    contributorLogin: row.contributor_login,
     repositoryName: row.repository_name,
     pullRequestId: row.pull_request_id,
     pullRequestNumber: row.pull_request_number,
@@ -325,6 +331,7 @@ function toRequest(row: RequestRow): ClosedPrDisputeRequest {
     landedPullRequestUrl: row.landed_pull_request_url,
     landedCommitUrl: row.landed_commit_url,
     landedCommitAuthorId: row.landed_commit_author_id,
+    landedCommitAuthorLogin: row.landed_commit_author_login,
     requestReason: row.request_reason,
     state: row.state,
     decision: row.decision,

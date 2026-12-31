@@ -13,10 +13,10 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn(), useRouter: () => ({ refre
 vi.mock("@/lib/auth/sign-out-action", () => ({ signOutAction: vi.fn() }));
 const requestId = "00000000-0000-4000-8000-000000000004";
 const open: ClosedPrDisputeRequest = {
-  id: requestId, contributorId: requestId, pullRequestId: requestId, issueId: requestId,
+  id: requestId, contributorId: requestId, contributorLogin: "contributor", pullRequestId: requestId, issueId: requestId,
   repositoryName: "owner/repo", pullRequestNumber: 43, pullRequestUrl: "https://github.com/owner/repo/pull/43",
   issueNumber: 7, issueUrl: "https://github.com/owner/repo/issues/7", landedPullRequestNumber: null, landedPullRequestUrl: null,
-  landedPullRequestId: null, landedCommitUrl: "https://example.test/commit/landed", landedCommitAuthorId: null,
+  landedPullRequestId: null, landedCommitUrl: "https://example.test/commit/landed", landedCommitAuthorId: null, landedCommitAuthorLogin: null,
   requestReason: "My closed change landed elsewhere.", state: "OPEN", decision: null,
   decidedBy: null, decidedBySoleModerator: false, decidedReason: null,
   moderatorFigure: null, awardedPoints: null, createdAt: "2026-10-01T10:00:00.000Z", decidedAt: null,
@@ -113,14 +113,15 @@ describe("closed PR dispute page and filing", () => {
 });
 
 describe("moderation dispute list and decisions", () => {
-  it.each(["landing-author-account", null])("shows the landing account for commit evidence (%s)", (landedCommitAuthorId) => {
-    render(<ClosedPrDisputeList moderation requests={[{ ...open, landedCommitAuthorId, comparison: {
+  it.each(["landing-author", null])("names the contributor and the landing account for commit evidence (%s)", (landedCommitAuthorLogin) => {
+    render(<ClosedPrDisputeList moderation requests={[{ ...open, landedCommitAuthorLogin, comparison: {
       closedPullRequest: { number: 12, title: "Original parser", url: "https://github.com/owner/repo/pull/12",
         reviews: null, rawDiff: null },
       landedPullRequest: null, landedCommitUrl: open.landedCommitUrl,
     } }]} />);
     const landing = within(screen.getByRole("region", { name: "Landed change evidence" }));
-    expect(landing.getByText(`Landing account: ${landedCommitAuthorId ?? "unknown"}`)).toBeVisible();
+    expect(landing.getByText(`Landing account: ${landedCommitAuthorLogin ?? "unknown"}`)).toBeVisible();
+    expect(screen.getByText(`Contributor: ${open.contributorLogin}`)).toBeVisible();
     expect(landing.getByRole("link")).toHaveAttribute("href", open.landedCommitUrl);
   });
 

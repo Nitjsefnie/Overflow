@@ -17,9 +17,9 @@ export function ClosedPrDisputeList({ requests, moderation = false }: {
             Closed PR: <a href={request.pullRequestUrl}>{request.repositoryName} #{request.pullRequestNumber}</a> · issue:{" "}
             <a href={request.issueUrl}>#{request.issueNumber}</a>
           </p>
-          {moderation ? <p>Contributor: {request.contributorId}</p> : null}
+          {moderation ? <p>Contributor: {request.contributorLogin}</p> : null}
           <p>Filed {formatInstant(request.createdAt)}: “{request.requestReason}”</p>
-          {moderation && request.comparison ? <ClosedPrDisputeComparisonView comparison={request.comparison} landingAccount={request.landedCommitAuthorId} /> : (
+          {moderation && request.comparison ? <ClosedPrDisputeComparisonView comparison={request.comparison} landingAccount={request.landedCommitAuthorLogin} /> : (
             <p>
               Landed evidence:{" "}
               {request.landedPullRequestUrl === null ? request.landedCommitUrl ?? "not recorded"

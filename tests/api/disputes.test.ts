@@ -30,7 +30,7 @@ const requestId = "00000000-0000-4000-8000-000000000004";
 
 const recorded: ClosedPrDisputeRequest = {
   id: requestId,
-  contributorId: memberId,
+  contributorId: memberId, contributorLogin: "contributor",
   repositoryName: "owner/repo",
   pullRequestId: eventId, pullRequestNumber: 43, pullRequestUrl: "https://github.com/owner/repo/pull/43",
   requestReason: "The cited review rounds were counted from the same reviewer twice.",
@@ -43,7 +43,7 @@ const recorded: ClosedPrDisputeRequest = {
   decidedAt: null,
   issueId: eventId, issueNumber: 7, issueUrl: "https://github.com/owner/repo/issues/7",
   landedPullRequestId: eventId, landedPullRequestNumber: 44, landedPullRequestUrl: "https://github.com/owner/repo/pull/44",
-  landedCommitUrl: null, landedCommitAuthorId: null,
+  landedCommitUrl: null, landedCommitAuthorId: null, landedCommitAuthorLogin: null,
   moderatorFigure: null,
   awardedPoints: null,
 };
