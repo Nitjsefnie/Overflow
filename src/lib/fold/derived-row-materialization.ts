@@ -158,6 +158,7 @@ export async function loadExistingSettlements(
       settlements.creditor_id, settlements.creditor_github_login, settlements.creditor_github_user_id, settlements.debtor_id, settlements.team_id,
       settlements.opening_comparison_points, settlements.settled_points, settlements.review_rounds,
       settlements.credits, settlements.proof_sha256, settlements.status, settlements.donation_comment_id,
+      settlements.provider, settlements.instance_url, issues.settled_points as issue_settled_points,
       issues.settled_label, issues.settled_label_event_id, issues.settled_label_actor_login,
       issues.settled_label_applied_at, issues.settled_rationale_comment_id,
       issues.settled_rationale_actor_login, issues.settled_rationale_commented_at,
@@ -526,4 +527,15 @@ function unwritableClosureStateFromRow(row: UnwritableClosureRow): JSONValue {
     reason: row.reason,
     ...(row.unlabelled_self_work && { unlabelledSelfWork: true as const }),
   });
+}
+
+export function combineDeltas(...deltas: readonly ReconciliationDeltas[]): ReconciliationDeltas {
+  return deltas.reduce(
+    (total, delta) => ({
+      adds: total.adds + delta.adds,
+      changes: total.changes + delta.changes,
+      removals: total.removals + delta.removals,
+    }),
+    { adds: 0, changes: 0, removals: 0 },
+  );
 }

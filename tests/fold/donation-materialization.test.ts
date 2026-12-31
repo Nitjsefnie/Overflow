@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
@@ -98,17 +98,86 @@ describe("a /donate mark reconciled into the settlements table", () => {
     await expect(settlementFacts()).resolves.toMatchObject({ status: "DONATED", donation_comment_id: "donate-comment" });
     await expect(settlementChanges(cachedPass.runId!)).resolves.toEqual([]);
 
+    // Deleting the mark after the window closed does not take the donation back.
     listed = [settledIssue([])];
     const unmarked = await reconcileRepository({ store, github }, repositoryId);
-    await expect(settlementFacts()).resolves.toMatchObject({ status: "SETTLED", donation_comment_id: null, credits: 6 });
-    await expect(settlementLegs()).resolves.toEqual([
-      { account_id: sponsorId, amount: -6 }, { account_id: contributorId, amount: 6 },
-    ]);
-    await expect(settlementChanges(unmarked.runId!)).resolves.toEqual([{
-      change_kind: "CHANGE",
-      before: { status: "DONATED", donationCommentId: "donate-comment", credits: 6 },
-      after: { status: "SETTLED", donationCommentId: null, credits: 6 },
-    }]);
+    await expect(settlementFacts()).resolves.toMatchObject({ status: "DONATED", donation_comment_id: "donate-comment", credits: 6 });
+    await expect(settlementLegs()).resolves.toEqual([]);
+    await expect(settlementChanges(unmarked.runId!)).resolves.toEqual([]);
+  });
+
+  describe("once the settlement window has closed", () => {
+    const reopened = (issue: GitHubIssue): GitHubIssue => ({ ...issue, state: "OPEN", stateReason: null, closedAt: null });
+    const otherPullRequest = (): GitHubPullRequest => ({
+      ...mergedPullRequest(), id: 8_700_013, number: 12, mergedAt: "2026-09-01T11:59:00.000Z", authorLogin: "donation-sponsor", authorGitHubUserId: sponsorGitHubId,
+    });
+
+    it.each<{ change: string; after: (issue: GitHubIssue) => GitHubIssue[]; marks?: GitHubIssueComment[] }>([
+      { change: "the issue is reopened", after: (issue) => [reopened(issue)] },
+      { change: "the issue of a donated settlement is reopened", after: (issue) => [reopened(issue)], marks: [donate()] },
+      { change: "the sponsor's comment is deleted", after: (issue) => [{ ...issue, comments: [] }] },
+      { change: "the sponsor's comment is edited", after: (issue) => [{ ...issue,
+        comments: issue.comments.map((comment) => ({ ...comment, lastEditedAt: "2026-09-04T12:00:00.000Z" })) }] },
+      { change: "the pull request is unlinked", after: (issue) => [{ ...issue, closingPullRequests: [] }] },
+      { change: "the sponsor's own earlier pull request is linked", after: (issue) => [{ ...issue, closingPullRequests: [otherPullRequest(), mergedPullRequest()] }] },
+      { change: "the pull request loses its author", after: (issue) => [{ ...issue,
+        closingPullRequests: [{ ...mergedPullRequest(), authorLogin: null, authorGitHubUserId: null }] }] },
+      { change: "the issue is deleted", after: () => [] },
+    ])("keeps the settlement when $change", async ({ after, marks = [] }) => {
+      let listed = [settledIssue(marks)];
+      const github = gateway(() => listed);
+      await reconcileRepository({ store, github }, repositoryId);
+      const [facts, legs] = [await settlementFacts(), await settlementLegs()];
+      expect(facts).toMatchObject({ credits: 6 });
+      const evidence = () => sql`select settled_label, settled_points, settled_label_event_id, settled_rationale_comment_id from issues`;
+      const stored = await evidence();
+
+      listed = after(listed[0]!);
+      // Twice: the kept row must also be what the next pass keeps.
+      for (let pass = 0; pass < 2; pass += 1) {
+        const run = await reconcileRepository({ store, github }, repositoryId, { rederive: true });
+        await expect(settlementChanges(run.runId!)).resolves.toEqual([]);
+        await expect(settlementFacts()).resolves.toEqual(facts);
+        await expect(settlementLegs()).resolves.toEqual(legs);
+        await expect(evidence()).resolves.toEqual(stored);
+        await expect(sql`select id from unwritable_closures union all select id from self_work_calibrations`).resolves.toEqual([]);
+      }
+    });
+
+    it("takes a reopened issue off the board when it is deleted", async () => {
+      let listed = [settledIssue([])];
+      const github = gateway(() => listed);
+      const issueState = async () => (await sql`select state::text from issues`).map(({ state }) => state);
+      await reconcileRepository({ store, github }, repositoryId);
+      listed = [reopened(listed[0]!)];
+      await reconcileRepository({ store, github }, repositoryId);
+      await expect(issueState()).resolves.toEqual(["OPEN"]);
+      listed = [];
+      await reconcileRepository({ store, github }, repositoryId, { rederive: true });
+      await expect(issueState()).resolves.toEqual(["CLOSED"]);
+    });
+
+    it("still reads a label withdrawn inside the window, and a change seen before the close", async () => {
+      let listed = [settledIssue([])];
+      const github = gateway(() => listed);
+      await reconcileRepository({ store, github }, repositoryId);
+      listed = [{ ...listed[0]!, history: [...listed[0]!.history, { kind: "UNLABELED", id: "withdrawn", actorLogin: "donation-sponsor",
+        actorGitHubUserId: sponsorGitHubId, label: "delivered/7", createdAt: "2026-09-01T12:10:00.000Z" }] }];
+      await reconcileRepository({ store, github }, repositoryId);
+      await expect(settlementFacts()).resolves.toMatchObject({ status: "UNSETTLED", credits: 0 });
+
+      listed = [settledIssue([])];
+      await reconcileRepository({ store, github }, repositoryId);
+      await expect(settlementFacts()).resolves.toMatchObject({ status: "SETTLED", credits: 6 });
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(mergedAt) + 14 * 60_000 });
+      try {
+        listed = [reopened(listed[0]!)];
+        await reconcileRepository({ store, github }, repositoryId);
+      } finally {
+        vi.useRealTimers();
+      }
+      await expect(settlementFacts()).resolves.toBeUndefined();
+    });
   });
 
   it("keeps a donated settlement donated when a moderator corrects its figure", async () => {

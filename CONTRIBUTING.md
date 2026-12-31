@@ -683,7 +683,9 @@ label applied an hour later proves nothing about what the reviewer saw. The
 earliest qualifying comment at or after the standing label is used, including
 when a label is reapplied; if none exists, a comment up to fifteen minutes
 before that label can count. The comment must be created by the window close
-and must not be edited after it.
+and must not be edited after it. A settlement with a price stands once the
+window has closed: reopening or deleting the issue, or deleting the comment,
+does not take it back.
 
 Review rounds are frozen at merge. `credits = max(0, actual points − distinct
 review rounds)` counts the changes-requested reviews submitted before merge as

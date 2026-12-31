@@ -2,16 +2,17 @@ import type { JSONValue, ParameterOrFragment } from "postgres";
 import type { IssueState, PullRequestState, SqlClient, TransactionClient } from "@/lib/db/types";
 import { recordNewPolicyViolations } from "@/lib/fold/policy-violation-record";
 import type { ReconciliationCostCharge } from "@/lib/fold/reconciliation-fairness";
+import { closeKeptIssuesGoneUpstream, keepClosedSettlements } from "@/lib/fold/closed-settlements";
 import { acknowledgeDirtySubjects, DEFAULT_RECONCILIATION_FACT_BYTE_LIMIT, synchronizeReconciliationEvidence } from "@/lib/fold/evidence-facts";
 import { derivedRowsBelowFoldRevision } from "@/lib/fold/fold-revision";
 import type { ReconciliationSynchronization } from "@/lib/fold/reconciliation-evidence";
 import { reResolveIdentityClaims } from "@/lib/fold/identity-claims";
-import { nullableTimestampToIso, timestampToIso, toSafeInteger, recordChange, requiredId } from "@/lib/fold/postgres-row-mapping";
+import { nullableTimestampToIso, timestampToIso, toSafeInteger, recordChange, requiredId, type SettlementRow } from "@/lib/fold/postgres-row-mapping";
 import type { RepositoryCoordinator } from "@/lib/fold/repository-coordination";
 import { scrubSuppressedForgeData } from "@/lib/fold/data-subject-suppression";
 import type { FoldResult } from "@/lib/fold/repository-fold";
 import type { ReconciliationDeltas, ReconciliationHeldBy } from "@/lib/fold/reconcile";
-import { materializeSettlements, loadGrantedSettlementOverrides, loadExistingSettlements, materializeSelfWorkCalibrations, loadExistingSelfWorkCalibrations, materializeUnwritableClosures } from "@/lib/fold/derived-row-materialization";
+import { combineDeltas, materializeSettlements, loadGrantedSettlementOverrides, loadExistingSettlements, materializeSelfWorkCalibrations, loadExistingSelfWorkCalibrations, materializeUnwritableClosures } from "@/lib/fold/derived-row-materialization";
 
 type RepositoryFoldRevisionCountsRow = {
   repository_id: string;
@@ -263,7 +264,6 @@ export class PostgresFoldMaterializationStore {
       // ids, through this repository's own forge, inside this publication
       // transaction before any materialization applies fold state.
       const resolved = await reResolveIdentityClaims(transaction, input.repositoryId, scrubbed.fold);
-      const publication = { ...scrubbed, fold: resolved };
       // One snapshot of the granted corrections for the whole run: settlements
       // and calibrations are two ways of recording the same issue's outcome, so
       // reading the table twice could price one against a grant the other never
@@ -276,10 +276,16 @@ export class PostgresFoldMaterializationStore {
         loadExistingSelfWorkCalibrations(transaction, input.repositoryId),
         loadGrantedSettlementOverrides(transaction, input.repositoryId),
       ]);
+      const { fold, kept } = keepClosedSettlements(resolved, existingSettlements, grantedOverrides, Date.now());
+      const publication = { ...scrubbed, fold };
       // A dispute filing locks its closed pull request, then needs the issue and the landing: wait for it before locking either.
       const storedPullRequests = await loadPullRequestsLockingClosed(transaction, input.repositoryId);
       const issueIds = await upsertIssues(transaction, input.repositoryId, publication.fold, run.active === true);
       const pullRequestIds = await upsertPullRequests(transaction, input.repositoryId, publication.fold, issueIds);
+      for (const row of kept) {
+        issueIds.set(toSafeInteger(row.github_issue_id), row.issue_id);
+        pullRequestIds.set(toSafeInteger(row.github_pull_request_id), row.pull_request_id);
+      }
       await replacePullRequestIssueLinks(transaction, input.repositoryId, publication.fold, issueIds, pullRequestIds);
       const settlementDeltas = await materializeSettlements(
         transaction,
@@ -307,8 +313,10 @@ export class PostgresFoldMaterializationStore {
         pullRequestIds,
         storedPullRequests,
         input.runId,
+        kept,
         publication.synchronization,
       );
+      await closeKeptIssuesGoneUpstream(transaction, kept, publication.fold, publication.synchronization?.keptIssueGitHubIds);
       await recordNewPolicyViolations(transaction, input.repositoryId, input.runId, publication.fold.policyViolations);
       await transaction`
         update registered_repositories as repository
@@ -667,6 +675,7 @@ async function deleteAbsentMaterialization(
   pullRequestIds: Map<number, string>,
   storedPullRequests: readonly ({ id: string } & RemovedPullRequestRow)[],
   runId: string,
+  keptSettlements: readonly SettlementRow[],
   synchronization?: ReconciliationSynchronization,
 ): Promise<ReconciliationDeltas> {
   const observedStates = new Map((synchronization?.issues ?? [])
@@ -681,7 +690,7 @@ async function deleteAbsentMaterialization(
     from issues where repository_id = ${repositoryId}
   `;
 
-  await deleteAbsentPullRequestIssueLinks(sql, repositoryId, fold);
+  await deleteAbsentPullRequestIssueLinks(sql, repositoryId, fold, keptSettlements);
   for (const pullRequest of storedPullRequests) {
     if (!desiredPullRequestIds.has(pullRequest.id)) {
       const [dispute] = await sql`
@@ -757,11 +766,12 @@ async function deleteAbsentPullRequestIssueLinks(
   sql: TransactionClient,
   repositoryId: string,
   fold: FoldResult,
+  keptSettlements: readonly SettlementRow[],
 ): Promise<void> {
   const desired = new Set(
     fold.pullRequests.flatMap((pullRequest) =>
       pullRequest.githubIssueIds.map((githubIssueId) => `${pullRequest.githubPullRequestId}:${githubIssueId}`),
-    ),
+    ).concat(keptSettlements.map((row) => `${toSafeInteger(row.github_pull_request_id)}:${toSafeInteger(row.github_issue_id)}`)),
   );
   const existing = await sql<{
     pull_request_id: string;
@@ -784,15 +794,4 @@ async function deleteAbsentPullRequestIssueLinks(
       `;
     }
   }
-}
-
-function combineDeltas(...deltas: readonly ReconciliationDeltas[]): ReconciliationDeltas {
-  return deltas.reduce(
-    (total, delta) => ({
-      adds: total.adds + delta.adds,
-      changes: total.changes + delta.changes,
-      removals: total.removals + delta.removals,
-    }),
-    { adds: 0, changes: 0, removals: 0 },
-  );
 }

@@ -74,26 +74,14 @@ describe("a reconciliation that deletes materialized rows says so", () => {
     await expect(materializedIssueIds(repositoryId)).resolves.toEqual([]);
     const removals = await removalChanges(second.runId);
     expect(removals).toEqual([
-      {
-        entity_kind: "ISSUE",
-        change_kind: "REMOVE",
-        pull_request_id: null,
-        // The row is gone, so this object is the whole remaining record of it:
-        // it has to name the issue well enough to reach it on GitHub without a
-        // further API call, not just carry its pricing.
-        before_state: {
-          githubIssueId: abandonedIssueGitHubId,
-          issueNumber: 1,
-          title: "An issue whose materialization can be removed 1",
-          url: "https://github.com/example/abandoned-issue/issues/1",
-          state: "OPEN",
-          ownerGitHubLogin: "removal-sponsor-one",
-          openingLabel: "M",
-          openingComparisonPoints: 5,
-          openingReservePoints: 5,
-        },
-        after_state: null,
-      },
+      // The row is gone, so this object is the whole remaining record of it:
+      // it has to name the issue well enough to reach it on GitHub without a
+      // further API call, not just carry its pricing.
+      removed("ISSUE", {
+        githubIssueId: abandonedIssueGitHubId, issueNumber: 1, title: "An issue whose materialization can be removed 1",
+        url: "https://github.com/example/abandoned-issue/issues/1", state: "OPEN", ownerGitHubLogin: "removal-sponsor-one",
+        openingLabel: "M", openingComparisonPoints: 5, openingReservePoints: 5,
+      }),
     ]);
     expect(second.removals).toBe(removals.length);
     expect(second.removed).toBe(removals.length);
@@ -137,36 +125,17 @@ describe("a reconciliation that deletes materialized rows says so", () => {
     // the pull request carried leaves the fold with it, and a subset assertion
     // says nothing about what else was recorded beside it.
     expect(removals).toEqual([
-      {
-        entity_kind: "PULL_REQUEST",
-        change_kind: "REMOVE",
-        // Migration 004 nulls this reference when the row it names is deleted,
-        // so the removed pull request is only legible in before_state.
-        pull_request_id: null,
-        // So the snapshot has to identify the pull request on its own, and keep
-        // the merge proof the deleted row carried.
-        before_state: {
-          githubPullRequestId: withdrawnPullRequestGitHubId,
-          pullRequestNumber: 11,
-          title: "A merged pull request 11",
-          url: "https://github.com/example/withdrawn-pull-request/pull/11",
-          state: "MERGED",
-          authorGitHubLogin: contributorLogin,
-          mergeCommitOid: "00000000000000000000000000000000008adae3",
-          mergedAt: "2026-09-01T12:00:00.000Z",
-        },
-        after_state: null,
-      },
-      {
-        entity_kind: "SETTLEMENT",
-        change_kind: "REMOVE",
-        pull_request_id: null,
-        before_state: expect.objectContaining({
-          githubIssueId: reopenedIssueGitHubId,
-          githubPullRequestId: withdrawnPullRequestGitHubId,
-        }),
-        after_state: null,
-      },
+      // Migration 004 nulls this reference when the row it names is deleted,
+      // so the removed pull request is only legible in before_state.
+      // So the snapshot has to identify the pull request on its own, and keep
+      // the merge proof the deleted row carried.
+      removed("PULL_REQUEST", {
+        githubPullRequestId: withdrawnPullRequestGitHubId, pullRequestNumber: 11, title: "A merged pull request 11",
+        url: "https://github.com/example/withdrawn-pull-request/pull/11", state: "MERGED",
+        authorGitHubLogin: contributorLogin, mergeCommitOid: "00000000000000000000000000000000008adae3",
+        mergedAt: "2026-09-01T12:00:00.000Z",
+      }),
+      removed("SETTLEMENT", expect.objectContaining({ githubIssueId: reopenedIssueGitHubId, githubPullRequestId: withdrawnPullRequestGitHubId })),
     ]);
     // Pinned to the literal, not to `removals.length`: a defect that recorded
     // one spurious removal AND counted it moves both sides of that comparison
@@ -222,53 +191,21 @@ describe("a reconciliation that deletes materialized rows says so", () => {
     await expect(materializedPullRequestIds(repositoryId)).resolves.toEqual([]);
     const removals = await removalChanges(second.runId);
     expect(removals).toEqual([
-      {
-        entity_kind: "ISSUE",
-        change_kind: "REMOVE",
-        pull_request_id: null,
-        before_state: {
-          githubIssueId: retiredIssueGitHubId,
-          issueNumber: 7,
-          title: "An issue whose materialization can be removed 7",
-          url: "https://github.com/example/retired-closure/issues/7",
-          state: "CLOSED",
-          ownerGitHubLogin: sponsorLogin,
-          openingLabel: "L",
-          openingComparisonPoints: 8,
-          openingReservePoints: 8,
-        },
-        after_state: null,
-      },
-      {
-        entity_kind: "PULL_REQUEST",
-        change_kind: "REMOVE",
-        pull_request_id: null,
-        before_state: {
-          githubPullRequestId: retiredPullRequestGitHubId,
-          pullRequestNumber: 23,
-          title: "A merged pull request 23",
-          url: "https://github.com/example/retired-closure/pull/23",
-          // The one recorded field the two pull-request cases share, because a
-          // materialized pull request can only be MERGED: `selectClosingPullRequest`
-          // in repository-fold.ts admits nothing else into the fold, so no fixture
-          // can vary this without stopping the row from existing at all.
-          state: "MERGED",
-          authorGitHubLogin: contributorLogin,
-          mergeCommitOid: "00000000000000000000000000000000008adae6",
-          mergedAt: "2026-09-02T15:30:00.000Z",
-        },
-        after_state: null,
-      },
-      {
-        entity_kind: "SETTLEMENT",
-        change_kind: "REMOVE",
-        pull_request_id: null,
-        before_state: expect.objectContaining({
-          githubIssueId: retiredIssueGitHubId,
-          githubPullRequestId: retiredPullRequestGitHubId,
-        }),
-        after_state: null,
-      },
+      removed("ISSUE", {
+        githubIssueId: retiredIssueGitHubId, issueNumber: 7, title: "An issue whose materialization can be removed 7",
+        url: "https://github.com/example/retired-closure/issues/7", state: "CLOSED", ownerGitHubLogin: sponsorLogin,
+        openingLabel: "L", openingComparisonPoints: 8, openingReservePoints: 8,
+      }),
+      // The one recorded field the two pull-request cases share, because a
+      // materialized pull request can only be MERGED: `selectClosingPullRequest`
+      // in repository-fold.ts admits nothing else into the fold, so no fixture
+      // can vary this without stopping the row from existing at all.
+      removed("PULL_REQUEST", {
+        githubPullRequestId: retiredPullRequestGitHubId, pullRequestNumber: 23, title: "A merged pull request 23",
+        url: "https://github.com/example/retired-closure/pull/23", state: "MERGED", authorGitHubLogin: contributorLogin,
+        mergeCommitOid: "00000000000000000000000000000000008adae6", mergedAt: "2026-09-02T15:30:00.000Z",
+      }),
+      removed("SETTLEMENT", expect.objectContaining({ githubIssueId: retiredIssueGitHubId, githubPullRequestId: retiredPullRequestGitHubId })),
     ]);
     expect({ removals: second.removals, removed: second.removed }).toEqual({ removals: 3, removed: 3 });
   });
@@ -361,32 +298,13 @@ describe("a reconciliation that deletes materialized rows says so", () => {
       );
       const removals = await removalChanges(second.runId);
       expect(removals).toEqual([
-        {
-          entity_kind: "PULL_REQUEST",
-          change_kind: "REMOVE",
-          pull_request_id: null,
-          before_state: {
-            githubPullRequestId: unreadablePullRequestGitHubId,
-            pullRequestNumber: 31,
-            title: "A merged pull request 31",
-            url: `https://github.com/example/unreadable-closing/pull/31`,
-            state: "MERGED",
-            authorGitHubLogin: contributorLogin,
-            mergeCommitOid: unreadablePullRequestGitHubId.toString(16).padStart(40, "0"),
-            mergedAt: "2026-09-01T12:00:00.000Z",
-          },
-          after_state: null,
-        },
-        {
-          entity_kind: "SETTLEMENT",
-          change_kind: "REMOVE",
-          pull_request_id: null,
-          before_state: expect.objectContaining({
-            githubIssueId: unreadableIssueGitHubId,
-            githubPullRequestId: unreadablePullRequestGitHubId,
-          }),
-          after_state: null,
-        },
+        removed("PULL_REQUEST", {
+          githubPullRequestId: unreadablePullRequestGitHubId, pullRequestNumber: 31, title: "A merged pull request 31",
+          url: `https://github.com/example/unreadable-closing/pull/31`, state: "MERGED",
+          authorGitHubLogin: contributorLogin, mergeCommitOid: unreadablePullRequestGitHubId.toString(16).padStart(40, "0"),
+          mergedAt: "2026-09-01T12:00:00.000Z",
+        }),
+        removed("SETTLEMENT", expect.objectContaining({ githubIssueId: unreadableIssueGitHubId, githubPullRequestId: unreadablePullRequestGitHubId })),
       ]);
       expect({ removals: second.removals, removed: second.removed }).toEqual({ removals: 2, removed: 2 });
 
@@ -397,19 +315,11 @@ describe("a reconciliation that deletes materialized rows says so", () => {
 
       await expect(materializedSettlementIssueIds(repositoryId)).resolves.toEqual([unreadableIssueGitHubId]);
       await expect(closureKinds(repositoryId)).resolves.toEqual([]);
-      expect(await removalChanges(third.runId)).toEqual([{
-        entity_kind: "UNWRITABLE_CLOSURE",
-        change_kind: "REMOVE",
-        pull_request_id: null,
-        before_state: {
-          githubIssueId: unreadableIssueGitHubId,
-          kind: "CLOSING_EVIDENCE_UNREADABLE",
-          githubPullRequestId: null,
-          reason: "The closing pull request connection could not be read, so no settlement derives from closing evidence that was never read.",
-          unlabelledSelfWork: false,
-        },
-        after_state: null,
-      }]);
+      expect(await removalChanges(third.runId)).toEqual([removed("UNWRITABLE_CLOSURE", {
+        githubIssueId: unreadableIssueGitHubId, kind: "CLOSING_EVIDENCE_UNREADABLE", githubPullRequestId: null,
+        reason: "The closing pull request connection could not be read, so no settlement derives from closing evidence that was never read.",
+        unlabelledSelfWork: false,
+      })]);
     } finally {
       errorLog.mockRestore();
     }
@@ -465,32 +375,13 @@ describe("a reconciliation that deletes materialized rows says so", () => {
         `Reconciliation of repository ${repositoryId} skipped unresolvable subject kind=ISSUE number=11 reason=UNREADABLE_FIELD`,
       );
       expect(await removalChanges(second.runId)).toEqual([
-        {
-          entity_kind: "PULL_REQUEST",
-          change_kind: "REMOVE",
-          pull_request_id: null,
-          before_state: {
-            githubPullRequestId: 9_100_009,
-            pullRequestNumber: 41,
-            title: "A merged pull request 41",
-            url: "https://github.com/example/unreadable-opening/pull/41",
-            state: "MERGED",
-            authorGitHubLogin: contributorLogin,
-            mergeCommitOid: (9_100_009).toString(16).padStart(40, "0"),
-            mergedAt: "2026-09-01T12:00:00.000Z",
-          },
-          after_state: null,
-        },
-        {
-          entity_kind: "SETTLEMENT",
-          change_kind: "REMOVE",
-          pull_request_id: null,
-          before_state: expect.objectContaining({
-            githubIssueId: 9_100_010,
-            githubPullRequestId: 9_100_009,
-          }),
-          after_state: null,
-        },
+        removed("PULL_REQUEST", {
+          githubPullRequestId: 9_100_009, pullRequestNumber: 41, title: "A merged pull request 41",
+          url: "https://github.com/example/unreadable-opening/pull/41", state: "MERGED",
+          authorGitHubLogin: contributorLogin, mergeCommitOid: (9_100_009).toString(16).padStart(40, "0"),
+          mergedAt: "2026-09-01T12:00:00.000Z",
+        }),
+        removed("SETTLEMENT", expect.objectContaining({ githubIssueId: 9_100_010, githubPullRequestId: 9_100_009 })),
       ]);
 
       // When the evidence later reads, the issue prices again.
@@ -549,6 +440,11 @@ async function reconcile(
   const summary = await reconcileRepository({ store, github }, repositoryId, { rederive: true });
   if (summary.skipped) throw new Error("Expected the reconciliation to run.");
   return { runId: summary.runId, removals: summary.removals, removed: summary.removed };
+}
+
+/** A removal's row in the change log. The removed row is gone, so `before_state` is the whole record of it. */
+function removed(entityKind: string, beforeState: unknown) {
+  return { entity_kind: entityKind, change_kind: "REMOVE", pull_request_id: null, before_state: beforeState, after_state: null };
 }
 
 async function removalChanges(runId: string): Promise<ChangeRow[]> {

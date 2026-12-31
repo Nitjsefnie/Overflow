@@ -60,9 +60,9 @@ describe("reconciliation compares timestamps as instants", () => {
   it("records an ADD in the same timestamp form a later comparison reads back", async () => {
     const { repositoryId, store, fold } = await materializeRepositoryFixture(sql);
     const githubFold = withGitHubTimestamps(fold);
-    const withoutDerived = { ...githubFold, settlements: [], selfWorkCalibrations: [] };
-    const removalRun = await store.beginRun(repositoryId);
-    await store.withRepositoryReconciliation(repositoryId, () => store.materialize({ repositoryId, runId: removalRun, fold: withoutDerived }));
+    // A fold that lost a closed settlement keeps its row, so the rows are taken away by hand.
+    await sql`delete from settlements`;
+    await sql`delete from self_work_calibrations`;
 
     const addRun = await store.beginRun(repositoryId);
     expect(await store.withRepositoryReconciliation(repositoryId, () => store.materialize({ repositoryId, runId: addRun, fold: githubFold })))

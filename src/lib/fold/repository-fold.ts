@@ -208,6 +208,8 @@ export type FoldSettlement = {
   credits: number;
   proofSha256: string;
   status: "SETTLED" | "UNSETTLED" | "UNCLAIMED" | "DONATED"; donationCommentId?: string | null;
+  /** Unpriced because the window's own label history left none, or several, standing: the applications it replayed. */
+  withdrawnLabelEventIds?: string[];
 };
 
 export type SelfWorkCalibration = {
@@ -312,7 +314,7 @@ export type FoldResult = {
  * close applies to edits: a rationale comment whose last edit is after the window closed is
  * rejected, since its current body is not evidence of what the reviewer wrote before merge.
  */
-const EVIDENCE_ORDERING_GRACE_MS = 15 * 60 * 1000;
+export const EVIDENCE_ORDERING_GRACE_MS = 15 * 60 * 1000;
 
 type OpeningResolution = {
   githubIssueId: number;
@@ -352,7 +354,7 @@ type RejectionReach =
   | { kind: "WINDOW"; refusedEvidenceAt: string | null };
 type SettledDifficultyResolution =
   | { kind: "accepted"; evidence: SettledDifficultyEvidence }
-  | { kind: "rejected"; reason: string; reach: RejectionReach; violation?: SettlementEvidenceViolationCode; unlabelled?: true };
+  | { kind: "rejected"; reason: string; reach: RejectionReach; violation?: SettlementEvidenceViolationCode; unlabelled?: true; withdrawnLabelEventIds?: string[] };
 
 export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
   const usersByGitHubUserId = new Map(snapshot.users.map((user) => [user.githubUserId, user]));
@@ -511,18 +513,11 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
     const reviewRounds = countReviewRounds(pullRequest.reviews, pullRequest.mergedAt);
     const proofSha256 = diffFingerprint(pullRequest.rawDiff);
     const foldedPullRequest = rememberPullRequest(
-      pullRequestsByGitHubId,
-      pullRequest,
-      issue.id,
-      author?.id ?? null,
-      proofSha256,
-      reviewRounds,
+      pullRequestsByGitHubId, pullRequest, issue.id, author?.id ?? null, proofSha256, reviewRounds,
     );
 
-    if (
-      settledResolution?.kind === "rejected" &&
-      rejectionReachable(settledResolution.reach, evidenceWindowClosedAt, registeredAtTime)
-    ) {
+    if (settledResolution?.kind === "rejected"
+      && rejectionReachable(settledResolution.reach, evidenceWindowClosedAt, registeredAtTime)) {
       unwritableClosures.push({
         githubIssueId: issue.id,
         kind: "SETTLEMENT_EVIDENCE_REJECTED",
@@ -557,8 +552,8 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
       continue;
     }
 
-    settlements.push(
-      toSettlement({
+    settlements.push({
+      ...toSettlement({
         issueId: issue.id,
         pullRequest: foldedPullRequest,
         author,
@@ -570,7 +565,9 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
         openingComparisonPoints: opening.openingComparisonPoints,
         settledDifficulty,
       }),
-    );
+      ...(settledResolution?.kind === "rejected" && settledResolution.withdrawnLabelEventIds !== undefined
+        && { withdrawnLabelEventIds: settledResolution.withdrawnLabelEventIds }),
+    });
   }
 
   retainDisputePullRequests(snapshot, issues, pullRequestsByGitHubId);
@@ -849,19 +846,21 @@ function resolveSettledDifficulty(issue: RepositoryFoldIssue, pullRequest: Autho
     kind: "WINDOW",
     refusedEvidenceAt: earliestLaterApplication?.createdAt ?? null,
   };
+  const replayed = [...eventsByLabel.values()].flat().filter((event) => event.kind === "LABELED").map((event) => event.id);
+  const withdrawn = replayed.length > 0 ? { withdrawnLabelEventIds: replayed } : {};
   if (activeLabels.size === 0) {
     const laterApplication = earliestLaterApplication === undefined
       ? ""
       : ` The earliest later application, \`${earliestLaterApplication.label}\` at ${new Date(earliestLaterApplication.createdAt).toISOString()}, came after that window.`;
     return {
-      kind: "rejected", reach: windowReach,
+      kind: "rejected", reach: windowReach, ...withdrawn,
       ...(earliestLaterApplication === undefined && { unlabelled: true as const }),
       reason: `No configured actual-catalog label was standing on the issue by fifteen minutes after the merge at ${new Date(pullRequest.mergedAt).toISOString()}.${laterApplication}`,
     };
   }
   if (activeLabels.size > 1) {
     return {
-      kind: "rejected", reach: windowReach,
+      kind: "rejected", reach: windowReach, ...withdrawn,
       reason: `Several actual-catalog labels were standing on the issue by fifteen minutes after the merge at ${new Date(pullRequest.mergedAt).toISOString()}: ${[...activeLabels.keys()].sort().map((label) => `\`${label}\``).join(", ")}. Exactly one is required.`,
     };
   }
