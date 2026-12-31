@@ -66,6 +66,10 @@ const donated: SettlementHistoryProjection = {
   settledAt: "2026-08-31T00:00:00.000Z",
 };
 
+function renderHistory(settlements: SettlementHistoryProjection[]) {
+  return render(<SettlementHistoryContent memberName="Ada Lovelace" isModerator={false} settlements={settlements} />);
+}
+
 function historyRows(): HTMLElement[] {
   const list = screen.getByRole("list", { name: "Settlement history" });
   return within(list).getAllByRole("listitem");
@@ -73,13 +77,7 @@ function historyRows(): HTMLElement[] {
 
 describe("settlement history page", () => {
   it("shows every settlement with the record behind its contribution to the balance", () => {
-    render(
-      <SettlementHistoryContent
-        memberName="Ada Lovelace"
-        isModerator={false}
-        settlements={[settled, unsettled, unclaimed]}
-      />,
-    );
+    renderHistory([settled, unsettled, unclaimed]);
 
     const rows = historyRows();
     expect(rows).toHaveLength(3);
@@ -99,13 +97,7 @@ describe("settlement history page", () => {
   });
 
   it("R4 clause 4: marks a donated settlement apart from every other status, with its figures", () => {
-    render(
-      <SettlementHistoryContent
-        memberName="Ada Lovelace"
-        isModerator={false}
-        settlements={[settled, unsettled, unclaimed, donated]}
-      />,
-    );
+    renderHistory([settled, unsettled, unclaimed, donated]);
 
     const rows = historyRows();
     const statuses = rows.map((row) => row.querySelector(".settlement-status")?.textContent);
@@ -117,26 +109,8 @@ describe("settlement history page", () => {
     expect(within(donatedRow).getByText("6 credits · review deduction 1 · balance effect 0")).toBeVisible();
   });
 
-  it("reads each settlement's credit count with the plural its count takes", () => {
-    render(
-      <SettlementHistoryContent
-        memberName="Ada Lovelace"
-        isModerator={false}
-        settlements={[
-          { ...settled, id: "settlement-6", issueNumber: 6, credits: 1, reviewRounds: 2, balanceEffect: 1 },
-          { ...settled, id: "settlement-5", issueNumber: 5, credits: 2, reviewRounds: 1, balanceEffect: 2 },
-        ]}
-      />,
-    );
-
-    expect(screen.getByText(/1 credit · review deduction 2/)).toBeVisible();
-    expect(screen.getByText(/2 credits · review deduction 1/)).toBeVisible();
-  });
-
   it("keeps unsettled work visible as found and scored zero rather than as an error", () => {
-    render(
-      <SettlementHistoryContent memberName="Ada Lovelace" isModerator={false} settlements={[unsettled]} />,
-    );
+    renderHistory([unsettled]);
 
     const [row] = historyRows();
     expect(row).toBeDefined();
@@ -151,13 +125,7 @@ describe("settlement history page", () => {
   });
 
   it("names each settlement's signed effect on the member's balance", () => {
-    render(
-      <SettlementHistoryContent
-        memberName="Ada Lovelace"
-        isModerator={false}
-        settlements={[settled, unsettled, unclaimed]}
-      />,
-    );
+    renderHistory([settled, unsettled, unclaimed]);
 
     const rows = historyRows();
     expect(within(rows[0] as HTMLElement).getByText(/\+4/)).toBeVisible();
@@ -165,39 +133,20 @@ describe("settlement history page", () => {
     expect(within(rows[2] as HTMLElement).getByText(/−6/)).toBeVisible();
   });
 
-  it("rounds a fractional balance effect to the digits a reader uses", () => {
-    render(
-      <SettlementHistoryContent
-        memberName="Ada Lovelace"
-        isModerator={false}
-        settlements={[{ ...settled, credits: 3, balanceEffect: -4 / 7 }]}
-      />,
-    );
+  it.each([
+    { figures: { credits: 1, reviewRounds: 2, balanceEffect: 1 }, line: "1 credit · review deduction 2 · balance effect +1" },
+    { figures: { credits: 2, reviewRounds: 1, balanceEffect: 2 }, line: "2 credits · review deduction 1 · balance effect +2" },
+    { figures: { credits: 3, balanceEffect: -4 / 7 }, line: "3 credits · review deduction 3 · balance effect −0.57" },
+    { figures: { credits: 3, balanceEffect: 1234.5 }, line: "3 credits · review deduction 3 · balance effect +1,234.5" },
+  ])("reads the figures $figures as a reader writes them", ({ figures, line }) => {
+    renderHistory([{ ...settled, ...figures }]);
 
-    expect(screen.getByText("3 credits · review deduction 3 · balance effect −0.57")).toBeVisible();
-    expect(
-      screen.queryByText("3 credits · review deduction 3 · balance effect −0.5714285714285714"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("keeps the shared formatter's en-US grouping for a large positive balance effect", () => {
-    render(
-      <SettlementHistoryContent
-        memberName="Ada Lovelace"
-        isModerator={false}
-        settlements={[{ ...settled, credits: 3, balanceEffect: 1234.5 }]}
-      />,
-    );
-
-    expect(screen.getByText("3 credits · review deduction 3 · balance effect +1,234.5")).toBeVisible();
-    expect(
-      screen.queryByText("3 credits · review deduction 3 · balance effect +1234.5"),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText(line)).toBeVisible();
   });
 
   it("links a full page to the next one, and an empty later page back", () => {
     const full = Array.from({ length: SETTLEMENT_HISTORY_LIMIT }, (_, index) => ({ ...settled, id: `settlement-${index}` }));
-    const { rerender } = render(<SettlementHistoryContent memberName="Ada Lovelace" isModerator={false} settlements={full} />);
+    const { rerender } = renderHistory(full);
     expect(screen.getByRole("link", { name: "Next page" })).toHaveAttribute("href", "/settlements?page=2");
 
     rerender(<SettlementHistoryContent memberName="Ada Lovelace" isModerator={false} settlements={[]} page={2} />);
@@ -206,22 +155,14 @@ describe("settlement history page", () => {
   });
 
   it("renders external issue titles as text", () => {
-    render(
-      <SettlementHistoryContent
-        memberName="Ada Lovelace"
-        isModerator={false}
-        settlements={[{ ...settled, issueTitle: "<script>untrusted title</script>" }]}
-      />,
-    );
+    renderHistory([{ ...settled, issueTitle: "<script>untrusted title</script>" }]);
 
     expect(screen.getByRole("link", { name: /<script>untrusted title<\/script>/ })).toBeVisible();
     expect(document.querySelector("script")).toBeNull();
   });
 
   it("uses the shared empty-state treatment when no settlement is party to the account", () => {
-    const { container } = render(
-      <SettlementHistoryContent memberName="Ada Lovelace" isModerator={false} settlements={[]} />,
-    );
+    const { container } = renderHistory([]);
 
     expect(
       screen.getByRole("heading", { name: "No settlement is recorded against this account yet." }),

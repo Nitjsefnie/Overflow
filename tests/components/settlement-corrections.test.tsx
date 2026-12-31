@@ -78,65 +78,21 @@ describe("settlement corrections section", () => {
     expect(screen.getByText(/The rationale comment landed fourteen hours late./)).toBeVisible();
   });
 
-  it("shows a granted correction with its points and the moderator's reason", () => {
-    render(
-      <SettlementCorrections
-        target={settlementTarget}
-        requests={[
-          request({
-            state: "GRANTED",
-            settledPoints: 6,
-            decisionReason: "The merged work matches six delivered points.",
-            decidedAt: "2026-09-05T12:00:00.000Z",
-          }),
-        ]}
-      />,
-    );
+  const granted = { state: "GRANTED", decidedAt: "2026-09-05T12:00:00.000Z", decisionReason: "The merged work matches the delivered points." } as const;
+  const declined = { ...granted, state: "DECLINED", decisionReason: "The evidence window closed before the label was applied." } as const;
+  it.each([
+    { target: settlementTarget, decided: { ...granted, settledPoints: 6 }, summary: "Granted at 6 settled points" },
+    { target: settlementTarget, decided: { ...granted, settledPoints: 1 }, summary: "Granted at 1 settled point" },
+    { target: settlementTarget, decided: { ...granted, settledPoints: null }, summary: "Granted at unknown settled points" },
+    { target: settlementTarget, decided: declined, summary: "Declined" },
+    { target: calibrationTarget, decided: { ...granted, settledPoints: 6 }, summary: "Granted at 6 actual points" },
+    { target: calibrationTarget, decided: { ...granted, settledPoints: 1 }, summary: "Granted at 1 actual point" },
+  ])("reads a decided $target.kind correction as $summary, with the moderator's reason and the form", ({ target, decided, summary }) => {
+    render(<SettlementCorrections target={target} requests={[request(decided)]} />);
 
-    expect(screen.getByText("Granted at 6 settled points")).toBeVisible();
-    expect(screen.getByText(/The merged work matches six delivered points./)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Report this settlement as incorrect" })).toBeVisible();
-  });
-
-  it("reads a granted correction at one settled point as singular", () => {
-    render(
-      <SettlementCorrections
-        target={settlementTarget}
-        requests={[request({ state: "GRANTED", settledPoints: 1 })]}
-      />,
-    );
-
-    expect(screen.getByText("Granted at 1 settled point")).toBeVisible();
-    expect(screen.queryByText("Granted at 1 settled points")).toBeNull();
-  });
-
-  it("keeps an unreadable granted figure reading unknown points", () => {
-    render(
-      <SettlementCorrections
-        target={settlementTarget}
-        requests={[request({ state: "GRANTED", settledPoints: null })]}
-      />,
-    );
-
-    expect(screen.getByText("Granted at unknown settled points")).toBeVisible();
-  });
-
-  it("shows a declined correction with the moderator's reason", () => {
-    render(
-      <SettlementCorrections
-        target={settlementTarget}
-        requests={[
-          request({
-            state: "DECLINED",
-            decisionReason: "The evidence window closed before the label was applied.",
-            decidedAt: "2026-09-05T12:00:00.000Z",
-          }),
-        ]}
-      />,
-    );
-
-    expect(screen.getByText("Declined")).toBeVisible();
-    expect(screen.getByText(/The evidence window closed before the label was applied./)).toBeVisible();
+    expect(screen.getByText(summary)).toBeVisible();
+    expect(screen.getByText(new RegExp(decided.decisionReason))).toBeVisible();
+    expect(screen.getByRole("button", { name: `Report this ${target.kind} as incorrect` })).toBeVisible();
   });
 });
 
@@ -154,36 +110,5 @@ describe("self-work calibration corrections section", () => {
     );
     expect(screen.queryByText(/credits are recomputed/i)).toBeNull();
     expect(screen.queryByText(/settled points/i)).toBeNull();
-  });
-
-  it("reports a granted correction as the calibration's actual points", () => {
-    render(
-      <SettlementCorrections
-        target={calibrationTarget}
-        requests={[
-          request({
-            state: "GRANTED",
-            settledPoints: 6,
-            decisionReason: "The merged work matches six delivered points.",
-            decidedAt: "2026-09-05T12:00:00.000Z",
-          }),
-        ]}
-      />,
-    );
-
-    expect(screen.getByText("Granted at 6 actual points")).toBeVisible();
-    expect(screen.queryByText(/Granted at 6 settled points/)).toBeNull();
-  });
-
-  it("reads a granted calibration correction at one actual point as singular", () => {
-    render(
-      <SettlementCorrections
-        target={calibrationTarget}
-        requests={[request({ state: "GRANTED", settledPoints: 1 })]}
-      />,
-    );
-
-    expect(screen.getByText("Granted at 1 actual point")).toBeVisible();
-    expect(screen.queryByText("Granted at 1 actual points")).toBeNull();
   });
 });
