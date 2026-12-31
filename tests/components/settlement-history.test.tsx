@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { DashboardContent } from "@/app/dashboard/page";
 import { SettlementHistoryContent } from "@/app/settlements/page";
 import { AppShell } from "@/components/app-shell";
-import type { SettlementHistoryProjection } from "@/lib/dashboard/settlement-calibration";
+import { SETTLEMENT_HISTORY_LIMIT, type SettlementHistoryProjection } from "@/lib/dashboard/settlement-calibration";
 
 const settled: SettlementHistoryProjection = {
   id: "settlement-9",
@@ -195,12 +195,14 @@ describe("settlement history page", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("states the depth the list is capped at", () => {
-    render(
-      <SettlementHistoryContent memberName="Ada Lovelace" isModerator={false} settlements={[settled]} />,
-    );
+  it("links a full page to the next one, and an empty later page back", () => {
+    const full = Array.from({ length: SETTLEMENT_HISTORY_LIMIT }, (_, index) => ({ ...settled, id: `settlement-${index}` }));
+    const { rerender } = render(<SettlementHistoryContent memberName="Ada Lovelace" isModerator={false} settlements={full} />);
+    expect(screen.getByRole("link", { name: "Next page" })).toHaveAttribute("href", "/settlements?page=2");
 
-    expect(screen.getByText(/most recent 200 settlements/i)).toBeVisible();
+    rerender(<SettlementHistoryContent memberName="Ada Lovelace" isModerator={false} settlements={[]} page={2} />);
+    expect(screen.getByRole("link", { name: "Previous page" })).toHaveAttribute("href", "/settlements");
+    expect(screen.queryByRole("heading", { name: "No settlement is recorded against this account yet." })).toBeNull();
   });
 
   it("renders external issue titles as text", () => {

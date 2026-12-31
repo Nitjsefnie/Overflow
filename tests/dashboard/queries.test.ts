@@ -417,7 +417,7 @@ describe("self-work calibrations", () => {
     await expect(getSelfWorkCalibrationProof("member-1", "calibration-1", { sql })).rejects.toThrow("Actual label was not text.");
   });
 
-  it("lists the account's calibrations newest merge first, capped at a stated depth", async () => {
+  it("lists the account's calibrations without a figure first, then newest merge first, one page at a time", async () => {
     const { sql, captures } = sqlHarness([[
       {
         id: "calibration-1",
@@ -439,7 +439,7 @@ describe("self-work calibrations", () => {
       },
     ]]);
 
-    const calibrations = await listSelfWorkCalibrations("member-1", { sql });
+    const calibrations = await listSelfWorkCalibrations("member-1", { sql, page: 3 });
 
     expect(calibrations).toEqual([
       {
@@ -469,9 +469,9 @@ describe("self-work calibrations", () => {
     expect(projection).toMatch(/(?:^|,)\s*self_work_calibrations\.actual_points(?:\s+as\s+actual_points)?\s*(?:,|$)/i);
     expect(projection).toMatch(/(?:^|,)\s*pull_requests\.merged_at(?:\s+as\s+merged_at)?\s*(?:,|$)/i);
     expect(query).toMatch(/where self_work_calibrations\.user_id = \?/i);
-    expect(query).toMatch(/order by pull_requests\.merged_at desc nulls last, self_work_calibrations\.id desc/i);
-    expect(query).toMatch(/limit/i);
-    expect(captures[0]?.values).toEqual(["member-1", SELF_WORK_CALIBRATION_HISTORY_LIMIT]);
+    expect(query).toMatch(/order by self_work_calibrations\.actual_points is not null,\s*pull_requests\.merged_at desc nulls last, self_work_calibrations\.id desc/i);
+    expect(query).toMatch(/limit \? offset \?/i);
+    expect(captures[0]?.values).toEqual(["member-1", SELF_WORK_CALIBRATION_HISTORY_LIMIT, 2 * SELF_WORK_CALIBRATION_HISTORY_LIMIT]);
     expect(SELF_WORK_CALIBRATION_HISTORY_LIMIT).toBeGreaterThan(5);
   });
 });
@@ -2024,17 +2024,17 @@ describe("settlement history", () => {
     expect(captures[0]?.values).toContain("member-1");
   });
 
-  it("selects both sides of the settlement and caps the list at a stated depth", async () => {
+  it("selects both sides of the settlement and reads one page of the list", async () => {
     const { sql, captures } = sqlHarness([[]]);
 
-    const settlements = await listSettlementHistory("member-1", { sql });
+    const settlements = await listSettlementHistory("member-1", { sql, page: 2 });
 
     expect(settlements).toEqual([]);
     const query = captures[0]?.text ?? "";
     expect(query).toMatch(/settlements\.creditor_id = \?/);
     expect(query).toMatch(/settlements\.debtor_id = \?/);
-    expect(query).toMatch(/limit/i);
-    expect(captures[0]?.values).toContain(SETTLEMENT_HISTORY_LIMIT);
+    expect(query).toMatch(/limit \? offset \?/i);
+    expect(captures[0]?.values.slice(-2)).toEqual([SETTLEMENT_HISTORY_LIMIT, SETTLEMENT_HISTORY_LIMIT]);
     expect(SETTLEMENT_HISTORY_LIMIT).toBeGreaterThan(5);
   });
 

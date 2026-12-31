@@ -4,6 +4,7 @@ import {
   type CalibrationPair,
   type RepositoryCalibrationEntry,
 } from "@/lib/calibration/statistics";
+import { resolveBoardPage } from "@/lib/dashboard/eligible-issues";
 import {
   defaultSnapshotScope, readNullableMergeOid, readNullableText, readNullableTimestamp, readNumber, readSettlementStatus,
   readText, readTimestamp, resolveSql,
@@ -24,7 +25,7 @@ export type SettlementHistoryProjection = {
   settledAt: string;
 };
 
-/** The settlement history is unpaginated, so it is capped at a depth a member can still read. */
+/** One page of the settlement history, and all of it that an unpaginated reader gets. */
 export const SETTLEMENT_HISTORY_LIMIT = 200;
 
 export type SettlementProofProjection = {
@@ -96,7 +97,7 @@ export type SelfWorkCalibrationProjection = {
   mergedAt: string | null;
 };
 
-/** The calibration list is unpaginated, so it is capped the way the settlement history is. */
+/** One page of the calibration list, sized the way the settlement history is. */
 export const SELF_WORK_CALIBRATION_HISTORY_LIMIT = 200;
 
 export type OpenAuditProjection = {
@@ -131,6 +132,9 @@ export type AuditCandidateProjection = {
   outsiderPairCount: number;
   openAuditId: string | null;
 };
+
+/** `page` is 1-based and clamped like the board's. */
+type HistoryOptions = Pick<DashboardQueryDependencies, "sql"> & { page?: number };
 
 type SettlementHistoryRow = {
   id: string;
@@ -253,9 +257,10 @@ type AuditCandidateRow = {
  */
 export async function listSettlementHistory(
   accountId: string,
-  dependencies: Pick<DashboardQueryDependencies, "sql"> = {},
+  options: HistoryOptions = {},
 ): Promise<SettlementHistoryProjection[]> {
-  const sql = resolveSql(dependencies);
+  const sql = resolveSql(options);
+  const { limit, offset } = resolveBoardPage(options.page, SETTLEMENT_HISTORY_LIMIT);
   const rows = await sql<SettlementHistoryRow[]>`
     select
       settlements.id,
@@ -278,7 +283,7 @@ export async function listSettlementHistory(
     join registered_repositories as repositories on repositories.id = issues.repository_id
     where (settlements.creditor_id = ${accountId} or settlements.debtor_id = ${accountId})
     order by settled_at desc, settlements.id desc
-    limit ${SETTLEMENT_HISTORY_LIMIT}
+    limit ${limit} offset ${offset}
   `;
   return rows.map((row) => ({
     id: readText(row.id, "Settlement identifier"),
@@ -469,14 +474,15 @@ export async function getSelfWorkCalibrationProof(
 }
 
 /**
- * Every closure this account was calibrated on, newest merge first, including the ones
- * with no actual figure: a calibration that recorded nothing is the one a sponsor most needs to find.
+ * Every closure this account was calibrated on: the ones with no actual figure first, because
+ * a calibration that recorded nothing is the one a sponsor most needs to find, then newest merge first.
  */
 export async function listSelfWorkCalibrations(
   accountId: string,
-  dependencies: Pick<DashboardQueryDependencies, "sql"> = {},
+  options: HistoryOptions = {},
 ): Promise<SelfWorkCalibrationProjection[]> {
-  const sql = resolveSql(dependencies);
+  const sql = resolveSql(options);
+  const { limit, offset } = resolveBoardPage(options.page, SELF_WORK_CALIBRATION_HISTORY_LIMIT);
   const rows = await sql<SelfWorkCalibrationRow[]>`
     select
       self_work_calibrations.id,
@@ -491,8 +497,9 @@ export async function listSelfWorkCalibrations(
     join pull_requests on pull_requests.id = self_work_calibrations.pull_request_id
     join registered_repositories as repositories on repositories.id = issues.repository_id
     where self_work_calibrations.user_id = ${accountId}
-    order by pull_requests.merged_at desc nulls last, self_work_calibrations.id desc
-    limit ${SELF_WORK_CALIBRATION_HISTORY_LIMIT}
+    order by self_work_calibrations.actual_points is not null,
+      pull_requests.merged_at desc nulls last, self_work_calibrations.id desc
+    limit ${limit} offset ${offset}
   `;
   return rows.map((row) => ({
     id: readText(row.id, "Calibration identifier"),
