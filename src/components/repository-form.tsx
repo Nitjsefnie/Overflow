@@ -527,6 +527,21 @@ export function RepositoryForm({
                 ?? "Check that the project id or path is correct and that your linked GitLab identity still has access."} Edit the Project field to try again.
             </p>
           ) : null}
+          {labelsStatus === "ready" && catalogLabels.length < values.openingLabels.length + values.actualLabels.length ? (
+            <p className="field-help labels-shortfall">
+              This repository has {catalogLabels.length} {plural(catalogLabels.length, "label")}, and the two catalogs
+              need {values.openingLabels.length + values.actualLabels.length} different labels (
+              {values.openingLabels.length + values.actualLabels.length - catalogLabels.length} more; at least 11 with
+              one opening label). Create the missing labels on {provider === "gitlab" ? "GitLab" : "GitHub"} (for
+              example,{" "}
+              <code>
+                {provider === "gitlab"
+                  ? `glab label create <name> --repo ${project.trim() || "<group>/<project>"}`
+                  : `gh label create <name> --repo ${reference !== null ? `${reference.owner}/${reference.name}` : "<owner>/<repo>"}`}
+              </code>
+              ) and edit the repository field to reload them.
+            </p>
+          ) : null}
 
           <fieldset className="catalog-fieldset" aria-describedby={`${catalogHelpId}-opening`}>
             <legend>Opening labels</legend>
