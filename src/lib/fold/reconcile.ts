@@ -493,8 +493,9 @@ async function reconcileRepositoryAfterRepositoryRead(
             );
             for (const [id, evidence] of refreshedEvidence.evidence) pullRequestEvidence.set(id, evidence);
             // A refused diff never reads: cached empty, as it folds, until a full pass, changed issue or dirty row.
-            for (const id of refreshedEvidence.diffRefusedPrIds) {
-              if (!pullRequestEvidence.has(id)) pullRequestEvidence.set(id, { reviews: [], rawDiff: "" });
+            for (const [id, reviews] of refreshedEvidence.diffRefusedPrReviews) {
+              const cachedEvidence = pullRequestEvidence.get(id);
+              pullRequestEvidence.set(id, { reviews: reviews ?? cachedEvidence?.reviews ?? [], rawDiff: cachedEvidence?.rawDiff ?? "" });
             }
             const retainedPrIds = new Set([...referencedPullRequests, ...disputePullRequests]
               .filter(pr => !refreshedEvidence.missingDisputePrIds.has(pr.id)).map(({ id }) => id));
@@ -739,21 +740,17 @@ async function collectPullRequestEvidence(
   ) => Promise<boolean>,
   dirtyPullRequestSubjects: ReadonlyMap<number, DirtyReconciliationSubject>,
   disputePullRequestIds: ReadonlySet<number>,
-): Promise<{ evidence: Map<number, { reviews: GitHubPullRequestReview[]; rawDiff: string }>; missingDisputePrIds: Set<number>; diffRefusedPrIds: Set<number> }> {
+): Promise<{ evidence: Map<number, { reviews: GitHubPullRequestReview[]; rawDiff: string }>; missingDisputePrIds: Set<number>; diffRefusedPrReviews: Map<number, GitHubPullRequestReview[] | undefined> }> {
   const uniqueEvidencePullRequests = new Map(pullRequests.map(pr => [pr.id, pr]));
-  const missingDisputePrIds = new Set<number>(), diffRefusedPrIds = new Set<number>();
+  const missingDisputePrIds = new Set<number>(), diffRefusedPrReviews = new Map<number, GitHubPullRequestReview[] | undefined>();
   const evidence = await mapWithConcurrency(
     [...uniqueEvidencePullRequests.values()],
     reconciliationConcurrency,
     async (pullRequest) => {
+      let reviews: GitHubPullRequestReview[] | undefined;
       try {
-        return [
-          pullRequest.id,
-          {
-            reviews: await github.getPullRequestReviews(reference, pullRequest.number),
-            rawDiff: await github.getPullRequestDiff(reference, pullRequest.number),
-          },
-        ] as const;
+        reviews = await github.getPullRequestReviews(reference, pullRequest.number);
+        return [pullRequest.id, { reviews, rawDiff: await github.getPullRequestDiff(reference, pullRequest.number) }] as const;
       } catch (error) {
         const disputed = disputePullRequestIds.has(pullRequest.id);
         const reason = disputed ? disputePullRequestDiscardReason(error) : pullRequestDiscardReason(error);
@@ -767,12 +764,12 @@ async function collectPullRequestEvidence(
           throw error;
         }
         if (disputed && reason === "NOT_FOUND") missingDisputePrIds.add(pullRequest.id);
-        if (!disputed && reason === "DIFF_TOO_LARGE") diffRefusedPrIds.add(pullRequest.id);
+        if (!disputed && reason === "DIFF_TOO_LARGE") diffRefusedPrReviews.set(pullRequest.id, reviews);
         return null;
       }
     },
   );
-  return { evidence: new Map(evidence.filter((entry) => entry !== null)), missingDisputePrIds, diffRefusedPrIds };
+  return { evidence: new Map(evidence.filter((entry) => entry !== null)), missingDisputePrIds, diffRefusedPrReviews };
 }
 
 async function declineCrawl(
