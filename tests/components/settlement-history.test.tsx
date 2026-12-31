@@ -187,6 +187,7 @@ describe("settlement history page", () => {
           openClaims: [],
           registeredRepositories: [],
           enforcementNotices: [],
+          balanceAdjustments: [],
           openAudit: null,
         }}
       />,

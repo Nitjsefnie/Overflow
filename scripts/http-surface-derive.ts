@@ -392,6 +392,16 @@ async function deriveGetDashboard(): Promise<DerivedAnswer> {
           createdAt: "2026-01-15T11:00:00.000Z",
         },
       ],
+      balanceAdjustments: [
+        {
+          id: "00000000-0000-4000-8000-000000000007",
+          kind: "DISPUTE" as const,
+          points: -6,
+          reason: "The change landed.",
+          pullRequest: { repositoryName: "octo/overflow", number: 920, url: "https://github.com/Nitjsefnie/Overflow/pull/920" },
+          createdAt: "2026-01-15T09:00:00.000Z",
+        },
+      ],
       openAudit: {
         id: "00000000-0000-4000-8000-000000000006",
         openedAt: "2026-01-15T10:00:00.000Z",

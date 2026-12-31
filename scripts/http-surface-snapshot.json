@@ -1,6 +1,6 @@
 {
   "snapshotFormat": 2,
-  "httpServerVersion": "2.6.0",
+  "httpServerVersion": "2.7.0",
   "errorEnvelope": {
     "error": {
       "code": "string",
@@ -305,6 +305,18 @@
     },
     "GET /api/dashboard": {
       "availableHeadroom": "number",
+      "balanceAdjustments": {
+        "createdAt": "string",
+        "id": "string",
+        "kind": "string",
+        "points": "number",
+        "pullRequest": {
+          "number": "number",
+          "repositoryName": "string",
+          "url": "string"
+        },
+        "reason": "string"
+      },
       "earnedTotal": "number",
       "enforcementNotices": {
         "createdAt": "string",

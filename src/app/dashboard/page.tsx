@@ -9,6 +9,7 @@ import type { DashboardProjection, RegisteredRepositoryProjection } from "@/lib/
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { getSql } from "@/lib/db/client";
 import { formatInstant } from "@/lib/format-instant";
+import { formatSigned } from "@/lib/format-signed";
 import { plural } from "@/lib/plural";
 import { listingRule } from "@/lib/domain/listing-rule";
 import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
@@ -109,6 +110,47 @@ export function DashboardContent({
           See the full settlement history
         </Link>
       </section>
+      {dashboard.balanceAdjustments.length === 0 ? null : (
+        <section className="surface" aria-labelledby="balance-adjustments-heading">
+          <h2 id="balance-adjustments-heading">Balance adjustments</h2>
+          <p>A moderator&apos;s decision changed your balance outside a settlement.</p>
+          <ol className="facts-list">
+            {dashboard.balanceAdjustments.map((adjustment) => (
+              <li key={`${adjustment.kind}-${adjustment.id}`}>
+                <dl className="issue-facts">
+                  <div>
+                    <dt>Recorded</dt>
+                    <dd>{formatInstant(adjustment.createdAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>Credits</dt>
+                    <dd>{formatSigned(adjustment.points)}</dd>
+                  </div>
+                  <div>
+                    <dt>Decision</dt>
+                    <dd>
+                      {adjustment.pullRequest === null ? "Credit adjustment after an audit of ratings" : (
+                        <>
+                          Granted dispute of{" "}
+                          <a href={adjustment.pullRequest.url}>
+                            {adjustment.pullRequest.repositoryName} pull request #{adjustment.pullRequest.number}
+                          </a>
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                  {adjustment.reason === null ? null : (
+                    <div>
+                      <dt>Reason</dt>
+                      <dd>{adjustment.reason}</dd>
+                    </div>
+                  )}
+                </dl>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       <section className="surface" aria-labelledby="open-claims-heading">
         <h2 id="open-claims-heading">Open claims</h2>
         {dashboard.openClaims.length === 0 ? <p>No open claims are reserving your ledger.</p> : (

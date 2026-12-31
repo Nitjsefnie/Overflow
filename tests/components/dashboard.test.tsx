@@ -230,8 +230,17 @@ describe("member dashboard", () => {
         reason: "Cohort review completed.",
         createdAt: "2026-09-03T00:00:00.000Z",
       }],
+      balanceAdjustments: [
+        { id: "dispute-1", kind: "DISPUTE", points: -6, reason: "The change landed.", createdAt: "2026-09-04T00:00:00.000Z",
+          pullRequest: { repositoryName: "co-op/harbour", number: 23, url: "https://github.com/co-op/harbour/pull/23" } },
+        { id: "adjustment-1", kind: "MODERATION", points: 4, reason: null, pullRequest: null, createdAt: "2026-09-02T00:00:00.000Z" },
+      ],
     });
 
+    expect(["Credits", "Decision", "Reason"].map((term) => cellValue("balance-adjustments-heading", "2026-09-04", term)))
+      .toEqual(["−6", "Granted dispute of co-op/harbour pull request #23", "The change landed."]);
+    expect(["Credits", "Decision", "Reason"].map((term) => cellValue("balance-adjustments-heading", "2026-09-02", term)))
+      .toEqual(["+4", "Credit adjustment after an audit of ratings", null]);
     expect(screen.getByRole("heading", { name: "Open claims" })).toBeVisible();
     expect(
       screen.getByRole("link", { name: /<script>untrusted claim<\/script>/ }),

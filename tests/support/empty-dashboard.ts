@@ -17,6 +17,7 @@ export function emptyDashboard(): DashboardProjection {
     openClaims: [],
     registeredRepositories: [],
     enforcementNotices: [],
+    balanceAdjustments: [],
     openAudit: null,
   };
 }
