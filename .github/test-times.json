@@ -5150,6 +5150,9 @@
       "tests/api/account-work-mail-route.test.ts": [
         0.07
       ],
+      "tests/api/api-md-answers.test.ts": [
+        0.01
+      ],
       "tests/api/api-md-route-coverage.test.ts": [
         0.01
       ],
@@ -5374,7 +5377,8 @@
         11.18,
         11.72,
         7.22,
-        6.65
+        6.65,
+        5.36
       ],
       "tests/ci/comment-share.test.ts": [
         0.0
@@ -5393,7 +5397,8 @@
         23.21,
         49.73,
         46.77,
-        26.31
+        26.31,
+        24.36
       ],
       "tests/ci/dependency-audit-push.test.ts": [
         0.93
@@ -5402,7 +5407,8 @@
         5.95,
         4.31,
         3.76,
-        5.47
+        5.47,
+        3.5
       ],
       "tests/ci/event-policy-workflow.test.ts": [
         0.0
@@ -5433,7 +5439,6 @@
         0.0
       ],
       "tests/ci/verify-pr-tree.test.ts": [
-        7.4,
         8.71,
         2.91,
         3.85,
@@ -5442,7 +5447,8 @@
         4.54,
         7.93,
         5.04,
-        4.33
+        4.33,
+        2.87
       ],
       "tests/ci/verify-step-reachability.test.ts": [
         0.03
@@ -5455,7 +5461,8 @@
         38.79,
         22.42,
         37.5,
-        23.52
+        23.52,
+        21.24
       ],
       "tests/ci/verify-workflow.test.ts": [
         0.04
@@ -5658,10 +5665,10 @@
         2.07,
         1.54,
         3.58,
-        3.91
+        3.91,
+        1.43
       ],
       "tests/dashboard/queries.test.ts": [
-        8.88,
         4.51,
         8.68,
         10.29,
@@ -5670,7 +5677,8 @@
         5.4,
         9.53,
         5.44,
-        10.41
+        10.41,
+        5.21
       ],
       "tests/dashboard/redirect-loop.test.ts": [
         0.12
@@ -5712,7 +5720,8 @@
         3.03,
         1.57,
         0.95,
-        2.96
+        2.96,
+        0.92
       ],
       "tests/db/api-token-expiry.test.ts": [
         0.62
@@ -5759,7 +5768,6 @@
         0.67
       ],
       "tests/db/closed-pr-dispute-store.test.ts": [
-        2.75,
         6.91,
         3.58,
         4.62,
@@ -5768,7 +5776,8 @@
         2.37,
         4.67,
         2.26,
-        6.36
+        6.36,
+        2.61
       ],
       "tests/db/closed-pr-dispute-url.test.ts": [
         14.93
@@ -5858,10 +5867,10 @@
         4.23,
         3.73,
         5.92,
-        2.8
+        2.8,
+        2.08
       ],
       "tests/db/migration-checksum.test.ts": [
-        7.05,
         9.97,
         3.08,
         4.5,
@@ -5870,7 +5879,8 @@
         7.41,
         2.17,
         2.14,
-        7.46
+        7.46,
+        3.05
       ],
       "tests/db/migration-compatibility.test.ts": [
         3.07,
@@ -5933,7 +5943,8 @@
         21.15,
         9.41,
         22.69,
-        23.29
+        23.29,
+        11.3
       ],
       "tests/db/prune-noop-reconciliation-changes.test.ts": [
         0.19
@@ -6000,7 +6011,8 @@
       "tests/db/retention-traversal.test.ts": [
         2.51,
         1.34,
-        3.07
+        3.07,
+        1.38
       ],
       "tests/db/sanction-contest-store.test.ts": [
         1.13
@@ -6013,7 +6025,8 @@
         5.89,
         13.06,
         7.47,
-        12.2
+        12.2,
+        8.27
       ],
       "tests/db/second-registration-import.test.ts": [
         0.18
@@ -6031,7 +6044,6 @@
         0.82
       ],
       "tests/db/sweep-catchup.test.ts": [
-        3.5,
         5.65,
         2.99,
         4.97,
@@ -6040,7 +6052,8 @@
         2.44,
         7.81,
         7.46,
-        2.91
+        2.91,
+        2.68
       ],
       "tests/db/sweep-pass-store.test.ts": [
         3.03,
@@ -6055,7 +6068,8 @@
         5.26,
         6.19,
         9.42,
-        4.35
+        4.35,
+        3.94
       ],
       "tests/db/sweep-round-store.test.ts": [
         2.59,
@@ -6080,7 +6094,8 @@
         6.86,
         3.98,
         3.08,
-        5.64
+        5.64,
+        3.5
       ],
       "tests/db/team-store.test.ts": [
         0.36,
@@ -6161,7 +6176,8 @@
         2.37,
         6.02,
         5.05,
-        1.22
+        1.22,
+        1.28
       ],
       "tests/deploy/deploy-revision-ledger.test.ts": [
         10.03,
@@ -6169,10 +6185,10 @@
         8.33,
         13.87,
         16.95,
-        8.2
+        8.2,
+        7.94
       ],
       "tests/deploy/deploy-revision-startup-sweep.test.ts": [
-        49.04,
         28.53,
         38.25,
         44.73,
@@ -6181,7 +6197,8 @@
         51.4,
         26.06,
         20.22,
-        51.45
+        51.45,
+        22.01
       ],
       "tests/deploy/deploy-revision.test.ts": [
         45.0,
@@ -6191,7 +6208,8 @@
         25.51,
         43.87,
         49.25,
-        29.79
+        29.79,
+        27.12
       ],
       "tests/deploy/edge-instrumentation-bundle.test.ts": [
         72.21,
@@ -6219,7 +6237,8 @@
         29.67,
         14.47,
         31.89,
-        12.65
+        12.65,
+        12.25
       ],
       "tests/deploy/postgres-patch.test.ts": [
         0.08
@@ -6234,7 +6253,8 @@
         16.22,
         8.88,
         15.29,
-        8.27
+        8.27,
+        8.44
       ],
       "tests/deploy/register-path-aliases.test.ts": [
         0.3
@@ -6264,7 +6284,8 @@
         4.82,
         3.46,
         6.18,
-        6.08
+        6.08,
+        3.57
       ],
       "tests/deploy/release-script.test.ts": [
         12.4,
@@ -6343,7 +6364,8 @@
       "tests/fold/donation-materialization.test.ts": [
         0.83,
         3.68,
-        3.74
+        3.74,
+        1.56
       ],
       "tests/fold/done-when.test.ts": [
         0.01
@@ -6366,7 +6388,8 @@
         2.6,
         4.44,
         5.18,
-        3.28
+        3.28,
+        2.74
       ],
       "tests/fold/materialization-removals.test.ts": [
         0.65
@@ -6456,7 +6479,8 @@
       ],
       "tests/fold/reconciliation-write-fencing.test.ts": [
         3.94,
-        2.9
+        2.9,
+        2.36
       ],
       "tests/fold/rederivation.test.ts": [
         0.08
@@ -6648,7 +6672,6 @@
         0.02
       ],
       "tests/lib/dispute-http-surface.test.ts": [
-        7.34,
         4.16,
         8.36,
         7.92,
@@ -6657,7 +6680,8 @@
         4.58,
         3.42,
         3.76,
-        6.56
+        6.56,
+        3.24
       ],
       "tests/lib/drain-summary-logger.test.ts": [
         0.0
@@ -6699,7 +6723,6 @@
         113.47
       ],
       "tests/lib/http-surface-record.test.ts": [
-        28.65,
         53.25,
         38.09,
         64.34,
@@ -6708,7 +6731,8 @@
         75.55,
         36.99,
         68.58,
-        37.08
+        37.08,
+        28.84
       ],
       "tests/lib/http-surface-snapshot.test.ts": [
         43.7,
@@ -6723,7 +6747,6 @@
         30.08
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
-        97.56,
         61.75,
         51.22,
         116.59,
@@ -6732,7 +6755,8 @@
         55.76,
         112.77,
         56.17,
-        97.9
+        97.9,
+        51.38
       ],
       "tests/lib/http/error-response.test.ts": [
         2.14,
@@ -6848,7 +6872,8 @@
         9.03,
         14.84,
         8.9,
-        15.45
+        15.45,
+        8.76
       ],
       "tests/moderation/service.test.ts": [
         0.05
@@ -6902,7 +6927,8 @@
         3.3,
         2.15,
         4.01,
-        1.79
+        1.79,
+        1.67
       ],
       "tests/scripts/check-page-geometry-board.test.ts": [
         0.28
@@ -7004,7 +7030,8 @@
         26.22,
         12.05,
         28.68,
-        33.24
+        33.24,
+        11.29
       ],
       "tests/scripts/ratchets.test.ts": [
         5.25,
