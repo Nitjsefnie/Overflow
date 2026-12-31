@@ -583,6 +583,8 @@ describe("db-offhost-backup.sh scratch naming", () => {
   });
 });
 
+const backupCopy = { attachments: [{ filename: "overflow-reduced-20261114T021003Z.sql.xz.age" }] };
+
 describe("db-offhost-backup.sh discord posting", () => {
   it("posts exactly once, as the configured identity, to the channel, with the file attached and --wait", () => {
     const run = runBackup();
@@ -698,13 +700,13 @@ describe("db-offhost-backup.sh discord posting", () => {
   });
 
   it("speaks as the configured identity on every mailbox call", () => {
-    const stale = { msg_id: "1111111111111111111", from: identity, created: createdDaysAgo(20) };
+    const stale = { msg_id: "1111111111111111111", from: identity, created: createdDaysAgo(20), ...backupCopy };
     const run = runBackup({ listRc: 1, conversationJson: JSON.stringify([stale]) });
 
     expect(run.status).toBe(0);
     expect(new Set(run.mbCalls.map((argv) => argv[0]))).toEqual(new Set(["list-agents", "connector", "send", "conversation", "message"]));
     expect(run.mbCalls.filter((argv) => argv[1] !== identity)).toEqual([]);
-    expect(deleteCalls(run), "the sweep filters on the same identity").toHaveLength(1);
+    expect(deleteCalls(run), "the sweep deletes as the same identity").toHaveLength(1);
   });
 
   it("propagates a failed send as a nonzero exit", () => {
@@ -714,16 +716,18 @@ describe("db-offhost-backup.sh discord posting", () => {
     expect(sendCalls(run)).toHaveLength(1);
   });
 
-  it("deletes only its own identity-authored messages older than 14 days", () => {
+  it("deletes the backup copies older than 14 days, whoever posted them, and nothing else", () => {
     const stale = "1111111111111111111";
     const thirteenDays = "2222222222222222222";
-    const otherAuthor = "3333333333333333333";
+    const earlierIdentity = "3333333333333333333";
     const fresh = "4444444444444444444";
     const conversationJson = JSON.stringify([
-      { msg_id: stale, from: identity, created: createdDaysAgo(20) },
-      { msg_id: thirteenDays, from: identity, created: createdDaysAgo(13) },
-      { msg_id: otherAuthor, from: "overflow", created: createdDaysAgo(30) },
-      { msg_id: fresh, from: identity, created: createdDaysAgo(0) },
+      { msg_id: stale, from: identity, created: createdDaysAgo(20), ...backupCopy },
+      { msg_id: thirteenDays, from: identity, created: createdDaysAgo(13), ...backupCopy },
+      { msg_id: earlierIdentity, from: "overflow", created: createdDaysAgo(30), ...backupCopy },
+      { msg_id: fresh, from: identity, created: createdDaysAgo(0), ...backupCopy },
+      { msg_id: "5555555555555555555", from: identity, created: createdDaysAgo(30), attachments: [{ filename: "notes.txt" }] },
+      { msg_id: "6666666666666666666", from: "overflow", created: createdDaysAgo(30), attachments: [] },
     ]);
 
     const run = runBackup({ conversationJson });
@@ -731,16 +735,12 @@ describe("db-offhost-backup.sh discord posting", () => {
     expect(run.status).toBe(0);
     const sweep = run.mbCalls.filter((argv) => argv[0] === "conversation");
     expect(sweep, "one page, generously sized, json, in the backups channel").toEqual([["conversation", identity, "100", "--channel", channel, "--json"]]);
-    expect(deleteCalls(run)).toEqual([["message", identity, "delete", stale, "--channel", channel]]);
+    expect(deleteCalls(run)).toEqual([stale, earlierIdentity].map((id) => ["message", identity, "delete", id, "--channel", channel]));
   });
 
   it("propagates a failed sweep deletion as a nonzero exit", () => {
-    const run = runBackup({
-      conversationJson: JSON.stringify([
-        { msg_id: "1111111111111111111", from: identity, created: createdDaysAgo(20) },
-      ]),
-      deleteRc: 1,
-    });
+    const stale = { msg_id: "1111111111111111111", from: identity, created: createdDaysAgo(20), ...backupCopy };
+    const run = runBackup({ conversationJson: JSON.stringify([stale]), deleteRc: 1 });
 
     expect(run.status).not.toBe(0);
     expect(deleteCalls(run), "the deletion was attempted").toHaveLength(1);
@@ -781,9 +781,9 @@ describe("db-offhost-backup.sh discord posting", () => {
   it("keeps a message whose stamp will not parse, rather than deleting on a guess", () => {
     const run = runBackup({
       conversationJson: JSON.stringify([
-        { msg_id: "1111111111111111111", from: identity, created: "not-a-timestamp" },
-        { msg_id: "2222222222222222222", from: identity },
-        { msg_id: "3333333333333333333", from: identity, created: createdDaysAgo(30) },
+        { msg_id: "1111111111111111111", from: identity, created: "not-a-timestamp", ...backupCopy },
+        { msg_id: "2222222222222222222", from: identity, ...backupCopy },
+        { msg_id: "3333333333333333333", from: identity, created: createdDaysAgo(30), ...backupCopy },
       ]),
     });
 
