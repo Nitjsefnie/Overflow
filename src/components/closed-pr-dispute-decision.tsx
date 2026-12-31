@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useDecisionFeedback } from "@/components/decision-notice";
+import { PendingButton } from "@/components/pending-button";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
@@ -10,7 +12,7 @@ export function ClosedPrDisputeDecisionControl({ requestId }: { requestId: strin
   const [reason, setReason] = useState("");
   const [figure, setFigure] = useState("");
   const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string } | null>(null);
+  const [feedback, setFeedback] = useDecisionFeedback();
 
   async function recordDecision(decision: "GRANTED" | "DENIED") {
     const unknown = unknownOutcome("the dispute decision was recorded", "the closed PR dispute requests");
@@ -58,8 +60,8 @@ export function ClosedPrDisputeDecisionControl({ requestId }: { requestId: strin
           rows={3} maxLength={MAX_REASON_LENGTH} required />
       </label>
       <div className="moderation-action-buttons">
-        <button className="quiet-button" type="button" disabled={pending} onClick={() => void recordDecision("GRANTED")}>Grant the dispute</button>
-        <button className="action-button" type="button" disabled={pending} onClick={() => void recordDecision("DENIED")}>Deny the dispute</button>
+        <PendingButton className="quiet-button" type="button" pending={pending} onClick={() => void recordDecision("GRANTED")}>Grant the dispute</PendingButton>
+        <PendingButton className="action-button" type="button" pending={pending} onClick={() => void recordDecision("DENIED")}>Deny the dispute</PendingButton>
       </div>
       {pending ? <p className="feedback pending" role="status">Recording the decision…</p> : null}
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}

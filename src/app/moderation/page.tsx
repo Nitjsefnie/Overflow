@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { ClosedPrDisputeList } from "@/components/closed-pr-dispute-list";
+import { DecisionNotice } from "@/components/decision-notice";
 import type { ClosedPrDisputeRequest } from "@/lib/moderation/closed-pr-dispute-service";
 import type { GitHubGraphqlBudgetAssessment } from "@/lib/github/rate-limit-budget";
 import { formatInstant } from "@/lib/format-instant";
@@ -137,43 +138,45 @@ export default async function ModerationPage() {
           <OpenAuditForm candidates={auditCandidates} repositories={auditRepositories} />
         )}
       </section>
-      {audits === null ? (
-        <section className="empty-state" aria-labelledby="audit-error-heading">
-          <h2 id="audit-error-heading">The audit queue could not be loaded.</h2>
-          <p>Check the ledger connection, then return to moderation.</p>
-        </section>
-      ) : audits.length === 0 ? (
-        <section className="empty-state" aria-labelledby="no-audits-heading">
-          <h2 id="no-audits-heading">No account audits are open.</h2>
-          <p>Review calibration comparisons before opening a new audit.</p>
-        </section>
-      ) : (
-        <section className="audit-queue surface shadow-offset" aria-labelledby="open-audits-heading">
-          <h2 id="open-audits-heading">Open audits</h2>
-          <ol>
-            {audits.map((audit) => (
-              <li key={audit.id}>
-                <p>
-                  <strong>{audit.targetLogin}</strong> · reported by {audit.reporterLogin} · {Array.isArray(audit.citedRecords)
-                    ? `${audit.citedRecords.length} cited ${plural(audit.citedRecords.length, "record")}`
-                    : `${audit.settledSampleSize} settled ${plural(audit.settledSampleSize ?? 0, "pair")}`}
-                  {audit.repositoryName === null ? " · all repositories" : ` · ${audit.repositoryName}`}
-                </p>
-                {Array.isArray(audit.citedRecords) ? null : (
-                  <p>Window: {audit.sampleStartedAt ?? "unknown"} to {audit.sampleEndedAt ?? "unknown"}</p>
-                )}
-                <details>
-                  <summary>{Array.isArray(audit.citedRecords) ? "Cited evidence" : "Reproducible cohort evidence and statistics"}</summary>
-                  <pre>{JSON.stringify(Array.isArray(audit.citedRecords)
-                    ? audit.citedRecords
-                    : { definition: audit.cohortDefinition, statistics: audit.cohortStatistics }, null, 2)}</pre>
-                </details>
-                <ModerationControls auditId={audit.id} targetLogin={audit.targetLogin} />
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+      <DecisionNotice>
+        {audits === null ? (
+          <section className="empty-state" aria-labelledby="audit-error-heading">
+            <h2 id="audit-error-heading">The audit queue could not be loaded.</h2>
+            <p>Check the ledger connection, then return to moderation.</p>
+          </section>
+        ) : audits.length === 0 ? (
+          <section className="empty-state" aria-labelledby="no-audits-heading">
+            <h2 id="no-audits-heading">No account audits are open.</h2>
+            <p>Review calibration comparisons before opening a new audit.</p>
+          </section>
+        ) : (
+          <section className="audit-queue surface shadow-offset" aria-labelledby="open-audits-heading">
+            <h2 id="open-audits-heading">Open audits</h2>
+            <ol>
+              {audits.map((audit) => (
+                <li key={audit.id}>
+                  <p>
+                    <strong>{audit.targetLogin}</strong> · reported by {audit.reporterLogin} · {Array.isArray(audit.citedRecords)
+                      ? `${audit.citedRecords.length} cited ${plural(audit.citedRecords.length, "record")}`
+                      : `${audit.settledSampleSize} settled ${plural(audit.settledSampleSize ?? 0, "pair")}`}
+                    {audit.repositoryName === null ? " · all repositories" : ` · ${audit.repositoryName}`}
+                  </p>
+                  {Array.isArray(audit.citedRecords) ? null : (
+                    <p>Window: {audit.sampleStartedAt ?? "unknown"} to {audit.sampleEndedAt ?? "unknown"}</p>
+                  )}
+                  <details>
+                    <summary>{Array.isArray(audit.citedRecords) ? "Cited evidence" : "Reproducible cohort evidence and statistics"}</summary>
+                    <pre>{JSON.stringify(Array.isArray(audit.citedRecords)
+                      ? audit.citedRecords
+                      : { definition: audit.cohortDefinition, statistics: audit.cohortStatistics }, null, 2)}</pre>
+                  </details>
+                  <ModerationControls auditId={audit.id} targetLogin={audit.targetLogin} />
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </DecisionNotice>
       <section className="surface override-card" aria-labelledby="settlement-corrections-heading">
         <p className="eyebrow">Reported settlements</p>
         <h2 id="settlement-corrections-heading">Settlement corrections</h2>
@@ -184,11 +187,13 @@ export default async function ModerationPage() {
           own issue it becomes the calibration figure their comparison is drawn from. Either way the correction
           is reapplied on every later reconciliation.
         </p>
-        {settlementCorrections === null ? (
-          <p>The settlement correction queue could not be loaded.</p>
-        ) : (
-          <SettlementOverrideQueue requests={settlementCorrections} />
-        )}
+        <DecisionNotice>
+          {settlementCorrections === null ? (
+            <p>The settlement correction queue could not be loaded.</p>
+          ) : (
+            <SettlementOverrideQueue requests={settlementCorrections} />
+          )}
+        </DecisionNotice>
       </section>
       <section className="surface override-card" aria-labelledby="unwritable-closures-heading">
         <p className="eyebrow">Closures that settled nothing</p>
@@ -208,42 +213,46 @@ export default async function ModerationPage() {
       </section>
       <section className="surface" aria-labelledby="recalibrating-heading">
         <h2 id="recalibrating-heading">Recalibration plans and reactivation</h2>
-        {recalibratingAccounts === null ? (
-          <p>The recalibrating accounts could not be loaded.</p>
-        ) : recalibratingAccounts.length === 0 ? (
-          <p>No accounts are recalibrating.</p>
-        ) : (
-          <ol>
-            {recalibratingAccounts.map((account) => (
-              <li key={account.id}>
-                <p><strong>{account.githubLogin}</strong> · {account.confirmedPatternCount} confirmed patterns</p>
-                {account.ownSanction
-                  ? <RecalibrationPlanControl targetAccountId={account.id} targetLogin={account.githubLogin} />
-                  : <OwnerSanctionNotice sanction="recalibration" ownerLogins={account.ownerLogins} />}
-                <RecalibrationCreditAdjustmentControl targetAccountId={account.id} targetLogin={account.githubLogin} />
-              </li>
-            ))}
-          </ol>
-        )}
+        <DecisionNotice>
+          {recalibratingAccounts === null ? (
+            <p>The recalibrating accounts could not be loaded.</p>
+          ) : recalibratingAccounts.length === 0 ? (
+            <p>No accounts are recalibrating.</p>
+          ) : (
+            <ol>
+              {recalibratingAccounts.map((account) => (
+                <li key={account.id}>
+                  <p><strong>{account.githubLogin}</strong> · {account.confirmedPatternCount} confirmed patterns</p>
+                  {account.ownSanction
+                    ? <RecalibrationPlanControl targetAccountId={account.id} targetLogin={account.githubLogin} />
+                    : <OwnerSanctionNotice sanction="recalibration" ownerLogins={account.ownerLogins} />}
+                  <RecalibrationCreditAdjustmentControl targetAccountId={account.id} targetLogin={account.githubLogin} />
+                </li>
+              ))}
+            </ol>
+          )}
+        </DecisionNotice>
       </section>
       <section className="surface" aria-labelledby="banned-heading">
         <h2 id="banned-heading">Banned accounts</h2>
-        {bannedAccounts === null ? (
-          <p>The banned accounts could not be loaded.</p>
-        ) : bannedAccounts.length === 0 ? (
-          <p>No accounts are banned.</p>
-        ) : (
-          <ol>
-            {bannedAccounts.map((account) => (
-              <li key={account.id}>
-                <p><strong>{account.githubLogin}</strong> · {account.confirmedPatternCount} confirmed patterns</p>
-                {account.ownSanction
-                  ? <BanReversalControl targetAccountId={account.id} targetLogin={account.githubLogin} />
-                  : <OwnerSanctionNotice sanction="ban" ownerLogins={account.ownerLogins} />}
-              </li>
-            ))}
-          </ol>
-        )}
+        <DecisionNotice>
+          {bannedAccounts === null ? (
+            <p>The banned accounts could not be loaded.</p>
+          ) : bannedAccounts.length === 0 ? (
+            <p>No accounts are banned.</p>
+          ) : (
+            <ol>
+              {bannedAccounts.map((account) => (
+                <li key={account.id}>
+                  <p><strong>{account.githubLogin}</strong> · {account.confirmedPatternCount} confirmed patterns</p>
+                  {account.ownSanction
+                    ? <BanReversalControl targetAccountId={account.id} targetLogin={account.githubLogin} />
+                    : <OwnerSanctionNotice sanction="ban" ownerLogins={account.ownerLogins} />}
+                </li>
+              ))}
+            </ol>
+          )}
+        </DecisionNotice>
       </section>
       <section className="surface" aria-labelledby="sanction-contests-heading">
         <p className="eyebrow">Sanction disputes</p>
@@ -253,33 +262,37 @@ export default async function ModerationPage() {
           who imposed the sanction, or who is under it, where any other moderator exists; with exactly one live moderator, that
           moderator decides and the record says so. A granted contest lifts the sanction it contested.
         </p>
-        {openContests === null ? (
-          <p>The sanction contest queue could not be loaded.</p>
-        ) : openContests.length === 0 ? (
-          <p>No sanction contest requests are open.</p>
-        ) : (
-          <ol>
-            {openContests.map((contest) => (
-              <li key={contest.requestId}>
-                <p>
-                  <strong>{contest.accountLogin}</strong> · {contest.sanctionState} · filed {formatInstant(contest.filedAt)}
-                </p>
-                <p>“{contest.requestReason}”</p>
-                <SanctionContestDecisionControl
-                  requestId={contest.requestId}
-                  accountLogin={contest.accountLogin}
-                  sanctionState={contest.sanctionState}
-                />
-              </li>
-            ))}
-          </ol>
-        )}
+        <DecisionNotice>
+          {openContests === null ? (
+            <p>The sanction contest queue could not be loaded.</p>
+          ) : openContests.length === 0 ? (
+            <p>No sanction contest requests are open.</p>
+          ) : (
+            <ol>
+              {openContests.map((contest) => (
+                <li key={contest.requestId}>
+                  <p>
+                    <strong>{contest.accountLogin}</strong> · {contest.sanctionState} · filed {formatInstant(contest.filedAt)}
+                  </p>
+                  <p>“{contest.requestReason}”</p>
+                  <SanctionContestDecisionControl
+                    requestId={contest.requestId}
+                    accountLogin={contest.accountLogin}
+                    sanctionState={contest.sanctionState}
+                  />
+                </li>
+              ))}
+            </ol>
+          )}
+        </DecisionNotice>
       </section>
       <section className="surface" aria-labelledby="closed-pr-disputes-heading">
         <p className="eyebrow">Closed PR disputes</p>
         <h2 id="closed-pr-disputes-heading">Closed PR dispute requests</h2>
         <p>Open requests appear oldest first, followed by decided history. A sponsor, contributor or landing author cannot decide while another moderator exists. A grant requires stored review evidence; its figure is reduced by review rounds, floored at zero.</p>
-        {disputes === null ? <p role="alert">The closed PR dispute queue could not be loaded.</p> : <ClosedPrDisputeList requests={disputes} moderation />}
+        <DecisionNotice>
+          {disputes === null ? <p role="alert">The closed PR dispute queue could not be loaded.</p> : <ClosedPrDisputeList requests={disputes} moderation />}
+        </DecisionNotice>
       </section>
       <section className="surface moderation-card" aria-labelledby="moderators-heading">
         <p className="eyebrow">Who can moderate</p>

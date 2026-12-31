@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import type { FileableSanction } from "@/lib/moderation/sanction-contest-service";
@@ -122,14 +123,14 @@ export function SanctionContestRequestForm({ sanctions }: SanctionContestRequest
               required
             />
           </label>
-          <button
+          <PendingButton
             className="action-button"
             type="button"
-            disabled={pending}
+            pending={pending}
             onClick={() => void fileContest()}
           >
             Request the contest
-          </button>
+          </PendingButton>
         </>
       )}
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { PendingButton } from "@/components/pending-button";
 
 function subscribeToHash(onChange: () => void): () => void {
   window.addEventListener("hashchange", onChange);
@@ -38,14 +39,14 @@ export function WorkMailUnsubscribe() {
         ) : (
           <>
             <p>Unsubscribing deletes the address from Overflow, and no more work mail is sent to it.</p>
-            <button
+            <PendingButton
               className="action-button"
               type="button"
-              disabled={outcome === "pending" || outcome === "received"}
+              pending={outcome === "pending" || outcome === "received"}
               onClick={() => void unsubscribe(token)}
             >
               Unsubscribe
-            </button>
+            </PendingButton>
           </>
         )}
         <div aria-live="polite">

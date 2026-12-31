@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PendingButton } from "@/components/pending-button";
+import { SuccessLine } from "@/components/success-line";
 import { takeConfirmToken } from "@/components/work-mail-confirmation";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
@@ -156,9 +158,9 @@ export function WorkMailPanel() {
               No work mail is sent until you open the confirmation link mailed to this address.
             </p>
           )}
-          <button className="quiet-button" type="button" disabled={busy} onClick={() => void remove()}>
+          <PendingButton className="quiet-button" type="button" pending={busy} onClick={() => void remove()}>
             Remove address
-          </button>
+          </PendingButton>
         </>
       )}
       {state?.enabled ? (
@@ -177,16 +179,16 @@ export function WorkMailPanel() {
               required
             />
           </label>
-          <button className="quiet-button" type="submit" disabled={busy || address === ""}>
+          <PendingButton className="quiet-button" type="submit" pending={busy} disabled={address === ""}>
             Send confirmation link
-          </button>
+          </PendingButton>
         </form>
       ) : null}
       {loadFailed ? (
         <p className="feedback error" role="alert">Work mail could not be loaded. Refresh the page to try again.</p>
       ) : null}
       {feedback?.kind === "error" && !(feedback.confirming && subscription?.confirmed) ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
-      {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}
+      {feedback?.kind === "success" ? <SuccessLine message={feedback.message} /> : null}
     </section>
   );
 }

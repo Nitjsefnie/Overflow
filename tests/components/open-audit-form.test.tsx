@@ -600,8 +600,8 @@ describe("open audit form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open audit" }));
 
     expect(screen.getByRole("status")).toHaveTextContent("Opening the audit for mira…");
-    expect(screen.getByRole("button", { name: "Open audit" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Preview cohort" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Open audit" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Preview cohort" })).toHaveAttribute("aria-disabled", "true");
     expect(fetchMock).toHaveBeenCalledWith("/api/moderation", {
       method: "POST",
       headers: { "content-type": "application/json" },

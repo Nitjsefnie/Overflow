@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { PendingButton } from "@/components/pending-button";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 /** The route's refusals this panel reads a branch from. */
@@ -146,14 +147,14 @@ export function AccountControlsPanel({
         The export holds the fields Overflow stores about your account — each stored secret appears
         only as present or absent, never as its value.
       </p>
-      <button
+      <PendingButton
         className="quiet-button"
         type="button"
-        disabled={pending}
+        pending={pending}
         onClick={() => void downloadExport()}
       >
         Download export
-      </button>
+      </PendingButton>
       {exportError ? <p className="feedback error" role="alert">{exportError}</p> : null}
       <h3>Delete your account</h3>
       <p>
@@ -181,14 +182,14 @@ export function AccountControlsPanel({
           autoComplete="off"
         />
       </label>
-      <button
+      <PendingButton
         className="action-button"
         type="button"
-        disabled={pending || confirmLogin.trim() === ""}
+        pending={pending} disabled={confirmLogin.trim() === ""}
         onClick={() => void deleteAccount()}
       >
         Delete account
-      </button>
+      </PendingButton>
       {deletionError ? <p className="feedback error" role="alert">{deletionError}</p> : null}
       {blockedRepositories !== null ? (
         <ul className="facts-list">

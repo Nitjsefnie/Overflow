@@ -332,7 +332,7 @@ describe("account controls panel", () => {
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
     await act(async () => { resolveDeletion(deletionSucceeded()); });
     await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -352,7 +352,7 @@ describe("account controls panel", () => {
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
     await act(async () => { resolveExport(exportDocument()); });
     await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     expect(fetchMock).toHaveBeenCalledTimes(1);

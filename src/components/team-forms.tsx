@@ -2,12 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { useDecisionFeedback } from "@/components/decision-notice";
+import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
 import { formatInstant } from "@/lib/format-instant";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import type { TeamMember } from "@/lib/teams/store";
-
-type Feedback = { kind: "error" | "success"; message: string };
 
 /**
  * One JSON request to a team route: true when it succeeded, with the page refreshed to show the change.
@@ -16,7 +16,7 @@ type Feedback = { kind: "error" | "success"; message: string };
 function useTeamRequest() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [feedback, setFeedback] = useDecisionFeedback();
 
   async function send(method: "POST" | "DELETE", url: string, body: unknown, done: string, unknown: string): Promise<boolean> {
     setFeedback(null);
@@ -44,11 +44,11 @@ function useTeamRequest() {
   return { pending, feedback, send };
 }
 
-function FeedbackLine({ feedback }: { feedback: Feedback | null }): ReactNode {
+function FeedbackLine({ feedback }: { feedback: ReturnType<typeof useDecisionFeedback>[0] }): ReactNode {
   if (feedback === null) return null;
   return feedback.kind === "error"
     ? <p className="feedback error" role="alert">{feedback.message}</p>
-    : <p className="feedback success" role="status">{feedback.message}</p>;
+    : <SuccessLine message={feedback.message} />;
 }
 
 export function CreateTeamForm() {
@@ -61,11 +61,11 @@ export function CreateTeamForm() {
         <input id="team-name" className="field-input" type="text" value={name} maxLength={80} required
           onChange={(event) => setName(event.target.value)} />
       </label>
-      <button className="action-button" type="button" disabled={pending || name.trim() === ""}
+      <PendingButton className="action-button" type="button" pending={pending} disabled={name.trim() === ""}
         onClick={() => void send("POST", "/api/teams", { name: name.trim() }, "The team is created.",
           unknownOutcome("the team was created", "whether you have a team"))}>
         Create the team
-      </button>
+      </PendingButton>
       <FeedbackLine feedback={feedback} />
     </div>
   );
@@ -85,9 +85,9 @@ export function AddMemberForm() {
         <input id="team-member-login" className="field-input" type="text" value={login} maxLength={39} required
           onChange={(event) => setLogin(event.target.value)} />
       </label>
-      <button className="action-button" type="button" disabled={pending || login.trim() === ""} onClick={() => void add()}>
+      <PendingButton className="action-button" type="button" pending={pending} disabled={login.trim() === ""} onClick={() => void add()}>
         Add the member
-      </button>
+      </PendingButton>
       <FeedbackLine feedback={feedback} />
     </div>
   );
@@ -109,16 +109,16 @@ export function TeamMemberList({ members, leadId, isLead }: { members: readonly 
             <p>{member.githubLogin}{member.userId === leadId ? " (lead)" : ""}</p>
             <p className="mono-meta">Joined {formatInstant(member.joinedAt)}</p>
             {isLead && member.userId !== leadId ? (
-              <button className="quiet-button" type="button" disabled={pending} aria-label={`Remove ${member.githubLogin}`}
+              <PendingButton className="quiet-button" type="button" pending={pending} aria-label={`Remove ${member.githubLogin}`}
                 onClick={() => void send("DELETE", "/api/teams/members", { memberId: member.userId }, `${member.githubLogin} is removed.`,
                   unknownOutcome("the member was removed", "the member list"))}>
                 Remove
-              </button>
+              </PendingButton>
             ) : null}
           </li>
         ))}
       </ul>
-      {feedback?.kind === "success" ? <SuccessLine message={feedback.message} /> : <FeedbackLine feedback={feedback} />}
+      <FeedbackLine feedback={feedback} />
     </>
   );
 }
@@ -154,9 +154,9 @@ export function DistributeForm({ members }: { members: readonly TeamMember[] }) 
         <input id="team-distribute-points" className="field-input" type="number" min={1} step={1} value={points} required
           onChange={(event) => setPoints(event.target.value)} />
       </label>
-      <button className="action-button" type="button" disabled={pending || !whole} onClick={() => void distribute()}>
+      <PendingButton className="action-button" type="button" pending={pending} disabled={!whole} onClick={() => void distribute()}>
         Distribute the points
-      </button>
+      </PendingButton>
       <FeedbackLine feedback={feedback} />
     </div>
   );

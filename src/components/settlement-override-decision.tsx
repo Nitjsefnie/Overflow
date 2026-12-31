@@ -2,12 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useDecisionFeedback } from "@/components/decision-notice";
+import { PendingButton } from "@/components/pending-button";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
 type Decision = "grant" | "decline";
-type Feedback = { kind: "error" | "success"; message: string } | null;
 
 type SettlementOverrideDecisionProps = {
   requestId: string;
@@ -39,7 +40,7 @@ export function SettlementOverrideDecision({ requestId, issueNumber }: Settlemen
   const [settledPoints, setSettledPoints] = useState("");
   const [reason, setReason] = useState("");
   const [pendingDecision, setPendingDecision] = useState<Decision | null>(null);
-  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [feedback, setFeedback] = useDecisionFeedback();
 
   async function decide(decision: Decision) {
     const unknown = unknownOutcome("the correction decision was recorded", "whether the correction is still waiting");
@@ -131,22 +132,22 @@ export function SettlementOverrideDecision({ requestId, issueNumber }: Settlemen
         />
       </label>
       <div className="moderation-action-buttons">
-        <button
+        <PendingButton
           className="quiet-button"
           type="button"
-          disabled={pendingDecision !== null}
+          pending={pendingDecision !== null}
           onClick={() => void decide("decline")}
         >
           Decline correction
-        </button>
-        <button
+        </PendingButton>
+        <PendingButton
           className="action-button"
           type="button"
-          disabled={pendingDecision !== null}
+          pending={pendingDecision !== null}
           onClick={() => void decide("grant")}
         >
           Grant correction
-        </button>
+        </PendingButton>
       </div>
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
       {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}

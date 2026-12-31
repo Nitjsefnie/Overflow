@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PendingButton } from "@/components/pending-button";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
@@ -68,7 +69,7 @@ export function ClosedPrDisputeRequestForm() {
         <textarea id="dispute-reason" name="reason" value={reason} onChange={(event) => setReason(event.target.value)}
           rows={3} maxLength={MAX_REASON_LENGTH} required />
       </label>
-      <button className="action-button" type="button" disabled={pending} onClick={() => void fileDispute()}>Request the dispute</button>
+      <PendingButton className="action-button" type="button" pending={pending} onClick={() => void fileDispute()}>Request the dispute</PendingButton>
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
       {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}
     </div>

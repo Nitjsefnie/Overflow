@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import type { SettlementOverrideTarget } from "@/lib/overrides/service";
@@ -99,14 +100,14 @@ export function SettlementOverrideRequestForm({ target, awaiting = false }: Sett
               required
             />
           </label>
-          <button
+          <PendingButton
             className="action-button"
             type="button"
-            disabled={pending}
+            pending={pending}
             onClick={() => void reportOutcome()}
           >
             Report this {outcome} as incorrect
-          </button>
+          </PendingButton>
         </>
       )}
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
