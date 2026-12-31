@@ -5,6 +5,7 @@ import { Pager } from "@/components/pager";
 import { type SettlementStatus } from "@/lib/dashboard/queries";
 import { SETTLEMENT_HISTORY_LIMIT, type SettlementHistoryProjection } from "@/lib/dashboard/settlement-calibration";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
+import { unsettledStatus } from "@/lib/dashboard/unsettled-status";
 import { formatInstant } from "@/lib/format-instant";
 import { formatSigned } from "@/lib/format-signed";
 import { numericParam, type PageQuery } from "@/lib/page-query";
@@ -55,7 +56,7 @@ export function SettlementHistoryContent({ memberName, isModerator, settlements,
               <li key={settlement.id}>
                 <article className="settlement-history-row">
                   <p className="settlement-history-status">
-                    <span className={statusClassName(settlement.status)}>{statusLabel(settlement.status)}</span>
+                    <span className={statusClassName(settlement.status)}>{statusLabel(settlement)}</span>
                     <span className="mono-meta">
                       {settlement.repositoryName} · {formatInstant(settlement.settledAt)}
                     </span>
@@ -70,7 +71,7 @@ export function SettlementHistoryContent({ memberName, isModerator, settlements,
                     {settlement.reviewRounds} · balance effect {formatSigned(settlement.balanceEffect)}
                     {settlement.reversed ? " · reversed by a dispute" : null}
                   </p>
-                  <p className="settlement-history-note">{settlement.reversed ? REVERSED_EXPLANATION : statusExplanation(settlement.status)}</p>
+                  <p className="settlement-history-note">{settlement.reversed ? REVERSED_EXPLANATION : statusExplanation(settlement)}</p>
                   <Link className="text-link" href={`/settlements/${settlement.id}`}>
                     View proof for issue #{settlement.issueNumber}
                   </Link>
@@ -125,7 +126,7 @@ export default async function SettlementHistoryPage({ searchParams }: Settlement
 const REVERSED_EXPLANATION =
   "A moderator granted a closed PR dispute about this issue, so the credits this settlement moved were taken back.";
 
-function statusLabel(status: SettlementStatus): string {
+function statusLabel({ status, settledAt }: SettlementHistoryProjection): string {
   if (status === "SETTLED") {
     return "Settled";
   }
@@ -135,14 +136,14 @@ function statusLabel(status: SettlementStatus): string {
   if (status === "DONATED") {
     return "Donated";
   }
-  return "Found · scored zero";
+  return unsettledStatus(settledAt).label;
 }
 
 function statusClassName(status: SettlementStatus): string {
   return `settlement-status settlement-status-${status.toLowerCase()}`;
 }
 
-function statusExplanation(status: SettlementStatus): string {
+function statusExplanation({ status, settledAt }: SettlementHistoryProjection): string {
   if (status === "SETTLED") {
     return "Settled from the issue owner's actual-catalog label, or from a moderator's correction, less one point for each distinct review round.";
   }
@@ -152,5 +153,5 @@ function statusExplanation(status: SettlementStatus): string {
   if (status === "DONATED") {
     return "Priced and recorded, and given away: the contributor marked the claim /donate before the merge, so no credits moved.";
   }
-  return "Found and scored zero: the merge was recorded, but the settled label or its rationale comment was missing or landed outside the evidence window, so no credits moved.";
+  return unsettledStatus(settledAt).explanation;
 }

@@ -111,6 +111,22 @@ describe("settlement proof page", () => {
     expect(screen.getByRole("button", { name: "Report this settlement as incorrect" })).toBeVisible();
   });
 
+  it.each([
+    ["while the sponsor can still settle the work", 15, "Awaiting settlement", /until 2026-09-05 11:15 UTC/],
+    ["once the window has closed", 16, "Found · scored zero", /scored zero: the merge was recorded/],
+  ])("names an unsettled merge's state %s", async (_name, minutes, label, explanation) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(settlementRow.merged_at) + minutes * 60_000 });
+    try {
+      sql.mockImplementation(async (strings: TemplateStringsArray) => strings.join("?").includes("from settlement_override_requests")
+        ? [] : [{ ...settlementRow, status: "UNSETTLED", settled_label: null, settled_points: null, credits: 0, balance_effect: 0 }]);
+      render(await SettlementProofPage(settlementParams));
+    } finally { vi.useRealTimers(); }
+
+    const proof = within(screen.getByRole("article", { name: "co-op/harbour settlement" }));
+    expect(proof.getByText("Delivered band").nextElementSibling?.textContent).toBe(label);
+    expect(proof.getByText(explanation)).toBeVisible();
+  });
+
   // A granted correction prices the work and leaves the issue's label null.
   it("reads a settled figure that no GitHub label backs as unlabelled, not as awaiting settlement", async () => {
     sql.mockImplementation(async (strings: TemplateStringsArray) =>
