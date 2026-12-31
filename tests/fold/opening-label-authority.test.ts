@@ -316,7 +316,7 @@ describe("opening label authority", () => {
     expect(result.issues).toEqual([]);
   });
 
-  it.each([sponsor, outsider])("reports a missing opening for $login one grace width after the deadline", (opening) => {
+  it.each([sponsor, outsider])("reports a late opening label of $login one grace width after the deadline", (opening) => {
     const snapshot = openingFixture({ opening });
     snapshot.issues[0]!.history.push({
       kind: "ASSIGNED",
@@ -330,7 +330,10 @@ describe("opening label authority", () => {
     const result = foldRepository(snapshot);
 
     expect(result.policyViolations).toEqual([
-      { code: "OPENING_LABEL_MISSING", githubIssueId: 101 },
+      {
+        code: "OPENING_LABEL_LATE", githubIssueId: 101, openingLabel: "M",
+        reason: "The opening label `M` was applied more than fifteen minutes after the issue's first assignment.",
+      },
     ]);
     expect(result.issues).toEqual([]);
   });

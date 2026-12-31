@@ -1221,7 +1221,7 @@ describe("opening evidence timing grace", () => {
     assignAt(snapshot, "2026-08-30T09:44:00.000Z");
 
     expect(foldRepository(snapshot).issues).toHaveLength(0);
-    expect(foldRepository(snapshot).policyViolations).toContainEqual({ code: "OPENING_LABEL_MISSING", githubIssueId: 101 });
+    expect(foldRepository(snapshot).policyViolations).toContainEqual(expect.objectContaining({ code: "OPENING_LABEL_LATE", githubIssueId: 101 }));
   });
 
   it("still resolves an opening label applied before any assignment", () => {

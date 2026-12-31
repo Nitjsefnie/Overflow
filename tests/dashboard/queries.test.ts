@@ -731,6 +731,8 @@ describe("dashboard projections", () => {
       availableHeadroom: -9,
       recentSettlements: [],
       openClaims: [],
+      claimedIssues: [],
+      refusedOpeningLabels: [],
       registeredRepositories: [],
       enforcementNotices: [],
       balanceAdjustments: [],

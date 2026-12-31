@@ -1,6 +1,6 @@
 {
   "snapshotFormat": 2,
-  "httpServerVersion": "2.7.0",
+  "httpServerVersion": "2.8.0",
   "errorEnvelope": {
     "error": {
       "code": "string",
@@ -317,6 +317,15 @@
         },
         "reason": "string"
       },
+      "claimedIssues": {
+        "id": "string",
+        "issueNumber": "number",
+        "openingLabel": "string",
+        "openingName": "string",
+        "repositoryName": "string",
+        "title": "string",
+        "url": "string"
+      },
       "earnedTotal": "number",
       "enforcementNotices": {
         "createdAt": "string",
@@ -357,6 +366,16 @@
         "reviewRounds": "number",
         "settledAt": "string",
         "status": "string"
+      },
+      "refusedOpeningLabels": {
+        "forgeIssueId": "number",
+        "issueNumber": "number",
+        "issueTitle": "string",
+        "issueUrl": "string",
+        "openingLabel": "string",
+        "openingLabelActorLogin": "string",
+        "reason": "string",
+        "repositoryName": "string"
       },
       "registeredRepositories": {
         "active": "boolean",

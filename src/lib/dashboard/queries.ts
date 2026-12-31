@@ -1,5 +1,9 @@
 import { BALANCE_ADJUSTMENTS, toBalanceAdjustment, type BalanceAdjustmentProjection, type BalanceAdjustmentRow } from "@/lib/dashboard/balance-adjustments";
 import { NOT_PRICED, outsideGitlabClaims, reservationGroups, reservingClaims, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
+import {
+  CLAIMED_ISSUES, REFUSED_OPENING_LABELS, toClaimedIssues, toRefusedOpeningLabel,
+  type ClaimedIssueProjection, type ClaimedIssueRow, type RefusedOpeningLabelProjection, type RefusedOpeningLabelRow,
+} from "@/lib/dashboard/member-issues";
 import { getSql } from "@/lib/db/client";
 import type { UnwritableClosure } from "@/lib/fold/repository-fold";
 import type { ReconciliationJobState } from "@/lib/fold/reconciliation-jobs";
@@ -20,6 +24,8 @@ export type DashboardProjection = {
   recentSettlements: RecentSettlementProjection[];
   enforcementState?: string;
   openClaims: OpenClaimProjection[];
+  claimedIssues: ClaimedIssueProjection[];
+  refusedOpeningLabels: RefusedOpeningLabelProjection[];
   registeredRepositories: RegisteredRepositoryProjection[];
   enforcementNotices: EnforcementNoticeProjection[];
   balanceAdjustments: BalanceAdjustmentProjection[];
@@ -161,6 +167,8 @@ type DashboardRow = {
   reserved_points: number | string | null;
   enforcement_state?: string;
   balance_adjustments?: BalanceAdjustmentRow[] | null;
+  claimed_issues?: ClaimedIssueRow[] | null;
+  refused_opening_labels?: RefusedOpeningLabelRow[] | null;
 };
 
 type OpenClaimRow = {
@@ -310,7 +318,10 @@ async function readDashboardProjection(
       ${RESERVATION_TOTALS},
       (select users.enforcement_state::text from users where users.id = $1) as enforcement_state,
       (select jsonb_agg(adjustments order by adjustments.created_at desc, adjustments.id desc)
-        from (${BALANCE_ADJUSTMENTS}) as adjustments) as balance_adjustments
+        from (${BALANCE_ADJUSTMENTS}) as adjustments) as balance_adjustments,
+      (select jsonb_agg(claimed order by claimed.created_at, claimed.id) from (${CLAIMED_ISSUES}) as claimed) as claimed_issues,
+      (select jsonb_agg(refused order by refused.repository_name, refused.forge_issue_id::bigint)
+        from (${REFUSED_OPENING_LABELS}) as refused) as refused_opening_labels
     from (${reservationGroups("member")}) as claim_groups
   `, [accountId]);
   const recentSettlementRows = await sql<RecentSettlementRow[]>`
@@ -418,6 +429,8 @@ async function readDashboardProjection(
       openingLabel: readText(claim.opening_label, "Claim opening label"),
       reservePoints: claimReserve(claim),
     })),
+    claimedIssues: toClaimedIssues(row?.claimed_issues),
+    refusedOpeningLabels: (row?.refused_opening_labels ?? []).map(toRefusedOpeningLabel),
     registeredRepositories: registeredRepositoryRows.map((repository) => ({
       id: readText(repository.id, "Repository identifier"),
       ownerName: readText(repository.owner_name, "Repository name"),

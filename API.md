@@ -27,6 +27,9 @@ the security reason and the change.
 
 **Version history:**
 
+- 2.8.0: `GET /api/dashboard` adds `claimedIssues`, the open issues of other
+  members assigned to the caller, and `refusedOpeningLabels`, the caller's own
+  open issues whose opening label does not count.
 - 2.7.0: `GET /api/dashboard` adds `balanceAdjustments`, the granted closed PR
   disputes and moderator credit adjustments that changed the member's balance.
   `enforcementNotices` no longer lists those adjustments, nor the filing and
@@ -785,7 +788,7 @@ a caller who is a party to that settlement.
 
 | Endpoint | Parameters | Success body (HTTP `200`) |
 | --- | --- | --- |
-| `GET /api/dashboard` | None. | The dashboard projection the *Ledger* page renders. Each entry of `registeredRepositories` carries `reconciliationLastFailureAt` as an ISO 8601 string, or `null` when there is no recorded failure, and `instanceUrl` as the GitLab instance that holds the project, or `null` for a GitHub repository. Each entry of `openClaims` carries in `reservePoints` what it adds to `reservedPoints`: `0` where the sponsor claimed the issue themselves. `balanceAdjustments` lists, newest first, every change of the balance that a moderator's decision made outside a settlement: `id`, `kind` (`DISPUTE` or `MODERATION`), the signed `points`, the moderator's `reason` (`null` on a credit adjustment of another account), `pullRequest` (`repositoryName`, `number` and `url` of the disputed pull request, `null` for `MODERATION`) and `createdAt`. |
+| `GET /api/dashboard` | None. | The dashboard projection the *Ledger* page renders. Each entry of `registeredRepositories` carries `reconciliationLastFailureAt` as an ISO 8601 string, or `null` when there is no recorded failure, and `instanceUrl` as the GitLab instance that holds the project, or `null` for a GitHub repository. Each entry of `openClaims` carries in `reservePoints` what it adds to `reservedPoints`: `0` where the sponsor claimed the issue themselves. `claimedIssues` lists the open issues assigned to the caller in other members' active repositories: `id`, `repositoryName`, `issueNumber`, `title`, `url`, `openingName` and `openingLabel`. `refusedOpeningLabels` lists the open issues of the caller's active repositories that stay off the board because of their opening label: `repositoryName`, `forgeIssueId`, `issueNumber`, `issueTitle` and `issueUrl` (all three `null` when Overflow stores no read of the issue), `openingLabel`, `openingLabelActorLogin` (the account that applied it, or `null` where the account is not the reason) and `reason`. `balanceAdjustments` lists, newest first, every change of the balance that a moderator's decision made outside a settlement: `id`, `kind` (`DISPUTE` or `MODERATION`), the signed `points`, the moderator's `reason` (`null` on a credit adjustment of another account), `pullRequest` (`repositoryName`, `number` and `url` of the disputed pull request, `null` for `MODERATION`) and `createdAt`. |
 | `GET /api/issues` | Query parameters `repository`, `openingLabel`, `claimState`, `page`, `pageSize`, all optional. | An array of the issue projections the board renders, one page of them. The caller's own issues are never among them, and neither is a reopened issue that already has a priced settlement. |
 | `GET /api/settlements` | None. | An array of the settlement-history rows the page renders, newest first by `settledAt`, the time the pull request merged. |
 | `GET /api/settlements/<id>` | Path parameter `id`. | `{ "settlement": <settlement proof projection>, "corrections": <correction requests raised against the settlement, or null> }`. |
