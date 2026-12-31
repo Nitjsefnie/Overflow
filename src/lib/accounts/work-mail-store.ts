@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { addressDigestInput } from "@/lib/accounts/work-mail-config";
 import { getSql } from "@/lib/db/client";
-import type { SqlClient, TransactionClient } from "@/lib/db/types";
+import { participationEligibleEnforcementStates, type SqlClient, type TransactionClient } from "@/lib/db/types";
 import { readEnv } from "@/lib/env";
 import { derivePurposeKey, tokenKeySetFrom } from "@/lib/security/token-cipher";
 
@@ -175,13 +175,16 @@ export class PostgresWorkMailStore {
     return rows.length === 1;
   }
 
+  /** An account whose work earns nothing under its sanction is offered none. */
   public async listDueSubscriptions(): Promise<DueSubscription[]> {
     const rows = await this.sql<{ id: string; user_id: string; address: string; watermark: Date; last_notified_at: Date | null }[]>`
-      select id, user_id, address, coalesce(last_notified_at, confirmed_at) as watermark, last_notified_at
-      from contributor_work_mail_subscriptions
+      select subscriptions.id, user_id, address, coalesce(last_notified_at, confirmed_at) as watermark, last_notified_at
+      from contributor_work_mail_subscriptions as subscriptions
+      join users on users.id = user_id
       where confirmed_at is not null
         and (last_digest_at is null or last_digest_at <= now() - interval '24 hours')
-      order by watermark, id
+        and users.enforcement_state::text = any(${this.sql.array([...participationEligibleEnforcementStates])})
+      order by watermark, subscriptions.id
     `;
     return rows.map((row) => ({
       id: row.id, userId: row.user_id, address: row.address, watermark: row.watermark, lastNotifiedAt: row.last_notified_at,
@@ -218,6 +221,14 @@ export class PostgresWorkMailStore {
       if (error === ceilingRefusal) return "ceiling";
       throw error;
     }
+  }
+
+  /** Takes back the watermark a claim stamped for a digest that was not sent; the 24-hour floor stays. */
+  public async restoreWatermark(id: string, t0: Date, prevLastNotifiedAt: Date | null): Promise<void> {
+    await this.sql`
+      update contributor_work_mail_subscriptions set last_notified_at = ${prevLastNotifiedAt}, updated_at = now()
+      where id = ${id} and last_notified_at = ${t0}
+    `;
   }
 
   public async dbNow(): Promise<Date> {
