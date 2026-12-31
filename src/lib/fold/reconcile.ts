@@ -328,7 +328,9 @@ async function reconcileRepositoryAfterRepositoryRead(
         // pass re-observes everything within the limit and clears the flag.
         const unsafeCache = cached === null || cached.formatVersion !== RECONCILIATION_EVIDENCE_FORMAT
           || cached.omittedOversizedFacts > 0 || repository.sponsorSuppressed === true;
-        if (!allowsFull && unsafeCache) {
+        // A registration's import is a full pass that waits for no sweep slot and spends none of the sweep budget.
+        const imports = options?.reason === "REGISTRATION" && unsafeCache;
+        if (!allowsFull && unsafeCache && !imports) {
           await dependencies.store.completeRun(runId);
           return { repositoryId, runId: null, skipped: true, sweepPending: true,
             adds: 0, changes: 0, removals: 0, added: 0, changed: 0, removed: 0 };
@@ -338,13 +340,13 @@ async function reconcileRepositoryAfterRepositoryRead(
           throw new Error("GitHub access token was not available.");
         }
 
-        const full = allowsFull && (options?.reason === "SWEEP" || unsafeCache || rederive
+        const full = imports || allowsFull && (options?.reason === "SWEEP" || unsafeCache || rederive
           || scanStartedAt.getTime() - cached!.lastFullPassAt.getTime() >= RECONCILIATION_FULL_REPAIR_MS);
         const openListed = !full && openListingDue(cached!, scanStartedAt);
         // A closing reference linked after the issue closed moves no updated_at and sends no delivery.
         const recheck = openListed ? closureRecheck(await dependencies.store.getNoClosingPullRequestClosures?.(repositoryId) ?? [], cached!.closureRecheckCursor ?? null) : undefined;
 
-        pass = full && budgetBound && dependencies.sweep !== undefined
+        pass = full && (budgetBound || imports) && dependencies.sweep !== undefined
           ? await dependencies.sweep.openPass({ repositoryId,
             evidenceVersion: JSON.stringify([cached?.version ?? null, cached?.formatVersion ?? null, RECONCILIATION_EVIDENCE_FORMAT, FOLD_REVISION, repository.difficultyScheme]),
             scanStartedAt, dirtySubjects }) : undefined;

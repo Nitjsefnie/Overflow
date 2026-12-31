@@ -26,7 +26,7 @@ import { fixture, instant, issue, pullRequest, subject } from "./reconciliation-
 import { RECORD_MARKER, withRecordBearingPostgresWrite } from "../support/record-bearing-postgres-error";
 
 describe("reconcileRepository", () => {
-  it.each(["WEBHOOK", "REGISTRATION", "REDERIVATION", "OVERRIDE"] as const)("leaves a missing cache for the sweep on %s", async (reason) => {
+  it.each(["WEBHOOK", "REDERIVATION", "OVERRIDE"] as const)("leaves a missing cache for the sweep on %s", async (reason) => {
     const dependencies = reconciliationDependencies();
     dependencies.store.getGitHubAccessToken = async () => null;
     const result = await reconcileRepository(dependencies, "repository", { reason, rederive: true });
