@@ -31,19 +31,7 @@ const initialValues: RepositoryFormValues = {
 
 /** Every label the stubbed repository answers the labels route with. */
 const repositoryLabels = [
-  "moonlit ridge",
-  "granite path",
-  "rill",
-  "stream",
-  "brook",
-  "river",
-  "estuary",
-  "delta",
-  "harbour",
-  "sound",
-  "sea",
-  "ocean",
-  "shelf",
+  "moonlit ridge", "granite path", "rill", "stream", "brook", "river", "estuary", "delta", "harbour", "sound", "sea", "ocean", "shelf",
 ];
 
 afterEach(() => {
@@ -86,12 +74,8 @@ function stubFormApi(
 ) {
   const submitCalls: Array<{ url: string; init: RequestInit }> = [];
   const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-    if (String(input).includes("/api/repositories/labels")) {
-      return labels();
-    }
-    if (String(input).includes("/api/forge-identities")) {
-      return identities();
-    }
+    if (String(input).includes("/api/repositories/labels")) { return labels(); }
+    if (String(input).includes("/api/forge-identities")) { return identities(); }
     submitCalls.push({ url: String(input), init: init ?? {} });
     return submit();
   });
@@ -105,19 +89,11 @@ function defaultLabelsResponse(): Response {
 
 /** The forge-identities view the API answers with; a token never appears. */
 const gitlabIdentity = {
-  id: "gl-1",
-  provider: "gitlab",
-  instanceUrl: "https://gitlab.example",
-  forgeLogin: "gl-user",
-  verifiedAt: "2026-09-01T00:00:00.000Z",
+  id: "gl-1", provider: "gitlab", instanceUrl: "https://gitlab.example", forgeLogin: "gl-user", verifiedAt: "2026-09-01T00:00:00.000Z",
 };
 
 const githubIdentity = {
-  id: "gh-1",
-  provider: "github",
-  instanceUrl: "https://github.com",
-  forgeLogin: "octo",
-  verifiedAt: "2026-09-01T00:00:00.000Z",
+  id: "gh-1", provider: "github", instanceUrl: "https://github.com", forgeLogin: "octo", verifiedAt: "2026-09-01T00:00:00.000Z",
 };
 
 function defaultIdentitiesResponse(): Response {
@@ -226,9 +202,7 @@ describe("points stamp stylesheet", () => {
     // A read-only stamp beside a catalog row must not read as the primary
     // action, so its fill can never resolve to the button's fill — however
     // either declaration spells its color.
-    expect(resolveColor(stamp.declarations.background!)).not.toBe(
-      resolveColor(actionButton.declarations.background!),
-    );
+    expect(resolveColor(stamp.declarations.background!)).not.toBe(resolveColor(actionButton.declarations.background!));
   });
 });
 
@@ -531,10 +505,7 @@ describe("repository catalog change form", () => {
 
   it("says nothing needed to change when the submitted catalog already is the current one", async () => {
     stubFormApi(() => Response.json({
-      repository: { ownerName: "co-op/harbour" },
-      changed: false,
-      versionNumber: null,
-      effectiveFrom: null,
+      repository: { ownerName: "co-op/harbour" }, changed: false, versionNumber: null, effectiveFrom: null,
     }, { status: 200 }));
     render(changeForm());
 
@@ -547,9 +518,7 @@ describe("repository catalog change form", () => {
 
   it.each([400, 403, 409, 502])("shows an HTTP %s API response's error message verbatim", async (status) => {
     const message = "This GitHub repository is not registered, so there is no catalog to change.";
-    stubFormApi(() => Response.json({
-      error: { code: "CONFLICT", message },
-    }, { status }));
+    stubFormApi(() => Response.json({ error: { code: "CONFLICT", message } }, { status }));
     render(changeForm());
 
     fireEvent.submit(screen.getByRole("form", { name: "Change a repository's difficulty catalog" }));
@@ -670,9 +639,7 @@ describe("repository form catalog label selectboxes", () => {
       labelsCalls += 1;
       if (labelsCalls === 1) {
         // Hold the first repository's response until the second one has won.
-        return new Promise<Response>((resolve) => {
-          resolveStale = resolve;
-        });
+        return new Promise<Response>((resolve) => { resolveStale = resolve; });
       }
       return Response.json({ labels: ["pier", "mast"] });
     });
@@ -691,9 +658,7 @@ describe("repository form catalog label selectboxes", () => {
     await selectLoadedOption("Opening label 1", "pier");
     expect(opening).toHaveValue("pier");
 
-    await act(async () => {
-      resolveStale(Response.json({ labels: ["harbour label", "extra"] }));
-    });
+    await act(async () => { resolveStale(Response.json({ labels: ["harbour label", "extra"] })); });
 
     expect(opening).toBeEnabled();
     expect(opening).toHaveValue("pier");
@@ -725,9 +690,7 @@ describe("repository form catalog label selectboxes", () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(400);
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await act(async () => { await Promise.resolve(); });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe("/api/repositories/labels?owner=octo&name=overflow");
@@ -748,9 +711,7 @@ describe("repository form catalog label selectboxes", () => {
 
     fireEvent.change(repositoryField, { target: { value: "octo/other" } });
     vi.advanceTimersByTime(400);
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await act(async () => { await Promise.resolve(); });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe("/api/repositories/labels?owner=octo&name=other");
@@ -803,10 +764,7 @@ describe("repository form forge selection", () => {
     await selectLoadedOption("Opening label 2", "ocean");
     await selectLoadedOption("Opening label 3", "shelf");
     for (const points of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
-      await selectLoadedOption(
-        `Result label for ${points} point${points === 1 ? "" : "s"}`,
-        repositoryLabels[points - 1]!,
-      );
+      await selectLoadedOption(`Result label for ${points} point${points === 1 ? "" : "s"}`, repositoryLabels[points - 1]!);
     }
     expect(fetchMock).toHaveBeenCalled();
     fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
@@ -858,9 +816,7 @@ describe("repository form forge selection", () => {
 
     fireEvent.change(screen.getByLabelText("GitHub or GitLab"), { target: { value: "gitlab" } });
     const instance = screen.getByLabelText("Instance");
-    await waitFor(() =>
-      expect(within(instance).getByRole("option", { name: "https://gitlab.example (gl-user)" })).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(within(instance).getByRole("option", { name: "https://gitlab.example (gl-user)" })).toBeInTheDocument());
     expect(within(instance).queryByRole("option", { name: /octo/ })).toBeNull();
     expect(fetchMock.mock.calls.every(([input]) => String(input).includes("/api/forge-identities"))).toBe(true);
   });
@@ -900,9 +856,7 @@ describe("repository form forge selection", () => {
     const { submitCalls } = stubFormApi(
       () => Response.json({ repository: { ownerName: "group/proj" } }, { status: 201 }),
       defaultLabelsResponse,
-      () => new Promise<Response>((resolve) => {
-        resolveIdentities = resolve;
-      }),
+      () => new Promise<Response>((resolve) => { resolveIdentities = resolve; }),
     );
     render(<RepositoryForm />);
 
@@ -914,9 +868,7 @@ describe("repository form forge selection", () => {
     expect(submitCalls).toHaveLength(0);
 
     // Once the answer lands, a genuinely empty list earns the real refusal.
-    await act(async () => {
-      resolveIdentities(Response.json({ identities: [] }));
-    });
+    await act(async () => { resolveIdentities(Response.json({ identities: [] })); });
     await flushMicrotasks();
     fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
     expect(screen.getByRole("alert").textContent).toContain("Forge identities page");
