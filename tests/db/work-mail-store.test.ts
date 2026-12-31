@@ -72,6 +72,18 @@ async function confirmedSubscriber(): Promise<{ userId: string; id: string; addr
   return { userId, id: subscription!.id, address };
 }
 
+/** Runs `use` in sessions of which at least one is, at any instant, on another local date than UTC: UTC+14 and UTC-12. */
+async function inFarZones(use: (zoned: Sql, zone: string) => Promise<void>): Promise<void> {
+  for (const zone of ["Pacific/Kiritimati", "Etc/GMT+12"]) {
+    const zoned = postgres(process.env.OVERFLOW_DATABASE_URL!, { max: 1, connection: { TimeZone: zone } });
+    try {
+      await use(zoned, zone);
+    } finally {
+      await zoned.end();
+    }
+  }
+}
+
 describe("requestConfirmation", () => {
   it("stores a pending subscription, the token's SHA-256, one keyed address digest and one daily unit", async () => {
     const userId = await insertUser();
@@ -108,31 +120,20 @@ describe("requestConfirmation", () => {
     expect(await dailySent()).toBe(3);
   });
 
-  it("names the wait until the third-newest request leaves the window", async () => {
+  it("names the wait until the third-newest request leaves the 24-hour window, and sends after it", async () => {
     const userId = await insertUser();
-    for (let index = 0; index < 3; index += 1) {
-      await store.requestConfirmation(userId, addressFor(`w${index}`), limits);
-    }
+    for (let index = 0; index < 3; index += 1) await store.requestConfirmation(userId, addressFor(`w${index}`), limits);
     const ids = (await sql<{ id: string }[]>`
       select id from contributor_work_mail_confirmations where user_id = ${userId} order by sent_at, id`).map((r) => r.id);
-    await sql`update contributor_work_mail_confirmations set sent_at = now() - interval '23 hours' where id = ${ids[0]!}`;
-    await sql`update contributor_work_mail_confirmations set sent_at = now() - interval '2 hours' where id = ${ids[1]!}`;
-    await sql`update contributor_work_mail_confirmations set sent_at = now() - interval '1 hour' where id = ${ids[2]!}`;
+    const age = (index: number, interval: string) => sql`
+      update contributor_work_mail_confirmations set sent_at = now() - ${interval}::interval where id = ${ids[index]!}`;
+    await age(0, "23 hours"); await age(1, "2 hours"); await age(2, "1 hour");
     const outcome = await store.requestConfirmation(userId, addressFor("wait"), limits);
     expect(outcome.kind).toBe("account-limited");
     const retry = (outcome as { retryAfterSeconds: number }).retryAfterSeconds;
     expect(retry).toBeGreaterThan(0);
     expect(retry).toBeLessThanOrEqual(3600);
-  });
-
-  it("counts only the last 24 hours against the account", async () => {
-    const userId = await insertUser();
-    for (let index = 0; index < 3; index += 1) {
-      await store.requestConfirmation(userId, addressFor(`old${index}`), limits);
-    }
-    const [oldest] = await sql<{ id: string }[]>`
-      select id from contributor_work_mail_confirmations where user_id = ${userId} order by sent_at, id limit 1`;
-    await sql`update contributor_work_mail_confirmations set sent_at = now() - interval '24 hours 1 second' where id = ${oldest!.id}`;
+    await age(0, "24 hours 1 second");
     expect((await store.requestConfirmation(userId, addressFor("fresh"), limits)).kind).toBe("send");
   });
 
@@ -186,35 +187,21 @@ describe("requestConfirmation", () => {
     expect(after!.last_digest_at).toEqual(before!.last_digest_at);
   });
 
-  it("answers a capped address like a fresh one once the daily ceiling is spent, writing nothing", async () => {
+  it("answers a capped address like a fresh one once the UTC day's ceiling is spent, writing nothing, in any session time zone", async () => {
     const address = addressFor("probed");
     for (let index = 0; index < 3; index += 1) {
       expect((await store.requestConfirmation(await insertUser(), address, { dailyLimit: 3 })).kind).toBe("send");
     }
     expect(await store.requestConfirmation(await insertUser(), addressFor("fresh"), { dailyLimit: 3 })).toEqual({ kind: "ceiling" });
-    const prober = await insertUser();
-    expect(await store.requestConfirmation(prober, address, { dailyLimit: 3 })).toEqual({ kind: "ceiling" });
-    expect(await subscriptionRow(prober)).toBeUndefined();
+    const probe = async (client: Sql, zone: string) => {
+      const prober = await insertUser();
+      expect(await new PostgresWorkMailStore(client, tokenKey, "").requestConfirmation(prober, address, { dailyLimit: 3 }), zone)
+        .toEqual({ kind: "ceiling" });
+      expect(await subscriptionRow(prober)).toBeUndefined();
+    };
+    await probe(sql, "the default zone");
+    await inFarZones(probe);
     expect(await dailySent()).toBe(3);
-  });
-
-  it("reads a spent ceiling on the UTC day whatever the session time zone", async () => {
-    const address = addressFor("zoned");
-    for (let index = 0; index < 3; index += 1) {
-      expect((await store.requestConfirmation(await insertUser(), address, { dailyLimit: 3 })).kind).toBe("send");
-    }
-    // At any instant at least one of UTC+14 and UTC-12 is on another local date than UTC.
-    for (const zone of ["Pacific/Kiritimati", "Etc/GMT+12"]) {
-      const zoned = postgres(process.env.OVERFLOW_DATABASE_URL!, { max: 1, connection: { TimeZone: zone } });
-      try {
-        const prober = await insertUser();
-        expect(await new PostgresWorkMailStore(zoned, tokenKey, "").requestConfirmation(prober, address, { dailyLimit: 3 }), zone)
-          .toEqual({ kind: "ceiling" });
-        expect(await subscriptionRow(prober)).toBeUndefined();
-      } finally {
-        await zoned.end();
-      }
-    }
   });
 
   it("keeps counting an address across a key rotation while the old key is the previous key", async () => {
@@ -366,15 +353,7 @@ describe("reserveDailySend", () => {
   });
 
   it("keys the counter on the UTC day whatever the session time zone", async () => {
-    // At any instant at least one of UTC+14 and UTC-12 is on another local date than UTC.
-    for (const zone of ["Pacific/Kiritimati", "Etc/GMT+12"]) {
-      const zoned = postgres(process.env.OVERFLOW_DATABASE_URL!, { max: 1, connection: { TimeZone: zone } });
-      try {
-        expect(await reserveDailySend(zoned, 5)).toBe(true);
-      } finally {
-        await zoned.end();
-      }
-    }
+    await inFarZones(async (zoned) => { expect(await reserveDailySend(zoned, 5)).toBe(true); });
     const rows = await sql<{ today: boolean; sent: number }[]>`
       select utc_day = (now() at time zone 'UTC')::date as today, sent from contributor_work_mail_daily`;
     expect(rows).toEqual([{ today: true, sent: 2 }]);
