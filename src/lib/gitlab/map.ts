@@ -139,7 +139,8 @@ export function toGitLabMergeRequest(object: GitLabMergeRequestObject): GitLabMe
     url: object.web_url,
     state: object.state === "merged" ? "MERGED" : object.state === "closed" ? "CLOSED" : "OPEN",
     mergedAt: object.merged_at === null ? null : normalizeTimestamp(object.merged_at),
-    mergeCommitOid: object.merge_commit_sha,
+    // Fast-forward: null
+    mergeCommitOid: object.merge_commit_sha ?? (object.state === "merged" ? object.squash_commit_sha ?? object.sha : null),
     finalCommitAt: null,
     authorLogin: object.author?.username ?? null,
     authorGitHubUserId: object.author?.id ?? null,
