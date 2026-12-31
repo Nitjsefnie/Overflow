@@ -436,20 +436,32 @@ describe("registering a repository against the real registered_repositories cons
 
   // The store recognises a collision by the constraint name PostgreSQL generates, so a
   // migration that renames one silently retires a conflict branch. Read the names back.
-  it("declares the unique constraints the conflict branches are named after", async () => {
-    const rows = await sql<{ conname: string }[]>`
-      select conname
-      from pg_constraint
-      where conrelid = 'registered_repositories'::regclass
-        and contype = 'u'
-      order by conname
-    `;
+  it("declares the unique indexes the conflict branches are named after", async () => {
+    const rows = await sql<{ name: string }[]>`
+      select indexrelid::regclass::text as name from pg_index
+      where indrelid = 'registered_repositories'::regclass and indisunique and not indisprimary order by name`;
+    expect(rows.map(({ name }) => name)).toEqual(["registered_repositories_forge_identity_unique", "registered_repositories_github_repository_id_key",
+      "registered_repositories_owner_name_key", "registered_repositories_webhook_unique", "repository_webhook_credential_selector"]);
+  });
 
-    expect(rows.map((row) => row.conname)).toEqual([
-      "registered_repositories_github_repository_id_key",
-      "registered_repositories_github_webhook_id_key",
-      "registered_repositories_owner_name_key",
+  it("keeps the projects of two instances and a GitHub repository apart when all have one number and one hook number", async () => {
+    const [github, hook] = [newRepository({ sponsorId: await sponsor() }), externalId++];
+    const [number, instanceUrl] = [github.githubRepositoryId, "https://code.example.org"];
+    await store.createRepository({ ...github, githubWebhookId: hook });
+    const first = await registeredGitLabViaStore({ githubRepositoryId: number, forgeProjectId: number, githubWebhookId: hook });
+    await store.unregisterRepository({ ownerName: first.ownerName, sponsorId: first.sponsorId, provider: "gitlab" });
+    const second = await registeredGitLabViaStore({ githubRepositoryId: number, forgeProjectId: number, githubWebhookId: hook, instanceUrl });
+
+    expect(await sql`select owner_name, sponsor_id, instance_url, active, (select count(*)::int from repository_difficulty_scheme_versions as versions
+        where versions.github_repository_id = repositories.github_repository_id) as versions
+      from registered_repositories as repositories where github_webhook_id = ${hook} order by created_at`).toEqual([
+      { owner_name: github.ownerName, sponsor_id: github.sponsorId, instance_url: null, active: true, versions: 1 },
+      { owner_name: first.ownerName, sponsor_id: first.sponsorId, instance_url: first.instanceUrl, active: false, versions: 1 },
+      { owner_name: second.ownerName, sponsor_id: second.sponsorId, instance_url: instanceUrl, active: true, versions: 1 },
     ]);
+    await expect(store.findRepositoryRegistrationState(number, instanceUrl)).resolves.toMatchObject({ repository: { ownerName: second.ownerName } });
+    await expect(store.appendDifficultySchemeVersion({ githubRepositoryId: number, instanceUrl, sponsorId: second.sponsorId, provider: "gitlab",
+      scheme: changedScheme(), effectiveFrom: new Date(Date.now() + DAY_MS) })).resolves.toMatchObject({ versionNumber: 2 });
   });
 
   it("refuses a sponsor whose enforcement state makes it ineligible", async () => {
@@ -706,27 +718,10 @@ describe("changing a registered repository's difficulty catalog", () => {
     expect(Number(versions[1]!.effective_from)).toBeGreaterThan(Date.now());
   });
 
-  // The cross-forge check holds at write time: the guard in
-  // register.ts reads the stored provider outside this transaction, so a row
-  // that changed forge between that read and the write must still be refused
-  // here, with nothing appended and the current catalog unmoved.
-  it("refuses a GitHub-shaped change on a row a GitLab registration holds, inside the write transaction", async () => {
-    const submission = await registeredGitLabViaStore();
-
-    await expect(store.appendDifficultySchemeVersion({
-      githubRepositoryId: submission.githubRepositoryId,
-      sponsorId: submission.sponsorId,
-      provider: "github",
-      scheme: changedScheme(),
-      effectiveFrom: new Date(Date.now() + DAY_MS),
-    })).rejects.toMatchObject({
-      name: "RepositoryProviderConflictError",
-      githubRepositoryId: submission.githubRepositoryId,
-      expectedProvider: "github",
-      storedProvider: "gitlab",
-    });
-
-    await expectCatalogUnchanged(submission.githubRepositoryId);
+  it("answers a GitHub-shaped change that no GitHub registration holds its number, whatever a GitLab project's is", async () => {
+    const { forgeProjectId, sponsorId } = await registeredGitLabViaStore();
+    await expect(store.appendDifficultySchemeVersion({ githubRepositoryId: forgeProjectId!, sponsorId, provider: "github",
+      scheme: changedScheme(), effectiveFrom: new Date(Date.now() + DAY_MS) })).resolves.toBeNull();
   });
 
   it("refuses a GitLab-shaped change on a row a GitHub registration holds, inside the write transaction", async () => {
@@ -744,22 +739,6 @@ describe("changing a registered repository's difficulty catalog", () => {
       expectedProvider: "gitlab",
       storedProvider: "github",
     });
-
-    await expectCatalogUnchanged(submission.githubRepositoryId);
-  });
-
-  it("refuses the cross-forge collision before the sponsor check inside the transaction", async () => {
-    // Same order as the guard: a non-sponsor asking to change a row another
-    // forge holds learns the collision, not the sponsor refusal.
-    const submission = await registeredGitLabViaStore();
-
-    await expect(store.appendDifficultySchemeVersion({
-      githubRepositoryId: submission.githubRepositoryId,
-      sponsorId: await sponsor(),
-      provider: "github",
-      scheme: changedScheme(),
-      effectiveFrom: new Date(Date.now() + DAY_MS),
-    })).rejects.toMatchObject({ name: "RepositoryProviderConflictError", storedProvider: "gitlab" });
 
     await expectCatalogUnchanged(submission.githubRepositoryId);
   });
@@ -1500,13 +1479,10 @@ function newRepository(
 async function registeredGitLabViaStore(
   overrides: Partial<NewRegisteredRepository> = {},
 ): Promise<NewRegisteredRepository> {
+  const projectId = externalId++;
   const submission = newRepository({
-    sponsorId: await sponsor(),
-    githubWebhookId: null,
-    provider: "gitlab",
-    instanceUrl: "https://gitlab.example.com",
-    forgeProjectId: externalId++,
-    ...overrides,
+    sponsorId: await sponsor(), githubWebhookId: null, provider: "gitlab", instanceUrl: "https://gitlab.example.com",
+    githubRepositoryId: projectId, forgeProjectId: projectId, ...overrides,
   });
 
   await expect(store.createRepository(submission)).resolves.toMatchObject({

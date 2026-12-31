@@ -156,7 +156,8 @@ export type AbandonedWebhookCleanup = {
 };
 
 export type RepositoryRegistrationStore = {
-  findRepositoryByGitHubId(githubRepositoryId: number): Promise<RegisteredRepository | null>;
+  /** `instanceUrl` names the GitLab instance that numbered the project; without it the number is GitHub's. */
+  findRepositoryByGitHubId(githubRepositoryId: number, instanceUrl?: string | null): Promise<RegisteredRepository | null>;
   findActiveAppRegistrationByGitHubRepositoryId(githubRepositoryId: number): Promise<{ repositoryId: string } | null>;
   /**
    * The stored forge provider for the row holding this forge repository id —
@@ -180,6 +181,7 @@ export type RepositoryRegistrationStore = {
     githubRepositoryId: number;
     sponsorId: string;
     provider: "github" | "gitlab";
+    instanceUrl?: string;
     scheme: DifficultyScheme;
     effectiveFrom: Date;
   }): Promise<RepositoryCatalogChange | null>;
@@ -201,8 +203,8 @@ export type RepositoryRegistrationStore = {
     forgeProjectId?: number;
     ownerName?: string;
   }): Promise<RepositoryRegistrationState | null>;
-  /** The registration holding the GitHub identity, or null when no row holds it. */
-  findRepositoryRegistrationState(githubRepositoryId: number): Promise<RepositoryRegistrationState | null>;
+  /** The registration holding the forge identity, or null when no row holds it. */
+  findRepositoryRegistrationState(githubRepositoryId: number, instanceUrl?: string | null): Promise<RepositoryRegistrationState | null>;
   /**
    * Deactivates the registration holding the owner/name path on its sponsor's
    * behalf: active = false with unregistered_at = now() in one statement, so
@@ -633,18 +635,9 @@ async function registerGitLabRepository(
 
   // An unregistered row reactivates (the store's conditional on-conflict
   // update), so only a row still holding the registration conflicts.
-  const existing = await findExistingRepository(dependencies.store, repository.id);
+  const existing = await findExistingRepository(dependencies.store, repository.id, instanceUrl);
   if (existing !== null && existing.unregisteredAt === null) {
     throw new RepositoryRegistrationError("CONFLICT", "This GitLab project is already registered.", undefined, "ALREADY_REGISTERED");
-  }
-
-  // Cross-forge collision: an id registered under GitHub — even an
-  // unregistered row, which a resubmission would silently re-point — must
-  // never become a GitLab registration, and vice versa. The forge's history
-  // (GitHub-era settlements folded against this id) travels with the row.
-  const existingProvider = await dependencies.store.findRepositoryProviderById(repository.id);
-  if (existingProvider !== null && existingProvider !== "gitlab") {
-    throw new RepositoryRegistrationError("CONFLICT", forgeCollisionMessage("gitlab", repository.id, existingProvider, "registration"), undefined, "ALREADY_REGISTERED");
   }
 
   // Label existence through the gateway: the labels endpoint may refuse
@@ -882,7 +875,7 @@ export async function drainAbandonedWebhooks(
     // A hookless unregistration leaves GitHub cleanup queued for a later hook-capable flow.
     if (!allowGitHubRequests && record.provider === "github") continue;
     try {
-      const state = await dependencies.store.findRepositoryRegistrationState(record.githubRepositoryId);
+      const state = await dependencies.store.findRepositoryRegistrationState(record.githubRepositoryId, record.instanceUrl);
       if (
         state !== null &&
         state.unregisteredAt === null &&
@@ -1570,20 +1563,12 @@ async function changeGitLabRepositoryCatalog(
     );
   }
 
-  const registered = await findRegisteredRepository(dependencies.store, repository.id);
+  const registered = await findRegisteredRepository(dependencies.store, repository.id, instanceUrl);
   if (registered === null) {
     throw new RepositoryRegistrationError(
       "CONFLICT",
       "This GitLab project is not registered, so there is no catalog to change.",
     );
-  }
-
-  // The reverse cross-forge guard on the change path: a GitLab-shaped body may
-  // never move a row whose forge id a GitHub registration holds — the id's
-  // forge history (GitHub-era settlements folded against it) never migrates.
-  const storedProvider = await dependencies.store.findRepositoryProviderById(repository.id);
-  if (storedProvider !== null && storedProvider !== "gitlab") {
-    throw new RepositoryRegistrationError("CONFLICT", forgeCollisionMessage("gitlab", repository.id, storedProvider, "catalog change"));
   }
 
   // The sponsor check precedes any label request: an outsider asking for a
@@ -1619,6 +1604,7 @@ async function changeGitLabRepositoryCatalog(
       githubRepositoryId: repository.id,
       sponsorId: dependencies.actor.id,
       provider: "gitlab",
+      instanceUrl,
       scheme: difficultyScheme,
       effectiveFrom: new Date(),
     });
@@ -1629,15 +1615,6 @@ async function changeGitLabRepositoryCatalog(
     }
     return { ...change, repository: registered };
   } catch (error) {
-    if (error instanceof RepositoryProviderConflictError) {
-      // The row moved to another forge between the guard's read and the
-      // write; the store decided this under its lock, so the guard's refusal
-      // stands.
-      throw new RepositoryRegistrationError(
-        "CONFLICT",
-        forgeCollisionMessage("gitlab", error.githubRepositoryId, error.storedProvider, "catalog change"),
-      );
-    }
     if (error instanceof RepositorySchemeChangeForbiddenError) {
       throw new RepositoryRegistrationError("FORBIDDEN", error.message);
     }
@@ -1660,9 +1637,10 @@ async function changeGitLabRepositoryCatalog(
 async function findRegisteredRepository(
   store: RepositoryRegistrationStore,
   githubRepositoryId: number,
+  instanceUrl: string | null = null,
 ): Promise<RegisteredRepository | null> {
   try {
-    return await store.findRepositoryByGitHubId(githubRepositoryId);
+    return await store.findRepositoryByGitHubId(githubRepositoryId, instanceUrl);
   } catch {
     throw new RepositoryRegistrationError("UPSTREAM_FAILURE", "Unable to save the difficulty catalog change.");
   }
@@ -1786,9 +1764,10 @@ async function getSubmittedRepository(
 async function findExistingRepository(
   store: RepositoryRegistrationStore,
   githubRepositoryId: number,
+  instanceUrl: string | null = null,
 ): Promise<RepositoryRegistrationState | null> {
   try {
-    return await store.findRepositoryRegistrationState(githubRepositoryId);
+    return await store.findRepositoryRegistrationState(githubRepositoryId, instanceUrl);
   } catch {
     throw new RepositoryRegistrationError("UPSTREAM_FAILURE", "Unable to save the repository registration.");
   }

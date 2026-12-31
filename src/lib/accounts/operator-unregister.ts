@@ -42,7 +42,8 @@ export async function operatorUnregister(
     return { kind: "UNKNOWN_ACCOUNT", githubUserId };
   }
   const rows = await sql<LiveRegistrationRow[]>`
-    select owner_name, provider, instance_url, github_repository_id, github_webhook_id, registration_method
+    select owner_name, provider, instance_url, coalesce(forge_project_id, github_repository_id) as github_repository_id,
+      github_webhook_id, registration_method
     from registered_repositories
     where sponsor_id = ${account.id} and unregistered_at is null
     order by owner_name

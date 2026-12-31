@@ -847,27 +847,6 @@ const gitlabFailures: RegistrationFailure[] = [
     publishes: (surfaced) => (cell) => cell === surfaced,
   },
   {
-    what: "a GitLab project whose numeric id a GitHub registration holds",
-    status: conflictStatus,
-    raise(dependencies) {
-      linkGitLab(dependencies);
-      dependencies.store.findRepositoryProviderById = async () => "github";
-    },
-    submit: gitlabSubmission,
-    // The id and the holding provider are substituted at runtime; the published cell carries <id>
-    // and <provider> in their places, so only the fixed skeleton around them is comparable.
-    publishes: (surfaced) => {
-      const skeleton = [
-        "GitLab project ",
-        " collides with forge id ",
-        " already registered as provider '",
-        "'. An id's forge history never migrates between forges; registration refused.",
-      ];
-      expect(matchesSegmentsInOrder(skeleton)(surfaced), `The surfaced message lost its skeleton: ${surfaced}`).toBe(true);
-      return matchesSegmentsInOrder(skeleton);
-    },
-  },
-  {
     what: "a GitLab project missing the catalog labels",
     status: invalidInputStatus,
     raise: (dependencies) => linkGitLab(dependencies, gitlabTransport({ labels: "none" })),

@@ -60,7 +60,7 @@ export class PostgresReconciliationJobStore {
   public async enqueueWebhookReconciliation(repositoryId: string, delivery: GitHubWebhookDelivery): Promise<void> {
     await this.sql.begin(async (transaction) => {
       const [repository] = await transaction`select id from registered_repositories
-        where id = ${repositoryId} and github_repository_id = ${delivery.repositoryGitHubId}`;
+        where id = ${repositoryId} and coalesce(forge_project_id, github_repository_id) = ${delivery.repositoryGitHubId}`;
       if (repository === undefined) throw new Error("Webhook repository identity did not match.");
       const subject = delivery.subject;
       await transaction`insert into repository_reconciliation_dirty_subjects
