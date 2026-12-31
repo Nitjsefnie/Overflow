@@ -73,49 +73,25 @@ async function settled(send: ReturnType<typeof setup>["send"]) {
 }
 
 describe("GET /api/account/work-mail", () => {
-  it("answers the stored subscription with its times as ISO strings", async () => {
-    const { dependencies, store } = setup();
+  it.each<[string, ContributorMailConfig, Record<string, string>]>([
+    ["a notified subscription", enabled, { confirmedAt: "2026-10-01T10:00:00.000Z", lastNotifiedAt: "2026-10-02T11:00:00.000Z" }],
+    ["a confirmed one before its first digest", enabled, { confirmedAt: "2026-10-01T10:00:00.000Z" }],
+    ["a pending one while the feature is off", disabled, { confirmExpiresAt: "2026-10-03T10:00:00.000Z" }],
+  ])("answers %s with its times as ISO strings, never constructing a transport", async (_name, config, times) => {
+    const { dependencies, store } = setup(config);
+    const none = { confirmedAt: null, confirmExpiresAt: null, lastNotifiedAt: null };
     store.getSubscription.mockResolvedValueOnce({
-      id: "00000000-0000-4000-8000-000000000001", address: "ada@example.net",
-      confirmedAt: new Date("2026-10-01T10:00:00.000Z"), confirmExpiresAt: null,
-      lastNotifiedAt: new Date("2026-10-02T11:00:00.000Z"), createdAt: new Date(0), updatedAt: new Date(0),
+      id: "00000000-0000-4000-8000-000000000001", address: "ada@example.net", createdAt: new Date(0), updatedAt: new Date(0),
+      ...none, ...Object.fromEntries(Object.entries(times).map(([name, time]) => [name, new Date(time)])),
     });
     const response = await createWorkMailGetHandler(dependencies)();
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
-      enabled: true,
-      subscription: {
-        address: "ada@example.net", confirmed: true, confirmedAt: "2026-10-01T10:00:00.000Z",
-        lastNotifiedAt: "2026-10-02T11:00:00.000Z", confirmExpiresAt: null,
-      },
+      enabled: config.enabled, subscription: { address: "ada@example.net", confirmed: "confirmedAt" in times, ...none, ...times },
     });
     expect(store.getSubscription).toHaveBeenCalledWith("internal-id");
     expect(dependencies.createStore).toHaveBeenCalledWith(sql);
-  });
-
-  it("answers a pending subscription and a disabled feature, never constructing a transport", async () => {
-    const { dependencies, store } = setup(disabled);
-    store.getSubscription.mockResolvedValueOnce({
-      id: "00000000-0000-4000-8000-000000000001", address: "ada@example.net", confirmedAt: null,
-      confirmExpiresAt: new Date("2026-10-03T10:00:00.000Z"), lastNotifiedAt: null, createdAt: new Date(0), updatedAt: new Date(0),
-    });
-    const response = await createWorkMailGetHandler(dependencies)();
-    await expect(response.json()).resolves.toEqual({
-      enabled: false,
-      subscription: { address: "ada@example.net", confirmed: false, confirmedAt: null, lastNotifiedAt: null,
-        confirmExpiresAt: "2026-10-03T10:00:00.000Z" },
-    });
     expect(dependencies.createTransport).not.toHaveBeenCalled();
-  });
-
-  it("reads confirmed from the confirmation time, not the digest time", async () => {
-    const { dependencies, store } = setup();
-    store.getSubscription.mockResolvedValueOnce({
-      id: "00000000-0000-4000-8000-000000000001", address: "ada@example.net", confirmedAt: new Date("2026-10-01T10:00:00.000Z"),
-      confirmExpiresAt: null, lastNotifiedAt: null, createdAt: new Date(0), updatedAt: new Date(0),
-    });
-    const body = (await (await createWorkMailGetHandler(dependencies)()).json()) as { subscription: { confirmed: boolean } };
-    expect(body.subscription.confirmed).toBe(true);
   });
 
   it("answers null when nothing is stored", async () => {
@@ -211,22 +187,17 @@ describe("POST /api/account/work-mail", () => {
     expect(dependencies.createTransport).not.toHaveBeenCalled();
   });
 
-  it.each([3600, 17])("answers the account cap with 429 and the store's Retry-After (%i)", async (seconds) => {
+  it.each<[string, ConfirmationOutcome, number, string, string | null]>([
+    ["the account cap", { kind: "account-limited", retryAfterSeconds: 3600 }, 429, "RATE_LIMITED", "3600"],
+    ["a shorter account cap", { kind: "account-limited", retryAfterSeconds: 17 }, 429, "RATE_LIMITED", "17"],
+    ["the spent daily ceiling", { kind: "ceiling" }, 503, "DAILY_LIMIT_REACHED", null],
+  ])("answers %s with its status and the store's Retry-After", async (_name, outcome, status, code, retryAfter) => {
     const { dependencies, store } = setup();
-    store.requestConfirmation.mockResolvedValueOnce({ kind: "account-limited", retryAfterSeconds: seconds });
+    store.requestConfirmation.mockResolvedValueOnce(outcome);
     const response = await post(dependencies);
-    expect(response.status).toBe(429);
-    expect(response.headers.get("retry-after")).toBe(String(seconds));
-    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("RATE_LIMITED");
-    expect(dependencies.createTransport).not.toHaveBeenCalled();
-  });
-
-  it("answers the spent daily ceiling with 503", async () => {
-    const { dependencies, store } = setup();
-    store.requestConfirmation.mockResolvedValueOnce({ kind: "ceiling" });
-    const response = await post(dependencies);
-    expect(response.status).toBe(503);
-    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("DAILY_LIMIT_REACHED");
+    expect(response.status).toBe(status);
+    expect(response.headers.get("retry-after")).toBe(retryAfter);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe(code);
     expect(dependencies.createTransport).not.toHaveBeenCalled();
   });
 
@@ -329,19 +300,15 @@ describe("POST /api/account/work-mail/confirm", () => {
     ]);
   });
 
-  it("refuses a foreign origin and an anonymous caller", async () => {
-    const { dependencies } = setup();
+  it("refuses a foreign origin, an anonymous caller and one whose account is gone before the store", async () => {
+    const { dependencies, store } = setup();
     expect((await confirm(dependencies, confirmRequests.foreignJson({ token: issuedToken }))).status).toBe(403);
     dependencies.getSession.mockResolvedValueOnce(null);
     expect((await confirm(dependencies)).status).toBe(401);
-  });
-
-  it("refuses a caller whose account is gone before the store", async () => {
-    const { dependencies, store } = setup();
     dependencies.findIdentity.mockResolvedValueOnce(null);
-    const response = await confirm(dependencies);
-    expect(response.status).toBe(403);
-    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("FORBIDDEN");
+    const gone = await confirm(dependencies);
+    expect(gone.status).toBe(403);
+    expect(((await gone.json()) as { error: { code: string } }).error.code).toBe("FORBIDDEN");
     expect(store.confirm).not.toHaveBeenCalled();
   });
 });

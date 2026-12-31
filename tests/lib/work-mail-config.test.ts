@@ -40,22 +40,14 @@ describe("parseContributorAddress", () => {
     expect(parseContributorAddress(`a${character}b@example.org`)).toBeNull();
   });
 
-  it("bounds the local part at 64 characters", () => {
-    expect(parseContributorAddress(`${"a".repeat(64)}@example.org`)).not.toBeNull();
-    expect(parseContributorAddress(`${"a".repeat(65)}@example.org`)).toBeNull();
-  });
-
-  it("bounds a domain label at 63 characters", () => {
-    expect(parseContributorAddress(`a@${"b".repeat(63)}.org`)).not.toBeNull();
-    expect(parseContributorAddress(`a@${"b".repeat(64)}.org`)).toBeNull();
-  });
-
-  it("bounds the whole address at 254 characters", () => {
-    const local = "a".repeat(64);
-    const domain = (lastLabel: number) => `${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(lastLabel)}`;
-    expect(`${local}@${domain(61)}`).toHaveLength(254);
-    expect(parseContributorAddress(`${local}@${domain(61)}`)).not.toBeNull();
-    expect(parseContributorAddress(`${local}@${domain(62)}`)).toBeNull();
+  const longDomain = (lastLabel: number) => `${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(lastLabel)}`;
+  it.each([
+    ["the local part at 64 characters", `${"a".repeat(64)}@example.org`, `${"a".repeat(65)}@example.org`],
+    ["a domain label at 63 characters", `a@${"b".repeat(63)}.org`, `a@${"b".repeat(64)}.org`],
+    ["the whole address at 254 characters", `${"a".repeat(64)}@${longDomain(61)}`, `${"a".repeat(64)}@${longDomain(62)}`],
+  ])("bounds %s", (_name, longest, over) => {
+    expect(parseContributorAddress(longest)).not.toBeNull();
+    expect(parseContributorAddress(over)).toBeNull();
   });
 
   it.each([
@@ -100,12 +92,8 @@ describe("addressDigestInput", () => {
 });
 
 describe("readContributorMailConfig", () => {
-  it("is off without a warning when all three variables are unset", () => {
-    expect(readContributorMailConfig({})).toEqual({ enabled: false, warnings: [] });
-  });
-
-  it("treats empty values as unset", () => {
-    expect(readContributorMailConfig({ [SMTP_URL]: "", [FROM]: "", [DAILY_LIMIT]: "" })).toEqual({ enabled: false, warnings: [] });
+  it.each([{}, { [SMTP_URL]: "", [FROM]: "", [DAILY_LIMIT]: "" }])("is off without a warning when all three variables are unset or empty", (env) => {
+    expect(readContributorMailConfig(env)).toEqual({ enabled: false, warnings: [] });
   });
 
   it("is on with the parsed transport, sender and ceiling when all three are valid", () => {
