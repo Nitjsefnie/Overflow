@@ -115,6 +115,7 @@ describe("team page", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/teams/members", expect.objectContaining({
       method: "DELETE", body: JSON.stringify({ memberId }),
     }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
   });
 
   it("distributes whole points to the chosen member and refuses a fraction before sending", async () => {

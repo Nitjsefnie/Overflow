@@ -42,7 +42,6 @@ export function SanctionContestsContent({
       .map((request) => request.sanctionEventId),
   );
   const availableSanctions = (sanctions ?? []).filter((sanction) => !contestedSanctionIds.has(sanction.id));
-  const formAvailable = sanctions !== null && availableSanctions.length > 0;
 
   return (
     <AppShell memberName={memberName} isModerator={isModerator}>
@@ -79,13 +78,8 @@ export function SanctionContestsContent({
             There is no live sanction on this account — nothing to contest. A contest targets the sanction
             you are under now, not one a reversal already lifted.
           </p>
-        ) : formAvailable ? (
-          <SanctionContestRequestForm sanctions={availableSanctions} />
         ) : (
-          <p className="mono-meta">
-            One open request at a time; this one is still with a moderator. A denied request allows a
-            fresh one on the same sanction.
-          </p>
+          <SanctionContestRequestForm sanctions={availableSanctions} />
         )}
       </section>
 
