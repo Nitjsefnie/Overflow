@@ -39,6 +39,8 @@ export type OpenClaimProjection = {
 export type RegisteredRepositoryProjection = {
   id: string;
   ownerName: string;
+  /** The GitLab instance that holds the project; null for a GitHub repository. */
+  instanceUrl: string | null;
   visibility: string;
   active: boolean;
   openingName: string;
@@ -175,6 +177,7 @@ type OpenClaimRow = {
 type RegisteredRepositoryRow = {
   id: string;
   owner_name: string;
+  instance_url: string | null;
   visibility: string;
   active: boolean;
   opening_name: string;
@@ -354,6 +357,7 @@ async function readDashboardProjection(
     select
       repositories.id,
       repositories.owner_name,
+      repositories.instance_url,
       repositories.visibility::text,
       repositories.active,
       repositories.difficulty_scheme ->> 'openingName' as opening_name,
@@ -409,6 +413,7 @@ async function readDashboardProjection(
     registeredRepositories: registeredRepositoryRows.map((repository) => ({
       id: readText(repository.id, "Repository identifier"),
       ownerName: readText(repository.owner_name, "Repository name"),
+      instanceUrl: repository.instance_url,
       visibility: readText(repository.visibility, "Repository visibility"),
       active: repository.active,
       openingName: readText(repository.opening_name, "Repository opening catalog name"),

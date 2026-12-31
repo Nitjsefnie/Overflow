@@ -188,7 +188,7 @@ export function DashboardContent({
                     <div>
                       <dt>Unregister</dt>
                       <dd>
-                        <UnregisterRepositoryControl ownerName={repository.ownerName} />
+                        <UnregisterRepositoryControl ownerName={repository.ownerName} instanceUrl={repository.instanceUrl} />
                       </dd>
                     </div>
                   </dl>

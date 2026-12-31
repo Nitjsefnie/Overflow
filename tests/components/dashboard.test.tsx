@@ -213,6 +213,7 @@ describe("member dashboard", () => {
       registeredRepositories: [{
         id: "repo-1",
         ownerName: "co-op/harbour",
+        instanceUrl: null,
         visibility: "PUBLIC",
         active: true,
         openingName: "Offer band",
@@ -884,6 +885,7 @@ function registered(id: string, ownerName: string): RegisteredRepositoryProjecti
   return {
     id,
     ownerName,
+    instanceUrl: null,
     visibility: "PUBLIC",
     active: true,
     openingName: "Offer band",

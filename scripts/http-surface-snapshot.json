@@ -1,6 +1,6 @@
 {
   "snapshotFormat": 2,
-  "httpServerVersion": "2.5.0",
+  "httpServerVersion": "2.6.0",
   "errorEnvelope": {
     "error": {
       "code": "string",
@@ -350,6 +350,7 @@
         "active": "boolean",
         "actualName": "string",
         "id": "string",
+        "instanceUrl": "null",
         "openingLabels": "string",
         "openingName": "string",
         "ownerName": "string",
