@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { PendingButton } from "@/components/pending-button";
+import { SuccessLine } from "@/components/success-line";
 import { formatInstant } from "@/lib/format-instant";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
@@ -103,6 +105,7 @@ export function ForgeIdentitiesPanel() {
       });
       if (response.ok) {
         setIdentities((current) => (current ?? []).filter((identity) => identity.id !== id));
+        setFeedback({ kind: "success", message: "Forge identity unlinked." });
         router.refresh();
       } else {
         const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -180,17 +183,17 @@ export function ForgeIdentitiesPanel() {
                 <div>
                   <dt>Unlink</dt>
                   <dd>
-                    <button
+                    <PendingButton
                       className="quiet-button"
                       type="button"
-                      disabled={busy}
+                      pending={busy}
                       aria-label={`Unlink ${identity.forgeLogin} on ${identity.instanceUrl}`}
                       onClick={() => {
                         void unlink(identity.id);
                       }}
                     >
                       Unlink
-                    </button>
+                    </PendingButton>
                   </dd>
                 </div>
               </dl>
@@ -230,12 +233,12 @@ export function ForgeIdentitiesPanel() {
           Create the token with the <code>read_api</code> scope. <code>read_user</code> alone is not enough;
           the broader <code>api</code> scope also works.
         </p>
-        <button className="quiet-button" type="submit" disabled={busy || instanceUrl === "" || token === ""}>
+        <PendingButton className="quiet-button" type="submit" pending={busy} disabled={instanceUrl === "" || token === ""}>
           Link identity
-        </button>
+        </PendingButton>
       </form>
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
-      {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}
+      {feedback?.kind === "success" ? <SuccessLine message={feedback.message} /> : null}
       {refreshWarning ? <p className="feedback error" role="alert">{refreshWarning}</p> : null}
     </section>
   );

@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PendingButton } from "@/components/pending-button";
+import { SuccessLine } from "@/components/success-line";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 type Moderator = {
@@ -72,14 +74,14 @@ export function ModeratorRoster({ moderators, currentAccountId }: ModeratorRoste
             {moderator.accountId === currentAccountId ? (
               <span className="mono-meta">you</span>
             ) : (
-              <button
+              <PendingButton
                 className="quiet-button"
                 type="button"
-                disabled={pending !== null}
+                pending={pending !== null}
                 onClick={() => changeRole(moderator.accountId, false)}
               >
                 Revoke {moderator.githubLogin}
-              </button>
+              </PendingButton>
             )}
           </li>
         ))}
@@ -94,17 +96,17 @@ export function ModeratorRoster({ moderators, currentAccountId }: ModeratorRoste
           onChange={(event) => setTargetAccountId(event.target.value)}
         />
       </label>
-      <button
+      <PendingButton
         className="action-button"
         type="button"
-        disabled={pending !== null || targetAccountId.trim().length === 0}
+        pending={pending !== null} disabled={targetAccountId.trim().length === 0}
         onClick={() => changeRole(targetAccountId.trim(), true)}
       >
         Grant moderator
-      </button>
+      </PendingButton>
 
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
-      {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}
+      {feedback?.kind === "success" ? <SuccessLine message={feedback.message} /> : null}
     </div>
   );
 }

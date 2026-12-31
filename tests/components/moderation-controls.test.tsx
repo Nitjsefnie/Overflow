@@ -105,7 +105,7 @@ describe("moderation audit controls", () => {
     decideAudit(button, "The paired evidence settles this audit.");
 
     expect(screen.getByRole("status")).toHaveTextContent(`Recording ${pending} for mira…`);
-    expect(screen.getByRole("button", { name: button })).toBeDisabled();
+    expect(screen.getByRole("button", { name: button })).toHaveAttribute("aria-disabled", "true");
     expect(fetchMock).toHaveBeenCalledWith(`/api/moderation/${auditId}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
@@ -205,12 +205,12 @@ describe("ban reversal control", () => {
     const { answer } = holdFetch();
     reverseBan();
 
-    expect(screen.getByRole("button", { name: "Reverse ban" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reverse ban" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("status")).toBeInTheDocument();
 
     answer(json({ reversal: { targetState: "ACTIVE" } }));
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Reverse ban" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Reverse ban" })).not.toHaveAttribute("aria-disabled");
     });
   });
 

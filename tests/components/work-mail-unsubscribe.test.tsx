@@ -102,7 +102,7 @@ describe("work mail unsubscribe page", () => {
 
     const button = screen.getByRole("button", { name: "Unsubscribe" });
     fireEvent.click(button);
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(button);
     await act(async () => {
       answer(Response.json({ received: true }));
@@ -110,7 +110,7 @@ describe("work mail unsubscribe page", () => {
 
     await waitFor(() => expect(liveRegion().querySelector(".feedback.success")).not.toBeNull());
     expect(fetchMock.mock.calls).toEqual([[`/api/work-mail/unsubscribe?token=${encodeURIComponent(token)}`, { method: "POST" }]]);
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
     expect(jsdomErrors).toEqual([]);
     expect(window.location.pathname).toBe("/work-mail/unsubscribe");
   });

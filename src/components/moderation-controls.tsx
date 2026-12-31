@@ -2,6 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useDecisionFeedback } from "@/components/decision-notice";
+import { PendingButton } from "@/components/pending-button";
+import { SuccessLine } from "@/components/success-line";
 import { enforcementStateLabel } from "@/lib/dashboard/labels";
 import { isParticipationEligible, type EnforcementState } from "@/lib/db/types";
 import { formatSigned } from "@/lib/format-signed";
@@ -40,7 +43,7 @@ export function ModerationControls({ auditId, targetLogin }: ModerationControlsP
   const router = useRouter();
   const [reason, setReason] = useState("");
   const [pendingAction, setPendingAction] = useState<AuditAction | null>(null);
-  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [feedback, setFeedback] = useDecisionFeedback();
 
   async function recordDecision(action: AuditAction) {
     const unknown = unknownOutcome("the audit decision was recorded", "whether the audit is still open");
@@ -99,22 +102,22 @@ export function ModerationControls({ auditId, targetLogin }: ModerationControlsP
         />
       </label>
       <div className="moderation-action-buttons">
-        <button
+        <PendingButton
           className="quiet-button"
           type="button"
-          disabled={pendingAction !== null}
+          pending={pendingAction !== null}
           onClick={() => void recordDecision("dismiss")}
         >
           Dismiss audit
-        </button>
-        <button
+        </PendingButton>
+        <PendingButton
           className="action-button"
           type="button"
-          disabled={pendingAction !== null}
+          pending={pendingAction !== null}
           onClick={() => void recordDecision("substantiate")}
         >
           Substantiate audit
-        </button>
+        </PendingButton>
       </div>
       {pendingAction !== null ? <p className="feedback pending" role="status">Recording {pendingLabel} for {targetLogin}…</p> : null}
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
@@ -133,7 +136,7 @@ export function RecalibrationPlanControl({
   const router = useRouter();
   const [plan, setPlan] = useState("");
   const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [feedback, setFeedback] = useDecisionFeedback();
 
   async function reactivate() {
     const unknown = unknownOutcome("the recalibration was closed", "the enforcement history");
@@ -179,9 +182,9 @@ export function RecalibrationPlanControl({
           maxLength={MAX_REASON_LENGTH}
         />
       </label>
-      <button className="action-button" type="button" disabled={pending} onClick={() => void reactivate()}>
+      <PendingButton className="action-button" type="button" pending={pending} onClick={() => void reactivate()}>
         Reactivate account
-      </button>
+      </PendingButton>
       {pending ? <p className="feedback pending" role="status">Recording recalibration plan…</p> : null}
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
       {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}
@@ -206,7 +209,7 @@ export function BanReversalControl({
   const router = useRouter();
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [feedback, setFeedback] = useDecisionFeedback();
 
   async function reverse() {
     const unknown = unknownOutcome("the ban was reversed", "the enforcement history");
@@ -264,9 +267,9 @@ export function BanReversalControl({
           maxLength={MAX_REASON_LENGTH}
         />
       </label>
-      <button className="action-button" type="button" disabled={pending} onClick={() => void reverse()}>
+      <PendingButton className="action-button" type="button" pending={pending} onClick={() => void reverse()}>
         Reverse ban
-      </button>
+      </PendingButton>
       {pending ? <p className="feedback pending" role="status">Recording the reversal…</p> : null}
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
       {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}
@@ -548,15 +551,16 @@ export function RecalibrationCreditAdjustmentControl({
           maxLength={MAX_REASON_LENGTH}
         />
       </label>
-      <button
+      <PendingButton
         className="action-button"
         type="button"
-        disabled={!actionable || applyPending || figure === null || figure.totalAmount === 0}
+        pending={applyPending}
+        disabled={!actionable || figure === null || figure.totalAmount === 0}
         title={applyTitle}
         onClick={() => void applyAdjustment()}
       >
         Apply credit adjustment
-      </button>
+      </PendingButton>
       <p>Applied credit adjustments</p>
       {appliedAdjustments.length === 0 ? (
         <p>No credit adjustments have been applied to {targetLogin}.</p>
@@ -582,14 +586,14 @@ export function RecalibrationCreditAdjustmentControl({
                       maxLength={MAX_REASON_LENGTH}
                     />
                   </label>
-                  <button
+                  <PendingButton
                     className="quiet-button"
                     type="button"
-                    disabled={reversePendingId !== null}
+                    pending={reversePendingId !== null}
                     onClick={() => void reverseAdjustment(adjustment.id)}
                   >
                     Reverse adjustment
-                  </button>
+                  </PendingButton>
                 </>
               )}
             </li>
@@ -600,7 +604,7 @@ export function RecalibrationCreditAdjustmentControl({
         <p className="feedback pending" role="status">Recording the credit decision…</p>
       ) : null}
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
-      {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}
+      {feedback?.kind === "success" ? <SuccessLine message={feedback.message} /> : null}
     </section>
   );
 }

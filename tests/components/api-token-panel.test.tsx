@@ -556,7 +556,7 @@ describe("API token panel", () => {
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
     await act(async () => { resolveRequest(mintedToken()); });
     expect(await screen.findByText(token)).toBeVisible();
     expect(screen.getByRole("button", { name: "Regenerate token" })).toBeEnabled();

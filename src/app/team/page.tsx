@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
+import { DecisionNotice } from "@/components/decision-notice";
 import { AddMemberForm, CreateTeamForm, DistributeForm, TeamMemberList } from "@/components/team-forms";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { formatInstant } from "@/lib/format-instant";
@@ -32,18 +33,22 @@ export function TeamContent({ memberName, isModerator, viewerId, team }: TeamCon
           and only the lead moves whole points from it to members’ own balances.
         </p>
       </section>
-      {team === undefined ? (
+      {team !== undefined ? null : (
         <section className="surface" aria-labelledby="team-unavailable-heading">
           <h2 id="team-unavailable-heading">Your team</h2>
           <p role="alert">Your team could not be loaded.</p>
         </section>
-      ) : team === null ? (
-        <section className="surface" aria-labelledby="team-create-heading">
-          <h2 id="team-create-heading">Create a team</h2>
-          <p className="mono-meta">You are in no team. Creating one makes you its lead; an account belongs to at most one team.</p>
-          <CreateTeamForm />
-        </section>
-      ) : (
+      )}
+      <DecisionNotice>
+        {team !== null ? null : (
+          <section className="surface" aria-labelledby="team-create-heading">
+            <h2 id="team-create-heading">Create a team</h2>
+            <p className="mono-meta">You are in no team. Creating one makes you its lead; an account belongs to at most one team.</p>
+            <CreateTeamForm />
+          </section>
+        )}
+      </DecisionNotice>
+      {team == null ? null : (
         <>
           <section className="surface" aria-labelledby="team-balance-heading">
             <h2 id="team-balance-heading">Team balance</h2>

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { PendingButton } from "@/components/pending-button";
 import { formatInstant } from "@/lib/format-instant";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { API_TOKEN_DELIVERY_WINDOW_MINUTES, API_TOKEN_LIFETIME_DAYS } from "@/lib/tokens/lifetime";
@@ -180,10 +181,10 @@ export function ApiTokenPanel({ summary, reauthenticateAction }: ApiTokenPanelPr
           <p id="api-token-revocation">Regenerating means your existing token stops working immediately.</p>
         </>
       ) : <p>You have no API token.</p>}
-      <button
+      <PendingButton
         className="action-button"
         type="button"
-        disabled={pending}
+        pending={pending}
         aria-describedby={
           currentSummary
             ? [marker?.id, "api-token-revocation"].filter((id) => id !== undefined).join(" ")
@@ -192,7 +193,7 @@ export function ApiTokenPanel({ summary, reauthenticateAction }: ApiTokenPanelPr
         onClick={() => void generateToken()}
       >
         {currentSummary ? "Regenerate token" : "Generate token"}
-      </button>
+      </PendingButton>
       {error ? <p className="feedback error" role="alert">{error.message}</p> : null}
       {error?.code === REAUTHENTICATION_REQUIRED_CODE && reauthenticateAction !== undefined ? (
         <form id="api-token-reauthenticate" action={reauthenticateAction}>

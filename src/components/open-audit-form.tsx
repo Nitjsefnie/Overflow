@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PendingButton } from "@/components/pending-button";
+import { SuccessLine } from "@/components/success-line";
 import { MINIMUM_CALIBRATION_SAMPLE_SIZE, type CalibrationSummary } from "@/lib/calibration/statistics";
 import type { ModerationRepositoryProjection } from "@/lib/dashboard/queries";
 import type { AuditCandidateProjection } from "@/lib/dashboard/settlement-calibration";
@@ -250,9 +252,9 @@ export function OpenAuditForm({ candidates, repositories }: OpenAuditFormProps) 
         Both sample window bounds are interpreted as UTC. The pair counts beside each account are lifetime totals, so
         preview the cohort to see what the chosen window and repository actually hold.
       </p>
-      <button className="quiet-button" type="button" disabled={pending !== null} onClick={() => void previewCohort()}>
+      <PendingButton className="quiet-button" type="button" pending={pending !== null} onClick={() => void previewCohort()}>
         Preview cohort
-      </button>
+      </PendingButton>
       {currentPreview === null ? null : (
         <section className="cohort-preview" aria-labelledby="cohort-preview-heading">
           <h3 id="cohort-preview-heading">Cohort preview</h3>
@@ -292,20 +294,20 @@ export function OpenAuditForm({ candidates, repositories }: OpenAuditFormProps) 
       {target === null || target.openAuditId === null ? null : (
         <p className="field-help">An audit is already open for {target.githubLogin}. Resolve it before opening another.</p>
       )}
-      <button
+      <PendingButton
         className="action-button"
         type="button"
-        disabled={pending !== null || (target !== null && target.openAuditId !== null)}
+        pending={pending !== null} disabled={(target !== null && target.openAuditId !== null)}
         onClick={() => void openAudit()}
       >
         Open audit
-      </button>
+      </PendingButton>
       {pending === "preview" ? <p className="feedback pending" role="status">Loading the cohort preview…</p> : null}
       {pending === "open" ? (
         <p className="feedback pending" role="status">Opening the audit for {openingTargetLogin}…</p>
       ) : null}
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
-      {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}
+      {feedback?.kind === "success" ? <SuccessLine message={feedback.message} /> : null}
     </div>
   );
 }

@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useDecisionFeedback } from "@/components/decision-notice";
+import { PendingButton } from "@/components/pending-button";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
-type Feedback = { kind: "error" | "success"; message: string } | null;
 
 type SanctionContestDecisionControlProps = {
   requestId: string;
@@ -35,7 +36,7 @@ export function SanctionContestDecisionControl({
   const router = useRouter();
   const [reason, setReason] = useState("");
   const [pendingDecision, setPendingDecision] = useState<"GRANTED" | "DENIED" | null>(null);
-  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [feedback, setFeedback] = useDecisionFeedback();
 
   async function recordDecision(decision: "GRANTED" | "DENIED") {
     const unknown = unknownOutcome("the contest decision was recorded", "whether the contest is still open");
@@ -102,22 +103,22 @@ export function SanctionContestDecisionControl({
         />
       </label>
       <div className="moderation-action-buttons">
-        <button
+        <PendingButton
           className="quiet-button"
           type="button"
-          disabled={pendingDecision !== null}
+          pending={pendingDecision !== null}
           onClick={() => void recordDecision("GRANTED")}
         >
           Grant the contest
-        </button>
-        <button
+        </PendingButton>
+        <PendingButton
           className="action-button"
           type="button"
-          disabled={pendingDecision !== null}
+          pending={pendingDecision !== null}
           onClick={() => void recordDecision("DENIED")}
         >
           Deny the contest
-        </button>
+        </PendingButton>
       </div>
       {pendingDecision !== null ? (
         <p className="feedback pending" role="status">Recording the {pendingDecision === "GRANTED" ? "grant" : "denial"} for {accountLogin}…</p>
