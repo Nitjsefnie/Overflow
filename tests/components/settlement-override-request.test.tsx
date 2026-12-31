@@ -106,9 +106,7 @@ describe("settlement correction request form", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Report this settlement as incorrect" }));
 
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("A moderator will review this settlement.");
-    });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("A moderator will review this settlement."));
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 

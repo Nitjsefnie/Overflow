@@ -87,9 +87,7 @@ async function previewAccountWideCohort() {
   chooseTarget(miraId);
   chooseWindow();
   fireEvent.click(screen.getByRole("button", { name: "Preview cohort" }));
-  await waitFor(() => {
-    expect(screen.getByRole("region", { name: "Cohort preview" })).toBeInTheDocument();
-  });
+  await screen.findByRole("region", { name: "Cohort preview" });
 }
 
 function chooseWindow() {
@@ -224,9 +222,7 @@ describe("open audit form", () => {
     chooseWindow();
     fireEvent.click(screen.getByRole("button", { name: "Preview cohort" }));
 
-    await waitFor(() => {
-      expect(screen.getByText("Self-work sample · 1 pair · mean delta +2")).toBeInTheDocument();
-    });
+    await screen.findByText("Self-work sample · 1 pair · mean delta +2");
     expect(screen.queryByText("Self-work sample · 1 pairs · mean delta +2")).not.toBeInTheDocument();
     expect(screen.getByText("Outsider settlement sample · 1 pair · mean delta −1")).toBeInTheDocument();
     expect(screen.queryByText("Outsider settlement sample · 1 pairs · mean delta −1")).not.toBeInTheDocument();
@@ -252,9 +248,7 @@ describe("open audit form", () => {
     chooseWindow();
     fireEvent.click(screen.getByRole("button", { name: "Preview cohort" }));
 
-    await waitFor(() => {
-      expect(screen.getByText("Self-work sample · 7 pairs · mean delta −0.57")).toBeInTheDocument();
-    });
+    await screen.findByText("Self-work sample · 7 pairs · mean delta −0.57");
     expect(
       screen.queryByText("Self-work sample · 7 pairs · mean delta −0.5714285714285714"),
     ).not.toBeInTheDocument();
@@ -280,9 +274,7 @@ describe("open audit form", () => {
     chooseWindow();
     fireEvent.click(screen.getByRole("button", { name: "Preview cohort" }));
 
-    await waitFor(() => {
-      expect(screen.getByText("Self-work sample · 12 pairs · mean delta +1,300")).toBeInTheDocument();
-    });
+    await screen.findByText("Self-work sample · 12 pairs · mean delta +1,300");
     expect(screen.queryByText("Self-work sample · 12 pairs · mean delta +1300")).not.toBeInTheDocument();
   });
 
@@ -315,9 +307,7 @@ describe("open audit form", () => {
     chooseWindow();
     fireEvent.click(screen.getByRole("button", { name: "Preview cohort" }));
 
-    await waitFor(() => {
-      expect(screen.getByText("Self-work sample · 12 pairs · mean delta +2")).toBeInTheDocument();
-    });
+    await screen.findByText("Self-work sample · 12 pairs · mean delta +2");
     expect(fetchMock).toHaveBeenCalledWith(
       `/api/moderation/cohort?targetAccountId=${miraId}&sampleStartedAt=${encodeURIComponent(startedAtInstant)}&sampleEndedAt=${encodeURIComponent(endedAtInstant)}`,
       { credentials: "same-origin" },
@@ -348,9 +338,7 @@ describe("open audit form", () => {
     chooseWindow();
     fireEvent.click(screen.getByRole("button", { name: "Preview cohort" }));
 
-    await waitFor(() => {
-      expect(screen.getByRole("region", { name: "Cohort preview" })).toBeInTheDocument();
-    });
+    await screen.findByRole("region", { name: "Cohort preview" });
     expect(screen.getByText("Self-work sample · 12 pairs · mean delta +2")).toBeInTheDocument();
     expect(screen.getByText("Outsider settlement sample · 0 pairs · mean delta 0")).toBeInTheDocument();
     expect(screen.queryByText(/Difference between means [+\d−]/)).not.toBeInTheDocument();
@@ -477,9 +465,7 @@ describe("open audit form", () => {
 
     resolveResponse?.(cohortResponse(accountWidePreview()));
 
-    await waitFor(() => {
-      expect(screen.getByRole("region", { name: "Cohort preview" })).toBeVisible();
-    });
+    await waitFor(() => expect(screen.getByRole("region", { name: "Cohort preview" })).toBeVisible());
     for (const control of controls) {
       expect(control).toBeEnabled();
     }
@@ -577,9 +563,7 @@ describe("open audit form", () => {
     writeReason("The self-work sample settles well above the outsider sample.");
     fireEvent.click(screen.getByRole("button", { name: "Open audit" }));
 
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(message);
-    });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
     expect(refresh).not.toHaveBeenCalled();
   });
 
@@ -620,9 +604,7 @@ describe("open audit form", () => {
 
     resolveResponse?.(new Response(JSON.stringify({ audit: { id: auditId } }), { status: 201 }));
 
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("An audit is open for mira.");
-    });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("An audit is open for mira."));
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 

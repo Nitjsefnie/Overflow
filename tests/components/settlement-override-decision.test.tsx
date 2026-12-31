@@ -164,9 +164,7 @@ describe("settlement correction decision controls", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Grant correction" }));
 
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("Issue #44 is corrected to 6 points.");
-    });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Issue #44 is corrected to 6 points."));
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -180,9 +178,7 @@ describe("settlement correction decision controls", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Decline correction" }));
 
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("Issue #44 keeps the outcome the fold recorded.");
-    });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Issue #44 keeps the outcome the fold recorded."));
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
