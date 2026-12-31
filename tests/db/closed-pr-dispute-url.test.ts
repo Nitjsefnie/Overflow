@@ -136,13 +136,13 @@ describe("closed PR URL filing", () => {
     { provider: 'gitlab', kind: 'closing 404', cached: false, leg: 'reviews' },
   ])("collects dispute evidence and preserves sweep failure semantics ($provider/$kind, cached=$cached, $leg)", async ({ provider, kind, cached, leg }) => {
     const available = kind === 'healthy';
-    const fatal = ['server', 'transport', 'rate limit', 'closing 404'].includes(kind);
+    const fatal = ['server', 'transport', 'rate limit'].includes(kind);
     const f = await fixture(provider);
     if (provider === 'gitlab') await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login, verified_at)
       values (${f.accountId}, 'gitlab', ${f.origin}, ${f.forgeId}, 'author', now())`;
     const request = await service().fileDispute({ id: f.accountId }, filing(f));
-    const evidence = () => sql`select payload from repository_reconciliation_evidence_facts
-      where repository_id = ${f.repositoryId} and kind = 'pull_request' and subject_key = ${String(f.pr.id)}`;
+    const evidence = (id = f.pr.id) => sql`select payload from repository_reconciliation_evidence_facts
+      where repository_id = ${f.repositoryId} and kind = 'pull_request' and subject_key = ${String(id)}`;
     expect(await evidence()).toEqual([]);
     const [storedIssue] = await sql`select github_issue_id from issues where id = ${f.issueId}`;
     const [storedLanding] = await sql`select github_pull_request_id from pull_requests where id = ${f.landingId}`;
@@ -191,8 +191,7 @@ describe("closed PR URL filing", () => {
     };
     if (cached) expect(await sweep()).toMatchObject({ skipped: false });
     const priorFacts = cached ? await evidence() : [];
-    if (cached) expect(priorFacts).toHaveLength(1);
-    if (cached) failing = true;
+    if (cached) { expect(priorFacts).toHaveLength(1); failing = true; }
     if (fatal) {
       readReviews.mockClear();
       await expect(sweep(cached)).rejects.toMatchObject({ message: 'Unable to reconcile repository.',
@@ -209,10 +208,11 @@ describe("closed PR URL filing", () => {
     const decision = { requestId: request.id, moderatorAccountId: moderator.id,
       decision: 'GRANTED' as const, figure: 6, decidedReason: 'Original work landed.' };
     if (!available) {
-      expect(await evidence()).toEqual([]);
-      expect(await sql`select payload from repository_reconciliation_evidence_facts
-        where repository_id = ${f.repositoryId} and kind = 'pull_request' and subject_key = ${String(landing.id)}`)
-        .toEqual([expect.objectContaining({ payload: expect.objectContaining({ rawDiff: 'landing diff' }) })]);
+      // Only the pull request the forge no longer serves is dropped, the closing one included.
+      const [dropped, kept, diff] = kind === 'closing 404' ? [landing.id, f.pr.id, rawDiff] : [f.pr.id, landing.id, 'landing diff'];
+      expect(await evidence(dropped)).toEqual([]);
+      expect(await evidence(kept)).toEqual([expect.objectContaining({ payload: expect.objectContaining({ rawDiff: diff }) })]);
+      if (kind === 'closing 404') return;
       expect((await service().listDisputes()).find(row => row.id === request.id)?.comparison?.closedPullRequest)
         .toMatchObject({ number: 41, title: f.pr.title, reviews: null, rawDiff: null });
       expect(await new PostgresClosedPrDisputeStore(sql).decideDispute(decision)).toEqual({ kind: 'insufficient_evidence' });

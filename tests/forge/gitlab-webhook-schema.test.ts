@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GitLabGateway } from "@/lib/gitlab/client";
 import { parseGitLabWebhookDeliveryDetailed } from "@/lib/gitlab/webhook-schema";
 
 /**
@@ -116,6 +117,22 @@ describe("GitLab webhook issue delivery", () => {
     { name: "empty action", body: payload({}, { action: "  " }) },
   ])("rejects $name", ({ body }) => {
     expect(parse(body)).toBeNull();
+  });
+
+  it("asks for a comment's delivery and reads it as a change of its issue, as the GitHub hook does", async () => {
+    let requested: Record<string, unknown> = {};
+    const gateway = new GitLabGateway({ instanceUrl: "https://gitlab.com", token: "fixture-token", fetch: async (_input, init) => {
+      requested = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return Response.json({ id: 81 }, { status: 201 });
+    } });
+    await gateway.createWebhook({ owner: "gitlab-org", name: "gitlab" }, { callbackUrl: "https://overflow.test/hook", secret: "fixture-secret" });
+    const { action, ...issue } = issueAttributes;
+    void action;
+    const comment = parse({ object_kind: "note", event_type: "note", project, issue,
+      object_attributes: { id: 1241, note: "Delivered as offered.", noteable_type: "Issue", noteable_id: issue.id, system: false, action: "create",
+        created_at: "2026-09-08T10:05:00.000Z", updated_at: "2026-09-08T10:05:00.000Z", url: `${issue.url}#note_1241` } });
+    expect.soft(requested).toMatchObject({ note_events: true });
+    expect(comment?.subject).toEqual({ kind: "ISSUE", id: 301, number: 23 });
   });
 
   it("rejects a missing delivery uuid", () => {

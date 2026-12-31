@@ -1443,6 +1443,8 @@ describe("reconcileRepository", () => {
   it.each([
     [new Error("GitHub GraphQL request failed. NOT_FOUND: Could not resolve to a PullRequest with the number of '44'."), "NOT_FOUND"],
     [new GitHubResponseTooLargeError(MAX_SUCCESS_BODY_BYTES), "RESPONSE_TOO_LARGE"],
+    // GitLab lets a merge request be deleted, after its delivery made it a dirty subject.
+    [new GitLabApiError(404), "NOT_FOUND"],
   ])("completes the run when dirty pull request closing references answer %s, discarding only that subject", async (failure, reason) => {
     const subject = { kind: "PULL_REQUEST" as const, id: 777, number: 44, generation: "9" };
     const dependencies = reconciliationDependencies({ github: { getPullRequestClosingIssues: vi.fn(async () => { throw failure; }) } });

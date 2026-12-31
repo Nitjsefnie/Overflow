@@ -7,13 +7,14 @@ import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
 
 describe("scoped GitLab hook configuration", () => {
   it.each([
-    ["unchanged", true, true, "https://example.test/hook", false],
-    ["missing issues events", false, true, "https://example.test/hook", true],
-    ["missing merge request events", true, false, "https://example.test/hook", true],
-    ["changed URL", true, true, "https://old.test/hook", true],
-  ])("reports whether %s changes the GitLab subscription", async (_name, issues, mergeRequests, url, changed) => {
+    ["unchanged", true, true, true, "https://example.test/hook", false],
+    ["missing issues events", false, true, true, "https://example.test/hook", true],
+    ["missing merge request events", true, false, true, "https://example.test/hook", true],
+    ["missing comment events", true, true, false, "https://example.test/hook", true],
+    ["changed URL", true, true, true, "https://old.test/hook", true],
+  ])("reports whether %s changes the GitLab subscription", async (_name, issues, mergeRequests, notes, url, changed) => {
     const methods: string[] = [];
-    let remote = { id: 81, url, issues_events: issues, merge_requests_events: mergeRequests, push_events: true };
+    let remote = { id: 81, url, issues_events: issues, merge_requests_events: mergeRequests, note_events: notes, push_events: true };
     const gateway = new GitLabGateway({ instanceUrl: "https://gitlab.test", token: "synthetic-pat", fetch: async (input, init) => {
       const request = new Request(input, init);
       methods.push(request.method);
@@ -34,7 +35,7 @@ describe("scoped GitLab hook configuration", () => {
   });
   it("updates the callback and token together despite complete event subscriptions", async () => {
     let remote = { id: 81, url: "https://old.test/hook", token: "old", issues_events: true,
-      merge_requests_events: true, push_events: true };
+      merge_requests_events: true, note_events: true, push_events: true };
     const methods: string[] = [];
     const putBodies: unknown[] = [];
     const gateway = new GitLabGateway({ instanceUrl: "https://gitlab.test", token: "synthetic-pat", fetch: async (input, init) => {
@@ -54,7 +55,7 @@ describe("scoped GitLab hook configuration", () => {
     // Exact parameter map: the flag GitLab declares is `issues_events`; a
     // singular `issue_events` alongside it would be dropped as undeclared.
     expect(putBodies[0]).toEqual({
-      merge_requests_events: true,
+      merge_requests_events: true, note_events: true,
       push_events: true,
       issues_events: true,
       url: "https://overflow.test/hook?hook=scoped",
@@ -63,7 +64,7 @@ describe("scoped GitLab hook configuration", () => {
   });
 
   it.each(["id", "url", "events", "preserved event"])("rejects a configured GitLab hook with incorrect %s", async (wrong) => {
-    const before = { id: 81, url: "https://old.test", issues_events: true, merge_requests_events: true, push_events: true };
+    const before = { id: 81, url: "https://old.test", issues_events: true, merge_requests_events: true, note_events: true, push_events: true };
     const gateway = new GitLabGateway({ instanceUrl: "https://gitlab.test", token: "synthetic-pat", fetch: async (_input, init) => {
       if (init?.method !== "PUT") return Response.json(before);
       const config = JSON.parse(String(init.body));
@@ -714,6 +715,23 @@ describe("GitLab collection pagination", () => {
 });
 
 describe("GitLabGateway", () => {
+  it("reads an issue that a merge request of another project closed", async () => {
+    // `Closes group/project#12` in a merge request of `gitlab-org/other`: closed_by lists it under that project's own iid.
+    const foreign = { ...mergeRequest, id: 5_500_088, iid: 88, project_id: 999,
+      web_url: "https://gitlab.com/gitlab-org/other/-/merge_requests/88" };
+    const client = gateway(jsonRouter([
+      ["/projects/gitlab-org%2Fgitlab/merge_requests/88/", { message: "404 Not found" }, 404],
+      ["/merge_requests/88/commits", [{ committed_date: "2026-09-11T08:00:00.000Z" }]],
+      ["/closed_by", [foreign]],
+      ["/resource_label_events", []],
+      ["/notes", []],
+      ["/issues?", [issue]],
+    ]));
+    await expect(client.listIssues({ owner: "gitlab-org", name: "gitlab" })).resolves.toMatchObject([
+      { number: 12, closingPullRequests: [{ number: 88, repositoryGitHubId: 999 }] },
+    ]);
+  });
+
   // The sponsor's token reads more of a public project than the public does.
   it("reads neither the confidential issues nor the internal notes of a public project", async () => {
     const [hidden, repository] = [{ ...issue, id: 6_600_009, iid: 13, confidential: true }, { owner: "gitlab-org", name: "gitlab" }];
@@ -1473,11 +1491,11 @@ index 0123456..789abcd 100644
       url: "https://overflow.example/api/github/webhooks",
       token: "s3cret",
       issues_events: true,
-      merge_requests_events: true,
+      merge_requests_events: true, note_events: true,
       push_events: false,
     });
     await client.ensureWebhookEvents({ owner: "gitlab-org", name: "gitlab" }, 77, "s3cret");
-    expect(bodies[1]).toEqual({ issues_events: true, merge_requests_events: true });
+    expect(bodies[1]).toEqual({ issues_events: true, merge_requests_events: true, note_events: true });
     await expect(client.deleteWebhook({ owner: "gitlab-org", name: "gitlab" }, 77)).resolves.toBeUndefined();
   });
 

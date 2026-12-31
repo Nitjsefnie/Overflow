@@ -31,7 +31,7 @@ function fixture(options: { provider?: string; instanceUrl?: string | null; look
     config: { url: "https://overflow.example/api/github/webhooks", content_type: "json", insecure_ssl: "0", secret: "********" },
   };
   const gitlabHook = { id: 81, url: "https://overflow.example/api/gitlab/webhooks", push_events: false,
-    issues_events: false, merge_requests_events: false };
+    issues_events: false, merge_requests_events: false, note_events: false };
   const dependencies: WebhookUpgradeDependencies = {
     store: {
       withWebhookUpgradeLock: async (_id, operation) => operation(),
@@ -103,7 +103,7 @@ describe("existing registration webhook upgrade", () => {
     callbackUrl.searchParams.set("hook", f.credentialId);
     f.hook.events.push("issue_comment");
     f.hook.config.url = callbackUrl.toString();
-    Object.assign(f.gitlabHook, { url: callbackUrl.toString(), issues_events: true, merge_requests_events: true });
+    Object.assign(f.gitlabHook, { url: callbackUrl.toString(), issues_events: true, merge_requests_events: true, note_events: true });
     if (change === "events") {
       if (provider === "github") f.hook.events = f.hook.events.filter((event) => event !== "issue_comment");
       else f.gitlabHook.issues_events = false;

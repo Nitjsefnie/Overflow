@@ -47,7 +47,7 @@ function fixture(options: {
   return { dependencies, store, requests };
 }
 
-const input = { ownerName: "gl-group/project", sponsorId: "sponsor-1" };
+const input = { ownerName: "gl-group/project", projectId: 4242, sponsorId: "sponsor-1" };
 
 describe("the GitLab webhook deletion an unregistration performs", () => {
   it("deletes the hook through the sponsor's identity for the stored instance", async () => {
@@ -55,7 +55,7 @@ describe("the GitLab webhook deletion an unregistration performs", () => {
     await expect(deleteGitLabWebhookForUnregistration(f.dependencies, input)).resolves.toEqual({ kind: "DELETED" });
     expect(f.store.getForgeToken).toHaveBeenCalledWith("sponsor-1", "https://gitlab.example.com");
     expect(f.requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
-      "DELETE /api/v4/projects/gl-group%2Fproject/hooks/9001",
+      "DELETE /api/v4/projects/4242/hooks/9001",
     ]);
     expect(f.requests[0]!.headers.get("authorization")).toBe("Bearer glpat-live");
   });
@@ -113,17 +113,5 @@ describe("the GitLab webhook deletion an unregistration performs", () => {
       code,
       message: expect.stringContaining(fragment),
     });
-  });
-
-  it("refuses UPSTREAM_FAILURE for a stored path that cannot be a path with namespace", async () => {
-    const f = fixture({ target: { sponsorId: "sponsor-1", githubWebhookId: 9001, instanceUrl: "https://gitlab.example.com" } });
-    await expect(deleteGitLabWebhookForUnregistration(f.dependencies, {
-      ownerName: "lone-segment", sponsorId: "sponsor-1",
-    })).rejects.toMatchObject({
-      name: "RepositoryRegistrationError",
-      code: "UPSTREAM_FAILURE",
-      message: "The GitLab registration's stored path is not a path with namespace, so its project hook cannot be addressed.",
-    });
-    expect(f.requests).toEqual([]);
   });
 });

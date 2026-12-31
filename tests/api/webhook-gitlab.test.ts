@@ -272,6 +272,18 @@ describe("GitLab webhook route", () => {
     });
   });
 
+  // GitLab sends every work item under `issues_events`, tasks and incidents as `object_kind: "work_item"`, and
+  // disables a hook after four refused deliveries in a row.
+  it("acknowledges a task's delivery instead of refusing it", async () => {
+    const task = JSON.parse(issuePayload) as { object_attributes: Record<string, unknown> };
+    const payload = JSON.stringify({ ...task, object_kind: "work_item", event_type: "work_item",
+      object_attributes: { ...task.object_attributes, type: "Task", url: "https://gitlab.com/gitlab-org/gitlab/-/work_items/23" } });
+    const processWebhook = vi.fn().mockResolvedValue({ status: "PROCESSED" });
+    const route = createGitLabWebhookPostHandler({ checkRateLimit: () => true, lookupCredential: async () => webhookCredential("gitlab", secret), processWebhook });
+    const response = await route(request(payload, gitlabHeaders()));
+    expect(response.ok, `answered ${response.status}`).toBe(true);
+  });
+
   it("answers 400 for an unrecognised object kind", async () => {
     const processWebhookMock = vi.fn();
     const route = createGitLabWebhookPostHandler({ checkRateLimit: () => true, lookupCredential: async () => webhookCredential("gitlab", secret), processWebhook: processWebhookMock });

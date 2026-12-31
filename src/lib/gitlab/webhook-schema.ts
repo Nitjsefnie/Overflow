@@ -24,12 +24,14 @@ import type { GitHubWebhookDelivery, SupportedGitHubWebhookEvent } from "@/lib/g
  * that moves no issue therefore invalidates the merge request's own subject
  * instead of waiting for the periodic sweep.
  *
- * Every payload kind the hook subscribes to is either accepted or invalid;
- * there is no deliberately-ignored class.
+ * GitLab disables a hook after repeated refusals, so what the subscribed events
+ * send beyond that (a comment on a merge request or a commit) is ignored, not
+ * invalid.
  */
 
 export type GitLabWebhookParseResult =
   | { status: "ok"; delivery: GitHubWebhookDelivery }
+  | { status: "ignored" }
   | { status: "invalid" };
 
 type GitLabMessageHeaders = { idempotencyKey?: string | null; webhookId?: string | null };
@@ -114,6 +116,12 @@ const gitlabMergeRequestPayloadSchema = z
   })
   .passthrough();
 
+const gitlabNotePayloadSchema = z.object({
+  project: gitlabProjectSchema,
+  object_attributes: z.object({ action: z.string().optional() }),
+  issue: z.object({ id: z.number().int().positive(), iid: z.number().int().positive() }).optional(),
+});
+
 export function parseGitLabWebhookDeliveryDetailed(
   eventName: string | null,
   deliveryUuid: string | null,
@@ -138,7 +146,11 @@ export function parseGitLabWebhookDeliveryDetailed(
   if (kind.data.object_kind === "merge_request") {
     return parseMergeRequestPayload(deliveryId, executionId, payload);
   }
-  if (kind.data.object_kind !== "issue") {
+  if (kind.data.object_kind === "note") {
+    return parseNotePayload(deliveryId, executionId, payload);
+  }
+  // The issues event also carries tasks and incidents, which GitLab numbers and lists as issues.
+  if (kind.data.object_kind !== "issue" && kind.data.object_kind !== "work_item") {
     return { status: "invalid" };
   }
 
@@ -174,6 +186,29 @@ export function parseGitLabWebhookDeliveryDetailed(
         body: parsed.data.object_attributes.description ?? "",
         url: parsed.data.object_attributes.url,
       },
+      forge: { provider: "gitlab", instanceUrl },
+      ...repositoryPrivateOf(parsed.data.project),
+    },
+  };
+}
+
+/** A comment carries no issue view: the fold reads the issue it was written on again. */
+function parseNotePayload(deliveryId: string, executionId: string, payload: unknown): GitLabWebhookParseResult {
+  const parsed = gitlabNotePayloadSchema.safeParse(payload);
+  if (!parsed.success) return { status: "invalid" };
+  if (parsed.data.issue === undefined) return { status: "ignored" };
+  const instanceUrl = instanceUrlOf(parsed.data.project);
+  if (instanceUrl === null) return { status: "invalid" };
+  return {
+    status: "ok",
+    delivery: {
+      deliveryId,
+      executionId,
+      event: "issue_comment",
+      action: parsed.data.object_attributes.action === "update" ? "edited" : "created",
+      repositoryGitHubId: parsed.data.project.id,
+      repositoryFullName: parsed.data.project.path_with_namespace,
+      subject: { kind: "ISSUE", id: parsed.data.issue.id, number: parsed.data.issue.iid },
       forge: { provider: "gitlab", instanceUrl },
       ...repositoryPrivateOf(parsed.data.project),
     },

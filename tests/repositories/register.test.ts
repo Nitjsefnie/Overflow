@@ -1392,7 +1392,7 @@ describe("unregistering a GitLab registration by forge identity", () => {
       alreadyUnregistered: false,
     });
     expect(gitlabRequests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
-      "DELETE /api/v4/projects/group%2Fsubgroup%2Fproject/hooks/9001",
+      "DELETE /api/v4/projects/4242/hooks/9001",
     ]);
     expect(gitlabRequests[0]!.headers.get("authorization")).toBe("Bearer glpat-live");
     expect(harness.callOrder).toEqual(["deleteGitLabHook:9001", "unregisterRepository:group/subgroup/project"]);
@@ -1871,7 +1871,7 @@ describe("draining the abandoned webhook cleanup records", () => {
 
     await expect(drainAbandonedWebhooks(harness.dependencies)).resolves.toBeUndefined();
     expect(gitlabRequests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
-      "DELETE /api/v4/projects/gl-group%2Fproject/hooks/501",
+      "DELETE /api/v4/projects/42/hooks/501",
     ]);
     expect(gitlabRequests[0]!.headers.get("authorization")).toBe("Bearer glpat-drain");
     // The GitHub gateway is never consulted for a GitLab record.
