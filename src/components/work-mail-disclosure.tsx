@@ -30,7 +30,8 @@ export function WorkMailDisclosure() {
             your <Link href="/dashboard">dashboard</Link>. You type the address in yourself: Overflow reads none
             from GitHub or GitLab. No work notification is sent to it until you open
             the confirmation link mailed to it, which works for 24 hours, and at most three confirmation mails go out
-            per account and per address in any 24 hours.
+            per account and per address in any 24 hours. If you open that link while signed out, your browser keeps
+            it in the tab&apos;s own storage until you have signed in or closed the tab.
           </p>
           <p>
             Once confirmed, the address is used for one purpose: at most one mail per 24 hours, sent only when issues
