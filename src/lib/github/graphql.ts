@@ -1,6 +1,6 @@
 import { checkSweepRequestBudget, SweepBudgetSpent } from "@/lib/fold/sweep-request-budget";
 import { classifyGitHubGraphqlRateLimit, classifyGitHubRateLimit, GitHubApiError, GitHubGraphqlInvalidResponseError, GitHubGraphqlRequestError } from "@/lib/github/errors";
-import { gitHubGraphqlBudget, readGraphqlBudgetPayload, type GitHubGraphqlBudgetStore } from "@/lib/github/rate-limit-budget";
+import { gitHubGraphqlBudget, isSameGraphqlBucket, readGraphqlBudgetPayload, type GitHubGraphqlBudgetReading, type GitHubGraphqlBudgetStore } from "@/lib/github/rate-limit-budget";
 import { checkGraphqlRequestBudget, GraphqlBudgetHeld } from "@/lib/github/graphql-request-budget";
 import { recordGraphqlResponseCost } from "@/lib/github/graphql-cost";
 import { boundedResponseText, GitHubResponseTooLargeError, MAX_SUCCESS_BODY_BYTES } from "@/lib/github/response-text";
@@ -8,6 +8,19 @@ import { boundedResponseText, GitHubResponseTooLargeError, MAX_SUCCESS_BODY_BYTE
 const defaultGraphqlEndpoint = "https://api.github.com/graphql";
 const defaultTimeoutMs = 10_000;
 const githubApiVersion = "2022-11-28";
+
+// GitHub draws one bucket for seconds in a row, so the tries spread over seven.
+const maxExhaustedBucketRetries = 3;
+const exhaustedBucketRetryDelayMs = (retry: number): number => 1_000 * 2 ** (retry - 1);
+
+/** The empty bucket that refused a request; null for any other failure. */
+function exhaustedBucketReading(error: unknown): GitHubGraphqlBudgetReading | null {
+  if (!(error instanceof GitHubApiError || error instanceof GitHubGraphqlRequestError)
+    || !error.rateLimited || error.headers["retry-after"] !== undefined || error.headers["x-ratelimit-remaining"] !== "0") return null;
+  const resetAt = new Date(Number(error.headers["x-ratelimit-reset"]) * 1000);
+  return Number.isFinite(resetAt.getTime())
+    ? { remaining: 0, limit: null, cost: null, resetAt, observedAt: new Date() } : null;
+}
 
 // Summarize the first five distinct (type, message) pairs, using each pair's
 // first path. Fields retain up to 512 UTF-16 units and paths up to ten segments.
@@ -120,6 +133,7 @@ export type GitHubGraphqlClientOptions = {
   budget?: GitHubGraphqlBudgetStore;
   /** Account id owning the OAuth quota; never a credential. Unowned reads are not recorded. */
   owner?: string;
+  delay?: (ms: number) => Promise<void>;
 };
 
 export type GitHubGraphqlPage<TNode> = {
@@ -137,6 +151,7 @@ export class GitHubGraphqlClient {
   private readonly timeoutMs: number;
   private readonly owner: string | undefined;
   private readonly budget: GitHubGraphqlBudgetStore | undefined;
+  private readonly delay: (ms: number) => Promise<void>;
 
   public constructor(options: GitHubGraphqlClientOptions) {
     this.accessToken = options.accessToken;
@@ -145,9 +160,45 @@ export class GitHubGraphqlClient {
     this.timeoutMs = options.timeoutMs ?? defaultTimeoutMs;
     this.budget = options.budget;
     this.owner = options.owner;
+    this.delay = options.delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   }
 
+  /** Tries a refused request again: it may draw the account's other bucket. */
   public async query<TData>(query: string, variables: Record<string, unknown>): Promise<TData> {
+    let refusal: { error: unknown; bucket: GitHubGraphqlBudgetReading } | undefined;
+    for (let retry = 1; ; retry++) {
+      try {
+        const data = await this.send<TData>(query, variables);
+        if (refusal !== undefined) this.observe(refusal.bucket);
+        return data;
+      } catch (error) {
+        const bucket = exhaustedBucketReading(error);
+        if (bucket === null) throw error;
+        if (refusal !== undefined && !isSameGraphqlBucket(refusal.bucket, bucket)) {
+          // Both are empty until the earlier reset.
+          this.observe(refusal.bucket);
+          this.observe(bucket);
+          throw bucket.resetAt < refusal.bucket.resetAt ? error : refusal.error;
+        }
+        // Not recorded: one empty bucket would hold every run, though the other may have points.
+        if (retry > maxExhaustedBucketRetries) throw error;
+        refusal = { error, bucket };
+        await this.delay(exhaustedBucketRetryDelayMs(retry));
+      }
+    }
+  }
+
+  /** Budget observation must never fail or delay a query. */
+  private observe(reading: GitHubGraphqlBudgetReading | null): void {
+    if (reading === null || this.owner === undefined) return;
+    try {
+      // A void-typed recorder can still be async; consume its rejection.
+      // Acquire the default here: the next response retries a broken one.
+      void Promise.resolve((this.budget ?? gitHubGraphqlBudget()).record(this.owner, reading)).catch(() => {});
+    } catch {}
+  }
+
+  private async send<TData>(query: string, variables: Record<string, unknown>): Promise<TData> {
     checkGraphqlRequestBudget();
     await checkSweepRequestBudget();
     const controller = new AbortController();
@@ -206,18 +257,7 @@ export class GitHubGraphqlClient {
 
       recordGraphqlResponseCost((payload.data as { rateLimit?: unknown } | null)?.rateLimit);
 
-      try {
-        const reading = readGraphqlBudgetPayload((payload.data as { rateLimit?: unknown }).rateLimit, new Date());
-        if (reading !== null && this.owner !== undefined) {
-          // A void-typed recorder can still be async; consume its rejection
-          // without making the query wait for observation to finish.
-          // Acquire the default here too: a broken observer must not prevent
-          // requests, and the next response must retry acquisition after recovery.
-          void Promise.resolve((this.budget ?? gitHubGraphqlBudget()).record(this.owner, reading)).catch(() => {});
-        }
-      } catch {
-        // Budget observation must never fail an otherwise successful query.
-      }
+      this.observe(readGraphqlBudgetPayload((payload.data as { rateLimit?: unknown } | null)?.rateLimit, new Date()));
 
       // Latch a newly observed hold even on the final page, before it can fold.
       checkGraphqlRequestBudget();

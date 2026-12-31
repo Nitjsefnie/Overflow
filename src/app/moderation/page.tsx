@@ -64,7 +64,7 @@ export default async function ModerationPage() {
     const reserve = readGraphqlBudgetReserve(process.env);
     const now = new Date();
     githubBudget = store.owners().map((owner) => ({
-      owner, assessment: assessGraphqlBudget(store.read(owner), { reserve, now }),
+      owner, assessment: assessGraphqlBudget(store.read(owner, { reserve, now }), { reserve, now }),
     }));
   } catch {
     githubBudget = null;

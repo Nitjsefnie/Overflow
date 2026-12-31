@@ -58,6 +58,8 @@ vi.mock("@/lib/overrides/service", () => ({
 
 const storeKey = Symbol.for("overflow.github.graphql-budget");
 let previousStore: PropertyDescriptor | undefined;
+const reading = (remaining: number, limit: number | null, observedAt: string, resetAt: string) =>
+  ({ remaining, limit, cost: 1, observedAt: new Date(observedAt), resetAt: new Date(resetAt) });
 
 beforeEach(async () => {
   previousStore = Object.getOwnPropertyDescriptor(globalThis, storeKey);
@@ -69,11 +71,7 @@ beforeEach(async () => {
   vi.stubEnv("OVERFLOW_GITHUB_GRAPHQL_BUDGET_RESERVE", "600");
   const { createGitHubGraphqlBudgetStore } = await import("@/lib/github/rate-limit-budget");
   const store = createGitHubGraphqlBudgetStore();
-  store.record("sponsor-1", {
-    remaining: 42, limit: 5000, cost: 1,
-    observedAt: new Date("2026-09-07T14:15:00.000Z"),
-    resetAt: new Date("2026-09-07T15:00:00.000Z"),
-  });
+  store.record("sponsor-1", reading(42, 5000, "2026-09-07T14:15:00.000Z", "2026-09-07T15:00:00.000Z"));
   Reflect.set(globalThis, storeKey, store);
 });
 
@@ -170,44 +168,30 @@ describe("moderation budget integration", () => {
     const { gitHubGraphqlBudget } = await import("@/lib/github/rate-limit-budget");
     const store = gitHubGraphqlBudget();
     const read = vi.spyOn(store, "read");
+    const shows = (state: string, remaining: number, reserve: number, times: [string, string][]) => {
+      expect(screen.getByTestId("github-budget-panel")).toHaveAttribute("data-budget-state", state);
+      expect(screen.getByTestId("github-budget-remaining").textContent).toBe(String(remaining));
+      expect(screen.getByTestId("github-budget-reserve").textContent).toBe(String(reserve));
+      const shown = [...screen.getByTestId("github-budget-panel").querySelectorAll("dl > dd > time")];
+      expect(shown.map((time) => [time.textContent, time.getAttribute("datetime")])).toEqual(times);
+      for (const time of shown) expect(time).toBeVisible();
+    };
     const { default: ModerationPage } = await import("@/app/moderation/page");
     render(await ModerationPage());
 
-    expect(read).toHaveBeenCalledExactlyOnceWith("sponsor-1");
-    expect(screen.getByTestId("github-budget-panel")).toHaveAttribute("data-budget-state", "BELOW_RESERVE");
-    expect(screen.getByTestId("github-budget-remaining")).toHaveTextContent(/^42$/);
+    expect(read).toHaveBeenCalledExactlyOnceWith("sponsor-1", { reserve: 600, now: new Date("2026-09-07T14:15:00.000Z") });
+    shows("BELOW_RESERVE", 42, 600, [["2026-09-07 15:00 UTC", "2026-09-07T15:00:00.000Z"], ["2026-09-07 14:15 UTC", "2026-09-07T14:15:00.000Z"]]);
     expect(screen.getByTestId("github-budget-limit")).toHaveTextContent(/^5000$/);
-    expect(screen.getByTestId("github-budget-reserve")).toHaveTextContent(/^600$/);
-    const [firstReset, firstObserved] = screen.getByTestId("github-budget-panel").querySelectorAll("dl > dd > time");
-    expect(firstReset).toBeVisible();
-    expect(firstReset).toHaveTextContent("2026-09-07 15:00 UTC");
-    expect(firstReset).toHaveAttribute("datetime", "2026-09-07T15:00:00.000Z");
-    expect(firstObserved).toBeVisible();
-    expect(firstObserved).toHaveTextContent("2026-09-07 14:15 UTC");
-    expect(firstObserved).toHaveAttribute("datetime", "2026-09-07T14:15:00.000Z");
 
     cleanup();
     vi.stubEnv("OVERFLOW_GITHUB_GRAPHQL_BUDGET_RESERVE", "800");
     vi.setSystemTime(new Date("2026-09-07T15:01:00.000Z"));
-    store.record("sponsor-1", {
-      remaining: 4200, limit: null, cost: 1,
-      observedAt: new Date("2026-09-07T15:01:00.000Z"),
-      resetAt: new Date("2026-09-07T16:00:00.000Z"),
-    });
+    store.record("sponsor-1", reading(4200, null, "2026-09-07T15:01:00.000Z", "2026-09-07T16:00:00.000Z"));
     render(await ModerationPage());
 
     expect(read).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId("github-budget-panel")).toHaveAttribute("data-budget-state", "AVAILABLE");
-    expect(screen.getByTestId("github-budget-remaining")).toHaveTextContent(/^4200$/);
-    expect(screen.getByTestId("github-budget-reserve")).toHaveTextContent(/^800$/);
+    shows("AVAILABLE", 4200, 800, [["2026-09-07 16:00 UTC", "2026-09-07T16:00:00.000Z"], ["2026-09-07 15:01 UTC", "2026-09-07T15:01:00.000Z"]]);
     expect(screen.queryByTestId("github-budget-limit")).toBeNull();
-    const [secondReset, secondObserved] = screen.getByTestId("github-budget-panel").querySelectorAll("dl > dd > time");
-    expect(secondReset).toBeVisible();
-    expect(secondReset).toHaveTextContent("2026-09-07 16:00 UTC");
-    expect(secondReset).toHaveAttribute("datetime", "2026-09-07T16:00:00.000Z");
-    expect(secondObserved).toBeVisible();
-    expect(secondObserved).toHaveTextContent("2026-09-07 15:01 UTC");
-    expect(secondObserved).toHaveAttribute("datetime", "2026-09-07T15:01:00.000Z");
   });
   it("attributes each reading and distinguishes no owners from a known unobserved owner", async () => {
     const { gitHubGraphqlBudget, createGitHubGraphqlBudgetStore } = await import("@/lib/github/rate-limit-budget");

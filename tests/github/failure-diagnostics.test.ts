@@ -200,7 +200,7 @@ describe("GitHub failure diagnostics", () => {
       authorization: accessToken, "x-private": "private-header",
     };
     const client = new GitHubGraphqlClient({
-      accessToken,
+      accessToken, delay: async () => {},
       fetch: async () => shape === "structured"
         ? Response.json({ errors: [{ type: "RATE_LIMITED" }] }, { headers })
         : new Response("not-json", { headers }),
@@ -245,7 +245,7 @@ describe("GitHub failure diagnostics", () => {
 
   it("renders captured primary GraphQL limit evidence with one request-id", async () => {
     const reset = String(new Date("2030-01-02T03:09:05Z").getTime() / 1000);
-    const client = new GitHubGraphqlClient({ accessToken, fetch: async () => Response.json({
+    const client = new GitHubGraphqlClient({ accessToken, delay: async () => {}, fetch: async () => Response.json({
       errors: [{ type: "RATE_LIMITED" }],
     }, { headers: {
       "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset,
