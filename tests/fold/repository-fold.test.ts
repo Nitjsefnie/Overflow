@@ -559,16 +559,31 @@ describe("foldRepository", () => {
     expect(result.settlements.map((settlement) => settlement.githubIssueId).sort()).toEqual([101, 102]);
   });
 
-  it("settles an issue once when several merged GraphQL links are present", () => {
+  // Pull request 201 closed the issue first, 202 a day later; the label in `history` prices the day it was applied on.
+  it.each([
+    { name: "the later work where the first had no price", first: "contributor", price: 2, reclosed: 2, settled: [202, 6], calibrated: null },
+    { name: "the later work where the first was the sponsor's own", first: "sponsor", price: 2, reclosed: 2, settled: [202, 6], calibrated: null },
+    { name: "the later work without a price, for a correction", first: "sponsor", price: null, reclosed: 2, settled: [202, null], calibrated: null },
+    { name: "the first work where it has a price", first: "contributor", price: 1, reclosed: 2, settled: [201, 6], calibrated: null },
+    { name: "the first work where the later merge closed nothing", first: "contributor", price: 2, reclosed: 1, settled: [201, null], calibrated: null },
+    { name: "the first work where the later is the sponsor's own", first: "contributor", later: "sponsor", price: null, reclosed: 2, settled: [201, null], calibrated: null },
+    { name: "the sponsor's first work where a banned member did the later", first: "sponsor", later: "banned", price: 2, reclosed: 2, settled: null, calibrated: 201 },
+  ])("settles a reopened issue for $name", ({ first, later = "contributor", price, reclosed, settled, calibrated }) => {
     const snapshot = outsiderFixture();
-    snapshot.issues[0]!.closingPullRequests = [
-      { ...snapshot.issues[0]!.closingPullRequests[0]!, id: 202, number: 12, mergedAt: "2026-09-02T12:00:00.000Z" },
-      { ...snapshot.issues[0]!.closingPullRequests[0]!, id: 201, number: 10, mergedAt: "2026-09-01T12:00:00.000Z" },
-    ];
+    const issue = snapshot.issues[0]!;
+    const ids: Record<string, number> = { sponsor: 1001, contributor: 2001, banned: 3001 };
+    snapshot.users.push({ id: "banned", githubUserId: 3001, githubLogin: "banned", enforcementState: "BANNED", moderationEvents: [] });
+    const merge = (id: number, day: number, author: string) => ({ ...issue.closingPullRequests[0]!, id, number: id, authorLogin: author,
+      authorGitHubUserId: ids[author]!, finalCommitAt: `2026-09-0${day}T10:00:00.000Z`, mergedAt: `2026-09-0${day}T12:00:00.000Z` });
+    issue.closingPullRequests = [merge(202, 2, later), merge(201, 1, first)];
+    issue.closedAt = `2026-09-0${reclosed}T12:00:01.000Z`;
+    if (price === null) issue.history.pop();
+    else for (const entry of [issue.history[1]!, issue.comments[0]!]) entry.createdAt = `2026-09-0${price}T11:30:00.000Z`;
 
     const result = foldRepository(snapshot);
 
-    expect(result.settlements).toEqual([expect.objectContaining({ githubPullRequestId: 201, githubIssueId: 101 })]);
+    expect(result.settlements.map((row) => [row.githubPullRequestId, row.settledPoints])).toEqual(settled === null ? [] : [settled]);
+    expect(result.selfWorkCalibrations.map((row) => row.githubPullRequestId)).toEqual(calibrated === null ? [] : [calibrated]);
   });
 
   it.each([
@@ -987,98 +1002,25 @@ describe("rejected settlement closure records", () => {
 });
 
 describe("settlement evidence timing grace", () => {
-  it("accepts a settled label applied shortly before the final commit", () => {
+  it.each([
+    ["accepts", "a settled label applied shortly before the final commit", "2026-09-01T09:50:00.000Z", "2026-09-01T09:55:00.000Z", 6],
+    ["rejects", "a settled label applied well before the final commit", "2026-09-01T09:40:00.000Z", "2026-09-01T09:45:00.000Z", null],
+    ["accepts", "a settled label applied shortly after the merge", "2026-09-01T12:10:00.000Z", "2026-09-01T12:12:00.000Z", 6],
+    ["rejects", "a settled label applied well after the merge", "2026-09-01T12:20:00.000Z", "2026-09-01T12:22:00.000Z", null],
+    ["accepts", "a settled label applied exactly fifteen minutes after the merge", "2026-09-01T12:15:00.000Z", "2026-09-01T12:05:00.000Z", 6],
+    ["rejects", "a settled label applied fifteen minutes and one millisecond after the merge", "2026-09-01T12:15:00.001Z", "2026-09-01T12:05:00.000Z", null],
+    ["accepts", "a rationale comment posted shortly after the merge", "2026-09-01T11:00:00.000Z", "2026-09-01T12:10:00.000Z", 6],
+    ["rejects", "a rationale comment posted well after the merge", "2026-09-01T11:00:00.000Z", "2026-09-01T12:20:00.000Z", null],
+    ["accepts", "a rationale comment posted shortly before its label", "2026-09-01T11:00:00.000Z", "2026-09-01T10:50:00.000Z", 6],
+    ["rejects", "a rationale comment posted well before its label", "2026-09-01T11:00:00.000Z", "2026-09-01T10:40:00.000Z", null],
+    ["accepts", "a rationale comment posted exactly fifteen minutes before its label", "2026-09-01T11:00:00.000Z", "2026-09-01T10:45:00.000Z", 6],
+    ["rejects", "a rationale comment posted fifteen minutes and one millisecond before its label", "2026-09-01T11:00:00.000Z", "2026-09-01T10:44:59.999Z", null],
+  ])("%s %s", (_verdict, _name, labelledAt, commentedAt, settledPoints) => {
     const snapshot = outsiderFixture();
-    setActualLabelAppliedAt(snapshot, "2026-09-01T09:50:00.000Z");
-    setRationaleCommentAt(snapshot, "2026-09-01T09:55:00.000Z");
+    setActualLabelAppliedAt(snapshot, labelledAt);
+    setRationaleCommentAt(snapshot, commentedAt);
 
-    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints: 6 });
-  });
-
-  it("rejects a settled label applied well before the final commit", () => {
-    const snapshot = outsiderFixture();
-    setActualLabelAppliedAt(snapshot, "2026-09-01T09:40:00.000Z");
-    setRationaleCommentAt(snapshot, "2026-09-01T09:45:00.000Z");
-
-    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints: null });
-  });
-
-  it("accepts a settled label applied shortly after the merge", () => {
-    const snapshot = outsiderFixture();
-    setActualLabelAppliedAt(snapshot, "2026-09-01T12:10:00.000Z");
-    setRationaleCommentAt(snapshot, "2026-09-01T12:12:00.000Z");
-
-    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints: 6 });
-  });
-
-  it("rejects a settled label applied well after the merge", () => {
-    const snapshot = outsiderFixture();
-    setActualLabelAppliedAt(snapshot, "2026-09-01T12:20:00.000Z");
-    setRationaleCommentAt(snapshot, "2026-09-01T12:22:00.000Z");
-
-    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints: null });
-  });
-
-  it("accepts a settled label applied exactly fifteen minutes after the merge", () => {
-    const snapshot = outsiderFixture();
-    setActualLabelAppliedAt(snapshot, "2026-09-01T12:15:00.000Z");
-    setRationaleCommentAt(snapshot, "2026-09-01T12:05:00.000Z");
-
-    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints: 6 });
-  });
-
-  it("rejects a settled label applied fifteen minutes and one millisecond after the merge", () => {
-    const snapshot = outsiderFixture();
-    setActualLabelAppliedAt(snapshot, "2026-09-01T12:15:00.001Z");
-    setRationaleCommentAt(snapshot, "2026-09-01T12:05:00.000Z");
-
-    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints: null });
-  });
-
-  it("accepts a rationale comment posted shortly after the merge", () => {
-    const snapshot = outsiderFixture();
-    setRationaleCommentAt(snapshot, "2026-09-01T12:10:00.000Z");
-
-    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints: 6 });
-  });
-
-  it("rejects a rationale comment posted well after the merge", () => {
-    const snapshot = outsiderFixture();
-    setRationaleCommentAt(snapshot, "2026-09-01T12:20:00.000Z");
-
-    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints: null });
-  });
-
-  it("accepts a rationale comment posted shortly before its label", () => {
-    const snapshot = outsiderFixture();
-    setActualLabelAppliedAt(snapshot, "2026-09-01T11:00:00.000Z");
-    setRationaleCommentAt(snapshot, "2026-09-01T10:50:00.000Z");
-
-    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints: 6 });
-  });
-
-  it("rejects a rationale comment posted well before its label", () => {
-    const snapshot = outsiderFixture();
-    setActualLabelAppliedAt(snapshot, "2026-09-01T11:00:00.000Z");
-    setRationaleCommentAt(snapshot, "2026-09-01T10:40:00.000Z");
-
-    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints: null });
-  });
-
-  it("accepts a rationale comment posted exactly fifteen minutes before its label", () => {
-    const snapshot = outsiderFixture();
-    setActualLabelAppliedAt(snapshot, "2026-09-01T11:00:00.000Z");
-    setRationaleCommentAt(snapshot, "2026-09-01T10:45:00.000Z");
-
-    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints: 6 });
-  });
-
-  it("rejects a rationale comment posted fifteen minutes and one millisecond before its label", () => {
-    const snapshot = outsiderFixture();
-    setActualLabelAppliedAt(snapshot, "2026-09-01T11:00:00.000Z");
-    setRationaleCommentAt(snapshot, "2026-09-01T10:44:59.999Z");
-
-    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints: null });
+    expect(foldRepository(snapshot).settlements[0]).toMatchObject({ settledPoints });
   });
 });
 

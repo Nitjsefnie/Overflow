@@ -274,7 +274,7 @@ export class PostgresFoldMaterializationStore {
       const [existingSettlements, existingSelfWorkCalibrations, grantedOverrides] = await Promise.all([
         loadExistingSettlements(transaction, input.repositoryId),
         loadExistingSelfWorkCalibrations(transaction, input.repositoryId),
-        loadGrantedSettlementOverrides(transaction, input.repositoryId),
+        loadGrantedSettlementOverrides(transaction, input.repositoryId, resolved),
       ]);
       const { fold, kept } = keepClosedSettlements(resolved, existingSettlements, grantedOverrides, Date.now());
       const publication = { ...scrubbed, fold };

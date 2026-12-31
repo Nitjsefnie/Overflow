@@ -10,7 +10,7 @@ import { asksOutsideRepository } from "@/lib/fold/outside-repository-mark";
 import {
   countReviewRounds, crossRepositoryReason, noClosingPullRequest, rememberPullRequest, selectClosingPullRequest,
   settledEvidenceColumns, toLedgerSettlement, toSettlement,
-  type AuthoritativeClosingPullRequest, type SettledDifficultyEvidence,
+  type AuthoritativeClosingPullRequest, type ClosingWorth, type SettledDifficultyEvidence,
 } from "@/lib/fold/closing-settlement";
 import { validTimestamp } from "@/lib/fold/valid-timestamp";
 import type {
@@ -382,6 +382,25 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
   const schemeAt = (at: number) => difficultySchemeInForceAt(
     snapshot.repository.difficultySchemeVersions ?? [], at, snapshot.repository.difficultyScheme);
 
+  // GitHub authors resolve through the users table's GitHub id; GitLab
+  // authors resolve through the linked identities' exact triple. The
+  // provider branch is what keeps a forge id from resolving across forges.
+  const authorOf = ({ authorGitHubUserId }: AuthoritativeClosingPullRequest) => authorGitHubUserId === null
+    ? undefined
+    : (isGitLabRepository ? forgeIdentitiesByForgeUserId : usersByGitHubUserId).get(authorGitHubUserId);
+  const eligibleAt = (author: FoldUser | undefined, at: string) =>
+    isParticipationEligibleAt(sponsor, at) && (author === undefined || isParticipationEligibleAt(author, at));
+  // A closure is priced by the catalog in force when its evidence window closed, merge + grace, so a later
+  // catalog never re-prices an earlier figure. The instant is the forge's merge time, never the clock's.
+  const settledDifficultyOf = (issue: RepositoryFoldIssue, pullRequest: AuthoritativeClosingPullRequest) => resolveSettledDifficulty(
+    issue, pullRequest, schemeAt(Date.parse(pullRequest.mergedAt) + EVIDENCE_ORDERING_GRACE_MS), snapshot.repository);
+  const worthOf = (issue: RepositoryFoldIssue) => (pullRequest: AuthoritativeClosingPullRequest): ClosingWorth => {
+    const author = authorOf(pullRequest);
+    if (!eligibleAt(author, pullRequest.mergedAt) || isSelfWorkAt(author, sponsor, pullRequest.mergedAt)) return "NONE";
+    return settledDifficultyOf(issue, pullRequest).kind === "accepted" && (author !== undefined || pullRequest.authorLogin !== null)
+      ? "PRICED" : "UNPRICED";
+  };
+
   for (const issue of snapshot.issues) {
     // Each label is read by the catalog in force when it was applied. A stored
     // opening is immutable, so one priced by the catalog of the issue's creation keeps it.
@@ -401,23 +420,10 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
     }
 
     const selection = issue.state === "CLOSED"
-      ? selectClosingPullRequest(issue.closingPullRequests, snapshot.repository)
+      ? selectClosingPullRequest(issue.closingPullRequests, snapshot.repository, issue.closedAt, worthOf(issue))
       : noClosingPullRequest;
     const pullRequest = selection.kind === "SELECTED" ? selection.pullRequest : null;
-    // A closure is priced by the catalog in force when its evidence window
-    // closed — merge + the same grace every rejection sentence quotes — so a
-    // sponsor appending a later catalog never re-prices an earlier settled
-    // figure. The selector never reads the clock: the instant is
-    // GitHub's merge time, stable across every re-derivation of the same
-    // evidence.
-    const settledResolution = pullRequest === null
-      ? null
-      : resolveSettledDifficulty(
-          issue,
-          pullRequest,
-          schemeAt(Date.parse(pullRequest.mergedAt) + EVIDENCE_ORDERING_GRACE_MS),
-          snapshot.repository,
-        );
+    const settledResolution = pullRequest === null ? null : settledDifficultyOf(issue, pullRequest);
     // Said once for both gated recording sites. A closure's evidence window
     // shuts fifteen minutes after the merge that closed the issue — the same
     // fifteen minutes every rejection reason quotes back to a moderator — or,
@@ -499,14 +505,7 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
       continue;
     }
 
-    // GitHub authors resolve through the users table's GitHub id; GitLab
-    // authors resolve through the linked identities' exact triple. The
-    // provider branch is what keeps a forge id from resolving across forges.
-    const author = pullRequest.authorGitHubUserId === null
-      ? undefined
-      : isGitLabRepository
-        ? forgeIdentitiesByForgeUserId.get(pullRequest.authorGitHubUserId)
-        : usersByGitHubUserId.get(pullRequest.authorGitHubUserId);
+    const author = authorOf(pullRequest);
     const reviewRounds = countReviewRounds(pullRequest.reviews, pullRequest.mergedAt);
     const proofSha256 = diffFingerprint(pullRequest.rawDiff);
     const foldedPullRequest = rememberPullRequest(
@@ -524,8 +523,7 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
       });
     }
 
-    if (!isParticipationEligibleAt(snapshot.repository.sponsor, pullRequest.mergedAt)
-      || (author !== undefined && !isParticipationEligibleAt(author, pullRequest.mergedAt))) {
+    if (!eligibleAt(author, pullRequest.mergedAt)) {
       continue;
     }
 

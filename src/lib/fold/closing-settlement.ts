@@ -19,16 +19,24 @@ type ClosingPullRequestSelection =
   | { kind: "CROSS_REPOSITORY"; pullRequest: AuthoritativeClosingPullRequest }
   | { kind: "NONE" };
 
+/** What a merge is worth to its author: a price, a price still missing, or nothing (the sponsor's own work, a banned author). */
+export type ClosingWorth = "PRICED" | "UNPRICED" | "NONE";
+
 export const noClosingPullRequest: ClosingPullRequestSelection = { kind: "NONE" };
 
 /**
  * Overflow's authority ends at the registered repository, so a closing
  * reference naming a pull request elsewhere is reported rather than folded:
  * its diff and reviews are not evidence about work this repository sponsored.
+ *
+ * Of the merges that closed the issue, the first that is priced keeps the outcome. Where none is, the latest
+ * that could still be has it, so the work done after a reopening is what gets a price or a correction.
  */
 export function selectClosingPullRequest(
   pullRequests: readonly RepositoryFoldPullRequest[],
   registered: RepositoryFoldSnapshot["repository"],
+  closedAt: string | null,
+  worthOf: (pullRequest: AuthoritativeClosingPullRequest) => ClosingWorth,
 ): ClosingPullRequestSelection {
   const merged = pullRequests.filter(
     (pullRequest): pullRequest is AuthoritativeClosingPullRequest =>
@@ -46,9 +54,14 @@ export function selectClosingPullRequest(
     return timestampDifference || left.number - right.number || left.id - right.id;
   });
 
-  const owned = merged.find((pullRequest) => belongsToRegisteredRepository(registered, pullRequest));
-  if (owned !== undefined) {
-    return { kind: "SELECTED", pullRequest: owned };
+  const owned = merged.filter((pullRequest) => belongsToRegisteredRepository(registered, pullRequest));
+  if (owned.length > 0) {
+    // `closedAt` dates the last closing, so a later merge at or before it closed an issue that was reopened.
+    const closings = owned.filter((pullRequest, index) =>
+      index === 0 || (validTimestamp(closedAt) && Date.parse(pullRequest.mergedAt) <= Date.parse(closedAt)));
+    const pullRequest = closings.length === 1 ? closings[0]! : closings.find((closing) => worthOf(closing) === "PRICED")
+      ?? closings.filter((closing) => worthOf(closing) === "UNPRICED").at(-1) ?? closings[0]!;
+    return { kind: "SELECTED", pullRequest };
   }
   const foreign = merged[0];
   return foreign === undefined ? noClosingPullRequest : { kind: "CROSS_REPOSITORY", pullRequest: foreign };

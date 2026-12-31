@@ -1,7 +1,7 @@
 import { suppressionScope } from "@/lib/fold/data-subject-suppression";
 import { ForgeIdentityError, normalizeInstanceUrl } from "@/lib/forge/identities";
 
-// No later work on a reopened issue is paid.
+// Later work on a reopened issue is paid only while no earlier work on it has a price.
 export const NOT_PRICED = `not exists (
     select from settlements where settlements.issue_id = issues.id and settlements.status <> 'UNSETTLED'
   )`;
