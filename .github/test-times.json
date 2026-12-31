@@ -5389,7 +5389,8 @@
         46.47,
         23.21,
         49.73,
-        46.77
+        46.77,
+        26.31
       ],
       "tests/ci/dependency-audit-push.test.ts": [
         0.93
@@ -5436,7 +5437,8 @@
         2.91,
         3.85,
         6.58,
-        6.92
+        6.92,
+        4.54
       ],
       "tests/ci/verify-step-reachability.test.ts": [
         0.03
@@ -5754,7 +5756,8 @@
         5.4,
         2.85,
         2.37,
-        4.67
+        4.67,
+        2.26
       ],
       "tests/db/closed-pr-dispute-url.test.ts": [
         14.93
@@ -5792,7 +5795,8 @@
       "tests/db/data-subject-requests.test.ts": [
         3.23,
         2.07,
-        3.71
+        3.71,
+        2.02
       ],
       "tests/db/deploy-migration-status.test.ts": [
         0.55
@@ -5810,7 +5814,8 @@
         0.26
       ],
       "tests/db/fold-revision.test.ts": [
-        1.72
+        1.72,
+        0.63
       ],
       "tests/db/forge-identities.test.ts": [
         0.34
@@ -5850,7 +5855,8 @@
         3.07,
         7.32,
         7.41,
-        2.17
+        2.17,
+        2.14
       ],
       "tests/db/migration-compatibility.test.ts": [
         3.07,
@@ -5861,7 +5867,8 @@
         4.84,
         5.08,
         2.37,
-        2.24
+        2.24,
+        1.92
       ],
       "tests/db/migration-immutability.test.ts": [
         0.15
@@ -6034,7 +6041,8 @@
         2.59,
         4.85,
         4.78,
-        7.03
+        7.03,
+        1.73
       ],
       "tests/db/sweep-walk-schema.test.ts": [
         0.29
@@ -6127,7 +6135,8 @@
       "tests/deploy/deploy-readme-fallback.test.ts": [
         2.34,
         4.78,
-        2.37
+        2.37,
+        6.02
       ],
       "tests/deploy/deploy-revision-ledger.test.ts": [
         10.03,
@@ -6146,7 +6155,8 @@
         49.07,
         22.88,
         51.4,
-        26.06
+        26.06,
+        20.22
       ],
       "tests/deploy/deploy-revision.test.ts": [
         45.0,
@@ -6233,7 +6243,8 @@
         7.9,
         12.29,
         13.31,
-        7.38
+        7.38,
+        7.62
       ],
       "tests/deploy/tsconfig.test.ts": [
         0.0
@@ -6399,7 +6410,8 @@
       ],
       "tests/fold/reconciliation-walk-integration.test.ts": [
         0.97,
-        2.79
+        2.79,
+        0.77
       ],
       "tests/fold/reconciliation-walk-selection.test.ts": [
         0.03
@@ -6612,7 +6624,8 @@
         8.36,
         7.92,
         4.51,
-        9.17
+        9.17,
+        4.58
       ],
       "tests/lib/drain-summary-logger.test.ts": [
         0.0
@@ -6693,7 +6706,8 @@
         5.84,
         2.66,
         5.98,
-        5.52
+        5.52,
+        3.29
       ],
       "tests/lib/journal-levels.test.ts": [
         0.52
@@ -6775,7 +6789,8 @@
         3.18,
         5.32,
         8.74,
-        6.64
+        6.64,
+        2.87
       ],
       "tests/moderation/current-role.test.ts": [
         0.06
@@ -6788,7 +6803,8 @@
         12.93,
         8.39,
         14.07,
-        15.87
+        15.87,
+        9.03
       ],
       "tests/moderation/service.test.ts": [
         0.05
