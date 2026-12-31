@@ -1738,6 +1738,8 @@ describe("ambiguous claim sentinel against PostgreSQL", () => {
         asks_outside_repository boolean not null default false, done_when text
       );
       create table balances (account_id text, balance integer);
+      create table repository_policy_violations (repository_id text, violation jsonb);
+      create table repository_reconciliation_evidence_facts (repository_id text, kind text, subject_key text, payload jsonb);
       create table account_credit_limits (account_id text, repaid_debt numeric, credit_limit numeric);
       create table ledger_entries (account_id text, amount integer);
       create table settlements (
