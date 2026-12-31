@@ -1960,7 +1960,7 @@ describe("DELETE /api/repositories", () => {
     expect(forge.requests).toHaveLength(1);
     const hookDelete = forge.requests[0]!;
     expect(`${hookDelete.method} ${hookDelete.url}`).toBe(
-      "DELETE https://gitlab.example.com/api/v4/projects/group%2Fsubgroup%2Fproject/hooks/9001",
+      "DELETE https://gitlab.example.com/api/v4/projects/4242/hooks/9001",
     );
     expect(hookDelete.headers.get("authorization")).toBe("Bearer glpat-production-wire");
     expect(unregister).toHaveBeenCalledExactlyOnceWith({
