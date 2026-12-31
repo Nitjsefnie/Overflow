@@ -781,7 +781,7 @@ describe("reconciliation budget holds under the repository lock", () => {
     const read = vi.spyOn(budgetStore, "read");
     delete fold.budget;
     await expect(runNextReconciliationJob(worker)).resolves.toBe("BUDGET_HELD");
-    expect(read).toHaveBeenCalledExactlyOnceWith("sponsor-1");
+    expect(read).toHaveBeenCalledExactlyOnceWith("sponsor-1", { reserve: 500, now });
     expect(store.claimNextReconciliationJob).toHaveBeenCalledTimes(1);
     expect(store.deferReconciliationJob).toHaveBeenCalledExactlyOnceWith("job-1", "lease-1", resetAt, 1);
   });

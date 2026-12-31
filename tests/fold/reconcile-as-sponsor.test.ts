@@ -343,16 +343,15 @@ describe("sponsor quota admission through transport, fold and worker", () => {
       try { return await work(); } finally { locked = false; }
     };
     const read = vi.spyOn(budget, "read");
-    read.mockImplementation((owner) => {
+    read.mockImplementation(() => {
       expect(locked).toBe(true);
       expect(harness.calls).toEqual(["getRepository"]);
-      expect(owner).toBe("sponsor-1");
       return { remaining: 42, limit: 5000, cost: 1, resetAt: new Date("2026-09-07T11:00:00Z"), observedAt: new Date("2026-09-07T10:00:00Z") };
     });
     await expect(reconcileRepositoryAsSponsor(harness.store, "repo-1", harness.createGateway)).resolves.toMatchObject({
       skipped: true, runId: null, budgetHeldUntil: new Date("2026-09-07T11:00:00Z"),
     });
-    expect(read).toHaveBeenCalledExactlyOnceWith("sponsor-1");
+    expect(read).toHaveBeenCalledExactlyOnceWith("sponsor-1", { reserve: 500, now: expect.any(Date) });
     expect(harness.calls).toEqual(["getRepository"]);
     expect(harness.gatewaysBuilt).toEqual([]);
     expect(locked).toBe(false);

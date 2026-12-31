@@ -26,6 +26,19 @@ function deferredResponse() {
   return { promise, resolve };
 }
 
+const slot = Symbol.for("overflow.github.graphql-budget");
+/** Runs with the process-wide store's slot set as described, and puts back what it held. */
+async function withSlot(content: PropertyDescriptor, work: () => Promise<void>) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, slot);
+  Object.defineProperty(globalThis, slot, { configurable: true, ...content });
+  try {
+    await work();
+  } finally {
+    if (previous) Object.defineProperty(globalThis, slot, previous);
+    else Reflect.deleteProperty(globalThis, slot);
+  }
+}
+
 describe("readGraphqlBudgetPayload", () => {
   it("keeps a well-formed payload", () => {
     expect(
@@ -102,18 +115,6 @@ describe("readGraphqlBudgetPayload", () => {
 });
 
 describe("GitHubGraphqlBudgetStore", () => {
-  it("starts empty and keeps the lowest reading within the same reset window", () => {
-    const budget = createGitHubGraphqlBudgetStore();
-    expect(budget.read("sponsor-1")).toBeNull();
-    budget.record("sponsor-1", reading);
-    expect(budget.read("sponsor-1")).toEqual(reading);
-    const newer = { ...reading, remaining: 10, observedAt: new Date("2026-09-07T10:01:00.000Z") };
-    budget.record("sponsor-1", newer);
-    budget.record("sponsor-1", reading);
-    budget.record("sponsor-1", { ...newer, remaining: 20 });
-    expect(budget.read("sponsor-1")).toEqual(newer);
-  });
-
   it("reports the first verdict and each change, but not repeats", () => {
     const budget = createGitHubGraphqlBudgetStore();
     expect(budget.readState("sponsor-1")).toBe("UNKNOWN");
@@ -130,7 +131,7 @@ describe("GitHubGraphqlBudgetStore", () => {
 
   it("shares the symbol-backed store across separately loaded modules", async () => {
     const budget = gitHubGraphqlBudget();
-    expect(Reflect.get(globalThis, Symbol.for("overflow.github.graphql-budget"))).toBe(budget);
+    expect(Reflect.get(globalThis, slot)).toBe(budget);
     vi.resetModules();
     const otherBundle = await import("@/lib/github/rate-limit-budget");
     expect(otherBundle.gitHubGraphqlBudget()).toBe(budget);
@@ -151,10 +152,7 @@ describe("GitHubGraphqlBudgetStore", () => {
     ["null", null],
     ["undefined", undefined],
   ])("replaces %s with a usable store shared across modules", async (_name, value) => {
-    const key = Symbol.for("overflow.github.graphql-budget");
-    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
-    Reflect.set(globalThis, key, value);
-    try {
+    await withSlot({ value, writable: true }, async () => {
       const first = gitHubGraphqlBudget();
       first.record("sponsor-1", reading);
       expect(first.noteState("sponsor-1", "BELOW_RESERVE")).toBe(true);
@@ -165,32 +163,23 @@ describe("GitHubGraphqlBudgetStore", () => {
       expect(second).toBe(first);
       expect(second.read("sponsor-1")).toEqual(reading);
       expect(second.readState("sponsor-1")).toBe("BELOW_RESERVE");
-    } finally {
-      if (previous) Object.defineProperty(globalThis, key, previous);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    });
   });
 
   it("preserves a valid store supplied by another module", async () => {
-    const key = Symbol.for("overflow.github.graphql-budget");
-    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
     vi.resetModules();
     const otherBundle = await import("@/lib/github/rate-limit-budget");
     const existing = otherBundle.createGitHubGraphqlBudgetStore();
     existing.record("sponsor-1", reading);
     existing.noteState("sponsor-1", "BELOW_RESERVE");
-    Reflect.set(globalThis, key, existing);
-    try {
+    await withSlot({ value: existing }, async () => {
       const budget = gitHubGraphqlBudget();
       expect(budget).toBe(existing);
       expect(budget.read("sponsor-1")).toEqual(reading);
       expect(budget.readState("sponsor-1")).toBe("BELOW_RESERVE");
       budget.noteState("sponsor-1", "AVAILABLE");
       expect(otherBundle.gitHubGraphqlBudget().readState("sponsor-1")).toBe("AVAILABLE");
-    } finally {
-      if (previous) Object.defineProperty(globalThis, key, previous);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    });
   });
 });
 
@@ -366,42 +355,30 @@ describe("GitHubGraphqlClient budget recording", () => {
   });
 
   it("uses the global store when none is injected", async () => {
-    const key = Symbol.for("overflow.github.graphql-budget");
-    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
     const budget = createGitHubGraphqlBudgetStore();
-    Reflect.set(globalThis, key, budget);
-    try {
+    await withSlot({ value: budget }, async () => {
       const client = new GitHubGraphqlClient({ owner: "sponsor-1", accessToken: "test-token", fetch: async () => Response.json({ data: { rateLimit } }) });
       await client.query("query { rateLimit { remaining resetAt } }", {});
       expect(budget.read("sponsor-1")?.remaining).toBe(42);
-    } finally {
-      if (previous) Object.defineProperty(globalThis, key, previous);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    });
   });
 
   it("constructs and queries through a broken default observer, then observes after recovery", async () => {
-    const key = Symbol.for("overflow.github.graphql-budget");
-    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
     const fault = vi.fn(() => { throw new Error("shared store cannot be assigned"); });
-    Object.defineProperty(globalThis, key, { configurable: true, get: () => undefined, set: fault });
     const data = { repository: null, rateLimit };
     const request = vi.fn(async () => Response.json({ data }));
-    try {
+    await withSlot({ get: () => undefined, set: fault }, async () => {
       const client = new GitHubGraphqlClient({ owner: "sponsor-1", accessToken: "test-token", fetch: request });
       expect(fault).not.toHaveBeenCalled();
       await expect(client.query("query { rateLimit { remaining resetAt } }", {})).resolves.toEqual(data);
       expect(request).toHaveBeenCalledTimes(1);
       expect(fault).toHaveBeenCalledTimes(1);
 
-      Reflect.deleteProperty(globalThis, key);
+      Reflect.deleteProperty(globalThis, slot);
       await expect(client.query("query { rateLimit { remaining resetAt } }", {})).resolves.toEqual(data);
       expect(request).toHaveBeenCalledTimes(2);
       expect(gitHubGraphqlBudget().read("sponsor-1")).toMatchObject({ remaining: 42, resetAt: reset });
-    } finally {
-      if (previous) Object.defineProperty(globalThis, key, previous);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    });
   });
 
   it("records through the gateway's injected store and requests the full budget first", async () => {
@@ -469,6 +446,42 @@ describe("GitHubGraphqlClient budget recording", () => {
       expect(queries.get(operation), `${operation} must request the full budget as its first selection`)
         .toMatch(new RegExp(`query\\s+${operation}\\([^)]*\\)\\s*\\{\\s*rateLimit\\s*\\{\\s*cost\\s+limit\\s+remaining\\s+resetAt\\s*\\}`));
     }
+  });
+});
+
+describe("the account's two buckets", () => {
+  const at = (time: string) => new Date(`2026-09-07T${time}Z`);
+  it.each([
+    ["the bucket with points left", "10:20:00", [[0, "10:30:00"], [4006, "11:00:00"]], "AVAILABLE", 4006],
+    ["the same, read in the other order", "10:20:00", [[4006, "11:00:00"], [0, "10:30:00"]], "AVAILABLE", 4006],
+    ["the earlier reset when both are low", "10:20:00", [[300, "11:00:00"], [20, "10:30:00"]], "BELOW_RESERVE", 20],
+    ["one bucket for resets seconds apart", "10:20:00", [[900, "10:30:00"], [20, "10:30:04"]], "BELOW_RESERVE", 20],
+    ["a refilled bucket over a low one", "10:40:00", [[0, "10:30:00"], [300, "11:00:00"]], "UNKNOWN", 0],
+    ["a low bucket after the other's next window", "10:40:00", [[4000, "10:30:00"], [300, "11:00:00"], [20, "11:31:00"]], "BELOW_RESERVE", 300],
+  ] as const)("decides on %s", (_name, now, readings, state, remaining) => {
+    const store = createGitHubGraphqlBudgetStore();
+    for (const [left, resetAt] of readings) store.record("a", { ...reading, remaining: left, resetAt: at(resetAt) });
+    expect(createReconciliationBudgetGate({ store, reserve: 500 }).check("a", at(now))).toMatchObject({ state, reading: { remaining } });
+  });
+
+  const [first, second] = ["2099-09-07T10:30:00Z", "2099-09-07T11:00:00Z"];
+  it.each([
+    { name: "goes on with the other bucket", draws: [first, first, "served"], delays: [1000, 2000], served: true, left: 42, reset: second },
+    { name: "stops once both are empty", draws: [second, first], delays: [1000], served: false, left: 0, reset: first },
+    { name: "gives up on one bucket without holding the runs", draws: [first, first, first, first], delays: [1000, 2000, 4000], served: false, left: undefined, reset: first },
+  ])("after a refusal $name", async ({ draws, delays, served, left, reset: expected }) => {
+    const budget = createGitHubGraphqlBudgetStore(), waited: number[] = [], pending: string[] = [...draws];
+    const client = new GitHubGraphqlClient({ owner: "a", accessToken: "test-token", budget, delay: async (ms) => { waited.push(ms); },
+      fetch: async () => {
+        const draw = pending.shift()!;
+        return draw === "served" ? Response.json({ data: { rateLimit: { ...rateLimit, resetAt: second } } })
+          : Response.json({ errors: [{ type: "RATE_LIMIT" }] }, { headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Date.parse(draw) / 1000) } });
+      } });
+    const outcome: unknown = await client.query("query { viewer { login } }", {}).catch((error: unknown) => error);
+    expect(outcome).toMatchObject(served ? { rateLimit: { remaining: 42 } }
+      : { rateLimited: true, headers: { "x-ratelimit-reset": String(Date.parse(expected) / 1000) } });
+    expect({ waited, unsent: pending }).toEqual({ waited: delays, unsent: [] });
+    expect(budget.read("a", { reserve: 500, now: observed })?.remaining).toBe(served ? 0 : left);
   });
 });
 

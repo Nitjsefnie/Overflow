@@ -18,30 +18,55 @@ export type GitHubGraphqlBudgetAssessment = {
 
 export type GitHubGraphqlBudgetStore = {
   owners(): string[];
-  /** Keeps the lowest remaining balance in the newest reset window. */
+  /** Keeps the lowest remaining balance of each bucket's newest window. */
   record(owner: string, reading: GitHubGraphqlBudgetReading): void;
-  read(owner: string): GitHubGraphqlBudgetReading | null;
+  /** The reading that decides admission; without options, the fullest bucket now. */
+  read(owner: string, options?: { reserve: number; now: Date }): GitHubGraphqlBudgetReading | null;
   /** Records the latest verdict and answers whether it differs from the one before. */
   noteState(owner: string, state: GraphqlBudgetState): boolean;
   readState(owner: string): GraphqlBudgetState;
 };
 
+// GitHub serves one account from two buckets of points, each with an hourly
+// window of its own, and a request draws either. Only the reset time tells them apart.
+const WINDOW_MS = 60 * 60 * 1000;
+const RESET_JITTER_MS = 60 * 1000;
+
+export function isSameGraphqlBucket(left: GitHubGraphqlBudgetReading, right: GitHubGraphqlBudgetReading): boolean {
+  return Math.abs(left.resetAt.getTime() - right.resetAt.getTime()) <= RESET_JITTER_MS;
+}
+
+/** A window that ended before the other's began was the same bucket's: two buckets' windows overlap. */
+function precedes(earlier: GitHubGraphqlBudgetReading, later: GitHubGraphqlBudgetReading): boolean {
+  return later.resetAt.getTime() - earlier.resetAt.getTime() >= WINDOW_MS - RESET_JITTER_MS;
+}
+
+function decidingReading(
+  readings: readonly GitHubGraphqlBudgetReading[],
+  { reserve, now }: { reserve: number; now: Date },
+): GitHubGraphqlBudgetReading | null {
+  const current = readings.filter((reading) => reading.resetAt.getTime() > now.getTime());
+  const fullest = [...current].sort((left, right) => right.remaining - left.remaining)[0];
+  if (fullest !== undefined && fullest.remaining >= reserve) return fullest;
+  // A bucket whose window is over has refilled, so no hold may outlast it.
+  return readings.find((reading) => !current.includes(reading))
+    ?? [...current].sort((left, right) => left.resetAt.getTime() - right.resetAt.getTime())[0] ?? null;
+}
+
 export function createGitHubGraphqlBudgetStore(): GitHubGraphqlBudgetStore {
-  const readings = new Map<string, GitHubGraphqlBudgetReading>();
+  const readings = new Map<string, readonly GitHubGraphqlBudgetReading[]>();
   const states = new Map<string, GraphqlBudgetState>();
   return {
     owners: () => [...new Set([...readings.keys(), ...states.keys()])],
     record(owner, next) {
-      const reading = readings.get(owner);
-      // Receipt time cannot order concurrent responses. For this owner a later
-      // reset window supersedes an earlier one; within a window only a lower
-      // balance wins. Other sponsors' windows and balances never participate.
-      if (reading === undefined || next.resetAt.getTime() > reading.resetAt.getTime()
-        || (next.resetAt.getTime() === reading.resetAt.getTime() && next.remaining < reading.remaining)) {
-        readings.set(owner, next);
-      }
+      // Receipt time cannot order concurrent responses. A bucket's later window
+      // supersedes its earlier one; within a window only a lower balance wins.
+      const known = readings.get(owner) ?? [];
+      if (known.some((reading) => precedes(next, reading)
+        || (isSameGraphqlBucket(reading, next) && reading.remaining <= next.remaining))) return;
+      readings.set(owner, [...known.filter((reading) => !precedes(reading, next) && !isSameGraphqlBucket(reading, next)), next]);
     },
-    read: (owner) => readings.get(owner) ?? null,
+    read: (owner, options = { reserve: 0, now: new Date() }) => decidingReading(readings.get(owner) ?? [], options),
     noteState(owner, next) {
       const changed = next !== states.get(owner);
       states.set(owner, next);

@@ -29,7 +29,7 @@ export function createReconciliationBudgetGate(options: {
         // fail factory construction nor prevent a later pass from recovering.
         store = options.store ?? gitHubGraphqlBudget();
         reserve = options.reserve ?? readGraphqlBudgetReserve(process.env);
-        assessment = assessGraphqlBudget(store.read(owner), { reserve, now });
+        assessment = assessGraphqlBudget(store.read(owner, { reserve, now }), { reserve, now });
       } catch {
         // An unavailable observer is not evidence of exhaustion.
         assessment = { state: "UNKNOWN", reading: null, reserve };

@@ -11,7 +11,7 @@ describe("HTTP 200 GraphQL rate-limit classification", () => {
     const headers: Record<string, string> = { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(resetAt.getTime() / 1000) };
     if (retryAfter !== undefined) headers["retry-after"] = retryAfter;
     const client = new GitHubGraphqlClient({
-      accessToken: "fixture-token",
+      accessToken: "fixture-token", delay: async () => {},
       fetch: async () => Response.json({ errors: [{ type: "RATE_LIMITED" }] }, { status: 200, headers }),
     });
     const error: unknown = await client.query(query, {}).catch((error: unknown) => error);

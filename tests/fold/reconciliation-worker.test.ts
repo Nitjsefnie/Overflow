@@ -94,7 +94,7 @@ describe("running the next reconciliation job", () => {
   it("defers a real reset-only HTTP-200 primary GraphQL limit at the reset instant", async () => {
     const { GitHubGraphqlClient } = await import("@/lib/github/graphql");
     const client = new GitHubGraphqlClient({
-      accessToken: randomBytes(24).toString("base64url"),
+      accessToken: randomBytes(24).toString("base64url"), delay: async () => {},
       fetch: async () => Response.json({ errors: [{ type: "RATE_LIMITED" }] }, { headers: {
         "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(new Date("2030-01-02T03:09:05Z").getTime() / 1000),
       } }),
