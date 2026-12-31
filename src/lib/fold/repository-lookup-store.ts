@@ -237,7 +237,7 @@ export class PostgresRepositoryLookupStore {
       if (!isUniqueViolation(error)) {
         throw error;
       }
-      // owner_name is unique and a rename can land on a path another registration
+      // A path is unique on its forge instance and a rename can land on a path another registration
       // still holds. The numeric id already proved which repository this row is, so
       // keep the crawl available and leave the display name to the row that owns it; the verified path is forge text, so the warning encodes it.
       console.warn(
@@ -282,14 +282,12 @@ export class PostgresRepositoryLookupStore {
     });
   }
 
-  public async findRepositoryByOwnerName(ownerName: string): Promise<Pick<RegisteredRepository, "id" | "registrationMethod"> | null> {
-    const [row] = await this.sql<Pick<RegisteredRepository, "id" | "registrationMethod">[]>`
-      select id, registration_method as "registrationMethod"
-      from registered_repositories
-      where owner_name = ${ownerName} and active = true
-      limit 1
+  /** Two forges can each hold the path. */
+  public async listActiveRepositoryIdsByOwnerName(ownerName: string): Promise<string[]> {
+    const rows = await this.sql<{ id: string }[]>`
+      select id from registered_repositories where owner_name = ${ownerName} and active = true order by id
     `;
-    return row ?? null;
+    return rows.map((row) => row.id);
   }
 
   public async listActiveRepositoryIds(): Promise<string[]> {

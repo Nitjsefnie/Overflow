@@ -57,19 +57,14 @@ describe("registered repository identity verification", () => {
     });
   });
 
-  it.each(["oauth_hook", "app"] as const)("looks up registration method %s by owner/name", async (registrationMethod) => {
-    const { repositoryId, ownerName } = await registeredRepository();
-    await sql`update registered_repositories set registration_method = ${registrationMethod} where id = ${repositoryId}`;
+  it("lists the active registrations of a path on every forge", async () => {
+    const [first, second, inactive] = [await registeredRepository(), await registeredRepository(), await registeredRepository()];
+    await sql`update registered_repositories set owner_name = ${first.ownerName}, provider = 'gitlab', instance_url = 'https://gitlab.example.com'
+      where id = ${second.repositoryId}`;
+    await sql`update registered_repositories set active = false where id = ${inactive.repositoryId}`;
 
-    await expect(store.findRepositoryByOwnerName(ownerName)).resolves.toEqual({ id: repositoryId, registrationMethod });
-  });
-
-  it("does not resolve a registration method for inactive or unknown owner/names", async () => {
-    const { repositoryId, ownerName } = await registeredRepository();
-    await sql`update registered_repositories set active = false where id = ${repositoryId}`;
-
-    await expect(store.findRepositoryByOwnerName(ownerName)).resolves.toBeNull();
-    await expect(store.findRepositoryByOwnerName("identity/unregistered")).resolves.toBeNull();
+    expect(await store.listActiveRepositoryIdsByOwnerName(first.ownerName)).toEqual([first.repositoryId, second.repositoryId].sort());
+    expect(await store.listActiveRepositoryIdsByOwnerName(inactive.ownerName)).toEqual([]);
   });
 
   it("keeps the first observation of an unbroken unavailability and moves it when the reason changes", async () => {

@@ -48,7 +48,7 @@ vi.mock("@/lib/fold/reconcile", () => ({
 }));
 vi.mock("@/lib/fold/postgres-store", () => ({
   PostgresFoldStore: class {
-    findRepositoryByOwnerName = lookup;
+    listActiveRepositoryIdsByOwnerName = lookup;
     getGitHubAccessToken = oauth;
     async listActiveRepositoryIds() { return ["repository-1"]; }
     // The shape the sweep reads; the fake survives sweepReconciliations unmocked.
@@ -81,7 +81,7 @@ beforeEach(() => {
   startWorker.mockReset();
   authWrite.mockReset().mockResolvedValue([]);
   oauth.mockReset().mockResolvedValue(sponsorToken);
-  lookup.mockReset().mockResolvedValue({ id: "repository-1", registrationMethod: undefined });
+  lookup.mockReset().mockResolvedValue(["repository-1"]);
   // Production keeps these variables set in its environment; after the change
   // nothing reads them, so a fold never reaches the App endpoints they serve.
   vi.stubEnv("GITHUB_APP_ID", "101");

@@ -47,7 +47,7 @@ function fixture(options: {
   return { dependencies, store, requests };
 }
 
-const input = { ownerName: "gl-group/project", projectId: 4242, sponsorId: "sponsor-1" };
+const input = { ownerName: "gl-group/project", instanceUrl: "https://gitlab.example.com", projectId: 4242, sponsorId: "sponsor-1" };
 
 describe("the GitLab webhook deletion an unregistration performs", () => {
   it("deletes the hook through the sponsor's identity for the stored instance", async () => {

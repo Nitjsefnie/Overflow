@@ -35,10 +35,6 @@ type RepositoryStateRow = RepositoryRow & {
   unregistered_at: Date | null;
 };
 
-type UnregisterLockRow = RepositoryStateRow & {
-  provider: string;
-};
-
 type OAuthTokenRow = {
   github_user_id: string | number;
   encrypted_oauth_token: Buffer | null;
@@ -224,19 +220,17 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
   public async findRepositoryRegistrationStateByOwnerName(ownerName: string): Promise<RepositoryRegistrationState | null> {
     const [row] = await this.sql<RepositoryStateRow[]>`
       select ${this.columns()}, unregistered_at from registered_repositories
-      where owner_name = ${ownerName}
+      where owner_name = ${ownerName} and provider = 'github'
       limit 1
     `;
     return row === undefined ? null : toRegistrationState(row);
   }
 
   /**
-   * The GitLab registration holding this owner/name path, with the hook
-   * target fields the unregistration's forge-first deletion needs (issue
-   * 547). Null when no row holds the path AND when a GitHub registration
-   * holds it — the GitHub flow owns those rows' hook deletion.
+   * The GitLab registration holding this path on this instance, with the hook
+   * target fields the unregistration's forge-first deletion needs.
    */
-  public async findGitLabWebhookTargetByOwnerName(ownerName: string): Promise<{
+  public async findGitLabWebhookTargetByOwnerName(ownerName: string, instanceUrl: string): Promise<{
     sponsorId: string;
     githubWebhookId: number | null;
     instanceUrl: string | null;
@@ -244,7 +238,7 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
     const [row] = await this.sql<{ sponsor_id: string; github_webhook_id: number | string | null; instance_url: string | null }[]>`
       select sponsor_id, github_webhook_id, instance_url
       from registered_repositories
-      where owner_name = ${ownerName} and provider = 'gitlab'
+      where owner_name = ${ownerName} and provider = 'gitlab' and instance_url = ${instanceUrl}
       limit 1
     `;
     if (row === undefined) {
@@ -304,30 +298,21 @@ export class PostgresRepositoryStore implements RepositoryRegistrationStore {
     ownerName: string;
     sponsorId: string;
     provider: "github" | "gitlab";
+    instanceUrl?: string | null;
   }): Promise<RepositoryUnregisterOutcome> {
     return await this.sql.begin(async (transaction) => {
-      // The row lock holds to the end of the transaction, so the provider
-      // check, the sponsor check, the unregistered_at check and the write all
+      // The row lock holds to the end of the transaction, so the sponsor check, the unregistered_at check and the write all
       // see one committed state: two racing unregister calls resolve
       // sequentially, and a concurrent createRepository reactivation cannot
       // interleave between them.
-      const [row] = await transaction<UnregisterLockRow[]>`
-        select ${this.columns()}, unregistered_at, provider from registered_repositories
-        where owner_name = ${input.ownerName}
+      const [row] = await transaction<RepositoryStateRow[]>`
+        select ${this.columns()}, unregistered_at from registered_repositories
+        where owner_name = ${input.ownerName} and provider = ${input.provider} and instance_url is not distinct from ${input.instanceUrl ?? null}
         limit 1
         for update
       `;
       if (row === undefined) {
         return { kind: "NOT_REGISTERED" };
-      }
-      // Before the sponsor check, in the order the register.ts guard pins: a
-      // row another forge holds is a collision whoever asks.
-      if (row.provider !== input.provider) {
-        return {
-          kind: "PROVIDER_CONFLICT",
-          githubRepositoryId: toSafeInteger(row.github_repository_id),
-          storedProvider: row.provider,
-        };
       }
       if (row.sponsor_id !== input.sponsorId) {
         return { kind: "FORBIDDEN" };

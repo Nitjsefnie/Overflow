@@ -450,7 +450,7 @@ describe("registering a repository against the real registered_repositories cons
     const [number, instanceUrl] = [github.githubRepositoryId, "https://code.example.org"];
     await store.createRepository({ ...github, githubWebhookId: hook });
     const first = await registeredGitLabViaStore({ githubRepositoryId: number, forgeProjectId: number, githubWebhookId: hook });
-    await store.unregisterRepository({ ownerName: first.ownerName, sponsorId: first.sponsorId, provider: "gitlab" });
+    await store.unregisterRepository({ ownerName: first.ownerName, sponsorId: first.sponsorId, provider: "gitlab", instanceUrl: first.instanceUrl! });
     const second = await registeredGitLabViaStore({ githubRepositoryId: number, forgeProjectId: number, githubWebhookId: hook, instanceUrl });
 
     expect(await sql`select owner_name, sponsor_id, instance_url, active, (select count(*)::int from repository_difficulty_scheme_versions as versions
@@ -1015,54 +1015,24 @@ describe("unregistering a repository against the real registered_repositories co
     expect(Number(versions[0]!.count)).toBe(1);
   });
 
-  // The cross-forge check holds at write time: the guard in
-  // register.ts reads the stored provider outside this transaction, so a row
-  // that changed forge between that read and the write must still be refused
-  // here, leaving it active.
-  it("refuses a GitHub-shaped unregistration of a row a GitLab registration holds, inside the write transaction", async () => {
-    const submission = await registeredGitLabViaStore();
+  it("keeps a path on each forge instance apart", async () => {
+    const github = await registeredViaStore();
+    const path = { ownerName: github.ownerName };
+    const projects = [await registeredGitLabViaStore(path), await registeredGitLabViaStore({ ...path, instanceUrl: "https://code.example.org" })] as const;
+    const active = async () => (await sql`select sponsor_id from registered_repositories where owner_name = ${github.ownerName} and active order by created_at`)
+      .map((row) => row.sponsor_id);
+    expect(await active()).toEqual([github, ...projects].map(({ sponsorId }) => sponsorId));
+    await expect(store.createRepository(newRepository({ ...projects[0], sponsorId: await sponsor(), forgeProjectId: externalId++ })))
+      .rejects.toThrow(RepositoryOwnerNameConflictError);
 
-    await expect(store.unregisterRepository({
-      ownerName: submission.ownerName,
-      sponsorId: submission.sponsorId,
-      provider: "github",
-    })).resolves.toEqual({
-      kind: "PROVIDER_CONFLICT",
-      githubRepositoryId: submission.githubRepositoryId,
-      storedProvider: "gitlab",
-    });
-
-    await expectStillActive(submission.ownerName);
-  });
-
-  it("refuses a GitLab-shaped unregistration of a row a GitHub registration holds, inside the write transaction", async () => {
-    const submission = await registeredViaStore();
-
-    await expect(store.unregisterRepository({
-      ownerName: submission.ownerName,
-      sponsorId: submission.sponsorId,
-      provider: "gitlab",
-    })).resolves.toEqual({
-      kind: "PROVIDER_CONFLICT",
-      githubRepositoryId: submission.githubRepositoryId,
-      storedProvider: "github",
-    });
-
-    await expectStillActive(submission.ownerName);
-  });
-
-  it("refuses the cross-forge collision before the sponsor check inside the transaction", async () => {
-    // Same order as the guard: a non-sponsor asking to unregister a row
-    // another forge holds learns the collision, not the sponsor refusal.
-    const submission = await registeredGitLabViaStore();
-
-    await expect(store.unregisterRepository({
-      ownerName: submission.ownerName,
-      sponsorId: await sponsor(),
-      provider: "github",
-    })).resolves.toMatchObject({ kind: "PROVIDER_CONFLICT", storedProvider: "gitlab" });
-
-    await expectStillActive(submission.ownerName);
+    expect((await store.findRepositoryRegistrationStateByOwnerName(github.ownerName))?.repository.sponsorId).toBe(github.sponsorId);
+    for (const { sponsorId, instanceUrl } of projects) {
+      expect((await store.findGitLabWebhookTargetByOwnerName(github.ownerName, instanceUrl!))?.sponsorId).toBe(sponsorId);
+    }
+    await expect(store.unregisterRepository({ ...path, sponsorId: projects[1].sponsorId, provider: "gitlab", instanceUrl: projects[1].instanceUrl! }))
+      .resolves.toMatchObject({ kind: "UNREGISTERED" });
+    await expect(store.unregisterRepository({ ...path, sponsorId: github.sponsorId, provider: "github" })).resolves.toMatchObject({ kind: "UNREGISTERED" });
+    expect(await active()).toEqual([projects[0].sponsorId]);
   });
 
   it.each(["github", "gitlab"] as const)("drops the stored %s webhook credential on unregistration", async (provider) => {
@@ -1073,7 +1043,7 @@ describe("unregistering a repository against the real registered_repositories co
     await store.createRepository(submission);
     expect(await credentialColumns(submission.ownerName)).toEqual({ credential_id: credential.id, secret_set: true, configured_set: true });
 
-    await expect(store.unregisterRepository({ ownerName: submission.ownerName, sponsorId: submission.sponsorId, provider }))
+    await expect(store.unregisterRepository({ ownerName: submission.ownerName, sponsorId: submission.sponsorId, provider, instanceUrl: submission.instanceUrl }))
       .resolves.toMatchObject({ kind: "UNREGISTERED" });
 
     expect(await credentialColumns(submission.ownerName)).toEqual({ credential_id: null, secret_set: false, configured_set: false });
@@ -1229,7 +1199,7 @@ describe("unregistering a repository against the real registered_repositories co
       await expect(store.unregisterRepository({
         ownerName: submission.ownerName,
         sponsorId: submission.sponsorId,
-        provider: "gitlab",
+        provider: "gitlab", instanceUrl: submission.instanceUrl,
       })).resolves.toMatchObject({ kind: "UNREGISTERED" });
 
       await expect(store.findRepositoryRegistrationStateByForgeIdentity({

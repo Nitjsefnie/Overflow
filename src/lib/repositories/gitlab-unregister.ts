@@ -25,13 +25,8 @@ import { RepositoryRegistrationError } from "@/lib/repositories/register";
  *   instance recovers.
  */
 export type GitLabWebhookUnregistrationStore = {
-  /**
-   * The registration holding this owner/name path AS A GITLAB REGISTRATION —
-   * null when no row holds the path or when a GitHub registration holds it
-   * (whose hook deletion is the GitHub flow's business). Returns the hook
-   * target fields the deletion needs.
-   */
-  findGitLabWebhookTargetByOwnerName(ownerName: string): Promise<{
+  /** The GitLab registration holding this path on this instance, or null. */
+  findGitLabWebhookTargetByOwnerName(ownerName: string, instanceUrl: string): Promise<{
     sponsorId: string;
     githubWebhookId: number | null;
     instanceUrl: string | null;
@@ -53,9 +48,9 @@ const deleteStep: GitLabWebhookStep = "delete the project webhook";
 
 export async function deleteGitLabWebhookForUnregistration(
   dependencies: GitLabWebhookUnregistrationDependencies,
-  input: { ownerName: string; projectId: number; sponsorId: string },
+  input: { ownerName: string; instanceUrl: string; projectId: number; sponsorId: string },
 ): Promise<GitLabWebhookDeletionOutcome> {
-  const target = await dependencies.store.findGitLabWebhookTargetByOwnerName(input.ownerName);
+  const target = await dependencies.store.findGitLabWebhookTargetByOwnerName(input.ownerName, input.instanceUrl);
   if (target === null) {
     throw new RepositoryRegistrationError(
       "NOT_FOUND",

@@ -4,7 +4,7 @@ import { type ReconciliationSummary } from "../src/lib/fold/reconcile.ts";
 import { reconcileRepositoryAsSponsor } from "../src/lib/fold/reconcile-as-sponsor.ts";
 
 export type ReconcileCliDependencies = {
-  store: Pick<PostgresFoldStore, "findRepositoryByOwnerName" | "listActiveRepositoryIds">;
+  store: Pick<PostgresFoldStore, "listActiveRepositoryIdsByOwnerName" | "listActiveRepositoryIds">;
   reconcile(repositoryId: string): Promise<ReconciliationSummary | { repositoryId: string; adds: number; changes: number; removals: number }>;
   write(line: string): void;
 };
@@ -49,11 +49,11 @@ async function repositoryIdsForOwnerName(
   if (ownerName === null) {
     return store.listActiveRepositoryIds();
   }
-  const repository = await store.findRepositoryByOwnerName(ownerName);
-  if (repository === null) {
+  const repositoryIds = await store.listActiveRepositoryIdsByOwnerName(ownerName);
+  if (repositoryIds.length === 0) {
     throw new Error("Registered active repository was not found.");
   }
-  return [repository.id];
+  return repositoryIds;
 }
 
 function productionDependencies(): ReconcileCliDependencies {

@@ -180,15 +180,17 @@ describe("repository route internal failures", () => {
   });
 
   it.each([
-    { method: "PATCH", createHandler: createRepositoryPatchHandler, operation: "catalog change", message: "Unable to initialize repository registration." },
-    { method: "DELETE", createHandler: createRepositoryDeleteHandler, operation: "unregistration", message: "Unable to unregister the repository." },
-  ])("logs an unclassified $method flow failure whole and keeps the upstream answer", async ({ method, createHandler, operation, message }) => {
-    const error = new Error("Repository provider lookup failed.");
+    { method: "PATCH", createHandler: createRepositoryPatchHandler, operation: "catalog change", message: "Unable to initialize repository registration.",
+      body: validInput(), lookup: "findRepositoryProviderById" },
+    { method: "DELETE", createHandler: createRepositoryDeleteHandler, operation: "unregistration", message: "Unable to unregister the repository.",
+      body: { provider: "gitlab", instanceUrl: "https://gitlab.com", project: "octo/overflow" }, lookup: "findGitLabWebhookTargetByOwnerName" },
+  ] as const)("logs an unclassified $method flow failure whole and keeps the upstream answer", async ({ method, createHandler, operation, message, body, lookup }) => {
+    const error = new Error("Repository lookup failed.");
     const store = new PostgresRepositoryStore();
     vi.spyOn(store, "findRepositoryByGitHubId").mockResolvedValue(repository);
-    vi.spyOn(store, "findRepositoryRegistrationStateByOwnerName")
+    vi.spyOn(store, "findRepositoryRegistrationStateByForgeIdentity")
       .mockResolvedValue({ repository, unregisteredAt: null });
-    vi.spyOn(store, "findRepositoryProviderById").mockRejectedValue(error);
+    vi.spyOn(store, lookup).mockRejectedValue(error);
     const github = new GitHubGateway({ accessToken: "synthetic-identity-token" });
     vi.spyOn(github, "getRepository").mockResolvedValue({
       id: 42, owner: "octo", ownerType: "USER", name: "overflow", fullName: "octo/overflow",
@@ -204,7 +206,7 @@ describe("repository route internal failures", () => {
       createRegistrationDependencies: async () => dependencies,
     });
 
-    const response = await handler(jsonRequest(method === "DELETE" ? validUnregisterInput() : validInput(), method));
+    const response = await handler(jsonRequest(body, method));
 
     expect(response.status).toBe(502);
     await expect(response.json()).resolves.toEqual({ error: { code: "UPSTREAM_FAILURE", message } });
