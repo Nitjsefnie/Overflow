@@ -170,9 +170,20 @@ const journalctlShim = [
   'if [ "${FAKE_JOURNALCTL_RC:-0}" -ne 0 ]; then',
   '  exit "$FAKE_JOURNALCTL_RC"',
   "fi",
-  'cat "$OVERFLOW_TEST_JOURNAL"',
+  // The alert names UTC, so a journal read in the host's zone is a failed read.
+  'case " $* " in *" --utc "*) cat "$OVERFLOW_TEST_JOURNAL" ;; *) exit 9 ;; esac',
   "",
 ].join("\n");
+
+/** Answers `systemctl show` with the run's next state; the last one repeats. */
+const systemctlShim = [
+  "#!/bin/sh",
+  'sed -n 1p "$OVERFLOW_TEST_UNIT_STATES" | tr " " "\\n"',
+  '[ "$(wc -l < "$OVERFLOW_TEST_UNIT_STATES")" -le 1 ] || sed -i 1d "$OVERFLOW_TEST_UNIT_STATES"',
+  "",
+].join("\n");
+const restarting = "Restart=on-failure ActiveState=activating";
+const gaveUp = "Restart=on-failure ActiveState=failed";
 
 const hostnameShim = `#!/bin/sh\necho ${fqdn}\n`;
 
@@ -207,6 +218,8 @@ function runAlert(
     curlStatus?: number;
     journalStatus?: number;
     journal?: string;
+    /** What systemd answers about the unit, one line a question. */
+    unitStates?: string[];
     /** Override the encoder only to exercise failure and wrapping behavior. */
     base64Shim?: string;
     /**
@@ -280,6 +293,9 @@ function runAlert(
     shim("date", dateShim);
     shim("journalctl", journalctlShim);
     shim("hostname", hostnameShim);
+    shim("systemctl", systemctlShim);
+    const unitStatesPath = join(directory, "unit-states");
+    writeFileSync(unitStatesPath, `${(options.unitStates ?? [restarting]).join("\n")}\n`);
     if (options.base64Shim) shim("base64", options.base64Shim);
 
     const journalPath = join(directory, "journal");
@@ -332,6 +348,7 @@ function runAlert(
       OVERFLOW_TEST_LOG_APPENDED: join(directory, "mainlog-appended"),
       OVERFLOW_TEST_MAIL: mailPath,
       OVERFLOW_TEST_JOURNAL: journalPath,
+      OVERFLOW_TEST_UNIT_STATES: unitStatesPath,
       OVERFLOW_TEST_MESSAGE_ID: messageId,
       OVERFLOW_TEST_NO_ID: options.noId ? "1" : "0",
       OVERFLOW_TEST_SLEEP_CALLS: sleepCallsPath,
@@ -463,7 +480,7 @@ function decodeMail(mail: string): Buffer {
 function expectJournal(mail: string, journal: string): void {
   const body = decodeMail(mail);
   const intro = body.toString("utf8").match(
-    /^The systemd unit overflow\.service failed on host alert\.test\.example at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\.\r\n\r\nLast journal entries for the failed unit \(current boot\):\r\n/,
+    /^The systemd unit overflow\.service failed on host alert\.test\.example at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\.\r\n\r\nLast journal entries for the failed unit \(current boot, times in UTC\):\r\n/,
   );
   expect(intro).not.toBeNull();
   // Compare bytes, including every blank line and trailing space. Only the
@@ -1368,6 +1385,25 @@ describe("overflow-alert.sh throttle", () => {
     expect(run.stderr).toContain(unit);
     expect(run.stderr).toContain("1800");
     expect(run.stderr).toMatch(/was 10\d seconds ago/);
+  });
+
+  it.each([
+    { label: "the last failure, after which systemd gives up", unitStates: [gaveUp], recorded: true },
+    { label: "a last failure that came while the first alert was going out", unitStates: [restarting, gaveUp], recorded: false },
+    { label: "a last failure that came while an earlier one was being suppressed", unitStates: [restarting, gaveUp], recorded: true },
+  ])("mails $label", ({ unitStates, recorded }) => {
+    const stateDir = makeStateDir();
+    if (recorded) seedState(stateDir, unit, nowSeconds() - 20);
+    const run = runAlert({ recipient: validRecipient, stateDir, unitStates });
+    expect(run.status).toBe(0);
+    expect(run.mail).toContain(`Subject: [overflow] ${unit} is down on ${fqdn}\r\n`);
+    expect(Buffer.from(run.mail.split("\r\n\r\n")[1], "base64").toString()).toContain("systemd has given up restarting it.");
+  });
+
+  it("keeps the limit for a unit that systemd never restarts", () => {
+    const stateDir = makeStateDir();
+    seedState(stateDir, unit, nowSeconds() - 20);
+    expect(runAlert({ recipient: validRecipient, stateDir, unitStates: ["Restart=no ActiveState=failed"] }).sent).toBe(false);
   });
 
   it("throttles per unit: a second unit sharing the state directory still mails", () => {

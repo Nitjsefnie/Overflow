@@ -47,7 +47,8 @@
 # host, so a submission that failed, that could not be followed, or that ended
 # up on this machine's own mail spool leaves no state and the next failure
 # mails again immediately. Anything the throttle path cannot read or write
-# fails open and mails.
+# fails open and mails. The failure after which systemd gives up is never
+# suppressed.
 
 set -eu
 
@@ -147,6 +148,27 @@ state_file=$state_dir/$unit
 # "@" and the type suffix of the unit name, and a systemd unit name cannot
 # carry a slash, so state_file cannot escape the state directory.
 
+# A unit that restarts by itself is only "failed" once systemd has given up; before
+# that it waits in auto-restart. No later alert can follow that failure, so the
+# throttle does not apply to it. A state that cannot be read counts as not given up.
+unit_gave_up() {
+  properties=$(systemctl show "$unit" -p ActiveState -p Restart) || return 1
+  case $properties in
+    *Restart=no*) return 1 ;;
+    *ActiveState=failed*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+gave_up=0
+if unit_gave_up; then gave_up=1; fi
+
+# systemd merges a failure that comes while this run is still going into this run,
+# so the last one of a crash loop may have to be picked up here.
+finish() {
+  if [ "$gave_up" -eq 0 ] && unit_gave_up; then exec /bin/sh "$0" "$unit"; fi
+  exit "$1"
+}
+
 # One reading of the clock feeds both the suppression decision and the
 # recorded value, so a run that spans a second boundary still records the
 # moment the check was made against.
@@ -166,7 +188,7 @@ now=$(date +%s)
 # POSIX shell reads a leading-zero constant as octal and would abort on a
 # digit 8 or 9; and a value too long to be an epoch time is corrupt like any
 # other, not a reason to crash under set -e.
-if [ -r "$state_file" ]; then
+if [ "$gave_up" -eq 0 ] && [ -r "$state_file" ]; then
   last=$(sed 's/^[[:space:]]*//;s/[[:space:]]*$//' "$state_file") || last=''
   case $last in
     ''|*[!0-9]*|???????????*)
@@ -182,7 +204,7 @@ if [ -r "$state_file" ]; then
       age=$((now - last))
       if [ "$age" -lt "$throttle_window" ]; then
         echo "overflow-alert.sh: last alert for $unit was $age seconds ago, inside the $throttle_window-second throttle window; suppressing" >&2
-        exit 0
+        finish 0
       fi
       ;;
   esac
@@ -229,8 +251,11 @@ if ! body=$(
   {
     printf 'The systemd unit %s failed on host %s at %s.\n\n' \
       "$unit" "$fqdn" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-    echo "Last journal entries for the failed unit (current boot):"
-    journalctl -b -u "$unit" --no-pager -n 200 || echo "(reading the journal failed)"
+    if [ "$gave_up" -eq 1 ]; then
+      printf 'systemd has given up restarting it. It stays down until somebody starts it.\n\n'
+    fi
+    echo "Last journal entries for the failed unit (current boot, times in UTC):"
+    journalctl -b -u "$unit" --utc --no-pager -n 200 || echo "(reading the journal failed)"
   } | LC_ALL=C awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }'
 ) || ! body=$(printf '%s\n' "$body" | base64) || ! body=$(
   printf '%s\n' "$body" | LC_ALL=C awk '{
@@ -253,10 +278,12 @@ fi
 # extraction below stops at whitespace either way, so a curl without the flag
 # still yields the right id rather than one that matches no log line.
 submit_status=0
+happened=failed
+if [ "$gave_up" -eq 1 ]; then happened='is down'; fi
 trace=$(
   {
-    printf 'From: overflow-alert@%s\r\nTo: %s\r\nSubject: [overflow] %s failed on %s\r\n' \
-      "$fqdn" "$recipient" "$unit" "$fqdn"
+    printf 'From: overflow-alert@%s\r\nTo: %s\r\nSubject: [overflow] %s %s on %s\r\n' \
+      "$fqdn" "$recipient" "$unit" "$happened" "$fqdn"
     printf 'MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n'
     printf '%s\n' "$body"
   } | curl -v --no-progress-meter --max-time 30 --connect-timeout 5 \
@@ -487,8 +514,8 @@ if [ -n "$reason" ]; then
   # second class of failure, so it shares the arm 0 does: there is no path into
   # here on a zero submit_status, and 0 would report success over a failure.
   case $submit_status in
-    0 | 2) exit 1 ;;
-    *) exit "$submit_status" ;;
+    0 | 2) finish 1 ;;
+    *) finish "$submit_status" ;;
   esac
 fi
 
@@ -502,4 +529,4 @@ elif ! printf '%s\n' "$now" > "$state_file"; then
   echo "overflow-alert.sh: could not write state file $state_file; not recording the send" >&2
 fi
 
-exit 0
+finish 0
