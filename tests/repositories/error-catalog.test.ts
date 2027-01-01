@@ -793,6 +793,13 @@ const gitlabFailures: RegistrationFailure[] = [
     publishes: (surfaced) => (cell) => cell === surfaced,
   },
   {
+    what: "a GitLab submission whose project is an address on another server",
+    status: invalidInputStatus,
+    raise: linkGitLab,
+    submit: (input) => ({ ...gitlabSubmission(input), project: "https://git.example.org/acme/widget" }),
+    publishes: (surfaced) => (cell) => cell.replace("<instance>", "https://gitlab.com") === surfaced,
+  },
+  {
     what: "a GitLab submission with no identity linked on the instance",
     status: forbiddenStatus,
     raise(dependencies) {

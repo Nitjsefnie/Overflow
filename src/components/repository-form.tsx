@@ -447,7 +447,7 @@ export function RepositoryForm({
                 name="project"
                 value={project}
                 onChange={(event) => setProject(event.target.value)}
-                placeholder="Project id or group/project"
+                placeholder="Project id, group/project or address"
                 required
               />
             </label>

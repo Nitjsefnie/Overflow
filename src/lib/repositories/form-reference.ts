@@ -3,6 +3,21 @@ export function isGitLabProjectShape(project: string): boolean {
   return /^\d+$/.test(submitted) || submitted.includes("/");
 }
 
+/** The id or path a member names a GitLab project by, or its address; null for an address on another server. */
+export function gitLabProjectPath(submitted: string, instanceUrl: string): string | null {
+  let path = submitted.trim();
+  if (/^https?:/i.test(path)) {
+    if (!URL.canParse(path) || new URL(path).host !== new URL(instanceUrl).host) return null;
+    // Everything below `/-/` is a page of the project.
+    path = new URL(path).pathname.split("/-/")[0]!;
+  }
+  return path.split("/").filter(Boolean).join("/").replace(/\.git$/i, "");
+}
+
+export function gitLabAddressRefusal(instanceUrl: string): string {
+  return `That address is not on ${instanceUrl}. Choose the GitLab instance that holds the project, or submit its id or path.`;
+}
+
 export function parseSingleRepository(value: string): { owner: string; name: string } | null {
   const submitted = value.trim();
   const shorthand = submitted.match(/^([^/\s]+)\/([^/\s]+)$/);

@@ -233,22 +233,14 @@ describe("changing a registered GitLab project's catalog (PATCH)", () => {
     expect(f.calls.some((call) => call.op === "appendDifficultySchemeVersion")).toBe(false);
   });
 
-  it("rejects a malformed numeric project id before any gateway call", async () => {
+  // "-4" is not all digits, so it takes the path branch, as at registration.
+  it.each([
+    ["0", "The GitLab project id must be a positive integer."],
+    ["-4", "Submit the GitLab project as a positive numeric id or a path with namespace."],
+    ["12abc", "Submit the GitLab project as a positive numeric id or a path with namespace."],
+  ])("rejects the malformed project %s before any gateway call", async (project, message) => {
     const f = fixture();
-    await expect(changeRepositoryCatalog(f.dependencies, input({ project: "0" }))).rejects.toMatchObject({
-      code: "INVALID_INPUT",
-      message: "The GitLab project id must be a positive integer.",
-    });
-    await expect(changeRepositoryCatalog(f.dependencies, input({ project: "-4" }))).rejects.toMatchObject({
-      code: "INVALID_INPUT",
-      // "-4" is not all-digits, so it takes the path branch: the path-shaped
-      // refusal, exactly as registration answers the same submission.
-      message: "Submit the GitLab project as a positive numeric id or a path with namespace.",
-    });
-    await expect(changeRepositoryCatalog(f.dependencies, input({ project: "12abc" }))).rejects.toMatchObject({
-      code: "INVALID_INPUT",
-      message: "Submit the GitLab project as a positive numeric id or a path with namespace.",
-    });
+    await expect(changeRepositoryCatalog(f.dependencies, input({ project }))).rejects.toMatchObject({ code: "INVALID_INPUT", message });
     expect(f.requests).toEqual([]);
   });
 
