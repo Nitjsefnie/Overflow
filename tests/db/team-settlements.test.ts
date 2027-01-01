@@ -19,7 +19,7 @@ import { PostgresSettlementOverrideStore } from "@/lib/overrides/postgres-store"
 import { PostgresTeamStore } from "@/lib/teams/store";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
 import { startPostgresContainer } from "../support/postgres-container";
-import { balancesOf, finishedUnblocked, holding, insertSettlement, lockWaiters } from "../support/team-fixtures";
+import { balancesOf, finishedUnblocked, holding, insertSettlement, joinTeam, lockWaiters } from "../support/team-fixtures";
 import { verifiedRepositoryAt } from "../support/verified-repository";
 
 let container: StartedTestContainer | undefined;
@@ -316,7 +316,61 @@ describe("an identity claim of a team member's UNCLAIMED settlement", () => {
   });
 });
 
+describe("an invited account's credit", () => {
+  it("lands on its own balance until it accepts, on the team's while it is a member, and on its own again once it leaves", async () => {
+    const [sponsor, lead, invited] = await Promise.all(Array.from({ length: 3 }, account));
+    const teamId = await team(lead);
+    const store = new PostgresTeamStore(sql);
+    const [{ day }] = await sql<{ day: string }[]>`select (now() + interval '1 day')::date::text as day`;
+    const settleWork = async () => {
+      const repo = await repository(sponsor);
+      const pr = pullRequest(repo, invited);
+      await reconcile(repo, [JSON.parse(JSON.stringify(closedIssue(repo, pr)).replaceAll("2026-09-01", day)) as GitHubIssue]);
+      return settlementOf(pr);
+    };
+    expect(await store.inviteTeamMember(lead.id, invited.login)).toMatchObject({ kind: "ok" });
+    expect(await settleWork()).toMatchObject({ creditor_id: invited.id, team_id: null, credits: 6 });
+    await joinTeam(store, lead, teamId, invited);
+    expect(await settleWork()).toMatchObject({ creditor_id: invited.id, team_id: teamId, credits: 6 });
+    expect(await store.removeTeamMember(invited.id, invited.id)).toMatchObject({ kind: "ok" });
+    expect(await settleWork()).toMatchObject({ creditor_id: invited.id, team_id: null, credits: 6 });
+    expect(await balancesOf(sql, teamId, invited.id)).toEqual([6, 12]);
+  });
+});
+
 describe("a team lead's account deletion", () => {
+  it.each([["deletion", "lead"], ["data-subject removal", "lead"], ["deletion", "invited"], ["data-subject removal", "invited"]] as const)(
+    "%s of the %s account removes the open invitations naming it, and refuses an acceptance and an invitation that waited on it",
+    async (path, erasedRole) => {
+    const [lead, invited, otherLead, bystander] = await Promise.all(Array.from({ length: 4 }, account));
+    const [teamId, otherTeamId] = [await team(lead), await team(otherLead)];
+    const store = new PostgresTeamStore(sql);
+    for (const [from, to] of [[lead, invited], [lead, bystander], [otherLead, invited]] as const) {
+      expect(await store.inviteTeamMember(from.id, to.login)).toMatchObject({ kind: "ok" });
+    }
+    const erased = erasedRole === "lead" ? lead : invited;
+    const person = { provider: "github", forgeId: erased.githubId } as const;
+    expect(await removeForgePerson(sql, person, { confirm: false })).toMatchObject({ kind: "PLANNED", perStore: { teamInvitations: 2 } });
+    await sql`insert into api_tokens (user_id, token_hash) values (${erased.id}, ${createHash("sha256").update(erased.login).digest()})`;
+    // Parks the erasure at its token write, which holds the team's and the account's locks.
+    const release = await holding(sql, (tx) => tx`select 1 from api_tokens where user_id = ${erased.id} for update`);
+    let settled = 0;
+    const count = () => { settled += 1; };
+    const erasure = (path === "deletion" ? deleteAccount(sql, erased.githubId, { confirm: true })
+      : removeForgePerson(sql, person, { confirm: true })).finally(count);
+    await lockWaiters(sql, 1, () => settled > 0);
+    const acceptance = store.acceptInvitation(invited.id, teamId).finally(count);
+    await lockWaiters(sql, 2, () => settled > 0);
+    const invitation = store.inviteTeamMember(erasedRole === "lead" ? lead.id : otherLead.id, invited.login).finally(count);
+    await lockWaiters(sql, 3, () => settled > 0);
+    await release();
+    expect(await erasure).toMatchObject(path === "deletion" ? { kind: "DELETED" } : { kind: "REMOVED", perStore: { teamInvitations: 2 } });
+    expect(await acceptance).toEqual({ kind: "not_invited" });
+    expect(await invitation).toEqual({ kind: erasedRole === "lead" ? "not_lead" : "not_found" });
+    const open = await sql`select team_id, user_id from team_invitations where team_id in (${teamId}, ${otherTeamId})`;
+    expect([...open]).toEqual([erasedRole === "lead" ? { team_id: otherTeamId, user_id: invited.id } : { team_id: teamId, user_id: bystander.id }]);
+  });
+
   it("is refused while the team holds another member or credit, and once cleared leaves the member's later work its own", async () => {
     const [sponsor, lead, member] = await Promise.all(Array.from({ length: 3 }, account));
     const teamId = await team(lead, [member, "2026-08-01T00:00:00Z"]);
@@ -336,12 +390,12 @@ describe("a team lead's account deletion", () => {
     expect(await leadRow()).toEqual(before);
     expect(await store.removeTeamMember(lead.id, member.id)).toMatchObject({ kind: "ok" });
 
-    // An add that waits on the deletion's team lock reads the lead deleted once it gets the lock.
+    // An invitation that waits on the deletion's team lock reads the lead deleted once it gets the lock.
     const release = await holding(sql, (tx) => tx`select 1 from users where id = ${lead.id} for key share`);
     let settled = 0;
     const deletion = deleteAccount(sql, lead.githubId, { confirm: true }).finally(() => { settled += 1; });
     await lockWaiters(sql, 1, () => settled > 0);
-    const add = store.addTeamMember(lead.id, member.login).finally(() => { settled += 1; });
+    const add = store.inviteTeamMember(lead.id, member.login).finally(() => { settled += 1; });
     await lockWaiters(sql, 2, () => settled > 0);
     await release();
     expect(await deletion).toMatchObject({ kind: "DELETED" });
@@ -358,7 +412,7 @@ describe("a team lead's account deletion", () => {
   });
 
   it.each([["deletion", "createTeam"], ["data-subject removal", "createTeam"], ["deletion", "sign-in"], ["data-subject removal", "sign-in"]])(
-    "%s waits out a %s holding the lead's row and locks the team, so a member added meanwhile is refused", async (path, race) => {
+    "%s waits out a %s holding the lead's row and locks the team, so a member invited meanwhile is refused", async (path, race) => {
     const [lead, member] = await Promise.all([account(), account()]);
     // A deleted lead re-deleted while it signs in again: only a lock over every matched account, live or not, sees the team.
     if (race === "sign-in") {
@@ -366,7 +420,7 @@ describe("a team lead's account deletion", () => {
       expect(await deleteAccount(sql, lead.githubId, { confirm: true })).toMatchObject({ kind: "DELETED" });
     }
     await sql`insert into api_tokens (user_id, token_hash) values (${lead.id}, ${createHash("sha256").update(lead.login).digest()})`;
-    // Parks the deletion at its token write, after its blocking read, so the add can only run while it is open.
+    // Parks the deletion at its token write, after its blocking read, so the invitation can only run while it is open.
     const releaseToken = await holding(sql, (tx) => tx`select 1 from api_tokens where user_id = ${lead.id} for update`);
     // Stands in for the sign-in's upsert, or for createTeam creating a team the deletion's first team lock cannot see.
     const releaseTeam = await holding(sql, async (tx) => {
@@ -381,7 +435,7 @@ describe("a team lead's account deletion", () => {
     await lockWaiters(sql, 1, () => settled > 0);
     await releaseTeam();
     await lockWaiters(sql, 1, () => settled > 0, "%delete from api_tokens%");
-    const add = new PostgresTeamStore(sql).addTeamMember(lead.id, member.login).finally(() => { settled += 1; });
+    const add = new PostgresTeamStore(sql).inviteTeamMember(lead.id, member.login).finally(() => { settled += 1; });
     await lockWaiters(sql, 2, () => settled > 0);
     await releaseToken();
     expect(await deletion).toMatchObject({ kind: path === "deletion" ? "DELETED" : "REMOVED" });

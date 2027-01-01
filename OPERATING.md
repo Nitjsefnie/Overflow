@@ -471,6 +471,8 @@ the module constant `forgePersonRemovalDecisions` in
   — removed: a matched account's opt-in work-mail address, its pending
   confirmation and its confirmation history are deleted, so no digest reaches
   the address after the removal.
+- `team_invitations` — removed: the open team invitations to a matched account
+  and from a team it leads.
 - `moderation_events` — kept: the moderation audit trail is immutable by
   trigger, so its rows, states and reasons stay exactly as written; the export
   lists the notes naming the person so the request can be answered about them
@@ -620,7 +622,8 @@ deleted account's included) or a positive balance (`TEAM_LEAD_BLOCKED`, naming
 the team). To proceed, the lead removes the members and distributes the balance
 on `/team`, where the lead may take it. A negative team balance does not block:
 no team-page control can raise it, and it stays with the deleted account. An
-allowed deletion leaves the team row and the lead's own membership in place, so
+allowed deletion removes the open invitations to the account and from its team,
+and leaves the team row and the lead's own membership in place, so
 the team returns with the account at a later sign-in. The operator's `delete` and `remove-forge` refuse a
 live lead the same way (an already-deleted lead's account goes through).
 

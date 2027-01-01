@@ -13,9 +13,10 @@ vi.mock("@/lib/moderation/current-role", () => ({ getCurrentUserRole: production
 
 import { createTeamGetHandler, createTeamPostHandler } from "@/app/api/teams/route";
 import { createTeamMemberDeleteHandler, createTeamMemberPostHandler } from "@/app/api/teams/members/route";
+import { createTeamInvitationDeleteHandler, createTeamInvitationPostHandler } from "@/app/api/teams/invitations/route";
 import { createTeamDistributionPostHandler } from "@/app/api/teams/distributions/route";
 import type { TeamRouteDependencies, TeamRouteStore } from "@/lib/teams/route";
-import type { TeamRefusal, TeamStoreResult, TeamView } from "@/lib/teams/store";
+import type { TeamInvitation, TeamRefusal, TeamStoreResult, TeamView } from "@/lib/teams/store";
 import { credentialRequired } from "@/lib/security/token-refusals";
 
 const leadId = "00000000-0000-4000-8000-000000000001";
@@ -26,12 +27,16 @@ const at = "2026-10-01T10:00:00.000Z";
 const teamView: TeamView = {
   id: teamId, name: "Quay", leadId, createdAt: at,
   members: [{ userId: leadId, githubLogin: "lead", joinedAt: at }],
+  invitations: [{ userId: memberId, githubLogin: "mira", invitedAt: at }],
   balance: 7,
   distributions: [{ id: teamId, teamId, memberId: leadId, memberLogin: "lead", points: 3, createdAt: at }],
 };
 
+const invitations: TeamInvitation[] = [{ teamId, teamName: "Quay", leadLogin: "lead", invitedAt: at }];
+
 const teamPath = "/api/teams";
 const membersPath = "/api/teams/members";
+const invitationsPath = "/api/teams/invitations";
 const distributionsPath = "/api/teams/distributions";
 
 useTrustedOrigin();
@@ -42,13 +47,14 @@ type Dependencies = Record<keyof Omit<TeamRouteDependencies, "createStore">, Moc
 function storeWith(overrides: Partial<Store> = {}): Store {
   return {
     createTeam: vi.fn().mockResolvedValue({ kind: "ok", value: { id: teamId, name: "Quay", leadId, createdAt: at } }),
-    addTeamMember: vi.fn().mockResolvedValue({ kind: "ok", value: { userId: memberId } }),
-    removeTeamMember: vi.fn().mockResolvedValue({ kind: "ok", value: { userId: memberId } }),
+    ...Object.fromEntries((["inviteTeamMember", "acceptInvitation", "declineInvitation", "withdrawInvitation", "removeTeamMember"] as const)
+      .map((act) => [act, vi.fn().mockResolvedValue({ kind: "ok", value: { userId: memberId } })])),
     distributeTeamPoints: vi.fn().mockResolvedValue({
       kind: "ok",
       value: { id: teamId, teamId, memberId, points: 3, createdAt: at },
     }),
     getTeamForAccount: vi.fn().mockResolvedValue(teamView),
+    getInvitationsForAccount: vi.fn().mockResolvedValue(invitations),
     ...overrides,
   } as Store;
 }
@@ -84,13 +90,31 @@ const cases: Case[] = [
   },
   {
     label: "POST /api/teams/members", path: membersPath, method: "POST", valid: { githubLogin: "Mira" },
-    call: (deps) => createTeamMemberPostHandler(deps), act: "addTeamMember",
-    success: { status: 201, body: { member: { userId: memberId } } },
+    call: (deps) => createTeamMemberPostHandler(deps), act: "inviteTeamMember",
+    success: { status: 201, body: { member: { userId: memberId }, invited: true } },
     invalid: ["not json", {}, { githubLogin: " " }, { githubLogin: "x".repeat(40) }, { githubLogin: "mira", extra: 1 }],
   },
   {
     label: "DELETE /api/teams/members", path: membersPath, method: "DELETE", valid: { memberId },
     call: (deps) => createTeamMemberDeleteHandler(deps), act: "removeTeamMember",
+    success: { status: 200, body: { removed: true } },
+    invalid: ["not json", {}, { memberId: "nope" }, { memberId, extra: 1 }],
+  },
+  {
+    label: "POST /api/teams/invitations", path: invitationsPath, method: "POST", valid: { teamId },
+    call: (deps) => createTeamInvitationPostHandler(deps), act: "acceptInvitation",
+    success: { status: 201, body: { member: { userId: memberId } } },
+    invalid: ["not json", {}, { teamId: "nope" }, { memberId }, { teamId, memberId }],
+  },
+  {
+    label: "DELETE /api/teams/invitations by team", path: invitationsPath, method: "DELETE", valid: { teamId },
+    call: (deps) => createTeamInvitationDeleteHandler(deps), act: "declineInvitation",
+    success: { status: 200, body: { removed: true } },
+    invalid: ["not json", {}, { teamId: "nope" }, { teamId, memberId }],
+  },
+  {
+    label: "DELETE /api/teams/invitations by member", path: invitationsPath, method: "DELETE", valid: { memberId },
+    call: (deps) => createTeamInvitationDeleteHandler(deps), act: "withdrawInvitation",
     success: { status: 200, body: { removed: true } },
     invalid: ["not json", {}, { memberId: "nope" }, { memberId, extra: 1 }],
   },
@@ -110,6 +134,7 @@ const refusals: [TeamRefusal["kind"], number, string][] = [
   ["not_found", 404, "NOT_FOUND"],
   ["not_lead", 403, "FORBIDDEN"],
   ["not_member", 404, "NOT_FOUND"],
+  ["not_invited", 404, "NOT_FOUND"],
   ["lead_cannot_leave", 409, "CONFLICT"],
   ["invalid_points", 422, "INVALID_INPUT"],
   ["insufficient_balance", 409, "CONFLICT"],
@@ -247,21 +272,22 @@ describe.each(cases)("$label", (route) => {
 describe("GET /api/teams", () => {
   const request = () => new Request(new URL(teamPath, "https://overflow.internal"));
 
-  it("answers the account's team", async () => {
+  it("answers the account's team and the open invitations to it", async () => {
     const deps = dependencies();
     const response = await createTeamGetHandler(deps)(request());
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ team: teamView });
+    await expect(response.json()).resolves.toEqual({ team: teamView, invitations });
     expect(deps.store.getTeamForAccount).toHaveBeenCalledWith(leadId);
+    expect(deps.store.getInvitationsForAccount).toHaveBeenCalledWith(leadId);
   });
 
   it("answers null for an account in no team", async () => {
-    const store = storeWith({ getTeamForAccount: vi.fn().mockResolvedValue(null) });
+    const store = storeWith({ getTeamForAccount: vi.fn().mockResolvedValue(null), getInvitationsForAccount: vi.fn().mockResolvedValue([]) });
     const response = await createTeamGetHandler(dependencies(store))(request());
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ team: null });
+    await expect(response.json()).resolves.toEqual({ team: null, invitations: [] });
   });
 
   it("refuses an anonymous request", async () => {

@@ -13,7 +13,8 @@ const TEAM_BODY_LIMIT_BYTES = 4 * 1024; // 4 KiB
 
 export type TeamRouteStore = Pick<
   PostgresTeamStore,
-  "createTeam" | "addTeamMember" | "removeTeamMember" | "distributeTeamPoints" | "getTeamForAccount"
+  "createTeam" | "inviteTeamMember" | "acceptInvitation" | "declineInvitation" | "withdrawInvitation" | "removeTeamMember" |
+  "distributeTeamPoints" | "getTeamForAccount" | "getInvitationsForAccount"
 >;
 
 export type TeamRouteDependencies = {
@@ -55,6 +56,8 @@ function refusalResponse(refusal: TeamRefusal): Response {
       return errorResponse(404, "NOT_FOUND", "No active account matches.");
     case "not_member":
       return errorResponse(404, "NOT_FOUND", "That account is not a current member of your team.");
+    case "not_invited":
+      return errorResponse(404, "NOT_FOUND", "That invitation is not open.");
   }
 }
 
@@ -95,12 +98,16 @@ export async function handleTeamWrite<T, V>(
   }
 }
 
-/** The signed-in account's own team, or null. */
+/** The signed-in account's own team, or null, and the open invitations to it. */
 export async function handleTeamRead(request: Request, dependencies: TeamRouteDependencies): Promise<Response> {
   const session = await requiredMemberSession(request, dependencies);
   if (session instanceof Response) return session;
   try {
-    return Response.json({ team: await dependencies.createStore().getTeamForAccount(session.user.id) });
+    const store = dependencies.createStore();
+    const [team, invitations] = await Promise.all([
+      store.getTeamForAccount(session.user.id), store.getInvitationsForAccount(session.user.id),
+    ]);
+    return Response.json({ team, invitations });
   } catch {
     return upstreamFailure();
   }

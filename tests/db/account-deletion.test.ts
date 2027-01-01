@@ -768,6 +768,7 @@ describe("account deletion as pseudonymisation", () => {
     `;
     const [team] = await sql<{ id: string }[]>`insert into teams (lead_id, name) values (${exporter.id}, 'Export fixture team') returning id`;
     await sql`insert into team_memberships (team_id, user_id) values (${team!.id}, ${exporter.id})`;
+    await sql`insert into team_invitations (team_id, user_id) values (${team!.id}, ${exporter.id})`;
     await sql`insert into team_distributions (team_id, member_id, points) values (${team!.id}, ${exporter.id}, 1)`;
 
     await sql`

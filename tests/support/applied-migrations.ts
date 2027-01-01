@@ -114,4 +114,5 @@ export const appliedMigrationNames: readonly string[] = [
   "107_settlement_claimed_at.sql",
   "108_review_global_key_drops.sql",
   "109_stored_diff_columns.sql",
+  "110_team_invitations.sql",
 ];

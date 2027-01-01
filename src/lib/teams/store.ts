@@ -5,9 +5,16 @@ export type Team = { id: string; name: string; leadId: string; createdAt: string
 export type TeamMember = { userId: string; githubLogin: string; joinedAt: string };
 export type TeamDistribution = { id: string; teamId: string; memberId: string; points: number; createdAt: string };
 
+/** An open invitation as the lead who sent it reads it. */
+export type TeamInvitee = { userId: string; githubLogin: string; invitedAt: string };
+/** An open invitation as the invited account reads it. */
+export type TeamInvitation = { teamId: string; teamName: string; leadLogin: string; invitedAt: string };
+
 /** A team as its members read it: its current members, its balance and its distributions, newest first. */
 export type TeamView = Team & {
   members: TeamMember[];
+  /** The open invitations, oldest first; empty for a member who is not the lead. */
+  invitations: TeamInvitee[];
   balance: number;
   distributions: (TeamDistribution & { memberLogin: string })[];
 };
@@ -19,6 +26,7 @@ export type TeamRefusal =
   | { kind: "not_found" }
   | { kind: "not_lead" }
   | { kind: "not_member" }
+  | { kind: "not_invited" }
   | { kind: "lead_cannot_leave" }
   | { kind: "invalid_points" }
   | { kind: "insufficient_balance" };
@@ -34,9 +42,10 @@ type TeamRow = { id: string; name: string; lead_id: string; created_at: Date };
  * team row, found by its lead, is locked `for no key update`, so a lead's
  * membership changes and distributions serialize and a distribution's balance
  * check cannot be raced by another distribution, while the foreign-key checks
- * of rows naming the team (settlements, memberships) do not wait on it. One-team-per-account is the open
- * membership partial unique index's (migration 097): two adds of one account
- * to two teams both pass their reads, and the index refuses the second. Its
+ * of rows naming the team (settlements, memberships) do not wait on it. A
+ * member's own writes lock the team by its id. The team is locked before the
+ * account, as in the account deletion. One-team-per-account is the open
+ * membership partial unique index's (migration 097). Its
  * violation, like a taken name's, is mapped OUTSIDE sql.begin, because
  * postgres.js re-throws a query error raised inside a transaction after the
  * rollback even when the callback caught it (the sanction contest store maps
@@ -66,29 +75,65 @@ export class PostgresTeamStore {
     }));
   }
 
-  /** Adds the live account whose login matches, case-insensitively, exactly one live account. */
-  public async addTeamMember(leadId: string, githubLogin: string): Promise<TeamStoreResult<{ userId: string }>> {
-    return this.mapUniqueViolation(this.sql.begin(async (tx): Promise<TeamStoreResult<{ userId: string }>> => {
+  /** Invites the live account whose login matches, case-insensitively, exactly one live account. */
+  public async inviteTeamMember(leadId: string, githubLogin: string): Promise<TeamStoreResult<{ userId: string }>> {
+    return this.sql.begin(async (tx): Promise<TeamStoreResult<{ userId: string }>> => {
       const team = await lockLeadTeam(tx, leadId);
       if (team === undefined) return { kind: "not_lead" };
       // Login uniqueness was dropped (migration 013), so a stale second row is
       // possible: anything but one live match is refused rather than guessed.
+      // The share lock waits out a deletion of the account.
       const accounts = await tx<{ id: string }[]>`
-        select id from users where lower(github_login) = lower(${githubLogin.trim()}) and deleted_at is null limit 2
+        select id from users where lower(github_login) = lower(${githubLogin.trim()}) and deleted_at is null limit 2 for share
       `;
       if (accounts.length !== 1) return { kind: "not_found" };
       const userId = accounts[0]!.id;
       if (await hasOpenMembership(tx, userId)) return { kind: "already_in_team" };
-      await tx`insert into team_memberships (team_id, user_id) values (${team.id}, ${userId})`;
+      await tx`insert into team_invitations (team_id, user_id) values (${team.id}, ${userId}) on conflict do nothing`;
+      return { kind: "ok", value: { userId } };
+    });
+  }
+
+  /** The invited account's own acceptance: the only way into another account's team. */
+  public async acceptInvitation(userId: string, teamId: string): Promise<TeamStoreResult<{ userId: string }>> {
+    return this.mapUniqueViolation(this.sql.begin(async (tx): Promise<TeamStoreResult<{ userId: string }>> => {
+      await tx`select id from teams where id = ${teamId} for no key update`;
+      await tx`select id from users where id = ${userId} for no key update`;
+      if (await hasOpenMembership(tx, userId)) return { kind: "already_in_team" };
+      // Its own statement, so it sees a deletion the locks waited out.
+      if (!await deleteInvitation(tx, teamId, userId)) return { kind: "not_invited" };
+      await tx`insert into team_memberships (team_id, user_id) values (${teamId}, ${userId})`;
       return { kind: "ok", value: { userId } };
     }));
   }
 
-  public async removeTeamMember(leadId: string, memberId: string): Promise<TeamStoreResult<{ userId: string }>> {
+  public async declineInvitation(userId: string, teamId: string): Promise<TeamStoreResult<{ userId: string }>> {
+    return (await deleteInvitation(this.sql, teamId, userId)) ? { kind: "ok", value: { userId } } : { kind: "not_invited" };
+  }
+
+  public async withdrawInvitation(leadId: string, memberId: string): Promise<TeamStoreResult<{ userId: string }>> {
     return this.sql.begin(async (tx): Promise<TeamStoreResult<{ userId: string }>> => {
       const team = await lockLeadTeam(tx, leadId);
       if (team === undefined) return { kind: "not_lead" };
-      if (memberId === leadId) return { kind: "lead_cannot_leave" };
+      return (await deleteInvitation(tx, team.id, memberId)) ? { kind: "ok", value: { userId: memberId } } : { kind: "not_invited" };
+    });
+  }
+
+  /** The lead removes a member; a member who is not the lead leaves by its own id. */
+  public async removeTeamMember(callerId: string, memberId: string): Promise<TeamStoreResult<{ userId: string }>> {
+    return this.sql.begin(async (tx): Promise<TeamStoreResult<{ userId: string }>> => {
+      if (memberId === callerId) {
+        const [own] = await tx<{ id: string; lead_id: string }[]>`
+          select id, lead_id from teams
+          where id = (select team_id from team_memberships where user_id = ${callerId} and left_at is null)
+          for no key update
+        `;
+        if (own?.lead_id === callerId) return { kind: "lead_cannot_leave" };
+        return own !== undefined && await endTeamMembership(tx, own.id, callerId)
+          ? { kind: "ok", value: { userId: callerId } } : { kind: "not_member" };
+      }
+      const team = await lockLeadTeam(tx, callerId);
+      if (team === undefined) return { kind: "not_lead" };
       return (await endTeamMembership(tx, team.id, memberId)) ? { kind: "ok", value: { userId: memberId } } : { kind: "not_member" };
     });
   }
@@ -122,6 +167,12 @@ export class PostgresTeamStore {
         where team_memberships.team_id = ${row.id} and team_memberships.left_at is null
         order by team_memberships.joined_at, team_memberships.user_id
       `;
+      const invitations = row.lead_id !== userId ? [] : await tx<{ user_id: string; github_login: string; invited_at: Date }[]>`
+        select team_invitations.user_id, users.github_login, team_invitations.invited_at
+        from team_invitations join users on users.id = team_invitations.user_id
+        where team_invitations.team_id = ${row.id}
+        order by team_invitations.invited_at, team_invitations.user_id
+      `;
       const distributions = await tx<{ id: string; member_id: string; github_login: string; points: number; created_at: Date }[]>`
         select team_distributions.id, team_distributions.member_id, users.github_login, team_distributions.points,
           team_distributions.created_at
@@ -134,6 +185,9 @@ export class PostgresTeamStore {
         members: members.map((member) => ({
           userId: member.user_id, githubLogin: member.github_login, joinedAt: member.joined_at.toISOString(),
         })),
+        invitations: invitations.map((invitation) => ({
+          userId: invitation.user_id, githubLogin: invitation.github_login, invitedAt: invitation.invited_at.toISOString(),
+        })),
         balance: await teamBalance(tx, row.id),
         distributions: distributions.map((distribution) => ({
           id: distribution.id, teamId: row.id, memberId: distribution.member_id, memberLogin: distribution.github_login,
@@ -141,6 +195,19 @@ export class PostgresTeamStore {
         })),
       };
     });
+  }
+
+  /** The account's own open invitations, oldest first. */
+  public async getInvitationsForAccount(userId: string): Promise<TeamInvitation[]> {
+    const rows = await this.sql<{ team_id: string; name: string; github_login: string; invited_at: Date }[]>`
+      select team_invitations.team_id, teams.name, users.github_login, team_invitations.invited_at
+      from team_invitations join teams on teams.id = team_invitations.team_id join users on users.id = teams.lead_id
+      where team_invitations.user_id = ${userId}
+      order by team_invitations.invited_at, team_invitations.team_id
+    `;
+    return rows.map((row) => ({
+      teamId: row.team_id, teamName: row.name, leadLogin: row.github_login, invitedAt: row.invited_at.toISOString(),
+    }));
   }
 
   private async mapUniqueViolation<T>(write: Promise<TeamStoreResult<T>>): Promise<TeamStoreResult<T>> {
@@ -170,6 +237,26 @@ async function lockLeadTeam(tx: TransactionClient, leadId: string): Promise<{ id
 async function hasOpenMembership(tx: TransactionClient, userId: string): Promise<boolean> {
   const rows = await tx`select 1 from team_memberships where user_id = ${userId} and left_at is null`;
   return rows.length > 0;
+}
+
+async function deleteInvitation(sql: SqlClient | TransactionClient, teamId: string, userId: string): Promise<boolean> {
+  const removed = await sql`delete from team_invitations where team_id = ${teamId} and user_id = ${userId} returning user_id`;
+  return removed.length > 0;
+}
+
+/** Account erasure inside the caller's transaction: open invitations to these accounts and from the teams they lead. */
+export async function deleteAccountInvitations(tx: TransactionClient, userIds: readonly string[]): Promise<number> {
+  return (await tx`delete from team_invitations where ${invitationsNaming(tx, userIds)} returning user_id`).length;
+}
+
+/** What deleteAccountInvitations would remove, for a dry run. */
+export async function countAccountInvitations(tx: TransactionClient, userIds: readonly string[]): Promise<number> {
+  return (await tx`select 1 from team_invitations where ${invitationsNaming(tx, userIds)}`).length;
+}
+
+function invitationsNaming(tx: TransactionClient, userIds: readonly string[]) {
+  const users = tx.array([...userIds]);
+  return tx`(user_id = any(${users}::uuid[]) or team_id in (select id from teams where lead_id = any(${users}::uuid[])))`;
 }
 
 // Transaction-scoped writes: callers hold the team lock and checked member and balance.

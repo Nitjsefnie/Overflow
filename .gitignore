@@ -202,6 +202,9 @@ src/app/api/teams/*
 !src/app/api/teams/members/
 src/app/api/teams/members/*
 !src/app/api/teams/members/*.ts
+!src/app/api/teams/invitations/
+src/app/api/teams/invitations/*
+!src/app/api/teams/invitations/*.ts
 !src/app/api/teams/distributions/
 src/app/api/teams/distributions/*
 !src/app/api/teams/distributions/*.ts

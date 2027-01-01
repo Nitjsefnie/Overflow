@@ -5,7 +5,7 @@ import { runMigrations } from "../../scripts/migrate";
 import { closeSql, getSql } from "@/lib/db/client";
 import { PostgresTeamStore } from "@/lib/teams/store";
 import { startPostgresContainer } from "../support/postgres-container";
-import { balancesOf, holding, insertAccount, insertSettlement, lockWaiters, type FixtureAccount } from "../support/team-fixtures";
+import { balancesOf, holding, insertAccount, insertSettlement, joinTeam, lockWaiters, type FixtureAccount } from "../support/team-fixtures";
 
 let container: StartedTestContainer | undefined;
 let sql: Sql;
@@ -29,11 +29,11 @@ afterAll(async () => {
   else process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
 });
 
-/** A team led by `lead`, its members added by login. */
+/** A team led by `lead`, its members invited and accepted. */
 async function team(lead: FixtureAccount, ...members: FixtureAccount[]): Promise<string> {
   const created = await store.createTeam(lead.id, `store team ${++teamNumber}`);
   if (created.kind !== "ok") throw new Error(`fixture team refused: ${created.kind}`);
-  for (const member of members) expect(await store.addTeamMember(lead.id, member.login)).toMatchObject({ kind: "ok" });
+  for (const member of members) await joinTeam(store, lead, created.value.id, member);
   return created.value.id;
 }
 
@@ -60,6 +60,7 @@ describe("creating a team", () => {
     expect(await store.getTeamForAccount(lead.id)).toEqual({
       ...created.value,
       members: [{ userId: lead.id, githubLogin: lead.login, joinedAt: expect.any(String) }],
+      invitations: [],
       balance: 0,
       distributions: [],
     });
@@ -86,17 +87,18 @@ describe("creating a team", () => {
 });
 
 describe("changing a team's membership", () => {
-  it("adds by login in any case, removes, and re-adds as a new history row", async () => {
+  it("invites by login in any case, admits on acceptance, removes, and re-admits as a new history row", async () => {
     const [lead, member] = [await insertAccount(sql), await insertAccount(sql)];
     const teamId = await team(lead);
-    expect(await store.addTeamMember(lead.id, ` ${member.login.toUpperCase()} `)).toEqual({ kind: "ok", value: { userId: member.id } });
+    expect(await store.inviteTeamMember(lead.id, ` ${member.login.toUpperCase()} `)).toEqual({ kind: "ok", value: { userId: member.id } });
+    expect(await store.acceptInvitation(member.id, teamId)).toMatchObject({ kind: "ok" });
     expect((await store.getTeamForAccount(member.id))?.members.map((row) => row.userId)).toEqual([lead.id, member.id]);
 
     expect(await store.removeTeamMember(lead.id, member.id)).toEqual({ kind: "ok", value: { userId: member.id } });
     expect(await store.getTeamForAccount(member.id)).toBeNull();
     expect((await store.getTeamForAccount(lead.id))?.members.map((row) => row.userId)).toEqual([lead.id]);
 
-    expect(await store.addTeamMember(lead.id, member.login)).toMatchObject({ kind: "ok" });
+    await joinTeam(store, lead, teamId, member);
     expect([...await membershipRows(member.id)]).toEqual([{ team_id: teamId, left: true }, { team_id: teamId, left: false }]);
   });
 
@@ -106,23 +108,24 @@ describe("changing a team's membership", () => {
     ];
     await team(lead, member);
     await team(otherLead);
-    expect(await store.addTeamMember(member.id, outsider.login)).toEqual({ kind: "not_lead" });
-    expect(await store.addTeamMember(outsider.id, outsider.login)).toEqual({ kind: "not_lead" });
-    expect(await store.addTeamMember(lead.id, "no-such-login")).toEqual({ kind: "not_found" });
+    expect(await store.inviteTeamMember(member.id, outsider.login)).toEqual({ kind: "not_lead" });
+    expect(await store.inviteTeamMember(outsider.id, outsider.login)).toEqual({ kind: "not_lead" });
+    expect(await store.inviteTeamMember(lead.id, "no-such-login")).toEqual({ kind: "not_found" });
     // Deleted but still carrying its login, the one state where only deleted_at tells it apart.
     await sql`update users set deleted_at = now() where id = ${deleted.id}`;
-    expect(await store.addTeamMember(lead.id, deleted.login)).toEqual({ kind: "not_found" });
-    expect(await store.addTeamMember(lead.id, member.login)).toEqual({ kind: "already_in_team" });
-    expect(await store.addTeamMember(lead.id, otherLead.login)).toEqual({ kind: "already_in_team" });
-    expect(await store.addTeamMember(otherLead.id, member.login)).toEqual({ kind: "already_in_team" });
+    expect(await store.inviteTeamMember(lead.id, deleted.login)).toEqual({ kind: "not_found" });
+    expect(await store.inviteTeamMember(lead.id, member.login)).toEqual({ kind: "already_in_team" });
+    expect(await store.inviteTeamMember(lead.id, otherLead.login)).toEqual({ kind: "already_in_team" });
+    expect(await store.inviteTeamMember(otherLead.id, member.login)).toEqual({ kind: "already_in_team" });
   });
 
-  it("refuses the second of two concurrent adds of one account to two teams", async () => {
+  it("refuses an acceptance whose account joined another team while it waited", async () => {
     const [firstLead, secondLead, target] = [await insertAccount(sql), await insertAccount(sql), await insertAccount(sql)];
-    const [firstTeam] = [await team(firstLead), await team(secondLead)];
-    // An uncommitted membership the second add cannot see, so only the open-membership index stops it.
+    const [firstTeam, secondTeam] = [await team(firstLead), await team(secondLead)];
+    expect(await store.inviteTeamMember(secondLead.id, target.login)).toMatchObject({ kind: "ok" });
+    // An uncommitted membership the acceptance cannot see, so only the open-membership index stops it.
     const release = await holding(sql, (tx) => tx`insert into team_memberships (team_id, user_id) values (${firstTeam}, ${target.id})`);
-    const second = store.addTeamMember(secondLead.id, target.login);
+    const second = store.acceptInvitation(target.id, secondTeam);
     await lockWaiters(sql, 1, () => false);
     await release();
     expect(await second).toEqual({ kind: "already_in_team" });
@@ -132,11 +135,94 @@ describe("changing a team's membership", () => {
   it("refuses a removal by a non-lead, of the lead, and of a non-member", async () => {
     const [lead, member, outsider] = [await insertAccount(sql), await insertAccount(sql), await insertAccount(sql)];
     await team(lead, member);
-    expect(await store.removeTeamMember(member.id, member.id)).toEqual({ kind: "not_lead" });
+    expect(await store.removeTeamMember(member.id, lead.id)).toEqual({ kind: "not_lead" });
+    expect(await store.removeTeamMember(outsider.id, member.id)).toEqual({ kind: "not_lead" });
     expect(await store.removeTeamMember(lead.id, lead.id)).toEqual({ kind: "lead_cannot_leave" });
     expect(await store.removeTeamMember(lead.id, outsider.id)).toEqual({ kind: "not_member" });
     expect(await store.removeTeamMember(lead.id, member.id)).toMatchObject({ kind: "ok" });
     expect(await store.removeTeamMember(lead.id, member.id)).toEqual({ kind: "not_member" });
+  });
+});
+
+describe("a team's invitations", () => {
+  const openTo = async (userId: string) => (await store.getInvitationsForAccount(userId)).map(({ teamId }) => teamId);
+
+  it("make no member until accepted, are read by the invited account and the lead alone, and repeat without a second one", async () => {
+    const [lead, member, invited] = [await insertAccount(sql), await insertAccount(sql), await insertAccount(sql)];
+    const teamId = await team(lead, member);
+    for (let time = 0; time < 2; time += 1) {
+      expect(await store.inviteTeamMember(lead.id, invited.login)).toEqual({ kind: "ok", value: { userId: invited.id } });
+    }
+    expect(await store.getTeamForAccount(invited.id)).toBeNull();
+    expect([...await membershipRows(invited.id)]).toEqual([]);
+    expect(await store.getInvitationsForAccount(invited.id)).toEqual([
+      { teamId, teamName: expect.any(String), leadLogin: lead.login, invitedAt: expect.any(String) },
+    ]);
+    expect(await store.getTeamForAccount(lead.id)).toMatchObject({
+      invitations: [{ userId: invited.id, githubLogin: invited.login, invitedAt: expect.any(String) }],
+    });
+    expect(await store.getTeamForAccount(member.id)).toMatchObject({ invitations: [] });
+    expect(await store.distributeTeamPoints(lead.id, invited.id, 1)).toEqual({ kind: "not_member" });
+  });
+
+  it("are accepted by the invited account only, once", async () => {
+    const [lead, member, invited, outsider] = [
+      await insertAccount(sql), await insertAccount(sql), await insertAccount(sql), await insertAccount(sql),
+    ];
+    const teamId = await team(lead, member);
+    expect(await store.inviteTeamMember(lead.id, invited.login)).toMatchObject({ kind: "ok" });
+    expect(await store.acceptInvitation(outsider.id, teamId)).toEqual({ kind: "not_invited" });
+    for (const other of [lead, member]) expect(await store.acceptInvitation(other.id, teamId)).toEqual({ kind: "already_in_team" });
+    expect(await openTo(invited.id)).toEqual([teamId]);
+    expect(await store.acceptInvitation(invited.id, teamId)).toMatchObject({ kind: "ok" });
+    expect(await openTo(invited.id)).toEqual([]);
+    expect(await store.removeTeamMember(invited.id, invited.id)).toMatchObject({ kind: "ok" });
+    expect(await store.acceptInvitation(invited.id, teamId)).toEqual({ kind: "not_invited" });
+  });
+
+  it("end when declined by the invited account or withdrawn by the lead who sent them, and by nobody else", async () => {
+    const [lead, otherLead, invited] = [await insertAccount(sql), await insertAccount(sql), await insertAccount(sql)];
+    const teamId = await team(lead);
+    await team(otherLead);
+    const invite = async () => expect(await store.inviteTeamMember(lead.id, invited.login)).toMatchObject({ kind: "ok" });
+    await invite();
+    expect(await store.declineInvitation(otherLead.id, teamId)).toEqual({ kind: "not_invited" });
+    expect(await store.withdrawInvitation(otherLead.id, invited.id)).toEqual({ kind: "not_invited" });
+    expect(await store.withdrawInvitation(invited.id, invited.id)).toEqual({ kind: "not_lead" });
+    expect(await openTo(invited.id)).toEqual([teamId]);
+    expect(await store.declineInvitation(invited.id, teamId)).toMatchObject({ kind: "ok" });
+    expect(await store.acceptInvitation(invited.id, teamId)).toEqual({ kind: "not_invited" });
+    await invite();
+    expect(await store.withdrawInvitation(lead.id, invited.id)).toMatchObject({ kind: "ok" });
+    expect(await store.acceptInvitation(invited.id, teamId)).toEqual({ kind: "not_invited" });
+    expect([...await membershipRows(invited.id)]).toEqual([]);
+  });
+
+  it("leave the account free to found or join another team, and wait while it is in one", async () => {
+    const [lead, otherLead, founder, joiner] = [
+      await insertAccount(sql), await insertAccount(sql), await insertAccount(sql), await insertAccount(sql),
+    ];
+    const [teamId, otherTeamId] = [await team(lead), await team(otherLead)];
+    for (const invited of [founder, joiner]) expect(await store.inviteTeamMember(lead.id, invited.login)).toMatchObject({ kind: "ok" });
+    await team(founder);
+    expect(await store.acceptInvitation(founder.id, teamId)).toEqual({ kind: "already_in_team" });
+    await joinTeam(store, otherLead, otherTeamId, joiner);
+    expect(await store.acceptInvitation(joiner.id, teamId)).toEqual({ kind: "already_in_team" });
+    expect(await openTo(joiner.id)).toEqual([teamId]);
+    expect(await store.removeTeamMember(joiner.id, joiner.id)).toEqual({ kind: "ok", value: { userId: joiner.id } });
+    expect(await store.acceptInvitation(joiner.id, teamId)).toMatchObject({ kind: "ok" });
+  });
+});
+
+describe("leaving a team", () => {
+  it("ends the caller's own membership, once, and keeps the team's balance", async () => {
+    const [member, stays] = [await insertAccount(sql), await insertAccount(sql)];
+    const { lead, teamId } = await fundedTeam(5, member, stays);
+    expect(await store.removeTeamMember(member.id, stays.id)).toEqual({ kind: "not_lead" });
+    expect(await store.removeTeamMember(member.id, member.id)).toEqual({ kind: "ok", value: { userId: member.id } });
+    expect(await store.removeTeamMember(member.id, member.id)).toEqual({ kind: "not_member" });
+    expect([...await membershipRows(member.id)]).toEqual([{ team_id: teamId, left: true }]);
+    expect(await store.getTeamForAccount(lead.id)).toMatchObject({ balance: 5, members: [{ userId: lead.id }, { userId: stays.id }] });
   });
 });
 
@@ -241,7 +327,7 @@ describe("distributing a team's points", () => {
     const [member, outsider] = [await insertAccount(sql), await insertAccount(sql)];
     const { lead } = await fundedTeam(5, member);
     await sql`update users set deleted_at = now(), github_login = '(deleted account)' where id = ${lead.id}`;
-    expect(await store.addTeamMember(lead.id, outsider.login)).toEqual({ kind: "not_lead" });
+    expect(await store.inviteTeamMember(lead.id, outsider.login)).toEqual({ kind: "not_lead" });
     expect(await store.removeTeamMember(lead.id, member.id)).toEqual({ kind: "not_lead" });
     expect(await store.distributeTeamPoints(lead.id, member.id, 1)).toEqual({ kind: "not_lead" });
   });

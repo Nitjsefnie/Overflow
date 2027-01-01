@@ -1,6 +1,6 @@
 {
   "snapshotFormat": 2,
-  "httpServerVersion": "2.11.0",
+  "httpServerVersion": "2.12.0",
   "errorEnvelope": {
     "error": {
       "code": "string",
@@ -257,6 +257,10 @@
         "unregisteredAt": "null"
       },
       "teamDistributions": {
+        "createdAt": "string",
+        "id": "string"
+      },
+      "teamInvitations": {
         "createdAt": "string",
         "id": "string"
       },

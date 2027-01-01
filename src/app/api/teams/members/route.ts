@@ -8,8 +8,8 @@ const removeMemberSchema = z.object({ memberId: z.string().uuid() }).strict();
 export function createTeamMemberPostHandler(dependencies: TeamRouteDependencies) {
   return (request: Request): Promise<Response> =>
     handleTeamWrite(request, dependencies, addMemberSchema,
-      (store, userId, input) => store.addTeamMember(userId, input.githubLogin),
-      (member) => Response.json({ member }, { status: 201 }));
+      (store, userId, input) => store.inviteTeamMember(userId, input.githubLogin),
+      (member) => Response.json({ member, invited: true }, { status: 201 }));
 }
 
 export function createTeamMemberDeleteHandler(dependencies: TeamRouteDependencies) {

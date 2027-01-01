@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { DecisionNotice } from "@/components/decision-notice";
-import { AddMemberForm, CreateTeamForm, DistributeForm, TeamMemberList } from "@/components/team-forms";
+import {
+  CreateTeamForm, DistributeForm, InvitationList, InviteMemberForm, LeaveTeamButton, TeamMemberList,
+} from "@/components/team-forms";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { formatInstant } from "@/lib/format-instant";
 import { plural } from "@/lib/plural";
-import { PostgresTeamStore, type TeamView } from "@/lib/teams/store";
+import { PostgresTeamStore, type TeamInvitation, type TeamView } from "@/lib/teams/store";
 
 export const metadata: Metadata = { title: "Team" };
 
@@ -15,14 +17,17 @@ type TeamContentProps = {
   viewerId: string;
   /** The signed-in account's team, null when it has none, undefined when the read failed. */
   team: TeamView | null | undefined;
+  /** The open invitations to the signed-in account. */
+  invitations: readonly TeamInvitation[];
 };
 
 /**
  * The signed-in account's team: its members, balance and distributions, with
- * the lead's forms for membership and distribution, or a create form when the
- * account is in no team. The store reads only the account the session names.
+ * the lead's forms for invitations, membership and distribution, or a create
+ * form when the account is in no team. What joins or leaves a team sits inside
+ * the notice, whose line outlives the section that sent it. The store reads only the account the session names.
  */
-export function TeamContent({ memberName, isModerator, viewerId, team }: TeamContentProps) {
+export function TeamContent({ memberName, isModerator, viewerId, team, invitations }: TeamContentProps) {
   const isLead = team != null && team.leadId === viewerId;
   return (
     <AppShell memberName={memberName} isModerator={isModerator}>
@@ -30,8 +35,8 @@ export function TeamContent({ memberName, isModerator, viewerId, team }: TeamCon
         <p className="eyebrow">Team</p>
         <h1 id="team-title">{team == null ? "Work as a team." : team.name}</h1>
         <p>
-          A team’s lead adds and removes members. Credit for a member’s merged work lands on the team’s balance,
-          and only the lead moves whole credits from it to members’ own balances.
+          A team’s lead invites accounts, and an invited account is a member once it joins. Credit for work a member
+          merges lands on the team’s balance, and only the lead moves whole credits from it to members’ own balances.
         </p>
       </section>
       {team !== undefined ? null : (
@@ -41,11 +46,32 @@ export function TeamContent({ memberName, isModerator, viewerId, team }: TeamCon
         </section>
       )}
       <DecisionNotice>
+        {invitations.length === 0 ? null : (
+          <section className="surface" aria-labelledby="team-invitations-heading">
+            <h2 id="team-invitations-heading">Invitations to join a team</h2>
+            <p className="mono-meta">
+              {team === null
+                ? "From the moment you join, credit for work you merge goes to the team’s balance instead of yours, and its lead distributes it. You can leave at any time."
+                : "An account belongs to at most one team, so you cannot join another while you are in one."}
+            </p>
+            <InvitationList invitations={invitations} canAccept={team === null} />
+          </section>
+        )}
         {team !== null ? null : (
           <section className="surface" aria-labelledby="team-create-heading">
             <h2 id="team-create-heading">Create a team</h2>
             <p className="mono-meta">You are in no team. Creating one makes you its lead; an account belongs to at most one team.</p>
             <CreateTeamForm />
+          </section>
+        )}
+        {team == null || isLead ? null : (
+          <section className="surface" aria-labelledby="team-membership-heading">
+            <h2 id="team-membership-heading">Your membership</h2>
+            <p className="mono-meta">
+              If you leave, credits on the team’s balance stay there and work you merge from then on credits your own
+              balance. Joining again takes a new invitation.
+            </p>
+            <LeaveTeamButton memberId={viewerId} teamName={team.name} />
           </section>
         )}
       </DecisionNotice>
@@ -63,8 +89,8 @@ export function TeamContent({ memberName, isModerator, viewerId, team }: TeamCon
           {isLead ? (
             <>
               <section className="surface" aria-labelledby="team-add-heading">
-                <h2 id="team-add-heading">Add a member</h2>
-                <AddMemberForm />
+                <h2 id="team-add-heading">Invite a member</h2>
+                <InviteMemberForm invitations={team.invitations} />
               </section>
               <section className="surface" aria-labelledby="team-distribute-heading">
                 <h2 id="team-distribute-heading">Distribute credits</h2>
@@ -96,9 +122,13 @@ export function TeamContent({ memberName, isModerator, viewerId, team }: TeamCon
 
 export default async function TeamPage() {
   const session = await requireMemberPageSession("/team");
+  const store = new PostgresTeamStore();
   let team: TeamView | null | undefined;
+  let invitations: TeamInvitation[] = [];
   try {
-    team = await new PostgresTeamStore().getTeamForAccount(session.user.id);
+    [team, invitations] = await Promise.all([
+      store.getTeamForAccount(session.user.id), store.getInvitationsForAccount(session.user.id),
+    ]);
   } catch {
     // team stays undefined; the page names the failed load instead of offering to create one.
   }
@@ -108,6 +138,7 @@ export default async function TeamPage() {
       isModerator={isModeratorSession(session)}
       viewerId={session.user.id}
       team={team}
+      invitations={invitations}
     />
   );
 }

@@ -8,7 +8,7 @@ import type { DashboardSql } from "@/lib/dashboard/queries";
 import { PostgresTeamStore } from "@/lib/teams/store";
 import { startPostgresContainer } from "../support/postgres-container";
 import {
-  balancesOf, creditLimitOf, insertAccount, insertPullRequest, insertSettlement, type FixtureAccount,
+  balancesOf, creditLimitOf, insertAccount, insertPullRequest, insertSettlement, joinTeam, type FixtureAccount,
 } from "../support/team-fixtures";
 
 let container: StartedTestContainer | undefined;
@@ -31,12 +31,12 @@ afterAll(async () => {
   else process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
 });
 
-/** A team led by `lead` with `members` added through the store. */
+/** A team led by `lead` with `members` invited and accepted. */
 async function team(lead: FixtureAccount, ...members: FixtureAccount[]): Promise<string> {
   const store = new PostgresTeamStore(sql);
   const created = await store.createTeam(lead.id, `ledger team ${++teamNumber}`);
   if (created.kind !== "ok") throw new Error(`fixture team refused: ${created.kind}`);
-  for (const member of members) expect(await store.addTeamMember(lead.id, member.login)).toMatchObject({ kind: "ok" });
+  for (const member of members) await joinTeam(store, lead, created.value.id, member);
   return created.value.id;
 }
 

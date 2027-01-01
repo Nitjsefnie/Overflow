@@ -1,12 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Sql } from "postgres";
+import { expect } from "vitest";
+import type { PostgresTeamStore } from "@/lib/teams/store";
 import { validDifficultyScheme } from "./difficulty-scheme";
 
 let externalId = 17_190_000;
 const nextId = () => ++externalId;
 
 export type FixtureAccount = { id: string; login: string; repositoryId: string; ownerName: string };
+
+/** `member` invited to the team by `lead` and accepting. */
+export async function joinTeam(store: PostgresTeamStore, lead: { id: string }, teamId: string, member: { id: string; login: string }) {
+  expect(await store.inviteTeamMember(lead.id, member.login)).toEqual({ kind: "ok", value: { userId: member.id } });
+  expect(await store.acceptInvitation(member.id, teamId)).toEqual({ kind: "ok", value: { userId: member.id } });
+}
 
 /** An account sponsoring one repository holding `openIssues` open issues. */
 export async function insertAccount(sql: Sql, openIssues = 0): Promise<FixtureAccount> {

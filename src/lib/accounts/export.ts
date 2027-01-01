@@ -101,6 +101,7 @@ export type AccountExport = {
   disputeCreditAdjustmentLines: AccountExportRow[];
   teamsLed: AccountExportRow[];
   teamMemberships: AccountExportRow[];
+  teamInvitations: AccountExportRow[];
   teamDistributions: AccountExportRow[];
 };
 
@@ -203,6 +204,7 @@ export const userForeignKeyExports: readonly UserForeignKeyExportEntry[] = [
   { table: "contributor_work_mail_confirmations", column: "user_id", path: "workMailConfirmations", kind: "jsonb", orderBy: ["sent_at", "id"] },
   { table: "teams", column: "lead_id", path: "teamsLed", kind: "jsonb", orderBy: ["created_at", "id"] },
   { table: "team_memberships", column: "user_id", path: "teamMemberships", kind: "jsonb", orderBy: ["joined_at", "id"] },
+  { table: "team_invitations", column: "user_id", path: "teamInvitations", kind: "jsonb", orderBy: ["invited_at", "team_id"] },
   { table: "team_distributions", column: "member_id", path: "teamDistributions", kind: "jsonb", orderBy: ["created_at", "id"] },
 ];
 
@@ -435,6 +437,7 @@ export async function exportAccount(
         disputeCreditAdjustmentLines: [],
         teamsLed: [],
         teamMemberships: [],
+        teamInvitations: [],
         teamDistributions: [],
       };
 
