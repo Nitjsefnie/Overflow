@@ -1101,38 +1101,7 @@ async function unregisterGitLabRepository(
   dependencies: RepositoryRegistrationDependencies,
   input: RepositoryUnregisterInput,
 ): Promise<RepositoryUnregisterApiResult> {
-  if (input.instanceUrl === undefined || input.project === undefined || input.instanceUrl === "" || input.project === "") {
-    throw new RepositoryRegistrationError(
-      "INVALID_INPUT",
-      "A GitLab unregistration requires the instance URL and the project id or path.",
-    );
-  }
-
-  // The same normalization the link flow stores under: one input cannot be
-  // valid here and invalid there (or vice versa).
-  let instanceUrl: string;
-  try {
-    instanceUrl = normalizeInstanceUrl(input.instanceUrl);
-  } catch (error) {
-    throw new RepositoryRegistrationError(
-      "INVALID_INPUT",
-      error instanceof Error ? error.message : "The instance URL is malformed.",
-    );
-  }
-  if (/^\d+$/.test(input.project)) {
-    const numericProject = Number(input.project);
-    if (!Number.isSafeInteger(numericProject) || numericProject <= 0) {
-      throw new RepositoryRegistrationError(
-        "INVALID_INPUT",
-        "The GitLab project id must be a positive integer.",
-      );
-    }
-  } else if (!input.project.includes("/")) {
-    throw new RepositoryRegistrationError(
-      "INVALID_INPUT",
-      "Submit the GitLab project as a positive numeric id or a path with namespace.",
-    );
-  }
+  const { instanceUrl, project } = parseGitLabRegistrationInput(input, "unregistration");
 
   // The row is resolved from the forge identity alone. Exactly one key is set:
   // a numeric id matches the stored forge_project_id, a path matches the
@@ -1140,9 +1109,9 @@ async function unregisterGitLabRepository(
   let state: RepositoryRegistrationState | null;
   try {
     state = await dependencies.store.findRepositoryRegistrationStateByForgeIdentity(
-      /^\d+$/.test(input.project)
-        ? { provider: "gitlab", instanceUrl, forgeProjectId: Number(input.project) }
-        : { provider: "gitlab", instanceUrl, ownerName: input.project },
+      /^\d+$/.test(project)
+        ? { provider: "gitlab", instanceUrl, forgeProjectId: Number(project) }
+        : { provider: "gitlab", instanceUrl, ownerName: project },
     );
   } catch {
     throw new RepositoryRegistrationError("UPSTREAM_FAILURE", "Unable to unregister the repository.");
@@ -1401,38 +1370,7 @@ async function changeGitLabRepositoryCatalog(
   input: RepositoryRegistrationInput,
   difficultyScheme: DifficultyScheme,
 ): Promise<RepositoryCatalogChangeResult> {
-  if (input.instanceUrl === undefined || input.project === undefined || input.instanceUrl === "" || input.project === "") {
-    throw new RepositoryRegistrationError(
-      "INVALID_INPUT",
-      "A GitLab catalog change requires the instance URL and the project id or path.",
-    );
-  }
-
-  // The same normalization the link flow stores under: one input cannot be
-  // valid here and invalid there (or vice versa).
-  let instanceUrl: string;
-  try {
-    instanceUrl = normalizeInstanceUrl(input.instanceUrl);
-  } catch (error) {
-    throw new RepositoryRegistrationError(
-      "INVALID_INPUT",
-      error instanceof Error ? error.message : "The instance URL is malformed.",
-    );
-  }
-  if (/^\d+$/.test(input.project)) {
-    const numericProject = Number(input.project);
-    if (!Number.isSafeInteger(numericProject) || numericProject <= 0) {
-      throw new RepositoryRegistrationError(
-        "INVALID_INPUT",
-        "The GitLab project id must be a positive integer.",
-      );
-    }
-  } else if (!input.project.includes("/")) {
-    throw new RepositoryRegistrationError(
-      "INVALID_INPUT",
-      "Submit the GitLab project as a positive numeric id or a path with namespace.",
-    );
-  }
+  const { instanceUrl, project } = parseGitLabRegistrationInput(input, "catalog change");
 
   // The verified-identity requirement is the authorization for the whole
   // path: without a linked, live-verified PAT on THIS instance there is no
@@ -1451,8 +1389,8 @@ async function changeGitLabRepositoryCatalog(
     fetch: dependencies.forgeFetch,
   });
   let repository: GitHubRepository;
-  if (/^\d+$/.test(input.project)) {
-    const byId = await gateway.getRepositoryById(Number(input.project));
+  if (/^\d+$/.test(project)) {
+    const byId = await gateway.getRepositoryById(Number(project));
     if (byId === null) {
       throw new RepositoryRegistrationError(
         "NOT_FOUND",
@@ -1461,7 +1399,7 @@ async function changeGitLabRepositoryCatalog(
     }
     repository = byId;
   } else {
-    const segments = input.project.split("/");
+    const segments = project.split("/");
     if (segments.length < 2) {
       throw new RepositoryRegistrationError(
         "INVALID_INPUT",

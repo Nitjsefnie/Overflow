@@ -728,6 +728,7 @@ describe("GET /api/repositories/labels (GitLab)", () => {
     ["a zero id", "0", "The GitLab project id must be a positive integer."],
     ["an id beyond the safe-integer range", "99999999999999999999999999999999", "The GitLab project id must be a positive integer."],
     ["a bare word with no namespace", "justaproject", "Submit the GitLab project as a positive numeric id or a path with namespace, like group/project."],
+    ["an address on another server", "https://git.example.org/acme/widget", "That address is not on https://gitlab.example. Choose the GitLab instance that holds the project, or submit its id or path."],
   ])("returns a structured 400 for %s", async (_what, project, expectedMessage) => {
     readSession.mockResolvedValue(memberSession());
     stubLinkedIdentity();

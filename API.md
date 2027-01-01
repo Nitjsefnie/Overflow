@@ -301,7 +301,7 @@ rejected.
 | --- | --- |
 | `provider` | The string `gitlab`. |
 | `instanceUrl` | String: an absolute `https` URL naming the instance's host, such as `https://gitlab.com`. Plain `http` and every other scheme are refused, because the linked identity's token travels with every request to the instance. Only the scheme and host are used, lowercased; a path is ignored. It must match the instance of a linked identity. |
-| `project` | String: the project's numeric id (a positive integer), or its path with namespace, such as `group/project` or `group/subgroup/project`. |
+| `project` | String: the project's numeric id (a positive integer), its path with namespace, such as `group/project` or `group/subgroup/project`, or its address on that instance, such as `https://gitlab.com/group/project`. |
 | `repositoryUrl` | String: still required by the request schema, and not read for a GitLab submission. |
 
 ```bash
@@ -354,6 +354,7 @@ angle-bracketed text is substituted at runtime:
 | 400 | `INVALID_INPUT` | `A GitLab registration requires the instance URL and the project id or path.` | `project` is missing or empty. |
 | 400 | `INVALID_INPUT` | `The GitLab project id must be a positive integer.` | `project` is all digits but not a positive safe integer. |
 | 400 | `INVALID_INPUT` | `Submit the GitLab project as a positive numeric id or a path with namespace.` | `project` is neither digits nor a path containing `/`. |
+| 400 | `INVALID_INPUT` | `That address is not on <instance>. Choose the GitLab instance that holds the project, or submit its id or path.` | `project` is an address on another server than `instanceUrl`. |
 | 400 | `INVALID_INPUT` | `The GitLab project does not carry these labels: <labels>. Create them, then register again.` | `<labels>` is the comma-separated list of catalog labels the project lacks. Create them on the project, then register again. |
 | 403 | `FORBIDDEN` | `A verified GitLab identity linked to this instance is required to register a GitLab repository.` | Link a GitLab identity for exactly this instance, then retry. |
 | 403 | `FORBIDDEN` | `Only public GitLab projects whose issues and merge requests everyone can see can be registered.` | Choose a public project, and set its Issues and Merge requests to "Everyone With Access". |
@@ -389,7 +390,7 @@ set is refused:
 - GitHub: `owner` and `name`, each a repository path segment (a `.git`
   suffix on the name is stripped).
 - GitLab: `provider=gitlab`, `instance` (the instance's URL), and `project`
-  (the numeric id or its path with namespace).
+  (the numeric id, its path with namespace or its address).
 
 Success is HTTP `200` with `{ "labels": ["<label name>", …] }`. Errors use
 the registration error envelope. The GitHub arm reuses registration's
@@ -408,7 +409,7 @@ exactly as a GitLab registration does:
 | 502 | `UPSTREAM_FAILURE` | `Unable to read the repository labels on GitHub.` | (GitHub query) The account's stored GitHub credential was unavailable, or the read failed after the repository was found. |
 | 503 | `CONFIGURATION` | `Token encryption is not configured.` | (GitLab query) The deployment has no `OVERFLOW_TOKEN_ENCRYPTION_KEY`, so linked identities cannot be read. Fix the server configuration; nothing about the request will help. |
 | 400 | `INVALID_REQUEST` | `The instance URL must be an absolute URL.` / `The instance URL must use https.` / `The instance URL must name a host.` | (GitLab query) The `instance` value is malformed. Submit the instance's `https` URL. |
-| 400 | `INVALID_REQUEST` | `The GitLab project id must be a positive integer.` / `Submit the GitLab project as a positive numeric id or a path with namespace, like group/project.` | (GitLab query) The `project` value is malformed. |
+| 400 | `INVALID_REQUEST` | `The GitLab project id must be a positive integer.` / `Submit the GitLab project as a positive numeric id or a path with namespace, like group/project.` / `That address is not on <instance>. Choose the GitLab instance that holds the project, or submit its id or path.` | (GitLab query) The `project` value is malformed or names another server. |
 | 404 | `NOT_FOUND` | `No GitLab identity is linked for <instance>. Link one on the dashboard's Forge identities page, then retry.` | (GitLab query) Link a GitLab identity for exactly this instance, then retry. |
 | 404 | `NOT_FOUND` | `No GitLab project with that id or path is visible through your linked identity. Check the project id or path and that the identity still has access, then retry.` | (GitLab query) The instance hid the project or the identity lost access to it. |
 | 403 | `FORBIDDEN` | `GitLab refused the labels read through your linked identity (HTTP <status>). The identity may have been revoked; re-link it on the dashboard's Forge identities page, then retry.` | (GitLab query) The instance rejected or refused the identity's token. Re-link the identity, then retry. |
@@ -582,7 +583,7 @@ registration methods state — bearer token or browser session, with
 `Content-Type: application/json` either way — and a JSON body naming exactly
 one registration. A GitHub registration is named by `repositoryUrl` alone; a
 GitLab project by `provider: "gitlab"`, `instanceUrl`, and `project` (the
-numeric id or its path with namespace) — the reference fields a GitLab
+numeric id, its path with namespace or its address) — the reference fields a GitLab
 registration takes, and nothing else; extra fields are rejected.
 
 Unregistration removes the registration from the ledger. For a hook-based
@@ -639,7 +640,7 @@ table lists. The distinctive answers:
 | 400 | `INVALID_INPUT` | `Submit one GitHub repository as owner/name or a canonical GitHub URL.` | (GitHub shape) `repositoryUrl` is missing or malformed. |
 | 400 | `INVALID_INPUT` | `A GitLab unregistration requires the instance URL and the project id or path.` | (GitLab shape) `instanceUrl` or `project` is missing or empty. |
 | 400 | `INVALID_INPUT` | `The instance URL must be an absolute URL.` / `The instance URL must use https.` / `The instance URL must name a host.` | (GitLab shape) Correct `instanceUrl` to the instance's `https` URL. |
-| 400 | `INVALID_INPUT` | `The GitLab project id must be a positive integer.` / `Submit the GitLab project as a positive numeric id or a path with namespace.` | (GitLab shape) Correct `project`. |
+| 400 | `INVALID_INPUT` | `The GitLab project id must be a positive integer.` / `Submit the GitLab project as a positive numeric id or a path with namespace.` / `That address is not on <instance>. Choose the GitLab instance that holds the project, or submit its id or path.` | (GitLab shape) Correct `project`. |
 | 403 | `FORBIDDEN` | `Only the repository's sponsor can unregister it.` | The credential's account is not the registration's sponsor. |
 | 404 | `NOT_FOUND` | `No registration holds the GitHub path <owner/name>, so there is nothing to unregister.` | (GitHub shape) Nothing is registered under that reference. |
 | 404 | `NOT_FOUND` | `No GitLab registration matches that instance and project, so there is nothing to unregister.` | (GitLab shape) Nothing is registered for that instance and project. |

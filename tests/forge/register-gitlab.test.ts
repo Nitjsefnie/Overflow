@@ -387,17 +387,22 @@ describe("GitLab repository registration", () => {
     expect(f.calls.find((call) => call.op === "createRepository")).toBeDefined();
   });
 
-  it("rejects a malformed numeric project id before any gateway call", async () => {
+  it.each(["https://gitlab.com/gitlab-org/gitlab", " https://GitLab.com/gitlab-org/gitlab.git ", "https://gitlab.com/gitlab-org/gitlab/-/issues/12?a=b", "/gitlab-org/gitlab/"])(
+    "reads the project from its address %s", async (project) => {
+      const f = fixture();
+      await expect(registerRepository(f.dependencies, input({ project }))).resolves.toMatchObject({ ownerName: "gitlab-org/gitlab" });
+    },
+  );
+
+  it.each([
+    ["0", "The GitLab project id must be a positive integer."],
+    ["-4", "Submit the GitLab project as a positive numeric id or a path with namespace."],
+    ["12abc", "Submit the GitLab project as a positive numeric id or a path with namespace."],
+    ["https://git.example.org/acme/widget",
+      "That address is not on https://gitlab.com. Choose the GitLab instance that holds the project, or submit its id or path."],
+  ])("rejects the malformed project %s before any gateway call", async (project, message) => {
     const f = fixture();
-    await expect(registerRepository(f.dependencies, input({ project: "0" }))).rejects.toMatchObject({
-      code: "INVALID_INPUT",
-    });
-    await expect(registerRepository(f.dependencies, input({ project: "-4" }))).rejects.toMatchObject({
-      code: "INVALID_INPUT",
-    });
-    await expect(registerRepository(f.dependencies, input({ project: "12abc" }))).rejects.toMatchObject({
-      code: "INVALID_INPUT",
-    });
+    await expect(registerRepository(f.dependencies, input({ project }))).rejects.toMatchObject({ code: "INVALID_INPUT", message });
     expect(f.hookRequests).toEqual([]);
   });
 

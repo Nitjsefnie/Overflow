@@ -9,6 +9,7 @@ import { GitHubApiError, classifyGitHubApiFailure, isUnclassifiedGitHubFailure }
 import { isUnclassifiedGitLabFailure } from "@/lib/gitlab/api-error";
 import { GitLabApiError, GitLabGateway } from "@/lib/gitlab/client";
 import { plural } from "@/lib/plural";
+import { gitLabAddressRefusal, gitLabProjectPath } from "@/lib/repositories/form-reference";
 import { PostgresRepositoryStore } from "@/lib/repositories/postgres-store";
 
 /**
@@ -258,7 +259,9 @@ async function gitlabLabelsResponse(
     throw error;
   }
 
-  const project = parseGitLabProjectReference(reference.project);
+  const path = gitLabProjectPath(reference.project, instanceUrl);
+  if (path === null) return errorResponse(400, "INVALID_REQUEST", gitLabAddressRefusal(instanceUrl));
+  const project = parseGitLabProjectReference(path);
   if (project === null) {
     // The same split the registration rule makes (register.ts): a numeric
     // reference that is not a positive integer names the id rule, and only a
@@ -266,7 +269,7 @@ async function gitlabLabelsResponse(
     return errorResponse(
       400,
       "INVALID_REQUEST",
-      /^\d+$/.test(reference.project)
+      /^\d+$/.test(path)
         ? "The GitLab project id must be a positive integer."
         : "Submit the GitLab project as a positive numeric id or a path with namespace, like group/project.",
     );
