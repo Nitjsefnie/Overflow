@@ -49,8 +49,8 @@ export function IssuesBoardContent({
         <p className="eyebrow">External cooperative work</p>
         <h1 id="eligible-issues-title">Eligible issues</h1>
         <p>
-          Each issue has a sponsor, the member who registered the repository. Issues of the sponsor with the highest
-          settled balance appear first, then higher configured reserves, then the oldest issue.
+          Issues of the sponsor, the member who registered the repository, with the highest balance come first, then
+          higher reserves, then the oldest issue.
         </p>
       </section>
       {enforcementState === null || isParticipationEligible(enforcementState) ? null : (
