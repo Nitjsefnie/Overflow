@@ -4,9 +4,10 @@ import {
   CLAIMED_ISSUES, REFUSED_OPENING_LABELS, toClaimedIssues, toRefusedOpeningLabel,
   type ClaimedIssueProjection, type ClaimedIssueRow, type RefusedOpeningLabelProjection, type RefusedOpeningLabelRow,
 } from "@/lib/dashboard/member-issues";
+import { listRegisteredRepositories, type RegisteredRepositoryProjection } from "@/lib/dashboard/registered-repositories";
 import { getSql } from "@/lib/db/client";
+import { STARTING_CREDIT_LIMIT } from "@/lib/domain/credit-limit";
 import type { UnwritableClosure } from "@/lib/fold/repository-fold";
-import type { ReconciliationJobState } from "@/lib/fold/reconciliation-jobs";
 import { sanctionSources, type SanctionSources } from "@/lib/moderation/standing-sanctions";
 
 /** A deliberately small SQL boundary that keeps dashboard projections easy to exercise without a database; `unsafe` is the unnamed-statement escape hatch the board read serves through. */
@@ -17,6 +18,10 @@ export type DashboardSql = {
 
 export type DashboardProjection = {
   settledBalance: number;
+  /** How far below zero the balance may fall before all but one of the unclaimed issues leave the board. */
+  creditLimit: number;
+  /** Priced work whose contributor has yet to sign in; its credits leave the balance then. */
+  waitingCredits: { credits: number; settlements: number };
   earnedTotal: number;
   givenTotal: number;
   reservedPoints: number;
@@ -42,23 +47,6 @@ export type OpenClaimProjection = {
   openingName: string;
   openingLabel: string;
   reservePoints: number;
-};
-
-export type RegisteredRepositoryProjection = {
-  id: string;
-  ownerName: string;
-  /** The GitLab instance that holds the project; null for a GitHub repository. */
-  instanceUrl: string | null;
-  visibility: string;
-  active: boolean;
-  openingName: string;
-  actualName: string;
-  /** The repository's opening label names in stored order — the listing rule's labels. */
-  openingLabels: string[];
-  unavailableReason: string | null;
-  /** `IDLE` is the no-row case: a job deletes its own row on success, so nothing outstanding is nothing to say. */
-  reconciliationState: "IDLE" | ReconciliationJobState;
-  reconciliationLastFailureAt: Date | null;
 };
 
 export type EnforcementNoticeProjection = {
@@ -161,6 +149,9 @@ export type DashboardQueryDependencies = {
 
 type DashboardRow = {
   settled_balance: number | string | null;
+  credit_limit?: number | string | null;
+  waiting_credits?: number | string | null;
+  waiting_settlements?: number | string | null;
   earned_total: number | string | null;
   given_total: number | string | null;
   gitlab_claims?: GitlabClaimGroup[] | null;
@@ -183,20 +174,6 @@ type OpenClaimRow = {
   reserve_points: number | string | null;
   repository_url?: string | null;
   identity_urls?: string[] | null;
-};
-
-type RegisteredRepositoryRow = {
-  id: string;
-  owner_name: string;
-  instance_url: string | null;
-  visibility: string;
-  active: boolean;
-  opening_name: string;
-  actual_name: string;
-  opening_labels: unknown;
-  unavailable_reason: string | null;
-  reconciliation_state: string | null;
-  reconciliation_last_failure_at: Date | string | null;
 };
 
 type EnforcementNoticeRow = {
@@ -303,6 +280,9 @@ async function readDashboardProjection(
         from balances
         where balances.account_id = $1
       ), 0)::integer as settled_balance,
+      (select credit_limit from account_credit_limits where account_id = $1) as credit_limit,
+      (select sum(credits) from settlements where debtor_id = $1 and status = 'UNCLAIMED') as waiting_credits,
+      (select count(*) from settlements where debtor_id = $1 and status = 'UNCLAIMED') as waiting_settlements,
       coalesce((
         select sum(ledger_entries.amount)
         from ledger_entries
@@ -367,26 +347,11 @@ async function readDashboardProjection(
       and issues.claim_assignee_github_login is not null and ${NOT_PRICED}
     order by issues.created_at asc, issues.id
   `, [accountId]);
-  // A repository owns at most one reconciliation job, enforced by a unique constraint, so a plain
-  // left join cannot multiply the repository rows and needs no precedence ordering to pick a job.
-  const registeredRepositoryRows = await sql<RegisteredRepositoryRow[]>`
-    select
-      repositories.id,
-      repositories.owner_name,
-      repositories.instance_url,
-      repositories.visibility::text,
-      repositories.active,
-      repositories.difficulty_scheme ->> 'openingName' as opening_name,
-      repositories.difficulty_scheme ->> 'actualName' as actual_name,
-      repositories.difficulty_scheme -> 'openingLabels' as opening_labels,
-      repositories.unavailable_reason,
-      jobs.state::text as reconciliation_state,
-      jobs.last_failure_at as reconciliation_last_failure_at
-    from registered_repositories as repositories
-    left join repository_reconciliation_jobs as jobs on jobs.repository_id = repositories.id
-    where repositories.sponsor_id = ${accountId}
-    order by repositories.owner_name, repositories.id
-  `;
+  const settledBalance = readNumber(row?.settled_balance ?? 0, "Settled balance");
+  const creditLimit = readNumber(row?.credit_limit ?? STARTING_CREDIT_LIMIT, "Credit limit");
+  const registeredRepositories = await listRegisteredRepositories(sql, accountId, {
+    enforcementState: row?.enforcement_state, atLimit: settledBalance <= -creditLimit,
+  });
   const enforcementNoticeRows = await sql<EnforcementNoticeRow[]>`
     select id, prior_state::text, new_state::text, reason, created_at
     from moderation_events
@@ -409,10 +374,14 @@ async function readDashboardProjection(
       and calibration_audits.state = 'OPEN'
   `;
 
-  const settledBalance = readNumber(row?.settled_balance ?? 0, "Settled balance");
   const reservedPoints = readNumber(row?.reserved_points ?? 0, "Reserved points") + outsideGitlabClaims(row?.gitlab_claims).points;
   const projection: DashboardProjection = {
     settledBalance,
+    creditLimit,
+    waitingCredits: {
+      credits: readNumber(row?.waiting_credits ?? 0, "Waiting credits"),
+      settlements: readNumber(row?.waiting_settlements ?? 0, "Waiting settlements"),
+    },
     earnedTotal: readNumber(row?.earned_total ?? 0, "Earned total"),
     givenTotal: readNumber(row?.given_total ?? 0, "Given total"),
     reservedPoints,
@@ -431,21 +400,7 @@ async function readDashboardProjection(
     })),
     claimedIssues: toClaimedIssues(row?.claimed_issues),
     refusedOpeningLabels: (row?.refused_opening_labels ?? []).map(toRefusedOpeningLabel),
-    registeredRepositories: registeredRepositoryRows.map((repository) => ({
-      id: readText(repository.id, "Repository identifier"),
-      ownerName: readText(repository.owner_name, "Repository name"),
-      instanceUrl: repository.instance_url,
-      visibility: readText(repository.visibility, "Repository visibility"),
-      active: repository.active,
-      openingName: readText(repository.opening_name, "Repository opening catalog name"),
-      actualName: readText(repository.actual_name, "Repository actual catalog name"),
-      openingLabels: readOpeningLabelNames(repository.opening_labels, "Repository opening labels"),
-      unavailableReason: repository.unavailable_reason === null
-        ? null
-        : readText(repository.unavailable_reason, "Repository unavailability reason"),
-      reconciliationState: readReconciliationState(repository.reconciliation_state, "Repository reconciliation state"),
-      reconciliationLastFailureAt: readNullableDate(repository.reconciliation_last_failure_at, "Repository reconciliation failure time"),
-    })),
+    registeredRepositories,
     enforcementNotices: enforcementNoticeRows.map((notice) => ({
       id: readText(notice.id, "Enforcement notice identifier"),
       priorState: readText(notice.prior_state, "Prior enforcement state"),
@@ -710,59 +665,6 @@ export function readText(value: unknown, label: string): string {
  */
 export function readNullableText(value: unknown, label: string): string | null {
   return value === null ? null : readText(value, label);
-}
-
-/** The opening label names one stored scheme carries, in stored order. */
-function readOpeningLabelNames(value: unknown, label: string): string[] {
-  if (!Array.isArray(value)) {
-    throw new Error(`${label} was not a list of label entries.`);
-  }
-  return value.map((entry) => readText((entry as { label?: unknown } | null)?.label, label));
-}
-
-/**
- * Keyed by the shared union, so the compiler is what notices a state added to `ReconciliationJobState`:
- * a missing key fails this build, where a hand-kept list would instead throw on the dashboard of
- * every sponsor who owns a repository in that state.
- */
-const reconciliationJobStates: { [State in ReconciliationJobState]: State } = {
-  PENDING: "PENDING",
-  RUNNING: "RUNNING",
-  FAILED: "FAILED",
-};
-
-/**
- * The queue's state for one repository, where no row at all is the settled answer.
- * A job deletes its own row when it succeeds, so a missing row means the repository agrees with
- * GitHub rather than that its state is unknown. A state the queue cannot hold is a projection
- * reading the wrong column and says so.
- */
-function readReconciliationState(value: unknown, label: string): "IDLE" | ReconciliationJobState {
-  if (value === null) {
-    return "IDLE";
-  }
-  const state = readText(value, label);
-  for (const candidate of Object.values(reconciliationJobStates)) {
-    if (state === candidate) {
-      return candidate;
-    }
-  }
-  throw new Error(`${label} was not a known job state.`);
-}
-
-/**
- * A timestamp the page renders rather than compares, kept as a `Date` because the driver hands
- * `timestamp with time zone` back as one and a string form would only be parsed again to format it.
- */
-function readNullableDate(value: unknown, label: string): Date | null {
-  if (value === null) {
-    return null;
-  }
-  const parsed = value instanceof Date ? value : new Date(readText(value, label));
-  if (Number.isNaN(parsed.getTime())) {
-    throw new Error(`${label} was not a timestamp.`);
-  }
-  return parsed;
 }
 
 export function readTimestamp(value: string | Date, label: string): string {

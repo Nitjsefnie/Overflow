@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { SettlementCorrections } from "@/components/settlement-corrections";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
+import { settlementStatusLabel, signInExplanation, waitingExplanation } from "@/lib/dashboard/labels";
 import { unsettledStatus } from "@/lib/dashboard/unsettled-status";
 import { formatSigned } from "@/lib/format-signed";
 import { stripNamePrefix } from "@/lib/strip-name-prefix";
@@ -37,11 +38,13 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
     }
     const corrections = await listCorrections(session.user.id, settlement.id);
     const unsettled = settlement.status === "UNSETTLED" ? unsettledStatus(settlement.settledAt) : null;
+    const explanation = unsettled?.explanation
+      ?? (settlement.status === "UNCLAIMED" ? waitingExplanation(settlement.credits) : signInExplanation(settlement));
     const unlabelled = settlement.settledPoints === null ? unsettled?.label ?? "Awaiting settlement" : UNLABELLED_POINTS;
     return (
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <article className="proof-card surface shadow-offset" aria-labelledby="settlement-proof-heading">
-          <p className="eyebrow">Settlement proof · {settlement.status}</p>
+          <p className="eyebrow">Settlement proof · {settlementStatusLabel(settlement)}</p>
           <h1 id="settlement-proof-heading">{settlement.repositoryName} settlement</h1>
           <dl className="proof-grid">
             <div>
@@ -73,7 +76,7 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
               <dd>{settlement.reviewRounds}</dd>
             </div>
             <div>
-              <dt>{settlement.status === "UNCLAIMED" ? "Credits pending claim" : settlement.status === "DONATED" ? "Credits donated" : "Credits moved"}</dt>
+              <dt>{settlement.status === "UNCLAIMED" ? "Credits waiting for the contributor to sign in" : settlement.status === "DONATED" ? "Credits donated" : "Credits moved"}</dt>
               <dd>{settlement.credits}</dd>
             </div>
             <div>
@@ -85,7 +88,7 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
               <dd><code>{settlement.mergeCommitOid ?? "Unavailable"}</code></dd>
             </div>
           </dl>
-          {unsettled === null ? null : <p>{unsettled.explanation}</p>}
+          {explanation === null ? null : <p>{explanation}</p>}
           {settlement.settledLabel === null && settlement.settledPoints !== null ? (
             <p className="proof-fingerprint">
               A moderator granted a correction that set this figure, so the issue records no settled label for it.

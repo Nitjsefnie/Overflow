@@ -26,6 +26,8 @@ export type SettlementHistoryProjection = {
   /** A granted closed PR dispute took these credits back. */
   reversed: boolean;
   settledAt: string;
+  /** When the contributor's sign-in moved credits that had waited for it. */
+  claimedAt: string | null;
 };
 
 /** One page of the settlement history, and all of it that an unpaginated reader gets. */
@@ -47,6 +49,7 @@ export type SettlementProofProjection = {
   reviewRounds: number;
   credits: number;
   settledAt: string;
+  claimedAt: string | null;
   openingName?: string;
   actualName?: string;
   openingLabel?: string;
@@ -137,6 +140,7 @@ type SettlementHistoryRow = {
   balance_effect: number | string;
   dispute_granted?: boolean;
   settled_at: string | Date;
+  claimed_at?: string | Date | null;
 };
 
 type SettlementProofRow = {
@@ -155,6 +159,7 @@ type SettlementProofRow = {
   review_rounds: number | string;
   credits: number | string;
   settled_at: string | Date;
+  claimed_at?: string | Date | null;
   opening_name?: string;
   actual_name?: string;
   opening_label?: string;
@@ -253,6 +258,7 @@ export async function listSettlementHistory(
       settlements.credits,
       settlements.review_rounds,
       coalesce(pull_requests.merged_at, settlements.created_at) as settled_at,
+      settlements.claimed_at,
       case
         when settlements.status = 'SETTLED' and settlements.creditor_id = ${accountId} and settlements.team_id is null then settlements.credits
         when settlements.status = 'SETTLED' and settlements.debtor_id = ${accountId} then -settlements.credits
@@ -282,6 +288,7 @@ export async function listSettlementHistory(
     reviewRounds: readNumber(row.review_rounds, "Review rounds"),
     ...standingEffect(row),
     settledAt: readTimestamp(row.settled_at, "Settlement time"),
+    claimedAt: readNullableTimestamp(row.claimed_at, "Settlement sign-in time"),
   }));
 }
 
@@ -320,6 +327,7 @@ export async function getSettlementProof(
       settlements.review_rounds,
       settlements.credits,
       coalesce(pull_requests.merged_at, settlements.created_at) as settled_at,
+      settlements.claimed_at,
       case
         when settlements.status = 'SETTLED' and settlements.creditor_id = ${accountId} and settlements.team_id is null then settlements.credits
         when settlements.status = 'SETTLED' and settlements.debtor_id = ${accountId} then -settlements.credits
@@ -358,6 +366,7 @@ export async function getSettlementProof(
     reviewRounds: readNumber(row.review_rounds, "Review rounds"),
     credits: readNumber(row.credits, "Credits"),
     settledAt: readTimestamp(row.settled_at, "Settlement time"),
+    claimedAt: readNullableTimestamp(row.claimed_at, "Settlement sign-in time"),
   };
   if (row.opening_name !== undefined) {
     projection.openingName = readText(row.opening_name, "Opening catalog name");

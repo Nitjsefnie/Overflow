@@ -1,14 +1,16 @@
 import type { DashboardProjection } from "@/lib/dashboard/queries";
+import { plural } from "@/lib/plural";
 import { formatSigned, formatUnsigned } from "@/lib/format-signed";
 
 type BalanceCardProps = {
   dashboard: Pick<
     DashboardProjection,
-    "settledBalance" | "earnedTotal" | "givenTotal" | "reservedPoints" | "availableHeadroom"
+    "creditLimit" | "waitingCredits" | "settledBalance" | "earnedTotal" | "givenTotal" | "reservedPoints" | "availableHeadroom"
   >;
 };
 
 export function BalanceCard({ dashboard }: BalanceCardProps) {
+  const waiting = dashboard.waitingCredits;
   const balanceClass = dashboard.settledBalance < 0 ? "balance-debit" : "balance-credit";
 
   return (
@@ -34,7 +36,17 @@ export function BalanceCard({ dashboard }: BalanceCardProps) {
           <dt>Available headroom</dt>
           <dd>{formatUnsigned(dashboard.availableHeadroom)}</dd>
         </div>
+        <div>
+          <dt>Limit</dt>
+          <dd>{formatSigned(-dashboard.creditLimit)}</dd>
+        </div>
       </dl>
+      {waiting.settlements === 0 ? null : (
+        <p>
+          <strong>Waiting for contributors to sign in</strong>: {formatNumber(waiting.credits)} {plural(waiting.credits, "credit")} in{" "}
+          {waiting.settlements} {plural(waiting.settlements, "settlement")}. They leave your balance as each contributor signs in.
+        </p>
+      )}
     </section>
   );
 }

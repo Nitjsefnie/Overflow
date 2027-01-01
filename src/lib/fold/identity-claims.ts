@@ -92,7 +92,7 @@ export async function claimGitHubIdentity(
     `;
     await transaction`
       update settlements
-      set creditor_id = ${userId}, status = ${"SETTLED"}, team_id = ${teamAtSql(transaction, userId, transaction`pull_requests.merged_at`)}
+      set creditor_id = ${userId}, status = ${"SETTLED"}, claimed_at = now(), team_id = ${teamAtSql(transaction, userId, transaction`pull_requests.merged_at`)}
       from users as creditor, users as debtor, pull_requests
       where settlements.status = ${"UNCLAIMED"}
         and settlements.provider = ${"github"}
@@ -170,7 +170,7 @@ export async function claimForgeIdentity(
 
     await transaction`
       update settlements
-      set creditor_id = ${input.userId}, status = ${"SETTLED"},
+      set creditor_id = ${input.userId}, status = ${"SETTLED"}, claimed_at = now(),
           team_id = ${teamAtSql(transaction, input.userId, transaction`pull_requests.merged_at`)}
       from users as creditor, users as debtor, pull_requests
       where settlements.status = ${"UNCLAIMED"}
