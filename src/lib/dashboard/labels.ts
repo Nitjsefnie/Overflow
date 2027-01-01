@@ -9,6 +9,11 @@ import { plural } from "@/lib/plural";
  * not admit degrades to "Unknown" rather than leaking stored text.
  */
 
+/** GitHub stays unnamed; the same path there is another repository. */
+export function repositoryPlace(ownerName: string, instanceUrl: string | null | undefined): string {
+  return instanceUrl ? `${ownerName} on ${new URL(instanceUrl).host}` : ownerName;
+}
+
 /** The state of priced work whose contributor has no account, or has not linked the one that did it. */
 export const WAITING_FOR_SIGN_IN = "Waiting for the contributor to sign in";
 

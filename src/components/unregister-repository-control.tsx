@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { repositoryPlace } from "@/lib/dashboard/labels";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 type UnregisterRepositoryControlProps = {
@@ -23,6 +24,7 @@ type UnregisterResponse = {
  */
 export function UnregisterRepositoryControl({ ownerName, instanceUrl, unregistered = false }: UnregisterRepositoryControlProps) {
   const router = useRouter();
+  const place = repositoryPlace(ownerName, instanceUrl);
   const [confirming, setConfirming] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string; appAccessRemains?: UnregisterResponse["appAccessRemains"] } | null>(null);
@@ -98,7 +100,7 @@ export function UnregisterRepositoryControl({ ownerName, instanceUrl, unregister
       }
       setFeedback({
         kind: "success",
-        message: `${ownerName} is no longer registered.`,
+        message: `${place} is no longer registered.`,
         appAccessRemains: body?.appAccessRemains,
       });
       router.refresh();
@@ -117,7 +119,7 @@ export function UnregisterRepositoryControl({ ownerName, instanceUrl, unregister
       {confirming ? (
         <div role="group" aria-labelledby={questionId}>
           <p id={questionId}>
-            Unregister {ownerName}? Its open issues leave the board, and no work is settled while it is unregistered,
+            Unregister {place}? Its open issues leave the board, and no work is settled while it is unregistered,
             not even on issues that are already claimed. Your balance and past settlements stay. You can register it
             again later.
           </p>
@@ -148,7 +150,7 @@ export function UnregisterRepositoryControl({ ownerName, instanceUrl, unregister
           className="quiet-button"
           type="button"
           disabled={isSubmitting}
-          aria-label={`Unregister ${ownerName}`}
+          aria-label={`Unregister ${place}`}
           onClick={() => setConfirming(true)}
         >
           Unregister
