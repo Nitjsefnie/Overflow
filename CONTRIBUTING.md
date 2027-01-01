@@ -67,8 +67,10 @@ and stays private to itself.
 
 Node and pnpm are pinned in `package.json`. `engines` names Node `26.15.1` and
 pnpm `12.23.0`, and `packageManager` names `pnpm@12.23.0`, which is what CI
-installs through corepack. Use those versions; the lockfile is installed frozen,
-so a different pnpm is the first thing that will argue with you.
+installs through corepack. Use those versions; step 1 of the
+[development setup](OPERATING.md#development-setup) says how to get them. The
+lockfile is installed frozen, so a different pnpm is the first thing that will
+argue with you.
 
 TypeScript 7 supplies the `tsc` used by `pnpm typecheck`. ESLint and the
 repository's source-analysis tests import the TypeScript 6 compiler API through
