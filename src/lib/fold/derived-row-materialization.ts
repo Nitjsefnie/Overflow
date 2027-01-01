@@ -212,7 +212,12 @@ async function updateSettlement(
         review_rounds = ${settlement.reviewRounds}, credits = ${settlement.credits}, proof_sha256 = ${settlement.proofSha256},
         status = ${settlement.status}, fold_revision = ${FOLD_REVISION},
         provider = ${settlement.provider ?? "github"}, instance_url = ${settlement.instanceUrl ?? null},
-        donation_comment_id = ${settlement.donationCommentId ?? null}, team_id = ${settlement.teamId ?? null}
+        donation_comment_id = ${settlement.donationCommentId ?? null}, team_id = ${settlement.teamId ?? null},
+        -- The assignments read the stored row, so a date outlives a correction but not other work on the issue.
+        claimed_at = case
+          when status = 'UNCLAIMED' and ${settlement.status} = 'SETTLED' and pull_request_id = ${pullRequestId} then now()
+          when creditor_id is not distinct from ${settlement.creditorId} and pull_request_id = ${pullRequestId} then claimed_at
+        end
     where issue_id = ${issueId}
   `;
 }

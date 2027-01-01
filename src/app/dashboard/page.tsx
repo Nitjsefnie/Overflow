@@ -4,8 +4,9 @@ import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { BalanceCard } from "@/components/balance-card";
 import { findLiveModeratorStanding, isLastLiveModeratorStanding } from "@/lib/accounts/deletion";
-import { enforcementStateLabel, visibilityLabel } from "@/lib/dashboard/labels";
-import type { DashboardProjection, RegisteredRepositoryProjection } from "@/lib/dashboard/queries";
+import { enforcementStateLabel, visibilityLabel, WAITING_FOR_SIGN_IN } from "@/lib/dashboard/labels";
+import type { DashboardProjection } from "@/lib/dashboard/queries";
+import type { RegisteredRepositoryProjection } from "@/lib/dashboard/registered-repositories";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { getSql } from "@/lib/db/client";
 import { formatInstant } from "@/lib/format-instant";
@@ -112,7 +113,7 @@ export function DashboardContent({
                     </p>
                     <p className="mono-meta">
                       {settlement.status === "UNCLAIMED"
-                        ? `Awaiting a claim · credits pending claim · review deduction ${settlement.reviewRounds}`
+                        ? `${WAITING_FOR_SIGN_IN} · ${settlement.credits} ${plural(settlement.credits, "credit")} · review deduction ${settlement.reviewRounds}`
                         : `${settlement.status === "DONATED" ? "Donated · " : ""}${settlement.credits} ${plural(settlement.credits, "credit")} · review deduction ${settlement.reviewRounds}`}
                     </p>
                     <Link className="text-link" href={`/settlements/${settlement.id}`}>

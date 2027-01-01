@@ -114,6 +114,15 @@ type EligibleIssueRow = {
   recorded_at: string | Date;
 };
 
+/** The repositories whose issues can be on the board at all. */
+export const ON_OFFER = "repositories.active = true and repositories.unavailable_reason is null";
+
+/** Which one unclaimed issue a sponsor at the limit keeps on the board: the first in this order. */
+export const REPAYMENT_ORDER = `issues.opening_reserve_points asc, coalesce(issues.forge_created_at, issues.created_at) asc,
+        repositories.provider, coalesce(repositories.instance_url, ''),
+        coalesce(repositories.forge_project_id, repositories.github_repository_id),
+        issues.issue_number`;
+
 /**
  * The board statement, exactly as Postgres receives it: the tagged template's
  * static text with each interpolated value's positional parameter, $1 through
@@ -147,7 +156,7 @@ const BOARD_QUERY = `
       join registered_repositories as repositories on repositories.id = issues.repository_id
       join users as sponsors on sponsors.id = repositories.sponsor_id
       where issues.state = 'OPEN' and ${NOT_PRICED}
-        and repositories.active = true and repositories.unavailable_reason is null
+        and ${ON_OFFER}
         and sponsors.id <> $1
         and sponsors.enforcement_state in ('ACTIVE', 'WARNED', 'UNDER_AUDIT')
     ),
@@ -305,14 +314,11 @@ const BOARD_QUERY = `
       left join sponsor_credit_limits on sponsor_credit_limits.account_id = sponsors.id
       where issues.state = 'OPEN' and ${NOT_PRICED}
         and issues.claim_assignee_github_login is null
-        and repositories.active = true and repositories.unavailable_reason is null
+        and ${ON_OFFER}
         and sponsors.enforcement_state in ('ACTIVE', 'WARNED', 'UNDER_AUDIT')
         and coalesce(sponsor_balances.balance, 0) <= -coalesce(sponsor_credit_limits.credit_limit, ${STARTING_CREDIT_LIMIT})
       order by repositories.sponsor_id,
-        issues.opening_reserve_points asc, coalesce(issues.forge_created_at, issues.created_at) asc,
-        repositories.provider, coalesce(repositories.instance_url, ''),
-        coalesce(repositories.forge_project_id, repositories.github_repository_id),
-        issues.issue_number
+        ${REPAYMENT_ORDER}
     )
     select
       ranked.*
@@ -347,7 +353,7 @@ const BOARD_QUERY = `
     left join reservations on reservations.sponsor_id = sponsors.id
     left join repayment_issues on repayment_issues.id = issues.id
     where issues.state = 'OPEN' and ${NOT_PRICED}
-      and repositories.active = true and repositories.unavailable_reason is null
+      and ${ON_OFFER}
       and sponsors.id <> $2
       and sponsors.enforcement_state in ('ACTIVE', 'WARNED', 'UNDER_AUDIT')
       and (

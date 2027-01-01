@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { Pager } from "@/components/pager";
+import { settlementStatusLabel, signInExplanation, waitingExplanation } from "@/lib/dashboard/labels";
 import { type SettlementStatus } from "@/lib/dashboard/queries";
 import { SETTLEMENT_HISTORY_LIMIT, type SettlementHistoryProjection } from "@/lib/dashboard/settlement-calibration";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
@@ -57,7 +58,7 @@ export function SettlementHistoryContent({ memberName, isModerator, settlements,
               <li key={settlement.id}>
                 <article className="settlement-history-row">
                   <p className="settlement-history-status">
-                    <span className={statusClassName(settlement.status)}>{statusLabel(settlement)}</span>
+                    <span className={statusClassName(settlement.status)}>{settlementStatusLabel(settlement)}</span>
                     <span className="mono-meta">
                       {settlement.repositoryName} · {formatInstant(settlement.settledAt)}
                     </span>
@@ -127,29 +128,18 @@ export default async function SettlementHistoryPage({ searchParams }: Settlement
 const REVERSED_EXPLANATION =
   "A moderator granted a closed PR dispute about this issue, so the credits this settlement moved were taken back.";
 
-function statusLabel({ status, settledAt }: SettlementHistoryProjection): string {
-  if (status === "SETTLED") {
-    return "Settled";
-  }
-  if (status === "UNCLAIMED") {
-    return "Awaiting a claim";
-  }
-  if (status === "DONATED") {
-    return "Donated";
-  }
-  return unsettledStatus(settledAt).label;
-}
-
 function statusClassName(status: SettlementStatus): string {
   return `settlement-status settlement-status-${status.toLowerCase()}`;
 }
 
-function statusExplanation({ status, settledAt }: SettlementHistoryProjection): string {
+function statusExplanation(settlement: SettlementHistoryProjection): string {
+  const { status, settledAt, credits } = settlement;
   if (status === "SETTLED") {
-    return "Settled from the issue owner's actual-catalog label, or from a moderator's correction, less one point for each distinct review round.";
+    const signedIn = signInExplanation(settlement);
+    return (signedIn === null ? "" : `${signedIn} `) + "Settled from the issue owner's actual-catalog label, or from a moderator's correction, less one point for each distinct review round.";
   }
   if (status === "UNCLAIMED") {
-    return "Priced and recorded. Before credits move, the contributor must sign in with the GitHub account, or link the GitLab identity, that did the work.";
+    return waitingExplanation(credits);
   }
   if (status === "DONATED") {
     return "Priced and recorded, and given away: the contributor marked the claim /donate before the merge, so no credits moved.";
