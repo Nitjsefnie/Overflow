@@ -146,11 +146,7 @@ function readClientTcpSockets(): readonly ClientTcpSocket[] | null {
   const sockets: ClientTcpSocket[] = [];
   for (const path of ["/proc/net/tcp", "/proc/net/tcp6"]) {
     let contents: string;
-    try {
-      contents = readFileSync(path, "utf8");
-    } catch {
-      continue;
-    }
+    try { contents = readFileSync(path, "utf8"); } catch { continue; }
     readable = true;
     for (const line of contents.split("\n").slice(1)) {
       const fields = line.trim().split(/\s+/);
@@ -187,9 +183,7 @@ function sharedAuditSurvivors(rows: readonly SharedActivityRow[], adminPort: num
   // Rootless Docker, remote DOCKER_HOST, or DNAT may make the backend's peer
   // invisible here even when /proc is readable. Use our own live admin socket
   // to prove the table covers this topology before trusting absent role sockets.
-  if (!sharedAuditCanRefine(adminPort, serverPort, sockets)) {
-    return [...rows];
-  }
+  if (!sharedAuditCanRefine(adminPort, serverPort, sockets)) { return [...rows]; }
   return rows.filter((row) => clientSocketIsEstablished(row.client_port, serverPort, sockets));
 }
 
@@ -203,9 +197,7 @@ function sharedAuditSurvivors(rows: readonly SharedActivityRow[], adminPort: num
  */
 export async function assertNoSharedProvisionSurvivors(): Promise<void> {
   const roles = provisionedSharedRoles();
-  if (roles.length === 0) {
-    return;
-  }
+  if (roles.length === 0) { return; }
   const facts = sharedPostgresFacts();
   const admin = postgres(
     postgresConnectionUrl({ host: facts.host, port: facts.port, user: facts.adminUser, password: facts.adminPassword, database: "postgres" }),
@@ -237,9 +229,7 @@ export async function assertNoSharedProvisionSurvivors(): Promise<void> {
       const summary = survivors.map((row) => `${row.usename}/${row.datname ?? "(no database)"}`).join(", ");
       throw new Error(`postgres survivor audit found ${survivors.length} connection(s) still held by this file's shared-postgres role(s) (${summary}): the suite skipped closeSql() or client end(), and its pool would hand the next file the previous suite's database`);
     }
-  } finally {
-    await admin.end();
-  }
+  } finally { await admin.end(); }
 }
 
 /**
@@ -291,9 +281,7 @@ const IMAGE_PULL_FAILURE = /failed to (?:resolve reference|authorize|do request|
 /** Starts the container, and again after a wait while its image, or the library's own helper image, cannot be pulled. */
 async function startAfterPull(container: GenericContainer): Promise<StartedTestContainer> {
   for (const wait of [2_000, 8_000]) {
-    try {
-      return await container.start();
-    } catch (error) {
+    try { return await container.start(); } catch (error) {
       if (!(error instanceof Error && IMAGE_PULL_FAILURE.test(error.message))) throw error;
       process.stderr.write(`image pull failed, next try in ${wait / 1000} s: ${error.message}\n`);
       await new Promise((resolve) => { setTimeout(resolve, wait); });
@@ -320,27 +308,21 @@ export async function startWithFailureReport(container: GenericContainer): Promi
     // Without a listener a broken log connection would crash the run.
     stream.on("error", () => {});
   });
-  try {
-    return await startAfterPull(container);
-  } catch (error) {
+  try { return await startAfterPull(container); } catch (error) {
     const failedAt = performance.now();
     const reason = error instanceof Error ? error.message : String(error);
     const report = runningAt === undefined
       ? `the start failed after ${Math.round(failedAt - startedAt)}ms, before the container's port was published`
       : `create and start took ${Math.round(runningAt - startedAt)}ms; the readiness wait, with the failed container's removal, ran ${Math.round(failedAt - runningAt)}ms; container log:\n${log}`;
     throw new Error(`${reason}\n${report}`, { cause: error });
-  } finally {
-    logStream?.destroy();
-  }
+  } finally { logStream?.destroy(); }
 }
 
 export async function startPostgresContainer(options: PostgresContainerOptions): Promise<StartedPostgres> {
   const { database, user, initScripts = [] } = options;
   const password = options.password ?? randomBytes(24).toString("hex");
 
-  if (initScripts.length > 0) {
-    return startPrivatePostgres({ database, user, password, initScripts });
-  }
+  if (initScripts.length > 0) { return startPrivatePostgres({ database, user, password, initScripts }); }
   return startOnSharedServer({ database, user, password });
 }
 
@@ -378,9 +360,7 @@ async function removeFailedPrivateContainers(attemptId: string): Promise<void> {
       filters: { label: [`${PRIVATE_POSTGRES_ATTEMPT_LABEL}=${attemptId}`] },
     });
     for (const container of containers) {
-      try {
-        await client.container.getById(container.Id).remove({ force: true, v: true });
-      } catch {
+      try { await client.container.getById(container.Id).remove({ force: true, v: true }); } catch {
         // Cleanup is best-effort; keep the original start error.
       }
     }
@@ -403,13 +383,8 @@ export async function startPrivatePostgres({ database, user, password, initScrip
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const hostPort = await pickPrivateHostPort();
     const attemptId = randomBytes(16).toString("hex");
-    let container = new GenericContainer(POSTGRES_IMAGE)
-      .withLabels({ [PRIVATE_POSTGRES_ATTEMPT_LABEL]: attemptId })
-      .withEnvironment({
-        POSTGRES_DB: database,
-        POSTGRES_PASSWORD: password,
-        POSTGRES_USER: user,
-      })
+    let container = new GenericContainer(POSTGRES_IMAGE).withLabels({ [PRIVATE_POSTGRES_ATTEMPT_LABEL]: attemptId })
+      .withEnvironment({ POSTGRES_DB: database, POSTGRES_PASSWORD: password, POSTGRES_USER: user })
       .withExposedPorts({ container: 5432, host: hostPort })
       .withWaitStrategy(postgresWaitStrategy());
     publishPostgresOnLoopback(container, String(hostPort));
@@ -467,9 +442,7 @@ async function startOnSharedServer({ database, user, password }: {
     // password literal go in with explicit quoting.
     await admin.unsafe(`create role ${quoteIdentifier(role)} superuser login password ${quoteLiteral(password)}`);
     await admin.unsafe(`create database ${quoteIdentifier(databaseName)} owner ${quoteIdentifier(role)}`);
-  } finally {
-    await admin.end();
-  }
+  } finally { await admin.end(); }
 
   // Registered only after the DDL succeeded, so the audit never probes for a
   // role that was never created.
@@ -486,15 +459,11 @@ function resolveSharedPostgresFacts(provided: SharedPostgresFacts | ParkedShared
   if (provided === undefined) {
     throw new Error("no shared postgres was provided for this run; is tests/support/global-setup.ts registered as the vitest globalSetup?");
   }
-  if ("error" in provided) {
-    throw new Error(provided.error);
-  }
+  if ("error" in provided) { throw new Error(provided.error); }
   return provided;
 }
 
-function sharedPostgresFacts(): SharedPostgresFacts {
-  return resolveSharedPostgresFacts(inject(SHARED_POSTGRES_KEY));
-}
+function sharedPostgresFacts(): SharedPostgresFacts { return resolveSharedPostgresFacts(inject(SHARED_POSTGRES_KEY)); }
 
 /**
  * A StartedTestContainer view of the shared server. stop() is a no-op —
@@ -555,10 +524,6 @@ function sharedServerFacade(shared: SharedPostgresFacts): StartedTestContainer {
   return withDisposal as unknown as StartedTestContainer;
 }
 
-function quoteIdentifier(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`;
-}
+function quoteIdentifier(name: string): string { return `"${name.replaceAll('"', '""')}"`; }
 
-function quoteLiteral(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
+function quoteLiteral(value: string): string { return `'${value.replaceAll("'", "''")}'`; }
