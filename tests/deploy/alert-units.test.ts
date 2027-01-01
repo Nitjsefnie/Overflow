@@ -104,13 +104,11 @@ const requiredAlertServiceValues: ReadonlyArray<readonly [string, string]> = [
   ["StandardError", "journal"],
   ["SyslogIdentifier", "overflow-alert"],
   ["Environment", "PATH=/usr/local/bin:/usr/bin:/bin"],
-  // The script's own ceiling - curl's 30s --max-time plus the 60s it will wait
-  // for a relay verdict - is 90s, and this host leaves systemd's
-  // DefaultTimeoutStartSec at the same 90s, so without this the run is killed at
-  // the moment its own bound expires. Pinned rather than merely reviewed,
-  // because the number is the whole point: a shorter timeout reintroduces the
-  // silent kill, and a longer one hides a hang.
-  ["TimeoutStartSec", "120s"],
+  // One run can take 90s (curl's 30s --max-time, then 60s for a relay verdict),
+  // and a unit that goes down for good during it gets a second. The number is the
+  // whole point: a shorter timeout kills the run before it reports anything, and
+  // a longer one hides a hang.
+  ["TimeoutStartSec", "240s"],
   // The script reads /var/log/exim4/mainlog, which is 0640 Debian-exim:adm in a
   // 2750 Debian-exim:adm directory. The unit's empty CapabilityBoundingSet
   // takes away root's CAP_DAC_OVERRIDE, so this group is the only thing that

@@ -2089,7 +2089,9 @@ one message per 30 minutes, and **the record is written only after the alert
 has actually left the host**: a submission that failed, that could not be
 followed, and a message exim routed to this machine's own mail spool all leave
 no state behind, so the next failure mails again immediately instead of being
-silenced for half an hour by a delivery that never happened. A suppressed
+silenced for half an hour by a delivery that never happened. The failure after
+which systemd gives up restarting a unit is always mailed, as `<unit> is down`,
+because no later one would follow it. A suppressed
 repeat is logged to the alert unit's journal and submits no mail, and the
 throttle state lives under `/run/overflow-alert`, cleared at reboot. The alert
 unit has no `[Install]` section and is never enabled: `OnFailure=` and a
