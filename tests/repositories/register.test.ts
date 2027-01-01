@@ -1380,9 +1380,8 @@ describe("unregistering a GitLab registration by forge identity", () => {
       project: "group/subgroup/project",
     })).rejects.toMatchObject({
       code: "GITHUB_ACCESS",
-      message: "GitLab refused to delete the project webhook (HTTP 403). The linked identity does not hold maintainer "
-        + "permission on this project, or the instance refuses webhook management for it. Check the token's access, "
-        + "then retry unregistration.",
+      message: "GitLab did not let Overflow delete the project webhook (HTTP 403). The token needs the api scope, and your "
+        + "account needs the Maintainer role on this project. Link a new token on your dashboard, then retry unregistration.",
     });
     expect(harness.unregisterInputs).toEqual([]);
   });

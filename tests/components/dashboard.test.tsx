@@ -241,7 +241,7 @@ describe("member dashboard", () => {
       .toEqual(["−6", "Granted dispute of co-op/harbour pull request #23", "The change landed."]);
     expect(["Credits", "Decision", "Reason"].map((term) => cellValue("balance-adjustments-heading", "2026-09-02", term)))
       .toEqual(["+4", "Credit adjustment after an audit of ratings", null]);
-    expect(screen.getByRole("heading", { name: "Open claims" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Claims on your issues" })).toBeVisible();
     expect(
       screen.getByRole("link", { name: /<script>untrusted claim<\/script>/ }),
     ).toBeVisible();
@@ -252,6 +252,17 @@ describe("member dashboard", () => {
       "Under audit → Warned",
     );
     expect(screen.queryByText(/UNDER_AUDIT|WARNED/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["no repository", [], ["/issues", "/rules", "/repositories/new"]],
+    ["an unregistered repository", [{ ...registered("repo-1", "co-op/harbour"), active: false }], ["/issues", "/rules", "/repositories/new"]],
+    ["a registered repository", [registered("repo-1", "co-op/harbour")], ["/repositories/new"]],
+  ])("leads a member with %s to their next move", (_label, registeredRepositories, links) => {
+    renderDashboard({ registeredRepositories });
+
+    const move = within(screen.getByRole("complementary"));
+    expect(move.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(links);
   });
 
   it("announces an open audit in its own section whatever the enforcement state and notices say", () => {

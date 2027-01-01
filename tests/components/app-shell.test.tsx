@@ -137,28 +137,15 @@ describe("application shell sign-out", () => {
   });
 });
 
-describe("third-party notices footer link", () => {
-  it("links the notices file from the signed-in shell footer", () => {
-    render(
-      <AppShell memberName="Lin" isModerator={false}>
-        <p>content</p>
-      </AppShell>,
-    );
+describe("footer links", () => {
+  const open = ["/rules", "/terms", "/stats", "/account-data", "/third-party-notices.txt"];
 
-    const footer = screen.getByRole("contentinfo");
-    expect(within(footer).getByRole("link", { name: "Third-party notices" }))
-      .toHaveAttribute("href", "/third-party-notices.txt");
-  });
+  it.each([
+    ["signed-in", ["/team", "/disputes", "/contests", ...open], <AppShell key="member" memberName="Lin" isModerator={false}><p>content</p></AppShell>],
+    ["public", open, <PublicAppShell key="public"><p>content</p></PublicAppShell>],
+  ])("reach every page that the %s header leaves out", (_label, hrefs, shell) => {
+    render(shell);
 
-  it("links the notices file from the public shell footer", () => {
-    render(
-      <PublicAppShell>
-        <p>content</p>
-      </PublicAppShell>,
-    );
-
-    const footer = screen.getByRole("contentinfo");
-    expect(within(footer).getByRole("link", { name: "Third-party notices" }))
-      .toHaveAttribute("href", "/third-party-notices.txt");
+    expect(within(screen.getByRole("contentinfo")).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(hrefs);
   });
 });

@@ -218,7 +218,7 @@ describe("landing page", () => {
     expect(screen.queryByText(/churn/i)).not.toBeInTheDocument();
   });
 
-  it("uses points vocabulary in every landing-page configuration and its title", () => {
+  it("speaks of no price or payment in any landing-page configuration or its title", () => {
     const texts = [{}, { registrationAppConfigured: true, registrationAppInstall: registrationAppInstall("overflow-registration") }].map((props) => {
       const view = render(<LandingPage {...props} />);
       // The absence check below means nothing over an empty render.
@@ -231,7 +231,7 @@ describe("landing page", () => {
     });
     expect(metadata.title).toMatch(/\S/);
 
-    expect([...texts, metadata.title].join(" ")).not.toMatch(/credit|pric|pa(?:y|id)/i);
+    expect([...texts, metadata.title].join(" ")).not.toMatch(/pric|pa(?:y|id)/i);
   });
 
   // A sentinel the page cannot hold by accident stands in for the shared limit,

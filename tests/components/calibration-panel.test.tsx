@@ -101,10 +101,10 @@ describe("calibration comparison", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Calibration comparison" })).toBeVisible();
-    expect(screen.getByText("Self-work sample · 12 pairs")).toBeVisible();
-    expect(screen.getByText("Outsider settlement sample · 14 pairs")).toBeVisible();
-    expect(screen.getByText("Mean delta −0.5")).toBeVisible();
-    expect(screen.getByText("Difference between means −1.5")).toBeVisible();
+    expect(screen.getByText("Issues you closed yourself · 12 issues")).toBeVisible();
+    expect(screen.getByText("Issues other people closed · 14 issues")).toBeVisible();
+    expect(screen.getByText("On average 0.5 points below the offer")).toBeVisible();
+    expect(screen.getByText("Difference: your own work is rated 1.5 points lower than other people's.")).toBeVisible();
     expect(screen.queryByText(/churn/i)).not.toBeInTheDocument();
   });
 
@@ -125,13 +125,13 @@ describe("calibration comparison", () => {
     const heading = screen.getByRole("heading", { name: "Calibration comparison", level: 1 });
     const headingSection = heading.closest("section");
     expect(headingSection).toHaveClass("page-heading");
-    expect(within(headingSection!).getByText("Paired calibration evidence")).toBeVisible();
+    expect(within(headingSection!).getByText("Your ratings")).toBeVisible();
 
     const card = headingSection!.nextElementSibling;
     expect(card).not.toBeNull();
     expect(card).toHaveClass("calibration-panel");
     expect(within(card as HTMLElement).queryByRole("heading", { name: "Calibration comparison", level: 1 })).toBeNull();
-    expect(within(card as HTMLElement).queryByText("Paired calibration evidence")).toBeNull();
+    expect(within(card as HTMLElement).queryByText("Your ratings")).toBeNull();
   });
 
   // Two landmark regions carrying one accessible name read as one region
@@ -165,46 +165,49 @@ describe("calibration comparison", () => {
       />,
     );
 
-    expect(screen.getByText("Self-work sample · 2 pairs")).toBeVisible();
-    expect(screen.getByText("Outsider settlement sample · 0 pairs")).toBeVisible();
-    expect(screen.queryByText(/Difference between means [+\d−]/)).not.toBeInTheDocument();
+    expect(screen.getByText("Issues you closed yourself · 2 issues")).toBeVisible();
+    expect(screen.getByText("Issues other people closed · 0 issues")).toBeVisible();
+    expect(screen.queryByText(/^Difference:/)).not.toBeInTheDocument();
   });
 
   // A zero-pair pooled cohort has no mean either: printing the fabricated
   // nought beneath a heading counting zero pairs reads as a measured perfect
   // calibration, so the absence is named there too.
-  it("names an empty pooled outsider cohort as absent rather than as a delta of nought", () => {
-    render(
-      <CalibrationPanel
-        comparison={{
-          selfWork: { count: 12, meanDelta: -0.5, medianDelta: -1 },
-          outsider: { count: 0, meanDelta: 0, medianDelta: 0 },
-          differenceBetweenMeans: null,
-        }}
-      />,
-    );
+  it.each([
+    ["selfWork", "Issues you closed yourself · 0 issues"],
+    ["outsider", "Issues other people closed · 0 issues"],
+  ] as const)("names an empty pooled %s cohort as absent rather than as a delta of nought", (empty, name) => {
+    const comparison = {
+      selfWork: { count: 12, meanDelta: -0.5, medianDelta: -1 },
+      outsider: { count: 14, meanDelta: 1, medianDelta: 1 },
+      differenceBetweenMeans: null,
+      [empty]: { count: 0, meanDelta: 0, medianDelta: 0 },
+    };
+    render(<CalibrationPanel comparison={comparison} />);
 
-    const outsider = within(screen.getByRole("region", { name: "Outsider settlement sample · 0 pairs" }));
-    expect(outsider.getByText("No outsider settlements yet")).toBeVisible();
-    expect(outsider.queryByText(/Mean delta/)).toBeNull();
-    expect(outsider.queryByText(/Median delta/)).toBeNull();
+    const cohort = within(screen.getByRole("region", { name }));
+    expect(cohort.getByText("None has settled yet")).toBeVisible();
+    expect(cohort.queryByText(/On average/)).toBeNull();
+    expect(cohort.queryByText(/Median:/)).toBeNull();
   });
 
-  it("names an empty pooled self-work cohort as absent too", () => {
-    render(
-      <CalibrationPanel
-        comparison={{
-          selfWork: { count: 0, meanDelta: 0, medianDelta: 0 },
-          outsider: { count: 14, meanDelta: 1, medianDelta: 1 },
-          differenceBetweenMeans: null,
-        }}
-      />,
-    );
+  it.each([
+    [-1, "On average 1 point below the offer", "your own work is rated 1 point lower"],
+    [2, "On average 2 points above the offer", "your own work is rated 2 points higher"],
+    [-0.004, "On average the same as the offer", "none"],
+  ])("words a delta of %s by its direction and size", (delta, mean, difference) => {
+    const summary = { count: 1, meanDelta: delta, medianDelta: 0 };
+    render(<CalibrationPanel comparison={{ selfWork: summary, outsider: { ...summary, meanDelta: 0 }, differenceBetweenMeans: delta }} />);
 
-    const selfWork = within(screen.getByRole("region", { name: "Self-work sample · 0 pairs" }));
-    expect(selfWork.getByText("No self-work pairs yet")).toBeVisible();
-    expect(selfWork.queryByText(/Mean delta/)).toBeNull();
-    expect(selfWork.queryByText(/Median delta/)).toBeNull();
+    expect(within(screen.getByRole("region", { name: /closed yourself/ })).getByText(mean)).toBeVisible();
+    expect(screen.getByText((text) => text.startsWith(`Difference: ${difference}`))).toBeVisible();
+  });
+
+  it("tells a member without a repository that the page does not concern them yet", () => {
+    const empty = { count: 0, meanDelta: 0, medianDelta: 0 };
+    render(<CalibrationPanel comparison={{ selfWork: empty, outsider: empty, differenceBetweenMeans: null }} sponsorsRepository={false} />);
+
+    expect(screen.getByText("You sponsor no repository, so there is nothing to compare.")).toBeVisible();
   });
 
   it("renders each panel's median delta through the shared formatter", () => {
@@ -218,8 +221,8 @@ describe("calibration comparison", () => {
       />,
     );
 
-    expect(screen.getByText("Median delta −1.33")).toBeVisible();
-    expect(screen.getByText("Median delta +1.27")).toBeVisible();
+    expect(screen.getByText("Median: 1.33 points below the offer")).toBeVisible();
+    expect(screen.getByText("Median: 1.27 points above the offer")).toBeVisible();
   });
 
   it("reads each sample's pair count with the plural its count takes", () => {
@@ -233,10 +236,10 @@ describe("calibration comparison", () => {
       />,
     );
 
-    expect(screen.queryByText("Self-work sample · 1 pairs")).toBeNull();
-    expect(screen.getByText("Self-work sample · 1 pair")).toBeVisible();
-    expect(screen.queryByText("Outsider settlement sample · 1 pairs")).toBeNull();
-    expect(screen.getByText("Outsider settlement sample · 1 pair")).toBeVisible();
+    expect(screen.queryByText("Issues you closed yourself · 1 issues")).toBeNull();
+    expect(screen.getByText("Issues you closed yourself · 1 issue")).toBeVisible();
+    expect(screen.queryByText("Issues other people closed · 1 issues")).toBeNull();
+    expect(screen.getByText("Issues other people closed · 1 issue")).toBeVisible();
 
     cleanup();
     render(
@@ -248,8 +251,8 @@ describe("calibration comparison", () => {
         }}
       />,
     );
-    expect(screen.getByText("Self-work sample · 2 pairs")).toBeVisible();
-    expect(screen.getByText("Outsider settlement sample · 2 pairs")).toBeVisible();
+    expect(screen.getByText("Issues you closed yourself · 2 issues")).toBeVisible();
+    expect(screen.getByText("Issues other people closed · 2 issues")).toBeVisible();
   });
 
   it("names the next action when no paired samples exist", () => {
@@ -263,8 +266,8 @@ describe("calibration comparison", () => {
       />,
     );
 
-    expect(screen.getByText("Complete paired work to establish calibration.")).toBeVisible();
-    expect(screen.queryByText(/Difference between means [+\d−]/)).not.toBeInTheDocument();
+    expect(screen.getByText("None of your issues has settled yet, so there is nothing to compare.")).toBeVisible();
+    expect(screen.queryByText(/^Difference:/)).not.toBeInTheDocument();
   });
 
   // The statement qualifies every delta figure the panel prints, so its
@@ -376,17 +379,17 @@ describe("calibration comparison per repository", () => {
     renderBreakdown();
 
     const harbour = within(screen.getByRole("region", { name: "co-op/harbour calibration" }));
-    const selfWork = within(harbour.getByRole("region", { name: "co-op/harbour self-work sample" }));
-    expect(selfWork.getByRole("heading", { name: "Self-work sample · 2 pairs" })).toBeVisible();
-    expect(selfWork.getByText("Mean delta −0.5")).toBeVisible();
-    expect(selfWork.getByText("Median delta −1")).toBeVisible();
+    const selfWork = within(harbour.getByRole("region", { name: "co-op/harbour: Issues you closed yourself" }));
+    expect(selfWork.getByRole("heading", { name: "Issues you closed yourself · 2 issues" })).toBeVisible();
+    expect(selfWork.getByText("On average 0.5 points below the offer")).toBeVisible();
+    expect(selfWork.getByText("Median: 1 point below the offer")).toBeVisible();
 
-    const outsider = within(harbour.getByRole("region", { name: "co-op/harbour outsider settlement sample" }));
-    expect(outsider.getByRole("heading", { name: "Outsider settlement sample · 3 pairs" })).toBeVisible();
-    expect(outsider.getByText("Mean delta +1")).toBeVisible();
-    expect(outsider.getByText("Median delta +1")).toBeVisible();
+    const outsider = within(harbour.getByRole("region", { name: "co-op/harbour: Issues other people closed" }));
+    expect(outsider.getByRole("heading", { name: "Issues other people closed · 3 issues" })).toBeVisible();
+    expect(outsider.getByText("On average 1 point above the offer")).toBeVisible();
+    expect(outsider.getByText("Median: 1 point above the offer")).toBeVisible();
 
-    expect(harbour.getByText("Difference between means −1.5")).toBeVisible();
+    expect(harbour.getByText("Difference: your own work is rated 1.5 points lower than other people's.")).toBeVisible();
   });
 
   // A zero-pair cohort has no mean: printing “Mean delta 0” there reads as a
@@ -396,15 +399,15 @@ describe("calibration comparison per repository", () => {
 
     const lighthouse = within(screen.getByRole("region", { name: "co-op/lighthouse calibration" }));
     const outsider = within(
-      lighthouse.getByRole("region", { name: "co-op/lighthouse outsider settlement sample" }),
+      lighthouse.getByRole("region", { name: "co-op/lighthouse: Issues other people closed" }),
     );
-    expect(outsider.getByText("No outsider settlements yet")).toBeVisible();
-    expect(outsider.queryByText(/Mean delta/)).toBeNull();
-    expect(outsider.queryByText(/Median delta/)).toBeNull();
+    expect(outsider.getByText("None has settled yet")).toBeVisible();
+    expect(outsider.queryByText(/On average/)).toBeNull();
+    expect(outsider.queryByText(/Median:/)).toBeNull();
 
-    const selfWork = within(lighthouse.getByRole("region", { name: "co-op/lighthouse self-work sample" }));
-    expect(selfWork.getByText("Mean delta +4")).toBeVisible();
-    expect(selfWork.queryByText(/No self-work pairs yet/)).toBeNull();
+    const selfWork = within(lighthouse.getByRole("region", { name: "co-op/lighthouse: Issues you closed yourself" }));
+    expect(selfWork.getByText("On average 4 points above the offer")).toBeVisible();
+    expect(selfWork.queryByText(/None has settled yet/)).toBeNull();
   });
 
   it("names an empty self-work cohort as absent too", () => {
@@ -421,11 +424,11 @@ describe("calibration comparison per repository", () => {
     ]);
 
     const selfWork = within(
-      screen.getByRole("region", { name: "co-op/lighthouse self-work sample" }),
+      screen.getByRole("region", { name: "co-op/lighthouse: Issues you closed yourself" }),
     );
-    expect(selfWork.getByText("No self-work pairs yet")).toBeVisible();
-    expect(selfWork.queryByText(/Mean delta/)).toBeNull();
-    expect(selfWork.queryByText(/Median delta/)).toBeNull();
+    expect(selfWork.getByText("None has settled yet")).toBeVisible();
+    expect(selfWork.queryByText(/On average/)).toBeNull();
+    expect(selfWork.queryByText(/Median:/)).toBeNull();
   });
 
   it("refuses a difference between means for a repository with an empty cohort, in the pooled section's words", () => {
@@ -433,9 +436,9 @@ describe("calibration comparison per repository", () => {
 
     const lighthouse = within(screen.getByRole("region", { name: "co-op/lighthouse calibration" }));
     expect(
-      lighthouse.getByText("A difference between means needs at least one pair in both samples."),
+      lighthouse.getByText(/^A difference needs/),
     ).toBeVisible();
-    expect(lighthouse.queryByText(/Difference between means [+\d−]/)).toBeNull();
+    expect(lighthouse.queryByText(/^Difference:/)).toBeNull();
   });
 
   it("renders no breakdown at all when no repository has a pair", () => {
@@ -448,8 +451,8 @@ describe("calibration comparison per repository", () => {
   it("leaves the pooled section reading its own figures beside the breakdown", () => {
     renderBreakdown();
 
-    expect(screen.getByText("Self-work sample · 3 pairs")).toBeVisible();
-    expect(screen.getByText("Difference between means 0")).toBeVisible();
+    expect(screen.getByText("Issues you closed yourself · 3 issues")).toBeVisible();
+    expect(screen.getByText(/^Difference: none/)).toBeVisible();
   });
 });
 
@@ -770,7 +773,7 @@ describe("calibration page", () => {
   function respondToCalibrationPage(options: { calibrations?: unknown[] | Error } = {}) {
     sql.mockImplementation(async (strings: TemplateStringsArray) => {
       const text = strings.join("?");
-      if (text.includes("as offered_difficulty")) {
+      if (text.includes("as offered_difficulty") || text.includes("as sponsors")) {
         return [];
       }
       if (options.calibrations instanceof Error) {
@@ -796,7 +799,8 @@ describe("calibration page", () => {
     render(await CalibrationPage());
 
     expect(screen.getByRole("heading", { name: "Calibration comparison", level: 1 })).toBeVisible();
-    expect(screen.getByText("Self-work sample · 0 pairs")).toBeVisible();
+    expect(screen.getByText(/^You sponsor no repository/)).toBeVisible();
+    expect(screen.getByText("Issues you closed yourself · 0 issues")).toBeVisible();
     expect(screen.getByRole("link", { name: "View proof for issue #" + "17" })).toHaveAttribute(
       "href",
       "/calibration/calibration-1",
@@ -834,8 +838,8 @@ describe("calibration page", () => {
 
     expect(screen.getByRole("heading", { name: "Calibration by repository" })).toBeVisible();
     const harbour = within(screen.getByRole("region", { name: "co-op/harbour calibration" }));
-    expect(harbour.getByRole("heading", { name: "Self-work sample · 1 pair" })).toBeVisible();
-    expect(harbour.getByText("No outsider settlements yet")).toBeVisible();
+    expect(harbour.getByRole("heading", { name: "Issues you closed yourself · 1 issue" })).toBeVisible();
+    expect(harbour.getByText("None has settled yet")).toBeVisible();
   });
 
   it("keeps the comparison when the calibration list cannot be read", async () => {

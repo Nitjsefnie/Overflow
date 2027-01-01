@@ -294,7 +294,7 @@ describe("recalibration credit adjustment controls", () => {
     await screen.findByText("Self-work pairs sampled: 7");
     expect(screen.getByText("Outsider pairs sampled: 12")).toBeInTheDocument();
     expect(screen.getByText(/Gap per pair:/)).toHaveTextContent("+8.68");
-    expect(screen.getByText(/Proposed adjustment total:/)).toHaveTextContent("104 points");
+    expect(screen.getByText(/Proposed adjustment total:/)).toHaveTextContent("104 credits");
     expect(screen.getByText("creditor-a")).toBeInTheDocument();
     expect(screen.getByText("+104")).toBeInTheDocument();
     expect(screen.queryByText(/Not actionable/)).toBeNull();
@@ -309,7 +309,7 @@ describe("recalibration credit adjustment controls", () => {
     expect(screen.queryByText(/Proposed adjustment total:/)).toBeNull();
     expect(screen.queryByText(/Gap per pair:/)).toBeNull();
     expect(screen.queryByText("+0")).toBeNull();
-    expect(screen.queryByText("0 points")).toBeNull();
+    expect(screen.queryByText("0 credits")).toBeNull();
     expect(screen.getByRole("button", { name: "Apply credit adjustment" })).toBeDisabled();
   });
 
@@ -326,7 +326,7 @@ describe("recalibration credit adjustment controls", () => {
     expect(fetchMock.mock.calls.every(([url]) => String(url) === previewUrl)).toBe(true);
   });
 
-  it("disables the apply button over a zero-point proposed adjustment, with the reason on its title", async () => {
+  it("disables the apply button over a zero-credit proposed adjustment, with the reason on its title", async () => {
     const zeroFigurePreview = {
       ...actionablePreview,
       figure: { gapPerPair: 0.04, pairCount: 12, totalAmount: 0 },
@@ -334,10 +334,10 @@ describe("recalibration credit adjustment controls", () => {
     const fetchMock = renderFigure(zeroFigurePreview);
 
     await screen.findByText(/Proposed adjustment total:/);
-    expect(screen.getByText(/Proposed adjustment total:/)).toHaveTextContent("0 points");
+    expect(screen.getByText(/Proposed adjustment total:/)).toHaveTextContent("0 credits");
     const applyButton = screen.getByRole("button", { name: "Apply credit adjustment" });
     expect(applyButton).toBeDisabled();
-    expect(applyButton).toHaveAttribute("title", "The proposed adjustment total is 0 points — nothing to apply");
+    expect(applyButton).toHaveAttribute("title", "The proposed adjustment total is 0 credits — nothing to apply");
 
     fireEvent.click(applyButton);
     expect(fetchMock.mock.calls.every(([url]) => String(url) === previewUrl)).toBe(true);
@@ -364,7 +364,7 @@ describe("recalibration credit adjustment controls", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Apply credit adjustment" }));
 
-    await screen.findByText("Applied a 104-point credit adjustment to mira.");
+    await screen.findByText("Applied a 104-credit adjustment to mira.");
     expect(fetchMock).toHaveBeenCalledWith("/api/moderation/recalibration/adjustment", expect.objectContaining({
       method: "POST",
       body: JSON.stringify({ targetAccountId: accountId, reason: "The paired evidence shows outsiders were under-credited." }),

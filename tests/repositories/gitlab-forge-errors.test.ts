@@ -20,7 +20,7 @@ describe("GitLab webhook errors through the registration catalog", () => {
     {
       status: 403,
       code: "GITHUB_ACCESS",
-      fragment: "GitLab refused to create the project webhook (HTTP 403).",
+      fragment: "GitLab did not let Overflow create the project webhook (HTTP 403). The token needs the api scope",
       remedy: "then retry registration.",
     },
     {
