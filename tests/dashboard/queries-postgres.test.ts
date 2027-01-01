@@ -329,6 +329,7 @@ describe("audit targeting against PostgreSQL", () => {
       { status: "UNCLAIMED", credits: 6 },
       { status: "SETTLED", credits: 6 },
     ]);
+    expect(dashboard.waitingCredits).toEqual({ credits: 6, settlements: 1 });
   });
 
   it("carries the member's open audit onto the member dashboard projection", async () => {

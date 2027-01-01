@@ -5,6 +5,7 @@ import {
   type ModerationAuditsRouteDependencies,
 } from "@/app/api/moderation/audits/route";
 import type { OpenAuditProjection } from "@/lib/dashboard/settlement-calibration";
+import { credentialRequired } from "@/lib/security/token-refusals";
 
 vi.mock("@/auth", () => ({ auth: vi.fn().mockResolvedValue(null) }));
 
@@ -74,7 +75,7 @@ describe("GET /api/moderation/audits", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expect(dependencies.listOpenAudits).not.toHaveBeenCalled();
   });
@@ -127,7 +128,7 @@ describe("the exported production GET", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
   });
 });

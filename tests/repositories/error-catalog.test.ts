@@ -479,8 +479,8 @@ const registrationFailures = [
 // the catalog corpus and from this list is what the reverse-direction check exists to catch.
 const routeLevelAnswers: Record<string, string> = {
   "Invalid repository registration request.": "the route's body-schema check answers before registerRepository runs",
-  "The supplied API token was not accepted.": "the route's bearer-credential lookup answers before registerRepository runs",
-  "Sign in is required.": "the route's session/bearer gate answers before registerRepository runs",
+  "The supplied API token was not accepted. Tokens expire 90 days after their first use and stop working when a new one is generated. Generate a token under \"Overflow API token\" at <origin>/repositories/new.": "the route's bearer-credential lookup answers before registerRepository runs",
+  "Sign in, or send an API token as \"Authorization: Bearer <token>\". Generate one under \"Overflow API token\" at <origin>/repositories/new.": "the route's session/bearer gate answers before registerRepository runs",
   "The request origin is not allowed.": "the route's origin check answers before registerRepository runs",
   "The request must use the application/json content type.": "the route's content-type gate answers before the token is read",
   "The server is not configured to accept this request.": "answered by src/lib/security/request-origin.ts when OVERFLOW_APP_URL is missing or malformed, before registerRepository runs; pinned by tests/security/request-origin.test.ts",

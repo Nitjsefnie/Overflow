@@ -2,7 +2,8 @@
 
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RepositoryForm, type RepositoryFormValues } from "@/components/repository-form";
+import { RepositoryForm } from "@/components/repository-form";
+import type { RepositoryFormValues } from "@/components/repository-form-state";
 import { registrationAppInstall } from "@/lib/github/registration-app-display";
 import { declarations, firstAtRule, pinnedRule, rem, stylesheet } from "../support/stylesheet-rules";
 
@@ -405,7 +406,7 @@ describe("repository registration form", () => {
   });
 
   it.each(["registration", "catalog-change"] as const)("describes each fieldset of the %s form by the help paragraph inside it", (variant) => {
-    render(<RepositoryForm variant={variant} initialValues={initialValues} />);
+    render(<RepositoryForm variant={variant} initialValues={initialValues} catalogs={[initialValues]} />);
 
     for (const name of ["Opening catalog", "Actual catalog"]) expectDescribedByOwnHelp(screen.getByRole("group", { name }));
   });
@@ -414,7 +415,7 @@ describe("repository registration form", () => {
     render(
       <>
         <RepositoryForm initialValues={initialValues} />
-        <RepositoryForm variant="catalog-change" initialValues={initialValues} />
+        <RepositoryForm variant="catalog-change" catalogs={[initialValues]} chosenCatalog="co-op/harbour" />
       </>,
     );
 
@@ -446,15 +447,15 @@ describe("repository registration form", () => {
   it.each([
     ["registration", "Register one repository", "co-op/harbour co-op/other"],
     ["registration", "Register one repository", "co-op/harbour%20two"],
-    ["catalog-change", "Change a repository's difficulty catalog", "not a repository"],
-  ] as const)("rejects a noncanonical reference in the %s form (%s, %s) before contacting the API", (variant, form, repositoryUrl) => {
+    ["catalog-change", "Change a repository's difficulty catalog", "", "Choose one of your repositories."],
+  ] as const)("rejects a noncanonical reference in the %s form (%s, %s) before contacting the API", (variant, form, repositoryUrl, message: string = "Enter one owner/name or one GitHub repository URL.") => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     render(<RepositoryForm variant={variant} initialValues={{ ...initialValues, repositoryUrl }} />);
 
     fireEvent.submit(screen.getByRole("form", { name: form }));
 
-    expect(screen.getByRole("alert").textContent).toBe("Enter one owner/name or one GitHub repository URL.");
+    expect(screen.getByRole("alert").textContent).toBe(message);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -474,9 +475,39 @@ describe("repository registration form", () => {
 });
 
 describe("repository catalog change form", () => {
-  function changeForm(overrides: Partial<RepositoryFormValues> = {}) {
-    return <RepositoryForm variant="catalog-change" initialValues={{ ...initialValues, ...overrides }} />;
+  function changeForm() {
+    return <RepositoryForm variant="catalog-change" catalogs={[initialValues]} chosenCatalog="co-op/harbour" />;
   }
+
+  it("fills in the catalog of the chosen repository and empties only the labels it no longer has", async () => {
+    const other: RepositoryFormValues = {
+      ...initialValues, repositoryUrl: "co-op/quay", openingName: "Quay band",
+      openingLabels: [{ label: "shelf", comparisonPoints: 2, reservePoints: 1 }, { label: "gone", comparisonPoints: 5, reservePoints: 5 }],
+    };
+    const { submitCalls } = stubFormApi(() => Response.json({ repository: { ownerName: "co-op/quay" }, changed: true, versionNumber: 2 }));
+    render(<RepositoryForm variant="catalog-change" catalogs={[initialValues, other]} />);
+    const choose = (ownerName: string) => fireEvent.change(screen.getByLabelText("GitHub repository"), { target: { value: ownerName } });
+
+    choose("co-op/harbour");
+    await waitFor(() => expect(screen.getByLabelText("Opening label 2")).toBeEnabled());
+    expect(screen.getByLabelText("Opening label 2")).toHaveValue("granite path");
+    choose("co-op/quay");
+    await waitFor(() => expect(screen.getByLabelText("Opening label 1")).toBeEnabled());
+    expect(screen.getByLabelText("Opening label 1")).toHaveValue("shelf");
+    expect(screen.getByLabelText("Opening label 2")).toHaveValue("");
+    expect(screen.getByLabelText("Actual label for 10 points")).toHaveValue("ocean");
+    expect(screen.getByLabelText("Opening catalog display name")).toHaveValue("Quay band");
+
+    await selectLoadedOption("Opening label 2", "moonlit ridge");
+    fireEvent.submit(screen.getByRole("form", { name: "Change a repository's difficulty catalog" }));
+    await screen.findByRole("status");
+    const saved = { ...other, openingLabels: [other.openingLabels[0], { ...other.openingLabels[1], label: "moonlit ridge" }] };
+    expect(JSON.parse(String(submitCalls[0]!.init.body))).toEqual(saved);
+    choose("co-op/harbour");
+    choose("co-op/quay");
+    await waitFor(() => expect(screen.getByLabelText("Opening label 2")).toBeEnabled());
+    expect(screen.getByLabelText("Opening label 2")).toHaveValue("moonlit ridge");
+  });
 
   it("submits the catalog as a PATCH with the registration payload shape and announces the change", async () => {
     const { submitCalls } = stubFormApi(() => Response.json({
@@ -542,7 +573,7 @@ describe("repository catalog change form", () => {
       ["catalog-change", "Change a repository's difficulty catalog", "the catalog change was saved. Reload this page and check the repository's catalog on your dashboard"],
     ] as const)("names the outcome of a %s unknown", async (variant, form, unknown) => {
       stubFormApi(answer);
-      render(<RepositoryForm variant={variant} initialValues={initialValues} />);
+      render(<RepositoryForm variant={variant} initialValues={initialValues} catalogs={[initialValues]} />);
 
       fireEvent.submit(screen.getByRole("form", { name: form }));
 

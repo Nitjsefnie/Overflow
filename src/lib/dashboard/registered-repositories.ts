@@ -1,7 +1,9 @@
 import { ON_OFFER, REPAYMENT_ORDER } from "@/lib/dashboard/eligible-issues";
 import { NOT_PRICED } from "@/lib/dashboard/gitlab-sponsor-claims";
 import { readNullableTimestamp, readNumber, readText, type DashboardSql } from "@/lib/dashboard/queries";
+import { getSql } from "@/lib/db/client";
 import { isParticipationEligible, type EnforcementState } from "@/lib/db/types";
+import type { DifficultyScheme } from "@/lib/domain/difficulty-scheme";
 import type { ReconciliationJobState } from "@/lib/fold/reconciliation-jobs";
 
 export type RegisteredRepositoryProjection = {
@@ -19,13 +21,14 @@ export type RegisteredRepositoryProjection = {
   issuesOnBoard: number;
   openingName: string;
   actualName: string;
-  /** The repository's opening label names in stored order — the listing rule's labels. */
   openingLabels: string[];
   unavailableReason: string | null;
-  /** `IDLE` is the no-row case: a job deletes its own row on success, so nothing outstanding is nothing to say. */
+  /** `IDLE` is the no-row case: a job deletes its own row on success. */
   reconciliationState: "IDLE" | ReconciliationJobState;
   reconciliationLastFailureAt: Date | null;
 };
+
+export type RegisteredCatalog = DifficultyScheme & { repositoryUrl: string; instanceUrl: string | null };
 
 type RegisteredRepositoryRow = {
   id: string;
@@ -59,8 +62,7 @@ export async function listRegisteredRepositories(
   accountId: string,
   standing: SponsorStanding,
 ): Promise<RegisteredRepositoryProjection[]> {
-  // A repository owns at most one reconciliation job, enforced by a unique constraint, so a plain
-  // left join cannot multiply the repository rows and needs no precedence ordering to pick a job.
+  // A unique constraint allows one job per repository, so the join cannot multiply rows.
   const rows = await sql.unsafe<RegisteredRepositoryRow[]>(`
     select
       repositories.id,
@@ -102,6 +104,20 @@ export async function listRegisteredRepositories(
   }));
 }
 
+/** The current catalogs of the repositories this account may change, in the shape the catalog form edits. */
+export async function listRegisteredCatalogs(
+  accountId: string,
+  sql: DashboardSql = getSql() as unknown as DashboardSql,
+): Promise<RegisteredCatalog[]> {
+  const rows = await sql<{ owner_name: string; instance_url: string | null; difficulty_scheme: DifficultyScheme }[]>`
+    select owner_name, instance_url, difficulty_scheme from registered_repositories
+    where sponsor_id = ${accountId} and active
+    order by owner_name, id`;
+  return rows.map(({ owner_name, instance_url, difficulty_scheme }) => ({
+    ...difficulty_scheme, repositoryUrl: owner_name, instanceUrl: instance_url,
+  }));
+}
+
 function issuesOnBoard(repository: RegisteredRepositoryRow, { enforcementState, atLimit }: SponsorStanding): number {
   if (!repository.active || repository.unavailable_reason !== null || !isParticipationEligible(enforcementState as EnforcementState)) {
     return 0;
@@ -109,7 +125,6 @@ function issuesOnBoard(repository: RegisteredRepositoryRow, { enforcementState, 
   return atLimit ? Number(repository.repayment_repository) : readNumber(repository.open_unclaimed_issues, "Repository open issues");
 }
 
-/** The opening label names one stored scheme carries, in stored order. */
 function readOpeningLabelNames(value: unknown, label: string): string[] {
   if (!Array.isArray(value)) {
     throw new Error(`${label} was not a list of label entries.`);
@@ -117,23 +132,13 @@ function readOpeningLabelNames(value: unknown, label: string): string[] {
   return value.map((entry) => readText((entry as { label?: unknown } | null)?.label, label));
 }
 
-/**
- * Keyed by the shared union, so the compiler is what notices a state added to `ReconciliationJobState`:
- * a missing key fails this build, where a hand-kept list would instead throw on the dashboard of
- * every sponsor who owns a repository in that state.
- */
+/** Keyed by the union, so a state added to `ReconciliationJobState` fails this build. */
 const reconciliationJobStates: { [State in ReconciliationJobState]: State } = {
   PENDING: "PENDING",
   RUNNING: "RUNNING",
   FAILED: "FAILED",
 };
 
-/**
- * The queue's state for one repository, where no row at all is the settled answer.
- * A job deletes its own row when it succeeds, so a missing row means the repository agrees with
- * GitHub rather than that its state is unknown. A state the queue cannot hold is a projection
- * reading the wrong column and says so.
- */
 function readReconciliationState(value: unknown, label: string): "IDLE" | ReconciliationJobState {
   if (value === null) {
     return "IDLE";
@@ -147,10 +152,6 @@ function readReconciliationState(value: unknown, label: string): "IDLE" | Reconc
   throw new Error(`${label} was not a known job state.`);
 }
 
-/**
- * A timestamp the page renders rather than compares, kept as a `Date` because the driver hands
- * `timestamp with time zone` back as one and a string form would only be parsed again to format it.
- */
 function readNullableDate(value: unknown, label: string): Date | null {
   if (value === null) {
     return null;

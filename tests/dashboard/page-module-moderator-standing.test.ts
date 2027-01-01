@@ -50,9 +50,9 @@ vi.mock("@/lib/db/client", () => ({ getSql }));
  */
 let standingRows: { is_live_moderator: boolean; other_live_moderators: number }[];
 
-// The stub ignores the tag's (strings, values) arguments: the read's row
-// shape is fixed by the planting, and nothing else in the page flow reaches it.
-const sqlStub = (() => Promise.resolve(standingRows)) as unknown as SqlClient;
+// The member holds no API token; the planting answers the standing read.
+const sqlStub = ((strings: TemplateStringsArray) =>
+  Promise.resolve(strings.join("").includes("api_tokens") ? [] : standingRows)) as unknown as SqlClient;
 
 async function renderDashboardPage(): Promise<void> {
   render(await DashboardPage());

@@ -500,6 +500,9 @@ describe("dashboard projections", () => {
           owner_name: "co-op/harbour",
           visibility: "PUBLIC",
           active: true,
+          unregistered_at: null,
+          open_unclaimed_issues: 0,
+          repayment_repository: false,
           opening_name: "Offer band",
           actual_name: "Delivered band",
           opening_labels: [{ label: "shoal", comparisonPoints: 3, reservePoints: 4 }],
@@ -560,6 +563,9 @@ describe("dashboard projections", () => {
           owner_name: "co-op/harbour",
           visibility: "PUBLIC",
           active: true,
+          unregistered_at: null,
+          open_unclaimed_issues: 0,
+          repayment_repository: false,
           opening_name: "Offer band",
           actual_name: "Delivered band",
           opening_labels: [{ label: "shoal", comparisonPoints: 3, reservePoints: 4 }],
@@ -572,6 +578,9 @@ describe("dashboard projections", () => {
           owner_name: "co-op/lighthouse",
           visibility: "PUBLIC",
           active: true,
+          unregistered_at: null,
+          open_unclaimed_issues: 0,
+          repayment_repository: false,
           opening_name: "Offer band",
           actual_name: "Delivered band",
           opening_labels: [{ label: "shoal", comparisonPoints: 3, reservePoints: 4 }],
@@ -604,6 +613,9 @@ describe("dashboard projections", () => {
           owner_name: "co-op/harbour",
           visibility: "PUBLIC",
           active: true,
+          unregistered_at: null,
+          open_unclaimed_issues: 0,
+          repayment_repository: false,
           opening_name: "Offer band",
           actual_name: "Delivered band",
           opening_labels: [{ label: "shoal", comparisonPoints: 3, reservePoints: 4 }],
@@ -627,6 +639,9 @@ describe("dashboard projections", () => {
           owner_name: "co-op/harbour",
           visibility: "PUBLIC",
           active: true,
+          unregistered_at: null,
+          open_unclaimed_issues: 0,
+          repayment_repository: false,
           opening_name: "Offer band",
           actual_name: "Delivered band",
           opening_labels: [{ label: "shoal", comparisonPoints: 3, reservePoints: 4 }],
@@ -661,6 +676,9 @@ describe("dashboard projections", () => {
           owner_name: "co-op/harbour",
           visibility: "PUBLIC",
           active: true,
+          unregistered_at: null,
+          open_unclaimed_issues: 0,
+          repayment_repository: false,
           opening_name: "Offer band",
           actual_name: "Delivered band",
           opening_labels: [
@@ -697,6 +715,9 @@ describe("dashboard projections", () => {
           owner_name: "co-op/harbour",
           visibility: "PUBLIC",
           active: true,
+          unregistered_at: null,
+          open_unclaimed_issues: 0,
+          repayment_repository: false,
           opening_name: "Offer band",
           actual_name: "Delivered band",
           opening_labels: "moonlit ridge",
@@ -725,6 +746,8 @@ describe("dashboard projections", () => {
 
     expect(dashboard).toEqual({
       settledBalance: -2,
+      creditLimit: 10,
+      waitingCredits: { credits: 0, settlements: 0 },
       earnedTotal: 3,
       givenTotal: 5,
       reservedPoints: 7,
@@ -1140,7 +1163,7 @@ describe("dashboard projections", () => {
       settledPoints: 7,
       reviewRounds: 3,
       credits: 4,
-      settledAt: "2026-09-03T00:00:00.000Z",
+      settledAt: "2026-09-03T00:00:00.000Z", claimedAt: null,
     });
   });
 
@@ -1717,7 +1740,7 @@ describe("ambiguous claim sentinel against PostgreSQL", () => {
         forge_project_id bigint,
         owner_name text,
         sponsor_id text,
-        active boolean,
+        active boolean, unregistered_at timestamptz,
         visibility text,
         unavailable_reason text,
         difficulty_scheme jsonb
@@ -1754,7 +1777,7 @@ describe("ambiguous claim sentinel against PostgreSQL", () => {
         settled_points integer,
         review_rounds integer,
         credits integer,
-        created_at timestamptz,
+        created_at timestamptz, claimed_at timestamptz,
         team_id text
       );
       create table pull_requests (
@@ -1930,7 +1953,7 @@ function failingRepositoryResponses(lastFailureAt: unknown): unknown[][] {
         id: "repo-1",
         owner_name: "co-op/harbour",
         visibility: "PUBLIC",
-        active: true,
+        active: true, unregistered_at: null, open_unclaimed_issues: 0, repayment_repository: false,
         opening_name: "Offer band",
         actual_name: "Delivered band",
         opening_labels: [{ label: "shoal", comparisonPoints: 3, reservePoints: 4 }],
@@ -1999,7 +2022,7 @@ describe("settlement history", () => {
         issueUrl: "https://github.com/co-op/harbour/issues/9",
         credits: 4,
         reviewRounds: 3,
-        balanceEffect: 4, reversed: false,
+        balanceEffect: 4, reversed: false, claimedAt: null,
         settledAt: "2026-09-03T00:00:00.000Z",
       },
       {
@@ -2011,7 +2034,7 @@ describe("settlement history", () => {
         issueUrl: "https://github.com/co-op/harbour/issues/8",
         credits: 0,
         reviewRounds: 1,
-        balanceEffect: 0, reversed: false,
+        balanceEffect: 0, reversed: false, claimedAt: null,
         settledAt: "2026-09-02T00:00:00.000Z",
       },
       {
@@ -2023,7 +2046,7 @@ describe("settlement history", () => {
         issueUrl: "https://github.com/co-op/harbour/issues/7",
         credits: 6,
         reviewRounds: 0,
-        balanceEffect: -6, reversed: false,
+        balanceEffect: -6, reversed: false, claimedAt: null,
         settledAt: "2026-09-01T00:00:00.000Z",
       },
     ]);

@@ -220,7 +220,7 @@ describe("fold revision stamps", () => {
 
     expect(await rowsFor("settlements", repositoryId)).toEqual([{
       ...row, creditor_id: fold.settlements[0].creditorId, status: "SETTLED",
-      opening_comparison_points: 3, fold_revision: 0,
+      opening_comparison_points: 3, fold_revision: 0, claimed_at: expect.any(Date),
     }]);
   });
 

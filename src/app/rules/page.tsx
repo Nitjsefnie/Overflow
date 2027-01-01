@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell, PublicAppShell } from "@/components/app-shell";
 import { DISPUTE_CONTESTABLE_CASE, DISPUTE_RULES, SANCTION_CONTEST_RULES } from "@/lib/disputes";
+import { STARTING_CREDIT_LIMIT } from "@/lib/domain/credit-limit";
 import { DONE_WHEN_RULE, OPENING_LABEL_RULE } from "@/lib/domain/listing-rule";
 import { RULES_REVISION } from "@/lib/legal-revisions";
 import { SANCTION_EFFECT_RULES } from "@/lib/sanctions";
@@ -102,6 +103,12 @@ function RulesSections() {
           <li>Work in a repository you sponsor does not change balances.</li>
           <li>Open issues assigned to outside contributors hold credits from your balance.</li>
           <li>Available headroom is your settled balance minus those reservations; it can be negative.</li>
+          <li>
+            Your limit starts at {STARTING_CREDIT_LIMIT} credits below zero and grows by 1 for every 10 credits of debt
+            you work off. At the limit only one of your open, unclaimed issues stays on the board: the one with the
+            lowest reserve, then the oldest. Issues already claimed still settle. The others return as soon as your
+            balance is above the limit.
+          </li>
           <li>A balance funds a posted price; it does not guarantee that anyone will pick the work up.</li>
           <li>
             On GitHub, credits earned before you sign in wait until you sign in with the GitHub account that earned

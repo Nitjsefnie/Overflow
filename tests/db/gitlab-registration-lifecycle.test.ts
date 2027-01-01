@@ -97,7 +97,7 @@ describe("unregistering a GitLab project", () => {
 
     render(createElement(DashboardContent, { memberName: "Sponsor", isModerator: false, dashboard: await getDashboard(sponsorId) }));
     fireEvent.click(screen.getByRole("button", { name: `Unregister ${ownerName}` }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm unregister" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unregister it" }));
 
     await waitFor(async () => {
       const refusal = screen.queryAllByRole("alert").map((alert) => alert.textContent);
@@ -105,6 +105,8 @@ describe("unregistering a GitLab project", () => {
         select unregistered_at is not null as unregistered from registered_repositories where github_repository_id = ${id}`;
       expect({ refusal, unregistered: row!.unregistered }).toEqual({ refusal: [], unregistered: true });
     });
+    const [repository] = (await getDashboard(sponsorId)).registeredRepositories;
+    expect(repository).toMatchObject({ active: false, unregisteredAt: expect.any(String), issuesOnBoard: 0 });
   });
 
   // GitLab redirects GET and HEAD alone from a moved project's old path, and its documentation says to use the id.

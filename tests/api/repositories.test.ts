@@ -47,6 +47,7 @@ import {
   createRepositoryPostHandler,
   createRepositoryPatchHandler,
 } from "@/app/api/repositories/route";
+import { credentialRequired, tokenNotAccepted } from "@/lib/security/token-refusals";
 
 // Release stores evaluated with this file's mocked database client.
 vi.hoisted(() => { vi.resetModules(); });
@@ -142,7 +143,7 @@ describe("POST /api/repositories", () => {
     const response = await handler(jsonRequest(validInput()));
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: credentialRequired() } });
   });
 
   it("requires a session before validating a submitted repository payload", async () => {
@@ -156,7 +157,7 @@ describe("POST /api/repositories", () => {
     const response = await handler(jsonRequest({ repositories: ["octo/overflow"] }));
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: credentialRequired() } });
   });
 
   it("returns a structured 403 for a signed-in user without GitHub administrator permission", async () => {
@@ -674,7 +675,7 @@ const tokenAccount: ApiTokenAccount = {
   role: "MEMBER",
   enforcementState: "ACTIVE",
 };
-const tokenRejection = { error: { code: "UNAUTHENTICATED", message: "The supplied API token was not accepted." } };
+const tokenRejection = () => ({ error: { code: "UNAUTHENTICATED", message: tokenNotAccepted() } });
 
 function tokenFixture(
   account: ApiTokenAccount | null = tokenAccount,
@@ -865,7 +866,7 @@ describe("Overflow token registration", () => {
       const response = await fixture.handler(authorizedRequest(validInput(), credential));
       expect(response.status).toBe(401);
       const body = await response.json();
-      expect(body).toEqual(tokenRejection);
+      expect(body).toEqual(tokenRejection());
       expect(JSON.stringify(body)).not.toContain(credential);
       expect(fixture.getSession).toHaveBeenCalledTimes(0);
       expect(fixture.createRegistrationDependencies).toHaveBeenCalledTimes(0);
@@ -883,7 +884,7 @@ describe("Overflow token registration", () => {
       const readJson = vi.spyOn(request, "json");
       const response = await fixture.handler(request);
       expect(response.status).toBe(401);
-      expect(await response.json()).toEqual(tokenRejection);
+      expect(await response.json()).toEqual(tokenRejection());
       expect(readJson).toHaveBeenCalledTimes(0);
     },
   );
@@ -1497,7 +1498,7 @@ describe("PATCH /api/repositories", () => {
     const response = await handler(jsonRequest(validInput()));
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: credentialRequired() } });
   });
 
   it("returns a structured 400 when the request is not one repository catalog submission", async () => {
@@ -1745,7 +1746,7 @@ describe("DELETE /api/repositories", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
   });
 
@@ -2072,7 +2073,7 @@ describe("DELETE /api/repositories", () => {
     const response = await fixture.handler(deleteRequest());
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual(tokenRejection);
+    await expect(response.json()).resolves.toEqual(tokenRejection());
     expect(fixture.getSession).toHaveBeenCalledTimes(0);
     expect(fixture.createRegistrationDependencies).toHaveBeenCalledTimes(0);
   });

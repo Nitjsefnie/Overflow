@@ -7,11 +7,15 @@ import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/se
 import { PostgresApiTokenStore } from "@/lib/tokens/postgres-store";
 import { registrationAppConfigured, registrationAppInstall } from "@/lib/github/registration-app-display";
 import { readEnv } from "@/lib/env";
+import { listRegisteredCatalogs } from "@/lib/dashboard/registered-repositories";
+import type { PageQuery } from "@/lib/page-query";
 
 export const metadata: Metadata = { title: "Register a repository" };
 
-export default async function NewRepositoryPage() {
-  const session = await requireMemberPageSession("/repositories/new");
+export default async function NewRepositoryPage({ searchParams }: { searchParams?: Promise<PageQuery> } = {}) {
+  const query = (await searchParams) ?? {};
+  const session = await requireMemberPageSession("/repositories/new", query);
+  const catalogs = await listRegisteredCatalogs(session.user.id);
   const tokenSummary = await new PostgresApiTokenStore().getTokenSummary(session.user.id);
   const appConfigured = registrationAppConfigured(process.env);
   return (
@@ -23,7 +27,13 @@ export default async function NewRepositoryPage() {
         reauthorizeAction={signInForRepositoryRegistration}
         appSignInAction={confirmSignInForApiToken}
       />
-      <RepositoryForm variant="catalog-change" />
+      {catalogs.length === 0 ? null : (
+        <RepositoryForm
+          variant="catalog-change"
+          catalogs={catalogs.filter((catalog) => catalog.instanceUrl === null)}
+          chosenCatalog={typeof query.catalog === "string" ? query.catalog : undefined}
+        />
+      )}
       <ApiTokenPanel
         reauthenticateAction={confirmSignInForApiToken}
         summary={tokenSummary

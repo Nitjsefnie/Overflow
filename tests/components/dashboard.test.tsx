@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { DashboardContent } from "@/app/dashboard/page";
 import { emptyDashboard } from "../support/empty-dashboard";
 import { pinnedRule, rem } from "../support/stylesheet-rules";
-import type { DashboardProjection, RegisteredRepositoryProjection } from "@/lib/dashboard/queries";
+import type { DashboardProjection } from "@/lib/dashboard/queries";
+import type { RegisteredRepositoryProjection } from "@/lib/dashboard/registered-repositories";
 import { AppShell } from "@/components/app-shell";
 import { BalanceCard } from "@/components/balance-card";
 import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
@@ -23,6 +24,8 @@ const { confirmSignInForAccountDeletion } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth/account-deletion-sign-in-action", () => ({ confirmSignInForAccountDeletion }));
 
+const OUT_OF_REACH = "Overflow cannot find this repository: it was deleted, renamed or made private. Its issues are off the board. They return by themselves once it is public again; otherwise unregister it. Unregister";
+
 describe("member dashboard", () => {
   it("shows independently calculated ledger totals and reserved headroom", () => {
     renderDashboard({
@@ -36,6 +39,7 @@ describe("member dashboard", () => {
     expect(screen.getByRole("heading", { name: "Ledger position" })).toBeVisible();
     expect(screen.getByText("+12")).toBeVisible();
     expect(ledgerTotalValues()).toEqual(["19", "7", "4", "8"]);
+    expect(screen.getByText("settled credits · limit −10")).toBeVisible();
     expect(screen.queryByText(/churn/i)).not.toBeInTheDocument();
   });
 
@@ -152,8 +156,7 @@ describe("member dashboard", () => {
       ],
     });
 
-    expect(screen.getByText(/Awaiting a claim/)).toBeVisible();
-    expect(screen.getByText(/credits pending claim/)).toBeVisible();
+    expect(screen.getByText("Waiting for the contributor to sign in · 6 credits · review deduction 0")).toBeVisible();
     // The figure stays in the projection for the proof page link, but the widget
     // must not read it as a balance that already moved.
     expect(screen.queryByText("6 credits · review deduction 0")).not.toBeInTheDocument();
@@ -210,19 +213,7 @@ describe("member dashboard", () => {
         openingLabel: "shoal",
         reservePoints: 7,
       }],
-      registeredRepositories: [{
-        id: "repo-1",
-        ownerName: "co-op/harbour",
-        instanceUrl: null,
-        visibility: "PUBLIC",
-        active: true,
-        openingName: "Offer band",
-        actualName: "Delivered band",
-        openingLabels: ["shoal"],
-        unavailableReason: null,
-        reconciliationState: "IDLE",
-        reconciliationLastFailureAt: null,
-      }],
+      registeredRepositories: [registered("repo-1", "co-op/harbour")],
       enforcementNotices: [{
         id: "notice-1",
         priorState: "UNDER_AUDIT",
@@ -258,11 +249,37 @@ describe("member dashboard", () => {
     ["no repository", [], ["/issues", "/rules", "/repositories/new"]],
     ["an unregistered repository", [{ ...registered("repo-1", "co-op/harbour"), active: false }], ["/issues", "/rules", "/repositories/new"]],
     ["a registered repository", [registered("repo-1", "co-op/harbour")], ["/repositories/new"]],
-  ])("leads a member with %s to their next move", (_label, registeredRepositories, links) => {
-    renderDashboard({ registeredRepositories });
+    ["a registered repository and a balance at the limit", [registered("repo-1", "co-op/harbour")], ["/issues", "/rules", "/repositories/new"], -10],
+  ])("leads a member with %s to their next move", (_label, registeredRepositories, links, settledBalance = -9) => {
+    renderDashboard({ registeredRepositories, settledBalance });
 
     const move = within(screen.getByRole("complementary"));
     expect(move.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(links);
+  });
+
+  it.each([
+    ["at the limit", { settledBalance: -12, creditLimit: 12, registeredRepositories: [registered("repo-1", "co-op/harbour")] }, 1],
+    ["above the limit", { settledBalance: -11, creditLimit: 12, registeredRepositories: [registered("repo-1", "co-op/harbour")] }, 0],
+    ["at the limit without an active repository", { settledBalance: -12, creditLimit: 12 }, 0],
+  ])("says that issues left the board only to a sponsor whose balance is %s", (_label, overrides, notices) => {
+    renderDashboard(overrides);
+
+    expect(screen.queryAllByText(/^Your balance of −12 has reached your limit of −12\. Only one of your open, unclaimed issues stays on the board/)).toHaveLength(notices);
+  });
+
+  it("names the credits that wait for a sign-in on the balance card, and the last day of the token", () => {
+    const { rerender } = renderDashboard();
+    expect(screen.queryByText("Waiting for contributors to sign in")).not.toBeInTheDocument();
+    expect(screen.queryByText("API token")).not.toBeInTheDocument();
+
+    rerender(
+      <DashboardContent memberName="Ada" isModerator={false} apiToken={{ expiresAt: new Date("2027-01-20T09:00:00Z"), expired: false }}
+        dashboard={{ ...emptyDashboard(), waitingCredits: { credits: 122, settlements: 62 } }} />,
+    );
+    expect(screen.getByText("Waiting for contributors to sign in").parentElement).toHaveTextContent(
+      "Waiting for contributors to sign in: 122 credits in 62 settlements. They leave your balance as each contributor signs in.",
+    );
+    expect(screen.getByText("API token").parentElement).toHaveTextContent("API token: expires 2027-01-20 09:00 UTC. Generate a new one");
   });
 
   it("announces an open audit in its own section whatever the enforcement state and notices say", () => {
@@ -393,13 +410,10 @@ describe("member dashboard", () => {
     });
 
     const repos = "registered-repositories-heading";
-    expect(cellValue(repos, "co-op/harbour", "Status")).toBe(
-      "unavailable: not found on GitHub or no longer public",
-    );
-    expect(cellValue(repos, "co-op/lighthouse", "Status")).toBe("unavailable: no longer public");
-    expect(cellValue(repos, "co-op/breakwater", "Status")).toBe("unavailable: identity mismatch");
-    // The available repository says nothing extra: no Status cell, no unavailable copy.
-    expect(listItem(repos, "co-op/seawall")).not.toHaveTextContent(/unavailable/i);
+    expect(cellValue(repos, "co-op/harbour", "Status")).toBe(OUT_OF_REACH);
+    expect(cellValue(repos, "co-op/lighthouse", "Status")).toBe(OUT_OF_REACH);
+    expect(cellValue(repos, "co-op/breakwater", "Status")).toMatch(/^Another repository now has this name\./);
+    expect(cellValue(repos, "co-op/seawall", "Status")).toBe("Active Unregister");
     expect(screen.queryByText(/NOT_FOUND|NOT_PUBLIC|IDENTITY_MISMATCH/)).not.toBeInTheDocument();
   });
 
@@ -410,9 +424,7 @@ describe("member dashboard", () => {
       ],
     });
 
-    expect(cellValue("registered-repositories-heading", "co-op/harbour", "Status")).toBe(
-      "unavailable",
-    );
+    expect(cellValue("registered-repositories-heading", "co-op/harbour", "Status")).toBe(OUT_OF_REACH);
     expect(screen.queryByText(/ARCHIVED_UPSTREAM/)).not.toBeInTheDocument();
   });
 
@@ -486,9 +498,7 @@ describe("member dashboard", () => {
     });
 
     const repos = "registered-repositories-heading";
-    expect(cellValue(repos, "co-op/harbour", "Status")).toBe(
-      "unavailable: not found on GitHub or no longer public",
-    );
+    expect(cellValue(repos, "co-op/harbour", "Status")).toBe(OUT_OF_REACH);
     expect(cellValue(repos, "co-op/harbour", "Reconciliation")).toBe(
       "reconciliation is failing (last failed 2026-09-04 11:00 UTC); Overflow keeps retrying",
     );
@@ -535,9 +545,8 @@ describe("member dashboard", () => {
     });
 
     // Only the sweep revives a FAILED job and it enqueues active repositories only, so promising
-    // a retry here would be a plain untruth on a line that already reads "Inactive".
+    // a retry here would be a plain untruth.
     const repos = "registered-repositories-heading";
-    expect(cellValue(repos, "co-op/harbour", "Activity")).toBe("Inactive");
     expect(cellValue(repos, "co-op/harbour", "Reconciliation")).toBe(
       "reconciliation is failing (last failed 2026-09-04 11:00 UTC); it will not be retried while the repository is inactive",
     );
@@ -601,8 +610,10 @@ describe("member dashboard", () => {
     expect(cellValue("open-claims-heading", "co-op/harbour", "Catalog")).toBe("Offer band: shoal");
     expect(cellValue("open-claims-heading", "co-op/harbour", "Reserve")).toBe("7");
     expect(cellValue("registered-repositories-heading", "co-op/harbour", "Catalog")).toBe(
-      "Offer band / Delivered band; an issue is listed once you, its sponsor, apply one of the opening labels (shoal, delta) to it, no later than 15 minutes after its first assignment",
+      "Offer band / Delivered band; an issue is listed once you, its sponsor, apply one of the opening labels (shoal, delta) to it, no later than 15 minutes after its first assignment. Change the catalog",
     );
+    expect(cellValue("registered-repositories-heading", "co-op/harbour", "On the board")).toBe("3 of 12 open, unclaimed issues");
+    expect(screen.getByRole("link", { name: "Change the catalog" })).toHaveAttribute("href", "/repositories/new?catalog=co-op%2Fharbour#catalog-change");
     expect(cellValue("enforcement-notices-heading", "2026-09-02", "Recorded")).toBe("2026-09-02 00:00 UTC");
     expect(cellValue("enforcement-notices-heading", "2026-09-02", "Transition")).toBe(
       "Active → Banned",
@@ -620,25 +631,24 @@ describe("member dashboard", () => {
     expect(rem(rule.declarations.gap, "the gap between facts grids")).toBeGreaterThan(0);
   });
 
-  it("offers an unregister control on every registered repository's row, inactive ones included", () => {
+  it("says what became of a repository that is not active, and offers only what still applies to it", () => {
     renderDashboard({
       registeredRepositories: [
         registered("repo-1", "co-op/harbour"),
         { ...registered("repo-2", "co-op/lighthouse"), active: false },
-        registered("repo-3", "co-op/breakwater"),
+        { ...registered("repo-3", "co-op/breakwater"), active: false, unregisteredAt: "2026-12-31T18:04:00.000Z" },
       ],
     });
 
-    // Every row carries the control (the DELETE is idempotent, so an inactive
-    // row's control is a no-op rather than a trap), as a dt/dd cell in the
-    // row's existing grid.
     const repos = "registered-repositories-heading";
-    for (const ownerName of ["co-op/harbour", "co-op/lighthouse", "co-op/breakwater"]) {
-      expect(cellValue(repos, ownerName, "Unregister")).toBe("Unregister");
-      expect(
-        within(listItem(repos, ownerName)).getByRole("button", { name: `Unregister ${ownerName}` }),
-      ).toBeVisible();
+    expect(cellValue(repos, "co-op/lighthouse", "Status")).toBe("Switched off by the sanction on your account. Contest the sanction Unregister");
+    expect(cellValue(repos, "co-op/breakwater", "Status")).toBe("Unregistered on 2026-12-31 18:04 UTC. Register it again ");
+    expect(cellValue(repos, "co-op/breakwater", "On the board")).toBeNull();
+    for (const ownerName of ["co-op/lighthouse", "co-op/breakwater"]) {
+      expect(cellValue(repos, ownerName, "Catalog")).toBe("Offer band / Delivered band");
     }
+    expect(screen.getAllByRole("button", { name: /^Unregister / }).map((button) => button.getAttribute("aria-label")))
+      .toEqual(["Unregister co-op/harbour", "Unregister co-op/lighthouse"]);
   });
 
   it("shows repository visibility as display text, never the stored form", () => {
@@ -723,6 +733,7 @@ describe("member dashboard", () => {
     const { rerender } = render(
       <BalanceCard
         dashboard={{
+          ...emptyDashboard(),
           settledBalance: 3,
           earnedTotal: 3,
           givenTotal: 0,
@@ -736,6 +747,7 @@ describe("member dashboard", () => {
     rerender(
       <BalanceCard
         dashboard={{
+          ...emptyDashboard(),
           settledBalance: -2,
           earnedTotal: 1,
           givenTotal: 3,
@@ -750,6 +762,7 @@ describe("member dashboard", () => {
     rerender(
       <BalanceCard
         dashboard={{
+          ...emptyDashboard(),
           settledBalance: 0,
           earnedTotal: 5,
           givenTotal: 5,
@@ -766,6 +779,7 @@ describe("member dashboard", () => {
     render(
       <BalanceCard
         dashboard={{
+          ...emptyDashboard(),
           settledBalance: -0.004,
           earnedTotal: 1,
           givenTotal: 0,
@@ -784,6 +798,7 @@ describe("member dashboard", () => {
     render(
       <BalanceCard
         dashboard={{
+          ...emptyDashboard(),
           settledBalance: 0,
           earnedTotal: 1,
           givenTotal: 0,
@@ -803,6 +818,7 @@ describe("member dashboard", () => {
     render(
       <BalanceCard
         dashboard={{
+          ...emptyDashboard(),
           settledBalance: 12,
           earnedTotal: 19,
           givenTotal: 7,
@@ -926,6 +942,9 @@ function registered(id: string, ownerName: string): RegisteredRepositoryProjecti
     instanceUrl: null,
     visibility: "PUBLIC",
     active: true,
+    unregisteredAt: null,
+    openUnclaimedIssues: 12,
+    issuesOnBoard: 3,
     openingName: "Offer band",
     actualName: "Delivered band",
     openingLabels: ["shoal", "delta"],

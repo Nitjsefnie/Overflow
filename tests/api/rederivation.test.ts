@@ -21,6 +21,7 @@ import {
   RepositoryRederivationService,
   type RederivationStore,
 } from "@/lib/moderation/rederivation-service";
+import { credentialRequired, tokenNotAccepted } from "@/lib/security/token-refusals";
 
 const moderatorSession = { user: { id: "00000000-0000-4000-8000-000000000001", role: "MODERATOR" as const } };
 const memberSession = { user: { id: "00000000-0000-4000-8000-000000000002", role: "MEMBER" as const } };
@@ -44,10 +45,6 @@ const apiCredential = `ovf_${"rederivation-gate".padEnd(43, "_")}`;
 // The digest the gate must hand the token store is the production hash
 // function's output, not a hand-rolled re-derivation of it.
 const apiCredentialHash = hashApiToken(apiCredential)!;
-const tokenRejection = {
-  error: { code: "UNAUTHENTICATED", message: "The supplied API token was not accepted." },
-};
-
 /** The request shape the browser GET produces: no Origin header, no credential. */
 function plainGet(): Request {
   return new Request(new URL("/api/moderation/rederivation", requestHost));
@@ -103,7 +100,7 @@ describe("fold re-derivation status API", () => {
       getSession: async () => null,
     })(plainGet());
 
-    await expectRejection(response, 401, "UNAUTHENTICATED", "Sign in is required.");
+    await expectRejection(response, 401, "UNAUTHENTICATED", credentialRequired());
     expect(listRederivationStatus).not.toHaveBeenCalled();
   });
 
@@ -228,7 +225,7 @@ describe("fold re-derivation status API", () => {
       getSession: async () => null,
     })(jsonRequest({ repositoryId }));
 
-    await expectRejection(response, 401, "UNAUTHENTICATED", "Sign in is required.");
+    await expectRejection(response, 401, "UNAUTHENTICATED", credentialRequired());
     expect(requestRederivation).not.toHaveBeenCalled();
   });
 
@@ -356,7 +353,7 @@ describe("the rederivation gate's bearer credential", () => {
           ? await createRederivationGetHandler(deps)(tokenRequest("GET"))
           : await createRederivationPostHandler(deps)(tokenRequest("POST"));
 
-      await expectRejection(response, 401, "UNAUTHENTICATED", tokenRejection.error.message);
+      await expectRejection(response, 401, "UNAUTHENTICATED", tokenNotAccepted());
       expect(deps.getSession).not.toHaveBeenCalled();
     },
   );

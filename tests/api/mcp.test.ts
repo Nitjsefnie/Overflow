@@ -16,6 +16,7 @@ import {
   MCP_SERVER_VERSION,
   type ToolDefinition,
 } from "@/lib/mcp/protocol";
+import { credentialRequired, tokenNotAccepted } from "@/lib/security/token-refusals";
 
 // Bind the page/route graph to this file's mocks and release it afterward.
 vi.hoisted(() => { vi.resetModules(); });
@@ -148,7 +149,7 @@ describe("POST /api/mcp", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expect(dependencies.defineTools).not.toHaveBeenCalled();
   });
@@ -349,7 +350,7 @@ describe("authentication discovery for a credential-less request", () => {
     );
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(body).toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Provide a bearer API token." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expect(dependencies.defineTools).not.toHaveBeenCalled();
   });
@@ -421,7 +422,7 @@ describe("authentication discovery on the member gate's 401 answers", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expect(response.headers.get("www-authenticate")).toBe(
       `Bearer resource_metadata="${trustedOrigin}/.well-known/oauth-protected-resource"`,
@@ -444,7 +445,7 @@ describe("authentication discovery on the member gate's 401 answers", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "The supplied API token was not accepted." },
+      error: { code: "UNAUTHENTICATED", message: tokenNotAccepted() },
     });
     expect(response.headers.get("www-authenticate")).toBe(
       `Bearer resource_metadata="${trustedOrigin}/.well-known/oauth-protected-resource"`,
@@ -467,7 +468,7 @@ describe("authentication discovery on the member gate's 401 answers", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "The supplied API token was not accepted." },
+      error: { code: "UNAUTHENTICATED", message: tokenNotAccepted() },
     });
     expect(response.headers.get("www-authenticate")).toBeNull();
   });
@@ -733,7 +734,7 @@ describe("the route module's surface", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expect(response.headers.get("www-authenticate")).toBe(
       `Bearer resource_metadata="${trustedOrigin}/.well-known/oauth-protected-resource"`,

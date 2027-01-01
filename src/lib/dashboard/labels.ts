@@ -28,7 +28,7 @@ export function settlementStatusLabel({ status, settledAt }: { status: Settlemen
 export function waitingExplanation(credits: number): string {
   return credits === 0
     ? "Priced at 0 credits, so nothing leaves your balance when the contributor signs in."
-    : `Priced at ${credits} ${plural(credits, "credit")}. They leave your balance when the contributor signs in to Overflow with, or links, the account that did the work.`;
+    : `Priced at ${credits} ${plural(credits, "credit")}. ${credits === 1 ? "It leaves" : "They leave"} your balance when the contributor signs in to Overflow with, or links, the account that did the work.`;
 }
 
 /** When waiting credits moved, in the reader's own terms; null where nothing waited or the reader's balance did not move. */

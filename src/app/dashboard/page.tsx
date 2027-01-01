@@ -4,18 +4,17 @@ import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { BalanceCard } from "@/components/balance-card";
 import { findLiveModeratorStanding, isLastLiveModeratorStanding } from "@/lib/accounts/deletion";
-import { enforcementStateLabel, visibilityLabel, WAITING_FOR_SIGN_IN } from "@/lib/dashboard/labels";
+import { enforcementStateLabel, WAITING_FOR_SIGN_IN } from "@/lib/dashboard/labels";
 import type { DashboardProjection } from "@/lib/dashboard/queries";
-import type { RegisteredRepositoryProjection } from "@/lib/dashboard/registered-repositories";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { getSql } from "@/lib/db/client";
 import { formatInstant } from "@/lib/format-instant";
 import { formatSigned } from "@/lib/format-signed";
 import { plural } from "@/lib/plural";
-import { listingRule, OPENING_LABEL_RULE } from "@/lib/domain/listing-rule";
+import { OPENING_LABEL_RULE } from "@/lib/domain/listing-rule";
 import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
 import { normalizeModeratorGitHubUserIds } from "@/lib/moderation/roles";
-import { UnregisterRepositoryControl } from "@/components/unregister-repository-control";
+import { RegisteredRepositories } from "@/components/registered-repositories";
 import { ForgeIdentitiesPanel } from "@/components/forge-identities-panel";
 import { AccountControlsPanel } from "@/components/account-controls-panel";
 import { WorkMailPanel } from "@/components/work-mail-panel";
@@ -23,6 +22,7 @@ import { readContributorMailConfig } from "@/lib/accounts/work-mail-config";
 import { PostgresWorkMailStore } from "@/lib/accounts/work-mail-store";
 import { confirmSignInForAccountDeletion } from "@/lib/auth/account-deletion-sign-in-action";
 import { READ_FAILURE } from "@/lib/read-failure";
+import { PostgresApiTokenStore } from "@/lib/tokens/postgres-store";
 
 export const metadata: Metadata = { title: "Ledger" };
 
@@ -44,6 +44,7 @@ type DashboardContentProps = {
    */
   moderatorFloorConfigured?: boolean;
   workMailPanel?: boolean;
+  apiToken?: { expiresAt: Date; expired: boolean } | null;
 };
 
 export function DashboardContent({
@@ -53,7 +54,11 @@ export function DashboardContent({
   isLastLiveModerator = false,
   moderatorFloorConfigured = false,
   workMailPanel = false,
+  apiToken = null,
 }: DashboardContentProps) {
+  const sponsoring = dashboard.registeredRepositories.some((repository) => repository.active);
+  const atLimit = sponsoring && dashboard.settledBalance <= -dashboard.creditLimit;
+  const limit = formatSigned(-dashboard.creditLimit);
   return (
     <AppShell memberName={memberName} isModerator={isModerator}>
       <section className="page-heading" aria-labelledby="dashboard-title">
@@ -61,11 +66,19 @@ export function DashboardContent({
         <h1 id="dashboard-title">Keep the ledger in view.</h1>
         <p>Headroom is settled balance minus reservations on open work assigned to outside contributors.</p>
       </section>
+      {atLimit ? (
+        <p className="feedback warning">
+          Your balance of {formatSigned(dashboard.settledBalance)} has reached your limit of {limit}. Only one of your
+          open, unclaimed issues stays on the board; the others return when your balance is above {limit}. Issues that
+          are already claimed still settle. Work on other members&apos; issues raises your balance.{" "}
+          <Link href="/issues">Find an issue</Link>
+        </p>
+      ) : null}
       <div className="dashboard-grid">
         <BalanceCard dashboard={dashboard} />
         <aside className="surface ledger-note" aria-labelledby="next-move-heading">
           <p className="eyebrow">Next move</p>
-          {dashboard.registeredRepositories.some((repository) => repository.active) ? (
+          {sponsoring && !atLimit ? (
             <>
               <h2 id="next-move-heading">Offer an issue.</h2>
               <p>Put one of your opening labels on an issue, and it appears on the board of the other members.</p>
@@ -253,60 +266,13 @@ export function DashboardContent({
           </ul>
         </section>
       )}
-      <section className="surface" aria-labelledby="registered-repositories-heading">
-        <h2 id="registered-repositories-heading">Registered repositories</h2>
-        {dashboard.registeredRepositories.length === 0 ? <p>No repositories are registered to this account.</p> : (
-          <ul className="facts-list">
-            {dashboard.registeredRepositories.map((repository) => {
-              // Held in a name so the two clauses stay independent: a repository can be both
-              // unavailable and behind on reconciliation, and the sponsor is owed both readings.
-              const reconciliation = reconciliationPhrase(repository);
-              return (
-                <li key={repository.id}>
-                  <dl className="issue-facts">
-                    <div>
-                      <dt>Repository</dt>
-                      <dd>{repository.ownerName}</dd>
-                    </div>
-                    <div>
-                      <dt>Visibility</dt>
-                      <dd>{visibilityLabel(repository.visibility)}</dd>
-                    </div>
-                    <div>
-                      <dt>Activity</dt>
-                      <dd>{repository.active ? "Active" : "Inactive"}</dd>
-                    </div>
-                    <div>
-                      <dt>Catalog</dt>
-                      <dd>
-                        {repository.openingName} / {repository.actualName}; {listingRule(repository.openingLabels)}
-                      </dd>
-                    </div>
-                    {repository.unavailableReason === null ? null : (
-                      <div>
-                        <dt>Status</dt>
-                        <dd>{unavailabilityPhrase(repository.unavailableReason)}</dd>
-                      </div>
-                    )}
-                    {reconciliation === null ? null : (
-                      <div>
-                        <dt>Reconciliation</dt>
-                        <dd>{reconciliation}</dd>
-                      </div>
-                    )}
-                    <div>
-                      <dt>Unregister</dt>
-                      <dd>
-                        <UnregisterRepositoryControl ownerName={repository.ownerName} instanceUrl={repository.instanceUrl} />
-                      </dd>
-                    </div>
-                  </dl>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      <RegisteredRepositories repositories={dashboard.registeredRepositories} />
+      {apiToken === null ? null : (
+        <p className="surface">
+          <strong>API token</strong>: {apiToken.expired ? "expired" : "expires"} {formatInstant(apiToken.expiresAt)}.{" "}
+          <Link href="/repositories/new#api-token-heading">Generate a new one</Link>
+        </p>
+      )}
       <ForgeIdentitiesPanel />
       {workMailPanel ? <WorkMailPanel /> : null}
       <AccountControlsPanel
@@ -356,22 +322,6 @@ function catalogPhrase({ openingName, openingLabel }: { openingName: string; ope
   return openingLabel.startsWith(`${openingName}: `) ? openingLabel : `${openingName}: ${openingLabel}`;
 }
 
-/** The reason is a stored enum; the sponsor is owed the plain reading of it, whatever the schema later admits. */
-function unavailabilityPhrase(reason: string): string {
-  // The cases are the registered_repositories_unavailable_reason_check constraint;
-  // a reason added there needs one here or it degrades to the bare default.
-  switch (reason) {
-    case "NOT_FOUND":
-      return "unavailable: not found on GitHub or no longer public";
-    case "NOT_PUBLIC":
-      return "unavailable: no longer public";
-    case "IDENTITY_MISMATCH":
-      return "unavailable: identity mismatch";
-    default:
-      return "unavailable";
-  }
-}
-
 /**
  * The open-claims assignee cell's plain reading of who holds a claim. The reserved
  * ambiguous-claim login is a machine value, so the sponsor reads the situation
@@ -380,39 +330,6 @@ function unavailabilityPhrase(reason: string): string {
  */
 function claimAssigneePhrase(login: string): string {
   return login === AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN ? "assignment ambiguous" : login;
-}
-
-/**
- * What the reconciliation queue currently owes this repository, or nothing when it owes it nothing.
- *
- * A failed job is not abandoned work waiting on the sponsor, but only while the repository is
- * active: every enqueue path is gated on `active`, and the sweep is the only one that revisits a
- * repository unprompted, so nothing revives a deactivated repository's FAILED row. Nothing deletes
- * that row either — the sole delete is the worker's own success path — so a deactivated repository
- * keeps it, and promising a retry there would be an untruth on a line that already reads "inactive".
- * A PENDING or RUNNING job still drains either way, because claiming one does not consult `active`.
- *
- * The queue holds no error message on purpose — an upstream GitHub failure can carry the sponsor's
- * token — so the date is all the detail there is, and it is the latest failure rather than the
- * first: every retry and every fail rewrites `last_failure_at` to the moment it happened.
- */
-function reconciliationPhrase(repository: RegisteredRepositoryProjection): string | null {
-  const failedAt = repository.reconciliationLastFailureAt;
-  switch (repository.reconciliationState) {
-    case "FAILED": {
-      // The schema admits a failed job with no recorded time; "last failed null" is worse than silence.
-      const when = failedAt === null ? "" : ` (last failed ${formatInstant(failedAt)})`;
-      return repository.active
-        ? `reconciliation is failing${when}; Overflow keeps retrying`
-        : `reconciliation is failing${when}; it will not be retried while the repository is inactive`;
-    }
-    case "PENDING":
-    case "RUNNING":
-      return failedAt === null ? "reconciliation queued" : "retrying reconciliation after a failure";
-    case "IDLE":
-      // No default: a state added to ReconciliationJobState should fail this build, not go unsaid.
-      return null;
-  }
 }
 
 export default async function DashboardPage() {
@@ -430,6 +347,7 @@ export default async function DashboardPage() {
       normalizeModeratorGitHubUserIds(readEnv("MODERATOR_GITHUB_USER_IDS")).size > 0;
     const workMailPanel = readContributorMailConfig().enabled
       || (await new PostgresWorkMailStore(sql).getSubscription(session.user.id)) !== null;
+    const apiToken = await new PostgresApiTokenStore(sql).getTokenSummary(session.user.id);
     return (
       <DashboardContent
         memberName={session.user.name}
@@ -438,6 +356,7 @@ export default async function DashboardPage() {
         isLastLiveModerator={isLastLiveModeratorStanding(standing)}
         moderatorFloorConfigured={moderatorFloorConfigured}
         workMailPanel={workMailPanel}
+        apiToken={apiToken}
       />
     );
   } catch {

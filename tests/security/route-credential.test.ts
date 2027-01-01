@@ -7,6 +7,7 @@ import {
   trustedOrigin,
   useTrustedOrigin,
 } from "../support/trusted-origin";
+import { tokenNotAccepted } from "@/lib/security/token-refusals";
 
 useTrustedOrigin();
 
@@ -14,9 +15,9 @@ const ownerId = "00000000-0000-4000-8000-000000000001";
 const memberId = "00000000-0000-4000-8000-000000000002";
 const apiToken = `ovf_${"route-credential".padEnd(43, "_")}`;
 const apiTokenHash = hashApiToken(apiToken);
-const tokenRejection = {
-  error: { code: "UNAUTHENTICATED", message: "The supplied API token was not accepted." },
-};
+const tokenRejection = () => ({
+  error: { code: "UNAUTHENTICATED", message: tokenNotAccepted() },
+});
 
 function tokenRequest(headers: Record<string, string> = {}): Request {
   return new Request(new URL("/api/moderation", requestHost), {
@@ -121,7 +122,7 @@ describe("resolveRouteCredential", () => {
 
     expect(response).toBeInstanceOf(Response);
     expect((response as Response).status).toBe(401);
-    await expect((response as Response).json()).resolves.toEqual(tokenRejection);
+    await expect((response as Response).json()).resolves.toEqual(tokenRejection());
     expect(findAccountByTokenHash).not.toHaveBeenCalled();
   });
 
@@ -134,7 +135,7 @@ describe("resolveRouteCredential", () => {
 
     expect(response).toBeInstanceOf(Response);
     expect((response as Response).status).toBe(401);
-    await expect((response as Response).json()).resolves.toEqual(tokenRejection);
+    await expect((response as Response).json()).resolves.toEqual(tokenRejection());
   });
 
   it("propagates a token-store failure for the caller's own error mapping", async () => {

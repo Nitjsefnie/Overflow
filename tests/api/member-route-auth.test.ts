@@ -7,6 +7,7 @@ const { resolveRouteCredential } = vi.hoisted(() => ({
 vi.mock("@/lib/security/route-credential", () => ({ resolveRouteCredential }));
 
 import { requiredMemberSession } from "@/lib/security/member-route-auth";
+import { credentialRequired } from "@/lib/security/token-refusals";
 
 // Rebind cached consumers to this file's mocks when workers are shared.
 vi.hoisted(() => { vi.resetModules(); });
@@ -56,7 +57,7 @@ describe("requiredMemberSession", () => {
       dependencies,
     );
 
-    await expectMemberRefusal(result, 401, "UNAUTHENTICATED", "Sign in is required.");
+    await expectMemberRefusal(result, 401, "UNAUTHENTICATED", credentialRequired());
     expect(dependencies.getCurrentRole).not.toHaveBeenCalled();
   });
 

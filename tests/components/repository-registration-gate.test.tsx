@@ -7,6 +7,7 @@ import NewRepositoryPage from "@/app/repositories/new/page";
 
 const mocks = vi.hoisted(() => ({
   getTokenSummary: vi.fn(),
+  listRegisteredCatalogs: vi.fn(),
   requireMemberPageSession: vi.fn(),
   signInForRepositoryRegistration: vi.fn(),
   confirmSignInForApiToken: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("next/navigation", () => ({ redirect: mocks.redirect, useRouter: () => (
 vi.mock("@/lib/tokens/postgres-store", () => ({
   PostgresApiTokenStore: class { getTokenSummary = mocks.getTokenSummary; },
 }));
+vi.mock("@/lib/dashboard/registered-repositories", () => ({ listRegisteredCatalogs: mocks.listRegisteredCatalogs }));
 vi.mock("@/lib/dashboard/session", () => ({
   requireMemberPageSession: mocks.requireMemberPageSession,
   isModeratorSession: () => false,
@@ -40,6 +42,12 @@ const gitlabIdentity = {
   verifiedAt: "2026-09-01T00:00:00.000Z",
 };
 
+const catalog = (repositoryUrl: string, instanceUrl: string | null) => ({
+  repositoryUrl, instanceUrl, openingName: "Band", actualName: "Result",
+  openingLabels: [{ label: "small", comparisonPoints: 3, reservePoints: 3 }],
+  actualLabels: Array.from({ length: 10 }, (_, index) => ({ label: `done ${index + 1}`, points: index + 1 })),
+});
+
 const registrationForm = () => screen.getByRole("form", { name: "Register one repository" });
 const authorizeButton = () => screen.queryByRole("button", { name: "Authorize webhook administration on GitHub" });
 const scopeNotice = () => screen.queryByRole("region", { name: "Webhook administration required" });
@@ -50,6 +58,7 @@ beforeEach(() => {
   vi.stubEnv("OVERFLOW_GITHUB_REGISTRATION_APP_SLUG", "");
   spyOnConsoleOutput();
   mocks.getTokenSummary.mockReset().mockResolvedValue(null);
+  mocks.listRegisteredCatalogs.mockReset().mockResolvedValue([]);
   mocks.signInForRepositoryRegistration.mockReset();
   mocks.confirmSignInForApiToken.mockReset();
   vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (input) => {
@@ -94,6 +103,7 @@ describe("repository registration page scope gate", () => {
   });
 
   it("rechecks configuration at each page render and leaves the catalog form unchanged", async () => {
+    mocks.listRegisteredCatalogs.mockResolvedValue([catalog("co-op/harbour", null)]);
     mocks.requireMemberPageSession.mockResolvedValue(memberSession(false));
     const first = render(await NewRepositoryPage());
     expect(screen.queryByRole("combobox", { name: "GitHub registration method" })).not.toBeInTheDocument();
@@ -189,10 +199,20 @@ describe("repository registration page scope gate", () => {
 
   it("keeps the catalog-change form and the token panel available to a hookless session", async () => {
     mocks.requireMemberPageSession.mockResolvedValue(memberSession(false));
+    mocks.listRegisteredCatalogs.mockResolvedValue([catalog("co-op/harbour", null), catalog("group/project", "https://gitlab.example")]);
 
-    render(await NewRepositoryPage());
+    const { rerender } = render(await NewRepositoryPage({ searchParams: Promise.resolve({ catalog: "co-op/harbour" }) }));
 
-    expect(screen.getByRole("form", { name: "Change a repository's difficulty catalog" })).toBeInTheDocument();
+    const form = screen.getByRole("form", { name: "Change a repository's difficulty catalog" });
+    expect(form).toHaveAttribute("id", "catalog-change");
+    const repository = within(form).getByLabelText("GitHub repository");
+    expect(repository).toHaveValue("co-op/harbour");
+    expect(within(repository).queryByRole("option", { name: "group/project" })).toBeNull();
+    await waitFor(() => expect(within(form).getByLabelText("Opening label 1")).toBeEnabled());
+
+    mocks.listRegisteredCatalogs.mockResolvedValue([]);
+    rerender(await NewRepositoryPage());
+    expect(screen.queryByRole("form", { name: "Change a repository's difficulty catalog" })).toBeNull();
     expect(screen.getByRole("region", { name: "Overflow API token" })).toBeInTheDocument();
   });
 

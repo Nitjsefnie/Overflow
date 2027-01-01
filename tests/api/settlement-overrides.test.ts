@@ -28,6 +28,7 @@ import {
   type SettlementOverrideRequest,
 } from "@/lib/overrides/service";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
+import { credentialRequired, tokenNotAccepted } from "@/lib/security/token-refusals";
 
 const memberId = "00000000-0000-4000-8000-000000000001";
 const moderatorId = "00000000-0000-4000-8000-000000000002";
@@ -113,7 +114,7 @@ describe("GET /api/overrides", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expect(deps.listOpenRequests).not.toHaveBeenCalled();
   });
@@ -645,7 +646,6 @@ describe("the settlement override gates' bearer credentials", () => {
   const ownerId = "00000000-0000-4000-8000-000000000007";
   const apiCredential = `ovf_${"override-gate".padEnd(43, "_")}`;
   const apiCredentialHash = createHash("sha256").update(apiCredential).digest();
-  const tokenRejectionMessage = "The supplied API token was not accepted.";
 
   /** The request shape a programmatic token client produces: no Origin header. */
   function tokenRequest(body: unknown, method = "POST"): Request {
@@ -720,7 +720,7 @@ describe("the settlement override gates' bearer credentials", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: tokenRejectionMessage },
+      error: { code: "UNAUTHENTICATED", message: tokenNotAccepted() },
     });
     expect(deps.getSession).not.toHaveBeenCalled();
     expect(requestOverride).not.toHaveBeenCalled();
@@ -747,7 +747,7 @@ describe("the settlement override gates' bearer credentials", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: tokenRejectionMessage },
+      error: { code: "UNAUTHENTICATED", message: tokenNotAccepted() },
     });
     expect(deps.findAccountByTokenHash).not.toHaveBeenCalled();
     expect(requestOverride).not.toHaveBeenCalled();

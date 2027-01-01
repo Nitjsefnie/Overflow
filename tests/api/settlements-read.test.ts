@@ -3,6 +3,7 @@ import { createSettlementsGetHandler } from "@/app/api/settlements/route";
 import { createSettlementProofGetHandler } from "@/app/api/settlements/[id]/route";
 import type { SettlementHistoryProjection, SettlementProofProjection } from "@/lib/dashboard/settlement-calibration";
 import type { SettlementOverrideRequest } from "@/lib/overrides/service";
+import { credentialRequired } from "@/lib/security/token-refusals";
 
 const memberId = "00000000-0000-4000-8000-000000000001";
 const settlementId = "00000000-0000-4000-8000-000000000002";
@@ -17,7 +18,7 @@ const historyRow: SettlementHistoryProjection = {
   issueUrl: "https://github.com/octo/overflow/issues/134",
   credits: 3,
   reviewRounds: 1,
-  balanceEffect: 3, reversed: false,
+  balanceEffect: 3, reversed: false, claimedAt: null,
   settledAt: "2026-09-09T00:00:00.000Z",
 };
 
@@ -37,6 +38,7 @@ const proof: SettlementProofProjection = {
   reviewRounds: 1,
   credits: 3,
   settledAt: "2026-09-09T00:00:00.000Z",
+  claimedAt: null,
   balanceEffect: 3,
 };
 
@@ -104,7 +106,7 @@ describe("GET /api/settlements", () => {
     const response = await createSettlementsGetHandler(dependencies)(settlementsRequest());
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: credentialRequired() } });
     expect(dependencies.listSettlementHistory).not.toHaveBeenCalled();
   });
 
@@ -244,7 +246,7 @@ describe("GET /api/settlements/[id]", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expect(dependencies.getSettlementProof).not.toHaveBeenCalled();
   });
@@ -261,7 +263,7 @@ describe("GET /api/settlements/[id]", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expect(dependencies.getSettlementProof).not.toHaveBeenCalled();
   });
