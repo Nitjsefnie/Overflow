@@ -334,7 +334,7 @@ export async function startPostgresContainer(options: PostgresContainerOptions):
  * a reservation on 0.0.0.0 would keep out other all-interface
  * binds while the container it reserves for publishes loopback-only.
  */
-async function pickPrivateHostPort(): Promise<number> {
+export async function pickPrivateHostPort(): Promise<number> {
   return new Promise<number>((resolve, reject) => {
     const server = createServer();
     server.once("error", reject);
@@ -376,7 +376,7 @@ async function removeFailedPrivateContainers(attemptId: string): Promise<void> {
  * The initScripts fixtures must run during the entrypoint's first boot, so
  * these suites get a container of their own rather than the shared server.
  */
-async function startPrivatePostgres({ database, user, password, initScripts = [] }: {
+export async function startPrivatePostgres({ database, user, password, initScripts = [] }: {
   database: string;
   user: string;
   password: string;

@@ -13,6 +13,7 @@
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build && node scripts/generate-third-party-notices.ts",
     "start": "next start",
+    "look": "node --import ./scripts/register-path-aliases.ts scripts/look-at-pages.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest",

@@ -176,6 +176,22 @@ stays applied, having already dropped the `users_github_login_key` constraint;
 that is the intended resting place until the data the precondition names is
 corrected.
 
+### Looking at a page with data in it
+
+A new instance is empty and its sign-in needs a real GitHub application. To see
+a change to a page without either, name the page:
+
+```bash
+pnpm look --as sponsor --width 390 /dashboard /settlements
+```
+
+This starts a scratch PostgreSQL in Docker and `next dev`, fills the database
+with sample members, a repository, settlements and sanctions, and opens each page
+in headless Chrome signed in as the member you named (signed out without
+`--as`). A picture and the text of each page land in `page-pictures/`, the
+browser's errors are printed, and everything started is stopped again. It needs
+no `.env` and never touches the database one names. `pnpm look --help` lists the members and the options.
+
 ### Removing the local development copy
 
 Stop `pnpm dev` with Ctrl-C in its terminal. If you started PostgreSQL with

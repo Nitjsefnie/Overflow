@@ -1,7 +1,7 @@
 import type { Sql } from "postgres";
 import { PostgresFoldStore } from "@/lib/fold/postgres-store";
 import type { FoldResult } from "@/lib/fold/repository-fold";
-import { validDifficultyScheme } from "./difficulty-scheme";
+import { validDifficultyScheme } from "./difficulty-scheme.ts";
 
 /**
  * One registered repository holding exactly one row in each derived table: a
