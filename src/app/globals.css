@@ -727,7 +727,7 @@ button:is(:disabled, [aria-disabled="true"]) {
   margin-bottom: 0;
 }
 
-.empty-state form + form,
+.empty-state form + form, .ledger-totals + p, .issue-facts + p,
 .moderation-controls {
   margin-top: 1rem;
 }
