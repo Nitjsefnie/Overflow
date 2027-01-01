@@ -7,8 +7,8 @@ it.each([
   ["/\\elsewhere.example/team", null],
   ["/\t/elsewhere.example/team", null],
   ["https://elsewhere.example/team", null],
-  ["team", null],
-  [["/team"], null],
+  ["/.//elsewhere.example/team", null], ["/a/..//elsewhere.example/team", null], ["/./\\elsewhere.example/team", null],
+  ["team", null], [["/team"], null],
   [undefined, null],
 ])("reads %j as the destination %j", (next, destination) => {
   expect(readSignInDestination(next)).toBe(destination);
