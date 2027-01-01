@@ -43,7 +43,7 @@ const sanction = { id: "s1", newState: "BANNED" as const, reason: "Pattern.", oc
 
 // A keyboard or screen-reader user reads the refusal and tries again from where they pressed.
 it.each<[string, ReactElement, Record<string, string>, string[]]>([
-  ["unregistering", <UnregisterRepositoryControl key="u" ownerName="co-op/harbour" />, {}, ["Unregister co-op/harbour", "Confirm unregister"]],
+  ["unregistering", <UnregisterRepositoryControl key="u" ownerName="co-op/harbour" />, {}, ["Unregister co-op/harbour", "Unregister it"]],
   ["settlement report", <SettlementOverrideRequestForm key="r" target={{ kind: "settlement", settlementId: "s" }} />,
     { "Why is this settlement wrong?": "Label" }, ["Report this settlement as incorrect"]],
   ["closed PR dispute", <ClosedPrDisputeRequestForm key="d" />,

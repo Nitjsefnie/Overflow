@@ -57,6 +57,7 @@ import {
   type RecalibrationCreditPreview,
 } from "@/lib/moderation/service";
 import type { CreditAdjustmentRecord } from "@/lib/moderation/credit-adjustment-store";
+import { credentialRequired, tokenNotAccepted } from "@/lib/security/token-refusals";
 
 const moderatorSession = { user: { id: "00000000-0000-4000-8000-000000000001", role: "MODERATOR" as const } };
 const memberSession = { user: { id: "00000000-0000-4000-8000-000000000002", role: "MEMBER" as const } };
@@ -94,7 +95,7 @@ describe("account moderation API", () => {
 
     const response = await handler(jsonRequest({ correctedCredits: 99 }));
 
-    await expectRejection(response, 401, "UNAUTHENTICATED", "Sign in is required.");
+    await expectRejection(response, 401, "UNAUTHENTICATED", credentialRequired());
   });
 
   it("returns a structured 403 for a non-moderator", async () => {
@@ -235,7 +236,7 @@ describe("account moderation API", () => {
       jsonRequest({ action: "dismiss", reason: "No session may decide an audit." }, "PATCH"),
       { params: Promise.resolve({ id: auditId }) },
     );
-    await expectRejection(unauthenticated, 401, "UNAUTHENTICATED", "Sign in is required.");
+    await expectRejection(unauthenticated, 401, "UNAUTHENTICATED", credentialRequired());
 
     productionAuth.mockResolvedValueOnce(memberSession);
     productionRole.mockResolvedValueOnce("MEMBER");
@@ -491,7 +492,7 @@ describe("calibration cohort preview API", () => {
     const response = await handler(cohortRequest(cohortQuery()));
 
     expect(createService).not.toHaveBeenCalled();
-    await expectRejection(response, 401, "UNAUTHENTICATED", "Sign in is required.");
+    await expectRejection(response, 401, "UNAUTHENTICATED", credentialRequired());
   });
 
   it.each([
@@ -580,7 +581,7 @@ describe("calibration cohort preview API", () => {
   it("uses the real production cohort resolver for direct 401 and 403 responses", async () => {
     productionAuth.mockResolvedValueOnce(null);
     const unauthenticated = await productionCohortGet(cohortRequest(cohortQuery()));
-    await expectRejection(unauthenticated, 401, "UNAUTHENTICATED", "Sign in is required.");
+    await expectRejection(unauthenticated, 401, "UNAUTHENTICATED", credentialRequired());
 
     productionAuth.mockResolvedValueOnce(memberSession);
     productionRole.mockResolvedValueOnce("MEMBER");
@@ -1065,7 +1066,7 @@ describe("the shared moderator authorization gate", () => {
       request(),
     );
 
-    await expectRejection(response, 401, "UNAUTHENTICATED", "Sign in is required.");
+    await expectRejection(response, 401, "UNAUTHENTICATED", credentialRequired());
     expect(createService).not.toHaveBeenCalled();
   });
 
@@ -1173,7 +1174,7 @@ describe("the shared moderator gate's bearer credential", () => {
       const deps = bearerDeps({ findAccountByTokenHash: vi.fn().mockResolvedValue(null) });
       const response = await invoke(deps, asProgrammaticTokenRequest(request()));
 
-      await expectRejection(response, 401, "UNAUTHENTICATED", "The supplied API token was not accepted.");
+      await expectRejection(response, 401, "UNAUTHENTICATED", tokenNotAccepted());
       expect(deps.getSession).not.toHaveBeenCalled();
       expect(deps.createService).not.toHaveBeenCalled();
     },
@@ -1188,7 +1189,7 @@ describe("the shared moderator gate's bearer credential", () => {
         asProgrammaticTokenRequest(request(), "deliberately-malformed-credential"),
       );
 
-      await expectRejection(response, 401, "UNAUTHENTICATED", "The supplied API token was not accepted.");
+      await expectRejection(response, 401, "UNAUTHENTICATED", tokenNotAccepted());
       expect(deps.findAccountByTokenHash).not.toHaveBeenCalled();
       expect(deps.getSession).not.toHaveBeenCalled();
     },

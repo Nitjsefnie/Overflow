@@ -25,6 +25,7 @@ import {
   type SanctionContestErrorCode,
   type SanctionContestRequest,
 } from "@/lib/moderation/sanction-contest-service";
+import { credentialRequired } from "@/lib/security/token-refusals";
 
 const moderatorId = "00000000-0000-4000-8000-0000000000d1";
 const accountId = "00000000-0000-4000-8000-000000000002";
@@ -98,7 +99,7 @@ describe("POST /api/moderation/contests", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expectNoDependencyCall({ createService: deps.createService });
   });
@@ -283,7 +284,7 @@ describe("GET /api/moderation/contests", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expectNoDependencyCall({ createService: deps.createService });
   });

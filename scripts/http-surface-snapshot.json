@@ -1,6 +1,6 @@
 {
   "snapshotFormat": 2,
-  "httpServerVersion": "2.8.0",
+  "httpServerVersion": "2.9.0",
   "errorEnvelope": {
     "error": {
       "code": "string",
@@ -326,6 +326,7 @@
         "title": "string",
         "url": "string"
       },
+      "creditLimit": "number",
       "earnedTotal": "number",
       "enforcementNotices": {
         "createdAt": "string",
@@ -382,16 +383,23 @@
         "actualName": "string",
         "id": "string",
         "instanceUrl": "null",
+        "issuesOnBoard": "number",
         "openingLabels": "string",
         "openingName": "string",
+        "openUnclaimedIssues": "number",
         "ownerName": "string",
         "reconciliationLastFailureAt": "string",
         "reconciliationState": "string",
         "unavailableReason": "null",
+        "unregisteredAt": "null",
         "visibility": "string"
       },
       "reservedPoints": "number",
-      "settledBalance": "number"
+      "settledBalance": "number",
+      "waitingCredits": {
+        "credits": "number",
+        "settlements": "number"
+      }
     },
     "GET /api/issues": {
       "asksOutsideRepository": "boolean",
@@ -418,6 +426,7 @@
     },
     "GET /api/settlements": {
       "balanceEffect": "number",
+      "claimedAt": "null",
       "credits": "number",
       "id": "string",
       "issueNumber": "number",
@@ -445,6 +454,7 @@
       "settlement": {
         "actualName": "string",
         "balanceEffect": "number",
+        "claimedAt": "null",
         "credits": "number",
         "id": "string",
         "issueNumber": "number",

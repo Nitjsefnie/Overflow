@@ -16,7 +16,7 @@ function verdictAfter(elapsed: number): string {
   vi.setSystemTime(Date.parse(mergedAt) + elapsed);
   const settlement: SettlementHistoryProjection = {
     id: "settlement-8", status: "UNSETTLED", repositoryName: "co-op/harbour", issueNumber: 8, issueTitle: "Chart the shoal",
-    issueUrl: "https://github.com/co-op/harbour/issues/8", credits: 0, reviewRounds: 0, balanceEffect: 0, reversed: false, settledAt: mergedAt,
+    issueUrl: "https://github.com/co-op/harbour/issues/8", credits: 0, reviewRounds: 0, balanceEffect: 0, reversed: false, claimedAt: null, settledAt: mergedAt,
   };
   const { unmount } = render(<SettlementHistoryContent memberName="Ada" isModerator={false} settlements={[settlement]} />);
   const verdict = within(screen.getByRole("list", { name: "Settlement history" })).getByRole("listitem").textContent;

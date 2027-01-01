@@ -71,7 +71,11 @@ describe("identity claims survive republication of a stale fold", () => {
       if (link[0] !== INSTANCE) await createUnclaimedScenario(sql, { provider: "gitlab", instanceUrl: link[0] });
       await linkGitLabIdentity(contributor.id, link[0], link[1] === "creditor" ? scenario.creditorGitHubId : externalId++);
     }
-    const claimed = resolves ? { status: "SETTLED", creditor_id: contributor.id } : { status: "UNCLAIMED", creditor_id: null };
+    const [{ claimed_at }] = await settlementRows(scenario.repositoryId);
+    expect(claimed_at).toEqual(resolves ? expect.any(Date) : null);
+    const claimed = resolves
+      ? { status: "SETTLED", creditor_id: contributor.id, claimed_at }
+      : { status: "UNCLAIMED", creditor_id: null, claimed_at };
     expect(await settlementRows(scenario.repositoryId)).toEqual([expect.objectContaining(claimed)]);
     expect(await pullRequestRows(scenario.repositoryId)).toEqual([
       expect.objectContaining({ author_id: resolves && provider === "github" ? contributor.id : null }),

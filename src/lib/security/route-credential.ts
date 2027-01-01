@@ -4,6 +4,7 @@ import {
   rejectUnsupportedMediaType,
   rejectUntrustedRequest,
 } from "@/lib/security/request-origin";
+import { tokenNotAccepted } from "@/lib/security/token-refusals";
 
 /**
  * The two credential paths a route can take, in one place.
@@ -101,5 +102,5 @@ export async function resolveRouteCredential(
 }
 
 function credentialRejection(): Response {
-  return errorResponse(401, "UNAUTHENTICATED", "The supplied API token was not accepted.");
+  return errorResponse(401, "UNAUTHENTICATED", tokenNotAccepted());
 }

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createIssuesGetHandler } from "@/app/api/issues/route";
 import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
 import { DONE_WHEN_NOTICE, type EligibleIssueProjection } from "@/lib/dashboard/eligible-issues";
+import { credentialRequired } from "@/lib/security/token-refusals";
 
 const memberId = "00000000-0000-4000-8000-000000000001";
 
@@ -62,7 +63,7 @@ describe("GET /api/issues", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expect(dependencies.listEligibleIssues).not.toHaveBeenCalled();
   });

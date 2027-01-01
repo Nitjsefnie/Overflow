@@ -5,6 +5,7 @@ import {
   type ResolvedRouteCredential,
   type RouteCredentialReference,
 } from "@/lib/security/route-credential";
+import { credentialRequired } from "@/lib/security/token-refusals";
 
 /**
  * The session shape member-gated routes hand the gate: only the user id is
@@ -69,7 +70,7 @@ export async function requiredMemberSession(
     return credential;
   }
   if (credential === null) {
-    return errorResponse(401, "UNAUTHENTICATED", "Sign in is required.");
+    return errorResponse(401, "UNAUTHENTICATED", credentialRequired());
   }
 
   let role: UserRole | null;

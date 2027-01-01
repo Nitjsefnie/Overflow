@@ -9,6 +9,8 @@ import type { DashboardProjection } from "@/lib/dashboard/queries";
 export function emptyDashboard(): DashboardProjection {
   return {
     settledBalance: 0,
+    creditLimit: 10,
+    waitingCredits: { credits: 0, settlements: 0 },
     earnedTotal: 0,
     givenTotal: 0,
     reservedPoints: 0,

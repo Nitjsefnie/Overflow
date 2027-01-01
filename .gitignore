@@ -269,6 +269,7 @@ src/app/work-mail/unsubscribe/*
 !src/components/
 src/components/*
 !src/components/*.tsx
+!src/components/repository-form-state.ts
 !src/lib/
 src/lib/*
 !src/lib/stats/

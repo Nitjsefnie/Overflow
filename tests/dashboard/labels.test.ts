@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { enforcementStateLabel, visibilityLabel } from "@/lib/dashboard/labels";
+import { enforcementStateLabel, signInExplanation, visibilityLabel, waitingExplanation } from "@/lib/dashboard/labels";
+
+it.each([
+  [0, "Priced at 0 credits, so nothing leaves your balance when the contributor signs in."],
+  [1, "Priced at 1 credit. It leaves your balance when the contributor signs in to Overflow with, or links, the account that did the work."],
+  [3, "Priced at 3 credits. They leave your balance when the contributor signs in to Overflow with, or links, the account that did the work."],
+])("says what waiting work of %i credits will cost", (credits, text) => {
+  expect(waitingExplanation(credits)).toBe(text);
+});
+
+it.each([
+  [-3, "The contributor signed in on 2026-12-30 09:12 UTC. 3 credits left your balance then."],
+  [1, "You signed in on 2026-12-30 09:12 UTC. 1 credit entered your balance then."],
+  [0, null],
+])("says when a sign-in moved a balance by %i", (balanceEffect, text) => {
+  expect(signInExplanation({ claimedAt: "2026-12-30T09:12:00.000Z", balanceEffect })).toBe(text);
+  expect(signInExplanation({ claimedAt: null, balanceEffect })).toBeNull();
+});
 
 describe("visibilityLabel", () => {
   it("reads PUBLIC as Public", () => {

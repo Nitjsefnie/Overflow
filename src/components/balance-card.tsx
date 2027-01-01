@@ -18,7 +18,7 @@ export function BalanceCard({ dashboard }: BalanceCardProps) {
       <p className="eyebrow">Materialized ledger</p>
       <h2 id="ledger-position-heading">Ledger position</h2>
       <p className={`balance-number ${balanceClass}`}>{formatSigned(dashboard.settledBalance)}</p>
-      <p className="balance-caption">settled credits</p>
+      <p className="balance-caption">settled credits · limit {formatSigned(-dashboard.creditLimit)}</p>
       <dl className="ledger-totals">
         <div>
           <dt>Earned</dt>
@@ -35,10 +35,6 @@ export function BalanceCard({ dashboard }: BalanceCardProps) {
         <div>
           <dt>Available headroom</dt>
           <dd>{formatUnsigned(dashboard.availableHeadroom)}</dd>
-        </div>
-        <div>
-          <dt>Limit</dt>
-          <dd>{formatSigned(-dashboard.creditLimit)}</dd>
         </div>
       </dl>
       {waiting.settlements === 0 ? null : (

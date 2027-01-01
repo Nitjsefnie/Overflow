@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 type UnregisterRepositoryControlProps = {
@@ -9,6 +9,7 @@ type UnregisterRepositoryControlProps = {
   ownerName: string;
   /** Set for a GitLab project only. */
   instanceUrl?: string | null;
+  unregistered?: boolean;
 };
 
 type UnregisterResponse = {
@@ -17,20 +18,18 @@ type UnregisterResponse = {
 };
 
 /**
- * The sponsor's unregister control on a registered-repositories row. The DELETE
- * behind it is idempotent and the row stays listed after it (the dashboard's
- * projection cannot expose the unregistration instant), so the control never
- * removes itself: a confirmed press fires the deletion, and on success the
- * sponsor reads the departure and the refreshed ledger hands the row back with
- * the control still offered — which is exactly what makes a retry converge.
+ * The sponsor's unregister control on a registered repository. It stays mounted, without its
+ * button, once the repository is unregistered, so the answer to the last press stays readable.
  */
-export function UnregisterRepositoryControl({ ownerName, instanceUrl }: UnregisterRepositoryControlProps) {
+export function UnregisterRepositoryControl({ ownerName, instanceUrl, unregistered = false }: UnregisterRepositoryControlProps) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string; appAccessRemains?: UnregisterResponse["appAccessRemains"] } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const keepRegisteredRef = useRef<HTMLButtonElement>(null);
+  const successRef = useRef<HTMLParagraphElement>(null);
+  const questionId = useId();
   const wasConfirmingRef = useRef(false);
   const wasSubmittingRef = useRef(false);
 
@@ -62,8 +61,9 @@ export function UnregisterRepositoryControl({ ownerName, instanceUrl }: Unregist
    * The settle half: by the time a confirmed deletion finishes, the confirm
    * pair has unmounted and taken the focused node with it (activeElement
    * falls back to <body>), and the effect above could only no-op against the
-   * disabled trigger. On the isSubmitting true→false transition the trigger is
-   * enabled again, so focusing it lands, on success and error alike.
+   * disabled trigger. On the isSubmitting true→false transition the focus goes to
+   * the success message, since the refresh takes the button away, or after an
+   * error to the trigger, which is enabled again.
    */
   useEffect(() => {
     if (isSubmitting === wasSubmittingRef.current) {
@@ -71,7 +71,7 @@ export function UnregisterRepositoryControl({ ownerName, instanceUrl }: Unregist
     }
     wasSubmittingRef.current = isSubmitting;
     if (!isSubmitting) {
-      triggerRef.current?.focus();
+      (successRef.current ?? triggerRef.current)?.focus();
     }
   }, [isSubmitting]);
 
@@ -115,7 +115,12 @@ export function UnregisterRepositoryControl({ ownerName, instanceUrl }: Unregist
   return (
     <>
       {confirming ? (
-        <>
+        <div role="group" aria-labelledby={questionId}>
+          <p id={questionId}>
+            Unregister {ownerName}? Its open issues leave the board, and no work is settled while it is unregistered,
+            not even on issues that are already claimed. Your balance and past settlements stay. You can register it
+            again later.
+          </p>
           <button
             className="quiet-button"
             type="button"
@@ -125,7 +130,7 @@ export function UnregisterRepositoryControl({ ownerName, instanceUrl }: Unregist
               void submit();
             }}
           >
-            Confirm unregister
+            Unregister it
           </button>
           <button
             ref={keepRegisteredRef}
@@ -134,10 +139,10 @@ export function UnregisterRepositoryControl({ ownerName, instanceUrl }: Unregist
             disabled={isSubmitting}
             onClick={() => setConfirming(false)}
           >
-            Keep registered
+            Keep it
           </button>
-        </>
-      ) : (
+        </div>
+      ) : unregistered ? null : (
         <button
           ref={triggerRef}
           className="quiet-button"
@@ -151,7 +156,7 @@ export function UnregisterRepositoryControl({ ownerName, instanceUrl }: Unregist
       )}
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
       {feedback?.kind === "success" ? (
-        <p className="feedback success" role="status">
+        <p ref={successRef} className="feedback success" role="status" tabIndex={-1}>
           {feedback.message}
           {feedback.appAccessRemains ? (
             <> {feedback.appAccessRemains.message}{" "}

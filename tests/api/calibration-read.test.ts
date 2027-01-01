@@ -8,6 +8,7 @@ import type {
   RepositoryCalibrationEntry,
 } from "@/lib/calibration/statistics";
 import type { CalibrationCohorts, SelfWorkCalibrationProjection } from "@/lib/dashboard/settlement-calibration";
+import { credentialRequired } from "@/lib/security/token-refusals";
 
 const memberId = "00000000-0000-4000-8000-000000000001";
 
@@ -107,7 +108,7 @@ describe("GET /api/calibration", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expect(dependencies.loadCalibrationCohorts).not.toHaveBeenCalled();
     expect(dependencies.listSelfWorkCalibrations).not.toHaveBeenCalled();

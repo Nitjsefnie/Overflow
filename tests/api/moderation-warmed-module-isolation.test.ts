@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { guardedRequests, useTrustedOrigin } from "../support/trusted-origin";
+import { credentialRequired } from "@/lib/security/token-refusals";
 
 const { productionAuth, productionRole } = await vi.hoisted(async () => {
   // Re-warm a real graph regardless of earlier files on this nonisolated worker.
@@ -56,7 +57,7 @@ it("rebuilds a warmed production audit handler with the registered role mock aft
   );
   expect(anonymous.status).toBe(401);
   await expect(anonymous.json()).resolves.toEqual({
-    error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+    error: { code: "UNAUTHENTICATED", message: credentialRequired() },
   });
 
   const member = await cleanHandler(

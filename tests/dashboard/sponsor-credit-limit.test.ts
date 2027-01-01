@@ -7,6 +7,7 @@ import { validDifficultyScheme } from "../support/difficulty-scheme";
 import { materializeRepositoryFixture } from "../support/materialized-repository";
 import { closeSql, getSql } from "@/lib/db/client";
 import { listEligibleIssues, type EligibleIssueFilters } from "@/lib/dashboard/eligible-issues";
+import { getDashboard } from "@/lib/dashboard/queries";
 
 let sql: Sql;
 let container: StartedTestContainer | undefined;
@@ -90,6 +91,35 @@ describe("completed-work receiving limits against PostgreSQL", () => {
     await settle(sponsor, worker, 1, 2);
     expect(await creditState(sponsor)).toEqual({ balance: -9, repaidDebt: 1, creditLimit: 10 });
     expect((await visible()).sort()).toEqual([...all].sort());
+  });
+
+  it("tells the sponsor their limit and how many issues of each repository the other members see", async () => {
+    const sponsor = await account();
+    const second = await account();
+    const worker = await account();
+    await sql`update registered_repositories set sponsor_id = ${sponsor.id} where id = ${second.repositoryId}`;
+    await issue(sponsor.repositoryId, "OPEN");
+    const canonical = await issue(second.repositoryId, "OPEN", { points: 1, label: "S" });
+    const counts = async () => {
+      const { creditLimit, registeredRepositories } = await getDashboard(sponsor.id);
+      const shown = (ownerName: string) => {
+        const repository = registeredRepositories.find((row) => row.ownerName === ownerName)!;
+        return `${repository.issuesOnBoard} of ${repository.openUnclaimedIssues}`;
+      };
+      const seen = (await listEligibleIssues(worker.id)).filter((row) => row.sponsorLogin === sponsor.login).length;
+      return { creditLimit, first: shown(sponsor.ownerName), second: shown(second.ownerName), seen };
+    };
+
+    expect(await counts()).toEqual({ creditLimit: 10, first: "2 of 2", second: "2 of 2", seen: 4 });
+    await settle(worker, sponsor, 10, 1);
+    expect(await counts()).toEqual({ creditLimit: 10, first: "0 of 2", second: "1 of 2", seen: 1 });
+    await sql`update issues set claim_assignee_github_login = ${worker.login},
+      claim_assignee_github_user_id = ${worker.githubId} where id = ${canonical}`;
+    expect(await counts()).toEqual({ creditLimit: 10, first: "1 of 2", second: "0 of 1", seen: 1 });
+    await sql`update registered_repositories set unavailable_reason = 'NOT_FOUND', unavailable_since = now() where id = ${sponsor.repositoryId}`;
+    expect(await counts()).toEqual({ creditLimit: 10, first: "0 of 2", second: "1 of 1", seen: 1 });
+    await sql`update users set enforcement_state = 'BANNED' where id = ${sponsor.id}`;
+    expect(await counts()).toEqual({ creditLimit: 10, first: "0 of 2", second: "0 of 1", seen: 0 });
   });
 
   it("rolls the exception past claims and closures while retaining claimed views and reservations", async () => {

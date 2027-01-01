@@ -27,6 +27,12 @@ the security reason and the change.
 
 **Version history:**
 
+- 2.9.0: `GET /api/dashboard` adds `creditLimit` and `waitingCredits`, and each
+  of its `registeredRepositories` entries adds `unregisteredAt`,
+  `openUnclaimedIssues` and `issuesOnBoard`. `GET /api/settlements` rows and the
+  settlement proof add `claimedAt`, when the contributor's sign-in moved credits
+  that had waited for it. `POST /api/account/export` settlement rows add the same
+  time as `claimed_at`.
 - 2.8.0: `GET /api/dashboard` adds `claimedIssues`, the open issues of other
   members assigned to the caller, and `refusedOpeningLabels`, the caller's own
   open issues whose opening label does not count.
@@ -155,9 +161,10 @@ generation. A token nobody ever presents stops authenticating after 30 minutes.
 Regenerating issues a new token with a fresh delivery window. The panel shows
 when the current token expires, and marks it once it has expired. An expired
 token is refused exactly like one Overflow never issued: HTTP `401` with code
-`UNAUTHENTICATED` and message `The supplied API token was not accepted.` on every
-route that accepts a bearer token. Regenerate the token and replace it in your
-scripts.
+`UNAUTHENTICATED` and one message, on every route that accepts a bearer token.
+The message names the page that generates a token: `<origin>` in the tables below
+stands for the origin of the instance. Regenerate the token and replace it in
+your scripts.
 
 The panel calls `POST /api/tokens` with the signed-in browser session cookie and
 no request body. An API token alone cannot mint or regenerate a token, and the
@@ -483,8 +490,8 @@ App credential and operator instead.
 | 400 | `INVALID_INPUT` | `Submit one GitHub repository as owner/name or a canonical GitHub URL.` | Correct the repository reference. |
 | 400 | `INVALID_INPUT` | `The repository is missing the difficulty labels <labels>. Create them on GitHub, then register again.` | The repository's existing labels do not include every label the submitted catalog names; `<labels>` is the backticked list of the missing ones. Create those labels on GitHub, then register again. |
 | 400 | `INVALID_INPUT` | Catalog validation message listed below. | Correct the catalog names, labels, or points. |
-| 401 | `UNAUTHENTICATED` | `The supplied API token was not accepted.` | The bearer credential has an invalid token format or is unknown (including a revoked token, and an expired one — an unused token whose 30-minute delivery window closed, or a confirmed token past the 90 days its first use started, so an expired token is refused exactly like an unknown one). Check the copied token or generate a replacement in the browser. |
-| 401 | `UNAUTHENTICATED` | `Sign in is required.` | No recognized bearer credential and no signed-in session. Supply the bearer header or sign in. |
+| 401 | `UNAUTHENTICATED` | `The supplied API token was not accepted. Tokens expire 90 days after their first use and stop working when a new one is generated. Generate a token under "Overflow API token" at <origin>/repositories/new.` | The bearer credential has an invalid token format or is unknown (including a revoked token, and an expired one — an unused token whose 30-minute delivery window closed, or a confirmed token past the 90 days its first use started, so an expired token is refused exactly like an unknown one). Check the copied token or generate a replacement in the browser. |
+| 401 | `UNAUTHENTICATED` | `Sign in, or send an API token as "Authorization: Bearer <token>". Generate one under "Overflow API token" at <origin>/repositories/new.` | No recognized bearer credential and no signed-in session. Supply the bearer header or sign in. |
 | 401 | `GITHUB_CREDENTIALS` | `GitHub rejected the authorization Overflow holds for this account (HTTP 401) while trying to <step>. To refresh the authorization, sign out of Overflow and sign in again with GitHub, then retry registration.` | GitHub rejected the stored GitHub authorization for the account (expired or revoked); the account's Overflow session is fine. Refresh the authorization by signing out and back in, then retry the registration. `<step>` is `read its granted permissions` when the rejection came from the granted-scope check that precedes OAuth-hook GitHub registration, otherwise the lookup, label-read, or webhook-create step that died. |
 | 403 | `FORBIDDEN` | `The request origin is not allowed.` | A browser (session-cookie) request carried no `Origin` header or one that is not the origin of `OVERFLOW_APP_URL`. A bearer-token request never reaches this: its origin is not consulted. |
 | 403 | `FORBIDDEN` | `The account is not eligible to register repositories.` | The account is banned or recalibrating. Resolve the account restriction; regenerating the token does not remove it. |
@@ -788,9 +795,9 @@ a caller who is a party to that settlement.
 
 | Endpoint | Parameters | Success body (HTTP `200`) |
 | --- | --- | --- |
-| `GET /api/dashboard` | None. | The dashboard projection the *Ledger* page renders. Each entry of `registeredRepositories` carries `reconciliationLastFailureAt` as an ISO 8601 string, or `null` when there is no recorded failure, and `instanceUrl` as the GitLab instance that holds the project, or `null` for a GitHub repository. Each entry of `openClaims` carries in `reservePoints` what it adds to `reservedPoints`: `0` where the sponsor claimed the issue themselves. `claimedIssues` lists the open issues assigned to the caller in other members' active repositories: `id`, `repositoryName`, `issueNumber`, `title`, `url`, `openingName` and `openingLabel`. `refusedOpeningLabels` lists the open issues of the caller's active repositories that stay off the board because of their opening label: `repositoryName`, `forgeIssueId`, `issueNumber`, `issueTitle` and `issueUrl` (all three `null` when Overflow stores no read of the issue), `openingLabel`, `openingLabelActorLogin` (the account that applied it, or `null` where the account is not the reason) and `reason`. `balanceAdjustments` lists, newest first, every change of the balance that a moderator's decision made outside a settlement: `id`, `kind` (`DISPUTE` or `MODERATION`), the signed `points`, the moderator's `reason` (`null` on a credit adjustment of another account), `pullRequest` (`repositoryName`, `number` and `url` of the disputed pull request, `null` for `MODERATION`) and `createdAt`. |
+| `GET /api/dashboard` | None. | The dashboard projection the *Ledger* page renders. `creditLimit` is how far below zero the balance may fall before all but one of the caller's unclaimed issues leave the board, and `waitingCredits` counts the `credits` and `settlements` that leave the balance once their contributors sign in. Each entry of `registeredRepositories` carries `reconciliationLastFailureAt` as an ISO 8601 string, or `null` when there is no recorded failure, `instanceUrl` as the GitLab instance that holds the project, or `null` for a GitHub repository, `unregisteredAt`, when its sponsor unregistered it, or `null`, `openUnclaimedIssues`, its open issues that nobody has claimed, and `issuesOnBoard`, how many of those the board lists. Each entry of `openClaims` carries in `reservePoints` what it adds to `reservedPoints`: `0` where the sponsor claimed the issue themselves. `claimedIssues` lists the open issues assigned to the caller in other members' active repositories: `id`, `repositoryName`, `issueNumber`, `title`, `url`, `openingName` and `openingLabel`. `refusedOpeningLabels` lists the open issues of the caller's active repositories that stay off the board because of their opening label: `repositoryName`, `forgeIssueId`, `issueNumber`, `issueTitle` and `issueUrl` (all three `null` when Overflow stores no read of the issue), `openingLabel`, `openingLabelActorLogin` (the account that applied it, or `null` where the account is not the reason) and `reason`. `balanceAdjustments` lists, newest first, every change of the balance that a moderator's decision made outside a settlement: `id`, `kind` (`DISPUTE` or `MODERATION`), the signed `points`, the moderator's `reason` (`null` on a credit adjustment of another account), `pullRequest` (`repositoryName`, `number` and `url` of the disputed pull request, `null` for `MODERATION`) and `createdAt`. |
 | `GET /api/issues` | Query parameters `repository`, `openingLabel`, `claimState`, `page`, `pageSize`, all optional. | An array of the issue projections the board renders, one page of them. The caller's own issues are never among them, and neither is a reopened issue that already has a priced settlement. |
-| `GET /api/settlements` | None. | An array of the settlement-history rows the page renders, newest first by `settledAt`, the time the pull request merged. |
+| `GET /api/settlements` | None. | An array of the settlement-history rows the page renders, newest first by `settledAt`, the time the pull request merged. `claimedAt` is when the contributor's sign-in moved credits that had waited for it, or `null`. |
 | `GET /api/settlements/<id>` | Path parameter `id`. | `{ "settlement": <settlement proof projection>, "corrections": <correction requests raised against the settlement, or null> }`. |
 | `GET /api/calibration` | None. | `{ "comparison": <calibration comparison>, "byRepository": <one { repositoryName, githubRepositoryId, comparison } per repository>, "selfWork": <self-work calibration rows, or null> }`. |
 
@@ -876,8 +883,8 @@ code, then use the message to distinguish causes:
 
 | HTTP | Code | Exact message | Meaning / next step |
 | --- | --- | --- | --- |
-| 401 | `UNAUTHENTICATED` | `The supplied API token was not accepted.` | The bearer credential has an invalid token format or is unknown (including a revoked token, and an expired one — an unused token whose 30-minute delivery window closed, or a confirmed token past the 90 days its first use started, so an expired token is refused exactly like an unknown one). Check the copied token or generate a replacement in the browser. |
-| 401 | `UNAUTHENTICATED` | `Sign in is required.` | No recognized bearer credential and no signed-in session. Supply the bearer header or sign in. |
+| 401 | `UNAUTHENTICATED` | `The supplied API token was not accepted. Tokens expire 90 days after their first use and stop working when a new one is generated. Generate a token under "Overflow API token" at <origin>/repositories/new.` | The bearer credential has an invalid token format or is unknown (including a revoked token, and an expired one — an unused token whose 30-minute delivery window closed, or a confirmed token past the 90 days its first use started, so an expired token is refused exactly like an unknown one). Check the copied token or generate a replacement in the browser. |
+| 401 | `UNAUTHENTICATED` | `Sign in, or send an API token as "Authorization: Bearer <token>". Generate one under "Overflow API token" at <origin>/repositories/new.` | No recognized bearer credential and no signed-in session. Supply the bearer header or sign in. |
 | 403 | `FORBIDDEN` | `A member account is required.` | The credential resolved to an account that no longer exists: the member gate re-reads the account's role from the database at request time, so a session or token outliving its account is refused. |
 | 404 | `NOT_FOUND` | `Settlement proof is not available.` | (`GET /api/settlements/<id>`) No settlement with this id, or the caller is not a party to it. Both are the same refusal. |
 | 502 | `UPSTREAM_FAILURE` | `Unable to authorize the member request.` | Credential lookup or the role re-read failed; retry when the service recovers. |
@@ -902,8 +909,8 @@ The credential answers are shared by every moderation route:
 
 | HTTP | Code | Exact message | Meaning / next step |
 | --- | --- | --- | --- |
-| 401 | `UNAUTHENTICATED` | `The supplied API token was not accepted.` | The bearer credential has an invalid format, or is unknown, revoked, or expired. Generate a replacement in the browser. |
-| 401 | `UNAUTHENTICATED` | `Sign in is required.` | No recognized credential. Supply the bearer header or sign in. |
+| 401 | `UNAUTHENTICATED` | `The supplied API token was not accepted. Tokens expire 90 days after their first use and stop working when a new one is generated. Generate a token under "Overflow API token" at <origin>/repositories/new.` | The bearer credential has an invalid format, or is unknown, revoked, or expired. Generate a replacement in the browser. |
+| 401 | `UNAUTHENTICATED` | `Sign in, or send an API token as "Authorization: Bearer <token>". Generate one under "Overflow API token" at <origin>/repositories/new.` | No recognized credential. Supply the bearer header or sign in. |
 | 403 | `FORBIDDEN` | `Moderator authorization is required.` | The credential resolved to an account whose live role is not `MODERATOR`. |
 | 502 | `UPSTREAM_FAILURE` | `Unable to authorize the moderator request.` | Credential or role lookup failed; retry when the service recovers. |
 
@@ -1256,7 +1263,7 @@ zero.
 
 | HTTP | Code | Exact message | Meaning / next step |
 | --- | --- | --- | --- |
-| 401 | `UNAUTHENTICATED` | `Sign in is required.` or `The supplied API token was not accepted.` | No signed-in session and no accepted bearer token. |
+| 401 | `UNAUTHENTICATED` | `Sign in, or send an API token as "Authorization: Bearer <token>". Generate one under "Overflow API token" at <origin>/repositories/new.` or `The supplied API token was not accepted. Tokens expire 90 days after their first use and stop working when a new one is generated. Generate a token under "Overflow API token" at <origin>/repositories/new.` | No signed-in session and no accepted bearer token. |
 | 403 | `FORBIDDEN` | `The request origin is not allowed.` | Session writes: missing or foreign `Origin`. |
 | 403 | `FORBIDDEN` | `A member account is required.` | The credential's account no longer exists. |
 | 403 | `FORBIDDEN` | `Only the team's lead can do that.` | The caller leads no team. |
@@ -1394,7 +1401,7 @@ Authentication uses the same Overflow-issued `ovf_` tokens, sent as
 token auth is the intended credential: a cookie-authenticated write through
 MCP is refused, because the synthesized internal calls carry no `Origin`
 header for the same-origin guard to check. A request with neither credential
-answers `401` `UNAUTHENTICATED`, `Provide a bearer API token.`, with a
+answers `401` `UNAUTHENTICATED`, with the message the read routes give and a
 `WWW-Authenticate` header that names the protected-resource metadata. A body
 that cannot be read answers `400` `INVALID_REQUEST`,
 `Unable to read the request body.`

@@ -27,6 +27,7 @@ vi.mock("next/navigation", () => ({ redirect, useRouter: () => ({ refresh }) }))
 vi.mock("@/lib/tokens/postgres-store", () => ({
   PostgresApiTokenStore: class { getTokenSummary = getTokenSummary; },
 }));
+vi.mock("@/lib/dashboard/registered-repositories", () => ({ listRegisteredCatalogs: async () => [] }));
 vi.mock("@/lib/dashboard/session", () => ({
   requireMemberPageSession,
   isModeratorSession: () => false,

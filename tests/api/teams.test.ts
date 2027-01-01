@@ -16,6 +16,7 @@ import { createTeamMemberDeleteHandler, createTeamMemberPostHandler } from "@/ap
 import { createTeamDistributionPostHandler } from "@/app/api/teams/distributions/route";
 import type { TeamRouteDependencies, TeamRouteStore } from "@/lib/teams/route";
 import type { TeamRefusal, TeamStoreResult, TeamView } from "@/lib/teams/store";
+import { credentialRequired } from "@/lib/security/token-refusals";
 
 const leadId = "00000000-0000-4000-8000-000000000001";
 const memberId = "00000000-0000-4000-8000-000000000002";
@@ -162,7 +163,7 @@ describe.each(cases)("$label", (route) => {
     const response = await send(deps);
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: credentialRequired() } });
     expectNoDependencyCall({ createStore: deps.createStore });
   });
 
@@ -171,7 +172,7 @@ describe.each(cases)("$label", (route) => {
     const response = await send(deps, route.invalid[1]);
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: credentialRequired() } });
     expectNoDependencyCall({ createStore: deps.createStore });
   });
 

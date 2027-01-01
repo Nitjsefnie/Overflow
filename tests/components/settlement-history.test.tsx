@@ -24,7 +24,7 @@ const settled: SettlementHistoryProjection = {
   issueUrl: "https://github.com/co-op/harbour/issues/9",
   credits: 4,
   reviewRounds: 3,
-  balanceEffect: 4, reversed: false,
+  balanceEffect: 4, reversed: false, claimedAt: null,
   settledAt: "2026-09-03T00:00:00.000Z",
 };
 
@@ -37,7 +37,7 @@ const unsettled: SettlementHistoryProjection = {
   issueUrl: "https://github.com/co-op/harbour/issues/8",
   credits: 0,
   reviewRounds: 1,
-  balanceEffect: 0, reversed: false,
+  balanceEffect: 0, reversed: false, claimedAt: null,
   settledAt: "2026-09-02T00:00:00.000Z",
 };
 
@@ -50,7 +50,7 @@ const unclaimed: SettlementHistoryProjection = {
   issueUrl: "https://github.com/co-op/harbour/issues/7",
   credits: 6,
   reviewRounds: 0,
-  balanceEffect: -6, reversed: false,
+  balanceEffect: -6, reversed: false, claimedAt: null,
   settledAt: "2026-09-01T00:00:00.000Z",
 };
 
@@ -63,7 +63,7 @@ const donated: SettlementHistoryProjection = {
   issueUrl: "https://github.com/co-op/harbour/issues/6",
   credits: 6,
   reviewRounds: 1,
-  balanceEffect: 0, reversed: false,
+  balanceEffect: 0, reversed: false, claimedAt: null,
   settledAt: "2026-08-31T00:00:00.000Z",
 };
 

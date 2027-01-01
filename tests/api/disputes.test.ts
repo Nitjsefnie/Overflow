@@ -23,6 +23,7 @@ import {
   type ClosedPrDisputeErrorCode,
   type ClosedPrDisputeRequest,
 } from "@/lib/moderation/closed-pr-dispute-service";
+import { credentialRequired } from "@/lib/security/token-refusals";
 
 const memberId = "00000000-0000-4000-8000-000000000001";
 const eventId = "00000000-0000-4000-8000-000000000003";
@@ -78,7 +79,7 @@ describe("POST /api/disputes", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expectNoDependencyCall({ createService: deps.createService });
   });
@@ -209,7 +210,7 @@ describe("GET /api/disputes", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expectNoDependencyCall({ createService: deps.createService });
   });

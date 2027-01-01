@@ -19,7 +19,7 @@ import IssuesPage from "@/app/issues/page";
 vi.hoisted(() => { vi.resetModules(); });
 afterAll(() => { vi.resetModules(); });
 
-function respondWith(options: { issues?: unknown[] | Error } = {}) {
+function respondWith(options: { issues?: unknown[] | Error; ownRepository?: boolean } = {}) {
   // The board serves through the unnamed-statement escape hatch, so the
   // mocked client answers both call shapes with the same text match.
   const respond = (text: string) => {
@@ -30,6 +30,7 @@ function respondWith(options: { issues?: unknown[] | Error } = {}) {
       return options.issues ?? [];
     }
     if (text.includes("select enforcement_state")) return [];
+    if (text.includes("as sponsors")) return [{ sponsors: options.ownRepository === true }];
     throw new Error(`Unexpected query: ${text}`);
   };
   sql.mockImplementation(async (strings: TemplateStringsArray) => respond(strings.join("?")));
@@ -95,6 +96,15 @@ describe("issues board page", () => {
       expect(screen.getByRole("link", { name: "Clear the filters" })).toHaveAttribute("href", "/issues");
     },
   );
+
+  it("tells a sponsor who filters by their own repository why it lists nothing", async () => {
+    respondWith({ issues: [], ownRepository: true });
+    render(await IssuesPage({ searchParams: Promise.resolve({ repository: " co-op/harbour " }) }));
+
+    expect(screen.getByRole("heading", { name: "This repository is yours." })).toBeVisible();
+    expect(screen.getByRole("link", { name: "dashboard" })).toHaveAttribute("href", "/dashboard");
+    expect(sql.mock.lastCall).toContain("co-op/harbour");
+  });
 
   it("renders the error empty state when the board query fails", async () => {
     respondWith({ issues: new Error("Board unavailable") });

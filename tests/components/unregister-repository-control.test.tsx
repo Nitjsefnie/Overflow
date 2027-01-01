@@ -31,7 +31,7 @@ describe("unregister repository control", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm unregister" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unregister it" }));
 
     const feedback = await screen.findByRole("status");
     expect(feedback).toHaveTextContent(message);
@@ -50,7 +50,7 @@ describe("unregister repository control", () => {
     render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm unregister" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unregister it" }));
 
     const feedback = await screen.findByRole("status");
     expect(feedback).toHaveClass("feedback", "success");
@@ -84,8 +84,9 @@ describe("unregister repository control", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
 
-    expect(screen.getByRole("button", { name: "Confirm unregister" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Keep registered" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Unregister it" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Keep it" })).toBeVisible();
+    expect(screen.getByRole("group")).toHaveAccessibleName(/^Unregister co-op\/harbour\? Its open issues leave the board, and no work is settled/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -93,13 +94,13 @@ describe("unregister repository control", () => {
     render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
-    fireEvent.click(screen.getByRole("button", { name: "Keep registered" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
 
     expect(screen.getByRole("button", { name: "Unregister co-op/harbour" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Confirm unregister" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unregister it" })).toBeNull();
   });
 
-  it("moves focus onto Keep registered when the confirm step opens", () => {
+  it("moves focus onto Keep it when the confirm step opens", () => {
     render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
@@ -108,7 +109,7 @@ describe("unregister repository control", () => {
     // the announcement: it must land on the non-destructive choice (WAI-ARIA
     // practice) rather than fall back to <body> in front of a destructive
     // confirmation.
-    expect(screen.getByRole("button", { name: "Keep registered" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Keep it" })).toHaveFocus();
     expect(document.activeElement).not.toBe(document.body);
   });
 
@@ -116,28 +117,26 @@ describe("unregister repository control", () => {
     render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
-    fireEvent.click(screen.getByRole("button", { name: "Keep registered" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
 
     expect(screen.getByRole("button", { name: "Unregister co-op/harbour" })).toHaveFocus();
   });
 
-  it("returns focus to the trigger once a confirmed deletion succeeds", async () => {
+  it("moves the focus to the answer after a success, which outlives the button", async () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json(
       { repository: { ownerName: "co-op/harbour" }, webhookDeleted: true, alreadyUnregistered: false },
       { status: 200 },
     )));
-    render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
+    const { rerender } = render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm unregister" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unregister it" }));
 
-    // The confirm pair unmounts while the request is in flight, so the settle
-    // must hand the reader's place back to the re-enabled trigger. That focus
-    // write lands in a passive effect after the commit that renders the
-    // status, so poll for it rather than assert synchronously — under load the
-    // synchronous read can observe the DOM between the commit and the effect.
-    await screen.findByRole("status");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Unregister co-op/harbour" })).toHaveFocus());
+    const answer = await screen.findByRole("status");
+    await waitFor(() => expect(answer).toHaveFocus());
+    rerender(<UnregisterRepositoryControl ownerName="co-op/harbour" unregistered />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(answer).toHaveFocus();
   });
 
   it("returns focus to the trigger once a confirmed deletion fails", async () => {
@@ -148,11 +147,11 @@ describe("unregister repository control", () => {
     render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm unregister" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unregister it" }));
 
     await screen.findByRole("alert");
-    // Same settle race as the success path: the focus write is a passive
-    // effect, so poll for it rather than assert synchronously.
+    // The focus write is a passive effect after the commit that renders the
+    // alert, so poll for it rather than assert synchronously.
     await waitFor(() => expect(screen.getByRole("button", { name: "Unregister co-op/harbour" })).toHaveFocus());
   });
 
@@ -165,7 +164,7 @@ describe("unregister repository control", () => {
     render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm unregister" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unregister it" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [url, init] = fetchMock.mock.calls[0]!;
@@ -184,15 +183,12 @@ describe("unregister repository control", () => {
     render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm unregister" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unregister it" }));
 
     expect((await screen.findByRole("status")).textContent).toBe(
       "co-op/harbour is no longer registered.",
     );
     expect(refresh).toHaveBeenCalledTimes(1);
-    // The control persists on the refreshed row (the DELETE is idempotent), so
-    // the done state hands back the plain button rather than removing itself.
-    expect(screen.getByRole("button", { name: "Unregister co-op/harbour" })).toBeVisible();
   });
 
   const message = "No registration holds the GitHub path co-op/harbour, so there is nothing to unregister.";
@@ -210,7 +206,7 @@ describe("unregister repository control", () => {
     render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm unregister" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unregister it" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe(feedback);
     expect(refresh).not.toHaveBeenCalled();
@@ -225,7 +221,7 @@ describe("unregister repository control", () => {
     render(<UnregisterRepositoryControl ownerName="co-op/harbour" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Unregister co-op/harbour" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm unregister" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unregister it" }));
 
     // The confirm pair steps down while the request is in flight and the only
     // control left is disabled, so a second press can neither double-fire the

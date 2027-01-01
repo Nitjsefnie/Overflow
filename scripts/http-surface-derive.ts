@@ -349,6 +349,8 @@ async function deriveGetDashboard(): Promise<DerivedAnswer> {
     ...memberDependencies,
     getDashboard: async () => ({
       settledBalance: 120,
+      creditLimit: 10,
+      waitingCredits: { credits: 122, settlements: 62 },
       earnedTotal: 300,
       givenTotal: 180,
       reservedPoints: 40,
@@ -398,6 +400,9 @@ async function deriveGetDashboard(): Promise<DerivedAnswer> {
           instanceUrl: null,
           visibility: "PUBLIC",
           active: true,
+          unregisteredAt: null,
+          openUnclaimedIssues: 12,
+          issuesOnBoard: 3,
           openingName: "Opening",
           actualName: "Actual",
           openingLabels: ["opening:medium"],
@@ -477,6 +482,7 @@ async function deriveGetSettlements(): Promise<DerivedAnswer> {
         reviewRounds: 1,
         balanceEffect: 3, reversed: false,
         settledAt: recentSettlement.settledAt,
+        claimedAt: null,
       },
     ],
   };
@@ -514,6 +520,7 @@ async function deriveGetSettlementProof(): Promise<DerivedAnswer> {
       settledRationaleCommentedAt: "2026-01-15T12:00:00.000Z",
       mergeCommitOid: "b".repeat(40),
       mergedAt: "2026-01-15T11:30:00.000Z",
+      claimedAt: null,
       balanceEffect: 3,
     }),
     createCorrectionsService: async () => ({

@@ -27,6 +27,8 @@ type IssuesBoardContentProps = {
   queryState: PageQuery;
   /** The reader's own enforcement state. */
   enforcementState?: EnforcementState | null;
+  /** Whether the repository filter names a repository the reader sponsors. */
+  ownRepository?: boolean;
 };
 
 export function IssuesBoardContent({
@@ -37,6 +39,7 @@ export function IssuesBoardContent({
   pageSize,
   queryState,
   enforcementState = null,
+  ownRepository = false,
 }: IssuesBoardContentProps) {
   const filtered = repositoryValue(queryState).trim() !== "" || openingLabelValue(queryState).trim() !== ""
     || claimStateValue(queryState) !== "OPEN";
@@ -79,12 +82,27 @@ export function IssuesBoardContent({
         The offered points are an estimate. The sponsor sets the final points when your pull request merges, and each
         round of requested changes takes one off.
       </p>
+      <p className="field-help">
+        Your own issues are not listed here; the other members see them. Of a sponsor whose credits are used up, only
+        one unclaimed issue is listed.
+      </p>
       {issues.length > 0 ? (
         <div className="issue-list">
           {issues.map((issue) => (
             <IssueCard key={issue.id} issue={issue} />
           ))}
         </div>
+      ) : ownRepository ? (
+        <section className="empty-state" aria-labelledby="own-repository-heading">
+          <h2 id="own-repository-heading">This repository is yours.</h2>
+          <p>
+            Its issues are not listed here; the other members see them. Your <Link href="/dashboard">dashboard</Link>{" "}
+            says how many are on offer.
+          </p>
+          <Link className="text-link" href="/issues">
+            Clear the filters
+          </Link>
+        </section>
       ) : filtered ? (
         <section className="empty-state" aria-labelledby="no-matching-issues-heading">
           <h2 id="no-matching-issues-heading">No issue matches these filters.</h2>
@@ -165,6 +183,9 @@ export default async function IssuesPage({ searchParams }: IssuesPageProps = {})
     });
     const { PostgresRepositoryStore } = await import("@/lib/repositories/postgres-store");
     const enforcementState = await new PostgresRepositoryStore().getEnforcementState(session.user.id);
+    const { sponsorsRepository } = await import("@/lib/dashboard/sponsored-repositories");
+    const named = filters.repository?.trim() ?? "";
+    const ownRepository = issues.length === 0 && named !== "" && await sponsorsRepository(session.user.id, named);
     return (
       <IssuesBoardContent
         memberName={session.user.name}
@@ -174,6 +195,7 @@ export default async function IssuesPage({ searchParams }: IssuesPageProps = {})
         pageSize={resolved.pageSize}
         queryState={query}
         enforcementState={enforcementState}
+        ownRepository={ownRepository}
       />
     );
   } catch {

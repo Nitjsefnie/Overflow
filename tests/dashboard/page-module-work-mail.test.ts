@@ -42,6 +42,7 @@ const sqlStub = ((strings: TemplateStringsArray, ...values: unknown[]) => {
     subscriptionReads.push(values);
     return subscriptionRows instanceof Error ? Promise.reject(subscriptionRows) : Promise.resolve(subscriptionRows);
   }
+  if (strings.join("").includes("api_tokens")) return Promise.resolve([]);
   return Promise.resolve([{ is_live_moderator: false, other_live_moderators: 0 }]);
 }) as unknown as SqlClient;
 

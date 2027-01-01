@@ -211,7 +211,7 @@ describe("moderator settlement correction queue", () => {
     );
 
     const entry = screen.getByRole("listitem");
-    expect(evidenceValue(entry, "Credits pending claim")).toBe("6");
+    expect(evidenceValue(entry, "Credits waiting for the contributor to sign in")).toBe("6");
     expect(entry).not.toHaveTextContent("Credits moved");
   });
 

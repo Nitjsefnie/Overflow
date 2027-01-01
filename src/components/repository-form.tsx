@@ -1,34 +1,24 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type FormEvent, type MouseEvent, type SetStateAction } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
+import {
+  addOpeningLabel, clearLabelSelections, createFormState, hasCompleteCatalog, isNamed, isPointValue, labelOptions,
+  removeOpeningLabel, repeatedLabel, toCatalogInput, toRegistrationInput, updateActualLabel, updateOpeningLabel,
+  type RepositoryFormState, type RepositoryFormValues,
+} from "@/components/repository-form-state";
 import { PendingButton } from "@/components/pending-button";
 import type { ClaimPathVerdict } from "@/lib/domain/claim-path";
-import type { ActualDifficultyLabel, OpeningDifficultyLabel } from "@/lib/domain/difficulty-scheme";
 import { DONE_WHEN_RULE, listingRule } from "@/lib/domain/listing-rule";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
 import { isGitLabProjectShape, parseSingleRepository } from "@/lib/repositories/form-reference";
 import { RegistrationAppHelp, RegistrationAppAlternative, type RegistrationAppDisplayProps } from "@/components/registration-app-guidance";
 
-export type RepositoryFormValues = {
-  repositoryUrl: string;
-  openingName: string;
-  actualName: string;
-  openingLabels: OpeningDifficultyLabel[];
-  actualLabels: ActualDifficultyLabel[];
-};
-
 type Feedback = { kind: "error" | "success" | "warning"; message: string; code?: string } | null;
 
 /** The route's refusal for a stored authorization GitHub reports as unable to administer webhooks. */
 const WEBHOOK_SCOPE_REQUIRED_CODE = "GITHUB_WEBHOOK_SCOPE_REQUIRED";
-
-type OpeningLabelRow = OpeningDifficultyLabel & { rowId: string };
-
-type RepositoryFormState = Omit<RepositoryFormValues, "openingLabels"> & {
-  openingLabels: OpeningLabelRow[];
-};
 
 type LabelsStatus = "idle" | "loading" | "ready" | "error";
 
@@ -49,6 +39,9 @@ type RepositoryFormProps = RegistrationAppDisplayProps & {
    * replacement catalog for one registered repository (PATCH), both editing the same
    * catalog fields; settled work keeps its price. */
   variant?: "registration" | "catalog-change";
+  /** The repositories `catalog-change` offers, each with its current catalog. */
+  catalogs?: RepositoryFormValues[];
+  chosenCatalog?: string;
   /** Webhook-administration sign-in, offered at the OAuth gate or scope refusal. */
   reauthorizeAction?: () => Promise<void>;
   /** Public-identity sign-in returning to this page for App registration. */
@@ -95,7 +88,7 @@ const copy = {
     formLabel: "Change a repository's difficulty catalog",
     eyebrow: "Catalog change",
     heading: "Change a repository's difficulty catalog",
-    intro: "Submit the replacement catalog for one registered repository, with GitHub administrator permission. Work already settled keeps its price; the change governs closures from now on.",
+    intro: "Choose one of your repositories, change what you need and save. Work that is already settled keeps its price; the new catalog counts for issues closed from now on. To change the catalog of a GitLab project, use the API.",
     submit: "Save catalog",
     submitting: "Saving…",
     failure: unknownOutcome("the catalog change was saved", "the repository's catalog on your dashboard"),
@@ -103,8 +96,10 @@ const copy = {
 } as const;
 
 export function RepositoryForm({
-  initialValues = defaultValues,
   variant = "registration",
+  catalogs = [],
+  chosenCatalog,
+  initialValues = catalogs.find((catalog) => catalog.repositoryUrl === chosenCatalog) ?? defaultValues,
   reauthorizeAction,
   appSignInAction,
   canAdministerGitHubWebhooks,
@@ -114,6 +109,7 @@ export function RepositoryForm({
   const catalogHelpId = useId();
   const nextOpeningRowId = useRef(initialValues.openingLabels.length);
   const [values, setValues] = useState<RepositoryFormState>(() => createFormState(initialValues));
+  const [currentCatalogs, setCurrentCatalogs] = useState(catalogs);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isCatalogChange = variant === "catalog-change";
@@ -208,7 +204,7 @@ export function RepositoryForm({
   // Initial selections survive mount for initialValues callers on either forge.
   useEffect(() => {
     if (lastReferenceKey.current !== undefined && lastReferenceKey.current !== labelsRequest?.key) {
-      setValues(clearLabelSelections);
+      setValues((current) => clearLabelSelections(current));
       setCatalogLabels([]);
     }
     lastReferenceKey.current = labelsRequest?.key;
@@ -240,6 +236,8 @@ export function RepositoryForm({
             return;
           }
           setCatalogLabels(labels);
+          // A label the repository no longer has is not in the list, so its entry has to be picked anew.
+          setValues((current) => clearLabelSelections(current, labels));
           setLabelsStatus("ready");
         })
         .catch(() => {
@@ -292,7 +290,7 @@ export function RepositoryForm({
         return;
       }
     } else if (reference === null) {
-      setFeedback({ kind: "error", message: "Enter one owner/name or one GitHub repository URL." });
+      setFeedback({ kind: "error", message: isCatalogChange ? "Choose one of your repositories." : "Enter one owner/name or one GitHub repository URL." });
       return;
     }
     if (!hasCompleteCatalog(values)) {
@@ -341,6 +339,8 @@ export function RepositoryForm({
       const ownerName = responseBody?.repository?.ownerName
         ?? (provider === "gitlab" ? project.trim() : values.repositoryUrl.trim());
       if (isCatalogChange) {
+        setCurrentCatalogs((current) => current.map((catalog) =>
+          catalog.repositoryUrl === values.repositoryUrl ? toRegistrationInput(values) : catalog));
         setFeedback({ kind: "success", message: catalogChangeMessage(ownerName, responseBody?.changed, responseBody?.versionNumber) });
         return;
       }
@@ -354,6 +354,16 @@ export function RepositoryForm({
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  function chooseCatalog(repositoryUrl: string) {
+    const catalog = currentCatalogs.find((entry) => entry.repositoryUrl === repositoryUrl)!;
+    // The labels effect clears the selections of a changed reference; these belong to the new one.
+    lastReferenceKey.current = undefined;
+    nextOpeningRowId.current = catalog.openingLabels.length;
+    setValues(createFormState(catalog));
+    setMarksMissing(false);
+    setFeedback(null);
   }
 
   const missing = (present: boolean) => ({ "aria-invalid": (marksMissing && !present) || undefined });
@@ -373,7 +383,7 @@ export function RepositoryForm({
     && (githubGated || (feedback?.kind === "error" && feedback.code === WEBHOOK_SCOPE_REQUIRED_CODE));
 
   const registrationForm = (
-    <form className="repository-form surface shadow-offset" aria-label={text.formLabel} onSubmit={submit} noValidate>
+    <form id={isCatalogChange ? "catalog-change" : undefined} className="repository-form surface shadow-offset" aria-label={text.formLabel} onSubmit={submit} noValidate>
       <div className="form-intro">
         <p className="eyebrow">{text.eyebrow}</p>
         <h1>{text.heading}</h1>
@@ -459,6 +469,14 @@ export function RepositoryForm({
           </p>
           {registrationAppConfigured ? <RegistrationAppAlternative install={registrationAppInstall} /> : null}
         </section>
+      ) : isCatalogChange ? (
+        <label className="field">
+          <span>GitHub repository</span>
+          <select name="repositoryUrl" value={values.repositoryUrl} onChange={(event) => chooseCatalog(event.target.value)} required>
+            <option value="" disabled>Select a repository</option>
+            {currentCatalogs.map(({ repositoryUrl }) => <option key={repositoryUrl} value={repositoryUrl}>{repositoryUrl}</option>)}
+          </select>
+        </label>
       ) : (
         <label className="field">
           <span>GitHub repository</span>
@@ -499,7 +517,7 @@ export function RepositoryForm({
           {labelsStatus === "error" && provider === "github" && reference !== null ? (
             <p className="labels-fetch-error" role="alert">
               Overflow could not read the labels of {reference.owner}/{reference.name}. {labelsRefusal
-                ?? "Check that the repository is public and that the owner and name are correct."} Edit the GitHub repository field to try again.
+                ?? "Check that the repository is public and that the owner and name are correct."} {isCatalogChange ? "Reload the page" : "Edit the GitHub repository field"} to try again.
             </p>
           ) : null}
           {labelsStatus === "error" && provider === "gitlab" && instanceUrl !== "" ? (
@@ -678,132 +696,4 @@ function registrationMessage(ownerName: string, initialImportScheduled: boolean 
     return `${message} ${claimSentence}`;
   }
   return message;
-}
-
-function createFormState(values: RepositoryFormValues): RepositoryFormState {
-  return {
-    ...values,
-    openingLabels: values.openingLabels.map((label, index) => ({ ...label, rowId: `opening-label-${index}` })),
-    actualLabels: values.actualLabels.map((label) => ({ ...label })),
-  };
-}
-
-function toRegistrationInput(values: RepositoryFormState): RepositoryFormValues {
-  return {
-    repositoryUrl: values.repositoryUrl,
-    ...toCatalogInput(values),
-  };
-}
-
-/** The catalog half of a submission, serialized identically for both forges. */
-function toCatalogInput(values: RepositoryFormState) {
-  return {
-    openingName: values.openingName,
-    actualName: values.actualName,
-    openingLabels: values.openingLabels.map((label) => ({
-      label: label.label,
-      comparisonPoints: label.comparisonPoints,
-      reservePoints: label.reservePoints,
-    })),
-    actualLabels: values.actualLabels.map((label) => ({ ...label })),
-  };
-}
-
-function updateOpeningLabel(
-  setValues: Dispatch<SetStateAction<RepositoryFormState>>,
-  index: number,
-  field: "label" | "comparisonPoints" | "reservePoints",
-  value: string | number,
-) {
-  setValues((current) => ({
-    ...current,
-    openingLabels: current.openingLabels.map((label, labelIndex) =>
-      labelIndex === index ? { ...label, [field]: value } : label,
-    ),
-  }));
-}
-
-function updateActualLabel(
-  setValues: Dispatch<SetStateAction<RepositoryFormState>>,
-  points: number,
-  label: string,
-) {
-  setValues((current) => ({
-    ...current,
-    actualLabels: current.actualLabels.map((actualLabel) =>
-      actualLabel.points === points ? { ...actualLabel, label } : actualLabel,
-    ),
-  }));
-}
-
-function addOpeningLabel(
-  setValues: Dispatch<SetStateAction<RepositoryFormState>>,
-  nextOpeningRowId: { current: number },
-) {
-  setValues((current) => ({
-    ...current,
-    openingLabels: [
-      ...current.openingLabels,
-      {
-        rowId: `opening-label-${nextOpeningRowId.current++}`,
-        label: "",
-        comparisonPoints: 1,
-        reservePoints: 1,
-      },
-    ],
-  }));
-}
-
-function removeOpeningLabel(
-  setValues: Dispatch<SetStateAction<RepositoryFormState>>,
-  index: number,
-) {
-  setValues((current) => ({
-    ...current,
-    openingLabels: current.openingLabels.filter((_, labelIndex) => labelIndex !== index),
-  }));
-}
-
-/** The fetched labels no other row of either catalog has picked; the row's own selection stays available. */
-function labelOptions(labels: string[], values: RepositoryFormState, own: { label: string }): string[] {
-  const picked = new Set([...values.openingLabels, ...values.actualLabels].map((row) => row.label));
-  return labels.filter((label) => label === own.label || !picked.has(label));
-}
-
-function repeatedLabel(values: RepositoryFormState): string | undefined {
-  const picked = [...values.openingLabels, ...values.actualLabels].map((row) => row.label);
-  return picked.find((label, index) => picked.indexOf(label) !== index);
-}
-
-function clearLabelSelections(current: RepositoryFormState): RepositoryFormState {
-  return {
-    ...current,
-    openingLabels: current.openingLabels.map((label) => ({ ...label, label: "" })),
-    actualLabels: current.actualLabels.map((label) => ({ ...label, label: "" })),
-  };
-}
-
-function hasCompleteCatalog(values: RepositoryFormState): boolean {
-  if (!isNamed(values.openingName) || !isNamed(values.actualName)) {
-    return false;
-  }
-  if (values.openingLabels.length === 0 || values.actualLabels.length !== 10) {
-    return false;
-  }
-  const actualPoints = new Set(values.actualLabels.map((label) => label.points));
-  if (actualPoints.size !== 10 || [...actualPoints].some((points) => points < 1 || points > 10)) {
-    return false;
-  }
-  return [
-    ...values.openingLabels.map((label) => isNamed(label.label) && isPointValue(label.comparisonPoints) && isPointValue(label.reservePoints)),
-    ...values.actualLabels.map((label) => isNamed(label.label) && isPointValue(label.points)),
-  ].every(Boolean);
-}
-
-function isNamed(value: string): boolean {
-  return value.trim().length > 0;
-}
-
-function isPointValue(value: number): boolean {
-  return Number.isInteger(value) && value >= 1 && value <= 10;
 }

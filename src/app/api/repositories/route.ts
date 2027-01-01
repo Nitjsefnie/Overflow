@@ -47,6 +47,7 @@ import {
   type RepositoryRegistrationInput,
   type RepositoryUnregisterInput,
 } from "@/lib/repositories/register";
+import { credentialRequired, tokenNotAccepted } from "@/lib/security/token-refusals";
 
 /**
  * The registration body carries the label arrays — the one unbounded JSON
@@ -162,7 +163,7 @@ export function createRepositoryPostHandler(dependencies: RepositoryRouteDepende
       return authorized;
     }
     if (authorized === null) {
-      return errorResponse(401, "UNAUTHENTICATED", "Sign in is required.");
+      return errorResponse(401, "UNAUTHENTICATED", credentialRequired());
     }
     const rateRefusal = applyRouteRateGate(
       dependencies.rateGate,
@@ -272,7 +273,7 @@ export function createRepositoryPatchHandler(dependencies: RepositoryRouteDepend
       return authorized;
     }
     if (authorized === null) {
-      return errorResponse(401, "UNAUTHENTICATED", "Sign in is required.");
+      return errorResponse(401, "UNAUTHENTICATED", credentialRequired());
     }
     const rateRefusal = applyRouteRateGate(
       dependencies.rateGate,
@@ -347,7 +348,7 @@ export function createRepositoryDeleteHandler(dependencies: RepositoryRouteDepen
       return authorized;
     }
     if (authorized === null) {
-      return errorResponse(401, "UNAUTHENTICATED", "Sign in is required.");
+      return errorResponse(401, "UNAUTHENTICATED", credentialRequired());
     }
 
     const rateRefusal = applyRouteRateGate(
@@ -436,11 +437,11 @@ async function authorizeRepositoryRequest(
     if (credential !== null) {
       const hash = hashApiToken(credential);
       if (hash === null) {
-        return errorResponse(401, "UNAUTHENTICATED", "The supplied API token was not accepted.");
+        return errorResponse(401, "UNAUTHENTICATED", tokenNotAccepted());
       }
       const account = await dependencies.findAccountByTokenHash(hash);
       if (account === null) {
-        return errorResponse(401, "UNAUTHENTICATED", "The supplied API token was not accepted.");
+        return errorResponse(401, "UNAUTHENTICATED", tokenNotAccepted());
       }
       resolved = {
         session: { user: { id: account.id, role: account.role } },

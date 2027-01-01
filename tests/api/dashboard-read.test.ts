@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createDashboardGetHandler, serializeDashboard } from "@/app/api/dashboard/route";
 import type { DashboardProjection } from "@/lib/dashboard/queries";
+import { credentialRequired } from "@/lib/security/token-refusals";
 
 const memberId = "00000000-0000-4000-8000-000000000001";
 
 const projection: DashboardProjection = {
   settledBalance: 120,
+  creditLimit: 10,
+  waitingCredits: { credits: 0, settlements: 0 },
   earnedTotal: 300,
   givenTotal: 180,
   reservedPoints: 40,
@@ -21,6 +24,9 @@ const projection: DashboardProjection = {
       instanceUrl: null,
       visibility: "PUBLIC",
       active: true,
+      unregisteredAt: null,
+      openUnclaimedIssues: 0,
+      issuesOnBoard: 0,
       openingName: "Opening",
       actualName: "Actual",
       openingLabels: ["size/S"],
@@ -101,7 +107,7 @@ describe("GET /api/dashboard", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
+      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
     });
     expect(dependencies.getDashboard).not.toHaveBeenCalled();
   });

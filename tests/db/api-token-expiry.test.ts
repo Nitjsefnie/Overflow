@@ -10,6 +10,7 @@ import { closeSql, getSql } from "@/lib/db/client";
 import { mintApiToken } from "@/lib/security/api-token";
 import { PostgresApiTokenStore } from "@/lib/tokens/postgres-store";
 import { POST as productionRepositoryPost } from "@/app/api/repositories/route";
+import { tokenNotAccepted } from "@/lib/security/token-refusals";
 
 const expiryMigration = "046_api_token_expiry.sql";
 
@@ -196,7 +197,7 @@ describe("API token expiry on a bearer route", () => {
     const unknown = await productionRepositoryPost(bearerRequest(mintApiToken().token));
 
     const refusal = {
-      error: { code: "UNAUTHENTICATED", message: "The supplied API token was not accepted." },
+      error: { code: "UNAUTHENTICATED", message: tokenNotAccepted() },
     };
     expect(expired.status).toBe(401);
     await expect(expired.json()).resolves.toEqual(refusal);

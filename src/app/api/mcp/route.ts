@@ -47,6 +47,7 @@ import {
   loadCalibrationCohorts,
   listOpenAudits,
 } from "@/lib/dashboard/settlement-calibration";
+import { credentialRequired } from "@/lib/security/token-refusals";
 
 /**
  * The registry hands a wrapped handler an optional generic params context;
@@ -200,9 +201,8 @@ const MCP_REQUEST_BODY_LIMIT_BYTES = 1024 * 1024; // 1 MiB
  * session cookie nor an allowed Origin is a programmatic client's
  * unauthenticated probe, so its 403 is replaced by a 401 whose
  * WWW-Authenticate points at this resource's RFC 9728 metadata; and the
- * member gate's own 401 arms — the cookie-less "Sign in is required."
- * refusal and the bearer rejection "The supplied API token was not
- * accepted." — carry the same challenge where they surface here, so a client
+ * member gate's own 401 arms, for a missing and for a refused credential,
+ * carry the same challenge where they surface here, so a client
  * whose token was rotated or revoked can re-discover the scheme (RFC 7235
  * section 3.1 makes the challenge on a 401 a MUST). An unparsable APP_URL
  * leaves any 401 unchanged — no origin to advertise, fail closed. JSON-RPC
@@ -224,7 +224,7 @@ export function createMcpPostHandler(dependencies: McpRouteDependencies) {
       if (refusal.status === 403 && request.headers.get("cookie") === null) {
         const origin = readTrustedOrigin();
         if (origin !== null) {
-          return errorResponse(401, "UNAUTHENTICATED", "Provide a bearer API token.", {
+          return errorResponse(401, "UNAUTHENTICATED", credentialRequired(), {
             headers: discoveryHeaders(origin),
           });
         }
