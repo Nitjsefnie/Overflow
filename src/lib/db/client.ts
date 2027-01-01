@@ -133,8 +133,8 @@ function positiveWholeNumberFromEnv(name: string, meaning: string, max = Infinit
  * session-wide, so it reaches every statement the pool serves, including ones
  * queued behind a stuck lock.
  */
-function openPool(max: number, statementTimeout: string): SqlClient {
-  return postgres(requireDatabaseUrl(), {
+function openPool(databaseUrl: string, max: number, statementTimeout: string): SqlClient {
+  return postgres(databaseUrl, {
     max,
     connect_timeout: connectTimeoutSeconds(),
     idle_timeout: IDLE_TIMEOUT_SECONDS,
@@ -156,12 +156,14 @@ let stallWatch: StallWatch | undefined;
 
 /** One watch serves both pools, since they share the server; a stall gives up what either waits for. */
 function openWatchedPool(max: number, statementTimeout: string): ReplaceableClient {
+  // Read once: a later probe or replacement must reach the server this pool was opened on.
+  const databaseUrl = requireDatabaseUrl();
   const watch = stallWatch ??= watchForStall({
-    openProbe: () => openPool(1, COORDINATION_STATEMENT_TIMEOUT_MS),
+    openProbe: () => openPool(databaseUrl, 1, COORDINATION_STATEMENT_TIMEOUT_MS),
     answerWithinSeconds: () => STALL_ANSWER_SECONDS + connectTimeoutSeconds(),
     onStall: () => { client?.replace(); coordinationClient?.replace(); },
   });
-  return replaceableClient(() => openPool(max, statementTimeout), watch.onUse);
+  return replaceableClient(() => openPool(databaseUrl, max, statementTimeout), watch.onUse);
 }
 
 function requireDatabaseUrl(): string {
