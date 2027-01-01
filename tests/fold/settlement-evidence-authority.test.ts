@@ -124,9 +124,7 @@ describe("same-instant settlement evidence ordering", () => {
 
     const result = foldRepository(snapshot);
 
-    expect(result.settlements[0]).toMatchObject({
-      status: "UNSETTLED", credits: 0, settledLabelEventId: null,
-    });
+    expect(result.settlements[0]).toMatchObject({ status: "UNSETTLED", credits: 0, settledLabelEventId: null });
     expect(result.unwritableClosures).toEqual([{
       githubIssueId: 101, kind: "SETTLEMENT_EVIDENCE_REJECTED", githubPullRequestId: 201,
       reason: "No configured actual-catalog label was standing on the issue by fifteen minutes after the merge at 2026-09-01T12:00:00.000Z.",
@@ -182,9 +180,7 @@ describe("same-instant settlement evidence ordering", () => {
 
     const result = foldRepository(snapshot);
 
-    expect(result.settlements[0]).toMatchObject({
-      status: "SETTLED", credits: 6, settledRationaleCommentId: "comment-1",
-    });
+    expect(result.settlements[0]).toMatchObject({ status: "SETTLED", credits: 6, settledRationaleCommentId: "comment-1" });
     expect(result.policyViolations).toEqual([]);
   });
 
@@ -446,17 +442,13 @@ describe("policy audit across participation eligibility", () => {
       issueAuthor: "contributor",
       settler: code === "SETTLED_LABEL_UNAUTHORIZED" ? "contributor" : "sponsor",
     });
-    if (code === "SETTLED_RATIONALE_EDITED") {
-      snapshot.issues[0]!.comments[0]!.lastEditedAt = "2026-09-01T12:20:00.000Z";
-    }
+    if (code === "SETTLED_RATIONALE_EDITED") { snapshot.issues[0]!.comments[0]!.lastEditedAt = "2026-09-01T12:20:00.000Z"; }
     const user = snapshot.users.find((candidate) => candidate.id === actor)!;
     user.moderationEvents = [
       { id: "sanction", priorState: "ACTIVE", newState: state, occurredAt: "2026-09-01T11:59:00.000Z" },
       { id: "reinstatement", priorState: state, newState: "ACTIVE", occurredAt: "2026-09-01T13:00:00.000Z" },
     ];
-    if (actor === "sponsor") {
-      snapshot.repository.sponsor = user;
-    }
+    if (actor === "sponsor") { snapshot.repository.sponsor = user; }
 
     const result = foldRepository(snapshot);
 
@@ -678,9 +670,7 @@ describe("settled label authority boundaries", () => {
       credits: accepted ? 6 : 0, settledLabelEventId: accepted ? "actual-1" : null,
     });
     expect(result.policyViolations).toEqual([]);
-    if (!accepted) {
-      expect(result.ledgerEntries).toEqual([]);
-    }
+    if (!accepted) { expect(result.ledgerEntries).toEqual([]); }
   });
 
   it("ignores an unauthorized settled label before the window without a policy violation", () => {
@@ -764,9 +754,7 @@ describe("review rounds at merge", () => {
     const result = foldRepository(snapshot);
 
     expect(result.settlements[0]).toMatchObject({ reviewRounds: 1, credits: 5 });
-    expect(result.pullRequests[0]?.reviewRounds).toEqual([
-      { githubReviewId: 401, submittedAt: "2026-09-01T10:30:00.000Z" },
-    ]);
+    expect(result.pullRequests[0]?.reviewRounds).toEqual([{ githubReviewId: 401, submittedAt: "2026-09-01T10:30:00.000Z" }]);
   });
 
   it("does not count a commented review dismissed after merge", () => {
@@ -929,12 +917,8 @@ describe("rationale selection boundaries", () => {
       status: accepted ? "SETTLED" : "UNSETTLED", settledPoints: accepted ? 6 : null,
       credits: accepted ? 6 : 0, settledRationaleCommentId: accepted ? "comment-1" : null,
     });
-    expect(result.policyViolations).toEqual(
-      accepted ? [] : [{ code: "SETTLED_RATIONALE_EDITED", githubIssueId: 101 }],
-    );
-    if (!accepted) {
-      expect(result.ledgerEntries).toEqual([]);
-    }
+    expect(result.policyViolations).toEqual(accepted ? [] : [{ code: "SETTLED_RATIONALE_EDITED", githubIssueId: 101 }]);
+    if (!accepted) { expect(result.ledgerEntries).toEqual([]); }
   });
 
   it.each([
@@ -951,9 +935,7 @@ describe("rationale selection boundaries", () => {
       credits: accepted ? 6 : 0, settledRationaleCommentId: accepted ? "comment-1" : null,
     });
     expect(result.policyViolations).toEqual([]);
-    if (!accepted) {
-      expect(result.ledgerEntries).toEqual([]);
-    }
+    if (!accepted) { expect(result.ledgerEntries).toEqual([]); }
   });
 
   it("accepts a rationale created exactly at label time minus grace", () => {
@@ -1005,10 +987,7 @@ describe("rationale selection boundaries", () => {
       { kind: "UNLABELED", id: "removed", actorLogin: "sponsor", actorGitHubUserId: null, label: "delivered/6", createdAt: "2026-09-01T11:35:00.000Z" },
       { kind: "LABELED", id: "actual-2", actorLogin: "sponsor", actorGitHubUserId: null, label: "delivered/6", createdAt: "2026-09-01T11:40:00.000Z" },
     );
-    issue.comments.push({
-      ...issue.comments[0]!,
-      id: "comment-2", databaseId: 402, createdAt: "2026-09-01T11:34:00.000Z",
-    });
+    issue.comments.push({...issue.comments[0]!, id: "comment-2", databaseId: 402, createdAt: "2026-09-01T11:34:00.000Z" });
 
     const result = foldRepository(snapshot);
 

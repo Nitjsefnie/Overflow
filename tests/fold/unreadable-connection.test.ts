@@ -41,9 +41,7 @@ describe("reconcileRepository unreadable issue connections", () => {
         githubPullRequestId: null,
         reason: "The closing pull request connection could not be read, so no settlement derives from closing evidence that was never read.",
       }]);
-    } finally {
-      errorLog.mockRestore();
-    }
+    } finally { errorLog.mockRestore(); }
   });
 
   it("folds the cached shape when the walk marks a cached issue's closing connection unreadable", async () => {
@@ -79,9 +77,7 @@ describe("reconcileRepository unreadable issue connections", () => {
       expect(materializeInput.synchronization?.pullRequests).toEqual([{ id: 201, reviews: [cachedReview], rawDiff: "cached diff" }]);
       expect(materializeInput.fold.unwritableClosures).toEqual([]);
       expect(materializeInput.fold.settlements.map((settlement) => settlement.githubIssueId)).toEqual([101]);
-    } finally {
-      errorLog.mockRestore();
-    }
+    } finally { errorLog.mockRestore(); }
   });
 
   it("folds the marked fresh shape when a walked marked issue has no cached copy", async () => {
@@ -115,9 +111,7 @@ describe("reconcileRepository unreadable issue connections", () => {
         reason: "The closing pull request connection could not be read, so no settlement derives from closing evidence that was never read.",
       }]);
       expect(materializeInput.fold.settlements).toEqual([]);
-    } finally {
-      errorLog.mockRestore();
-    }
+    } finally { errorLog.mockRestore(); }
   });
 
   it("fails the run without discarding when a dirty issue read answers the typed error for another field path", async () => {
@@ -128,13 +122,7 @@ describe("reconcileRepository unreadable issue connections", () => {
       "GitHub GraphQL response was invalid. assignees.nodes was not a list.",
       "assignees.nodes",
     );
-    const dependencies = reconciliationDependencies({
-      github: {
-        getIssue: vi.fn(async () => {
-          throw otherField;
-        }),
-      },
-    });
+    const dependencies = reconciliationDependencies({ github: { getIssue: vi.fn(async () => { throw otherField; }) } });
     dependencies.store.getReconciliationEvidence = async () => ({
       version: 1,
       formatVersion: RECONCILIATION_EVIDENCE_FORMAT,
@@ -151,9 +139,7 @@ describe("reconcileRepository unreadable issue connections", () => {
       await expect(reconcileRepository(dependencies, "repository")).rejects.toMatchObject({ message: "Unable to reconcile repository." });
       expect(dependencies.store.failRun).toHaveBeenCalledWith("run-1", "Reconciliation failed.", null);
       expect(dependencies.store.discardDirtyReconciliationSubject).not.toHaveBeenCalled();
-    } finally {
-      errorLog.mockRestore();
-    }
+    } finally { errorLog.mockRestore(); }
   });
 
   it("returns a successful getIssue without the unreadable marker through the real gateway", async () => {
@@ -198,9 +184,7 @@ describe("reconcileRepository unreadable issue connections", () => {
       // defect was an unreadable read.
       expect(materializeInput.fold.policyViolations).toEqual([]);
       expect(materializeInput.fold.settlements.map((settlement) => settlement.githubIssueId)).toEqual([102]);
-    } finally {
-      errorLog.mockRestore();
-    }
+    } finally { errorLog.mockRestore(); }
   });
 
   it("folds the cached shape when the walk marks a cached issue's opening evidence unreadable", async () => {
@@ -235,9 +219,7 @@ describe("reconcileRepository unreadable issue connections", () => {
       expect(materializeInput.synchronization?.issues).toEqual([cachedIssue]);
       expect(materializeInput.synchronization?.keptIssueGitHubIds).toEqual([]);
       expect(materializeInput.fold.settlements.map((settlement) => settlement.githubIssueId)).toEqual([101]);
-    } finally {
-      errorLog.mockRestore();
-    }
+    } finally { errorLog.mockRestore(); }
   });
 });
 
@@ -284,9 +266,7 @@ describe("reconcileRepository unreadable pull request connections", () => {
         expect(dependencies.github.getPullRequestReviews).toHaveBeenCalledWith(expect.anything(), 11);
         const materializeInput = vi.mocked(dependencies.store.materialize).mock.calls[0]![0];
         expect(materializeInput.synchronization?.pullRequests).toEqual([{ id: 201, reviews: [], rawDiff: "diff" }]);
-      } finally {
-        errorLog.mockRestore();
-      }
+      } finally { errorLog.mockRestore(); }
     });
 
   // A disputed pull request's unreadable evidence is not definitive absence:
@@ -308,9 +288,7 @@ describe("reconcileRepository unreadable pull request connections", () => {
         );
         const materializeInput = vi.mocked(dependencies.store.materialize).mock.calls[0]![0];
         expect(materializeInput.synchronization?.pullRequests).toEqual([{ id: 201, reviews: [cachedReview], rawDiff: "cached diff" }]);
-      } finally {
-        errorLog.mockRestore();
-      }
+      } finally { errorLog.mockRestore(); }
     });
 
   // Classification keys on the read: a field path another read owns (or no
@@ -329,9 +307,7 @@ describe("reconcileRepository unreadable pull request connections", () => {
       await expect(reconcileRepository(dependencies, "repository")).rejects.toMatchObject({ message: "Unable to reconcile repository." });
       expect(dependencies.store.failRun).toHaveBeenCalledWith("run-1", "Reconciliation failed.", null);
       expect(dependencies.store.discardDirtyReconciliationSubject).not.toHaveBeenCalled();
-    } finally {
-      errorLog.mockRestore();
-    }
+    } finally { errorLog.mockRestore(); }
   });
 
   it("journals the field when the sweep walk discards a pull request's unreadable closing read", async () => {
@@ -354,8 +330,6 @@ describe("reconcileRepository unreadable pull request connections", () => {
       expect(errorLog).toHaveBeenCalledExactlyOnceWith(
         "Reconciliation of repository repository discarded unresolvable subject kind=PULL_REQUEST number=2 reason=UNREADABLE_FIELD field=closingIssuesReferences.nodes",
       );
-    } finally {
-      errorLog.mockRestore();
-    }
+    } finally { errorLog.mockRestore(); }
   });
 });

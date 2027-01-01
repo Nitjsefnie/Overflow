@@ -31,9 +31,7 @@ const scheme = {
   openingName: "Size",
   actualName: "Delivered",
   openingLabels: [{ label: "M", comparisonPoints: 5, reservePoints: 5 }],
-  actualLabels: Array.from({ length: 10 }, (_, index) => ({
-    label: `delivered/${index + 1}`, points: index + 1,
-  })),
+  actualLabels: Array.from({ length: 10 }, (_, index) => ({ label: `delivered/${index + 1}`, points: index + 1 })),
 };
 
 let sql: Sql;
@@ -42,10 +40,7 @@ let store: PostgresFoldStore;
 const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 
 beforeAll(async () => {
-  const started = await startPostgresContainer({
-    database: "overflow_1186_fold_ordering",
-    user: "overflow_1186_fold_ordering",
-  });
+  const started = await startPostgresContainer({ database: "overflow_1186_fold_ordering", user: "overflow_1186_fold_ordering" });
   container = started.container;
   process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
   await runMigrations();

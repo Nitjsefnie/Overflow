@@ -74,9 +74,7 @@ describe("splitEvidenceFacts", () => {
       { kind: "issue", subjectKey: "1", payload: small, bytes: expect.any(Number) },
       { kind: "pull_request", subjectKey: "3", payload: pullRequestEvidence(3), bytes: expect.any(Number) },
     ]);
-    expect(oversized).toEqual([
-      { kind: "issue", subjectKey: "2", bytes: expect.any(Number) },
-    ]);
+    expect(oversized).toEqual([{ kind: "issue", subjectKey: "2", bytes: expect.any(Number) }]);
     expect(oversized[0]!.bytes).toBeGreaterThan(500);
   });
 
@@ -145,10 +143,7 @@ describe("mergeEvidenceFacts", () => {
       { kind: "issue", subject_key: "102", payload: issue({ id: 102 }) },
       { kind: "issue", subject_key: "101", payload: issue({ id: 101 }) },
     ]);
-    expect(merged).toEqual({
-      issues: [issue({ id: 101 }), issue({ id: 102 })],
-      pullRequests: [pullRequestEvidence(201)],
-    });
+    expect(merged).toEqual({ issues: [issue({ id: 101 }), issue({ id: 102 })], pullRequests: [pullRequestEvidence(201)] });
   });
 
   it("orders facts by numeric subject key ascending, not string order", () => {
@@ -190,26 +185,18 @@ describe("diffEvidenceFactKeys", () => {
         { kind: "pull_request", subject_key: "888" },
       ],
       kept,
-    )).toEqual([
-      { kind: "issue", subjectKey: "999" },
-      { kind: "pull_request", subjectKey: "888" },
-    ]);
+    )).toEqual([{ kind: "issue", subjectKey: "999" }, { kind: "pull_request", subjectKey: "888" }]);
   });
 
   it("finds nothing to delete when the stored keys match the new document", () => {
     expect(diffEvidenceFactKeys(
-      [
-        { kind: "issue", subject_key: "101" },
-        { kind: "pull_request", subject_key: "201" },
-      ],
+      [{ kind: "issue", subject_key: "101" }, { kind: "pull_request", subject_key: "201" }],
       kept,
     )).toEqual([]);
   });
 
   it("names every stored key when the new document keeps nothing", () => {
-    expect(diffEvidenceFactKeys([{ kind: "issue", subject_key: "101" }], [])).toEqual([
-      { kind: "issue", subjectKey: "101" },
-    ]);
+    expect(diffEvidenceFactKeys([{ kind: "issue", subject_key: "101" }], [])).toEqual([{ kind: "issue", subjectKey: "101" }]);
   });
 });
 
@@ -302,9 +289,7 @@ describe("synchronizeReconciliationEvidence oversized log", () => {
       expect(rendered).not.toContain("\n");
       expect(rendered).not.toContain("\u001b");
       expect(rendered).toContain(logField(hostileId));
-    } finally {
-      errorLog.mockRestore();
-    }
+    } finally { errorLog.mockRestore(); }
   });
 });
 
