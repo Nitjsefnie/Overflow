@@ -23,7 +23,7 @@ on:
   # through ${{ }} interpolation in run:.
   workflow_run:  # zizmor: ignore[dangerous-triggers]
     # The filter matches name: fields. Main-push producers, verify's
-    # PR producer, comment share, size baseline, and the four-job privileged PR aggregate all relay.
+    # PR producer and the privileged PR aggregate. The script refuses pull_request runs.
     workflows:
       - "ci"
       - "actionlint"
@@ -32,8 +32,6 @@ on:
       - "secret scan"
       - "dependency audit"
       - "pr gates"
-      - "comment share"
-      - "size baseline"
     types: [completed]
   workflow_dispatch:
     inputs:
