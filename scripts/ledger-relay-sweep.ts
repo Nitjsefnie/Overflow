@@ -4,10 +4,8 @@
 // refusals. The sweep also carries the rerun-heal for displaced starts.
 //
 // The ledger-relay concurrency group runs one start at a time and preserves
-// it with cancel-in-progress: false. Up to 100 pending starts wait in FIFO
-// order (ordering is not guaranteed); a full queue cancels the new arrival.
-// Every start still sweeps to attest a cancelled arrival's producer within
-// the sweep window.
+// it with cancel-in-progress: false. One more waits, and a newer arrival
+// replaces it, so the next start's sweep attests the replaced start's producer.
 //
 // So every relay start sweeps the repository for such orphans: recent completed
 // runs of a pinned workflow, deduplicated against the App's OWN check-runs at
@@ -36,7 +34,7 @@ import { resolveWorkflowRunHead, type UpstreamPublicationCheck } from "./ledger-
 
 import {
   publicationBlockedContexts, idOf, newestProducersFor, compareProducerIdentities,
-  selectSweepCandidates, validateJobs, SWEEP_RUN_LIMIT, SWEEP_RUN_PAGE_LIMIT,
+  selectSweepCandidates, validateJobs, SWEEP_RUN_PAGE_LIMIT,
   type CheckRunSuppression, type ProducerDeps, type SweepCandidate,
 } from "./ledger-relay-producers.ts";
 import { historyBoundDecision, postProducerCheck, publicationState } from "./ledger-relay-publication.ts";
@@ -108,7 +106,8 @@ export async function sweepOrphans(deps: SweepDeps): Promise<SweepOutcome> {
     // An empty success body is an empty listing, never a property-access error.
     const runs = Array.isArray(listing?.workflow_runs) ? listing.workflow_runs : [];
     entries.push(...runs);
-    if (selectSweepCandidates(entries, deps.pinMap, "").length >= SWEEP_RUN_LIMIT || runs.length < 100 ||
+    // The listing is ordered by creation: a producer that finished late can stand on any page.
+    if (runs.length < 100 ||
       (typeof listing.total_count === "number" && page * 100 >= listing.total_count)) break;
   }
   // Count the trigger inside the eligible window before excluding its mirror

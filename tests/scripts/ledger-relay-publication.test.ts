@@ -1448,7 +1448,7 @@ describe("mirror reserve scope", () => {
   });
 });
 
-describe("issue 1207 queued late completions", () => {
+describe("issue 1207 late completions", () => {
   it.each([
     { priorCount: 50, burstCount: 1, survivor: "completion" },
     { priorCount: 50, burstCount: 1, survivor: "sweep-only" },
@@ -1459,10 +1459,10 @@ describe("issue 1207 queued late completions", () => {
   ])("attests $burstCount late producers behind $priorCount attested producers with $survivor", async ({ priorCount, burstCount, survivor }) => {
     const w = world("pr-gates");
     const prior = Array.from({ length: priorCount }, (_, i) => ({
-      ...gate(9500 + i, "success"), head_sha: (9500 + i).toString(16).padStart(40, "0"),
+      ...gate(9500 + i, "success"), head_sha: (9500 + i).toString(16).padStart(40, "0"), updated_at: "2026-10-12T10:00:00Z",
     }));
-    // Twenty higher-id, unpinned listing rows must not consume the eligible window.
-    w.state.producers = prior.flatMap((producer, i) => i < 20 ? [producer, unrelated(20000 + i)] : [producer]);
+    // Unpinned rows between the attested and the late producers put the late ones on the listing's third page.
+    w.state.producers = [...prior, ...Array.from({ length: 150 }, (_, i) => unrelated(9100 + i))];
     await w.relay("sweep");
     expect(unattested(w, prior)).toEqual([]);
     expect(w.state.checks).toHaveLength(priorCount * GATE_CONTEXTS.length);
@@ -1472,11 +1472,10 @@ describe("issue 1207 queued late completions", () => {
     w.state.producers.unshift(inFlight);
     w.state.blockOldWrite = true;
     w.state.blockWriteId = "9600:1";
-    // The real workflow chooses the queue: removing queue: max must reproduce the orphan.
     const group = concurrencyGroup(workflowQueue());
     group.enqueue("in-flight", () => w.relay("mirror", inFlight));
     await Promise.race([w.blocked.promise, group.drain().then(() => { throw new Error("9600 POST was not held"); })]);
-    const burst = burstProducers(w, burstCount, false);
+    const burst = burstProducers(w, burstCount, false).map((producer): Body => ({ ...producer, updated_at: "2026-10-12T11:00:00Z" }));
     enqueueBurst(w, group, burst, survivor === "completion" ? "none" : survivor);
     if (survivor === "completion") {
       const later = { ...gate(9700, "success"), head_sha: (9700).toString(16).padStart(40, "0") };
@@ -1493,9 +1492,8 @@ describe("issue 1207 queued late completions", () => {
       expect(w.state.checks.filter((check) => check.head_sha === producer.head_sha && check.name === context).at(-1))
         .toMatchObject({ external_id: `${producer.id}:1`, app: { id: 5118623 }, status: "completed", conclusion: "success" });
     }
-    expect(group.started).toEqual(["in-flight", ...burst.map((producer) => String(producer.id)),
-      survivor === "completion" ? "9700" : survivor]);
-    expect(group.displaced).toEqual([]);
+    expect(group.started).toEqual(["in-flight", survivor === "completion" ? "9700" : survivor]);
+    expect(group.displaced).toEqual(burst.map((producer) => String(producer.id)));
     expect(group.errors).toHaveLength(survivor === "refused" ? 1 : 0);
     if (survivor === "refused") expect(String(group.errors[0])).toContain("did not execute the base branch's workflow definition");
   });
@@ -1528,20 +1526,6 @@ describe("issue 1207 queued late completions", () => {
       expect(newerIndex).toBeGreaterThanOrEqual(0);
       expect(checks.slice(newerIndex + 1).some((check) => check.external_id === "9002:1")).toBe(false);
     }
-  });
-});
-
-describe("relay queue simulator", () => {
-  it("cancels a new arrival at 100 pending starts and drains the accepted starts FIFO", async () => {
-    const held = deferred();
-    const group = concurrencyGroup("max");
-    group.enqueue("in-flight", () => held.promise);
-    for (let i = 0; i <= 100; i++) group.enqueue(String(i), async () => {});
-    held.resolve();
-    await group.drain();
-    expect(group.started).toEqual(["in-flight", ...Array.from({ length: 100 }, (_, i) => String(i))]);
-    expect(group.displaced).toEqual(["100"]);
-    expect(group.errors).toEqual([]);
   });
 });
 

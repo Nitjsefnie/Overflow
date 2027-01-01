@@ -82,7 +82,7 @@ export async function readAppCheckRuns(
   return checks;
 }
 
-/** Select eligible pinned completed runs unless unfinished runs are explicitly requested. */
+/** Select the latest-finished eligible pinned runs, newest identity first; unfinished runs only on explicit request. */
 export function selectSweepCandidates(
   entries: unknown,
   pinMap: PinMap,
@@ -91,12 +91,13 @@ export function selectSweepCandidates(
 ): SweepCandidate[] {
   if (!Array.isArray(entries)) return [];
   const pinnedPaths = new Set(Object.values(pinMap).flatMap(pinsFor));
-  const candidates: SweepCandidate[] = [];
+  const candidates: Array<{ updatedAt: string; candidate: SweepCandidate }> = [];
   for (const entry of entries) {
     if (typeof entry !== "object" || entry === null) continue;
     const run = entry as {
       id?: unknown; path?: unknown; status?: unknown; conclusion?: unknown;
       head_sha?: unknown; html_url?: unknown; event?: unknown; head_branch?: unknown; run_attempt?: unknown; run_started_at?: unknown;
+      updated_at?: unknown;
     };
     if (!includeUnfinished && run.status !== "completed") continue;
     if (typeof run.path !== "string" || !pinnedPaths.has(run.path)) continue;
@@ -110,7 +111,7 @@ export function selectSweepCandidates(
     if (runId === "" || runId === triggerRunId) continue;
     if (typeof run.head_sha !== "string" || run.head_sha === "") continue;
     if (typeof run.html_url !== "string" || run.html_url === "") continue;
-    candidates.push({
+    candidates.push({ updatedAt: typeof run.updated_at === "string" ? run.updated_at : "", candidate: {
       runId,
       runAttempt: normalizedAttempt(
         typeof run.run_attempt === "number" || typeof run.run_attempt === "string" ? run.run_attempt : undefined,
@@ -123,9 +124,12 @@ export function selectSweepCandidates(
       runStartedAt: typeof run.run_started_at === "string" && run.run_started_at !== "" ? run.run_started_at : null,
       ...(run.event === "workflow_run" ? { workflowRun: true as const } : {}),
       ...(includeUnfinished ? { status: typeof run.status === "string" ? run.status : "" } : {}),
-    });
+    } });
   }
-  return candidates.sort((first, second) => compareProducerIdentities(second, first)).slice(0, SWEEP_RUN_LIMIT);
+  const newestFirst = (first: SweepCandidate, second: SweepCandidate) => compareProducerIdentities(second, first);
+  return candidates
+    .sort((first, second) => second.updatedAt.localeCompare(first.updatedAt) || newestFirst(first.candidate, second.candidate))
+    .slice(0, SWEEP_RUN_LIMIT).map(({ candidate }) => candidate).sort(newestFirst);
 }
 
 /** Highest numeric producer id, then attempt, across every pinned path at one resolved SHA. */
