@@ -6,22 +6,29 @@ import type {
   RepositoryCalibrationEntry,
 } from "@/lib/calibration/statistics";
 import { SELF_WORK_CALIBRATION_HISTORY_LIMIT, type SelfWorkCalibrationProjection } from "@/lib/dashboard/settlement-calibration";
-import { formatSigned } from "@/lib/format-signed";
+import { formatUnsigned } from "@/lib/format-signed";
 import { formatInstant } from "@/lib/format-instant";
 import { plural } from "@/lib/plural";
 
 type CalibrationPanelProps = {
   comparison: CalibrationComparison;
   byRepository?: readonly RepositoryCalibrationEntry[];
+  sponsorsRepository?: boolean;
 };
 
-export function CalibrationPanel({ comparison, byRepository = [] }: CalibrationPanelProps) {
+export function CalibrationPanel({ comparison, byRepository = [], sponsorsRepository = true }: CalibrationPanelProps) {
   const noSamples = comparison.selfWork.count === 0 && comparison.outsider.count === 0;
   return (
     <>
       <section className="page-heading" aria-labelledby="calibration-heading">
-        <p className="eyebrow">Paired calibration evidence</p>
+        <p className="eyebrow">Your ratings</p>
         <h1 id="calibration-heading">Calibration comparison</h1>
+        <p>
+          This page is about the issues you sponsor. It compares the points you expected when you offered an issue with
+          the points you gave at the end, once for issues you closed yourself and once for issues that other people
+          closed. If you rate other people&apos;s work lower than your own, the two numbers drift apart, and moderators
+          look at that when they review an account.
+        </p>
       </section>
       {/* No accessible name: a named section is a landmark region, and naming
           this one after the page heading gave two regions one name (alert 907).
@@ -29,45 +36,30 @@ export function CalibrationPanel({ comparison, byRepository = [] }: CalibrationP
           only "Calibration comparison" region. */}
       <section className="calibration-panel surface shadow-offset">
         {noSamples ? (
-          <p className="empty-copy">Complete paired work to establish calibration.</p>
+          <p className="empty-copy">
+            {sponsorsRepository
+              ? "None of your issues has settled yet, so there is nothing to compare."
+              : "You sponsor no repository, so there is nothing to compare."}
+          </p>
         ) : null}
         <div className="calibration-grid">
           <section aria-labelledby="self-work-heading">
-            <h2 id="self-work-heading">Self-work sample · {comparison.selfWork.count} {plural(comparison.selfWork.count, "pair")}</h2>
-            {comparison.selfWork.count === 0 ? (
-              <p>No self-work pairs yet</p>
-            ) : (
-              <>
-                <p>Mean delta {formatSigned(comparison.selfWork.meanDelta)}</p>
-                <p>Median delta {formatSigned(comparison.selfWork.medianDelta)}</p>
-              </>
-            )}
+            <h2 id="self-work-heading">{ownWork} · {comparison.selfWork.count} {plural(comparison.selfWork.count, "issue")}</h2>
+            <CohortFigures summary={comparison.selfWork} />
           </section>
           <section aria-labelledby="outsider-heading">
-            <h2 id="outsider-heading">Outsider settlement sample · {comparison.outsider.count} {plural(comparison.outsider.count, "pair")}</h2>
-            {comparison.outsider.count === 0 ? (
-              <p>No outsider settlements yet</p>
-            ) : (
-              <>
-                <p>Mean delta {formatSigned(comparison.outsider.meanDelta)}</p>
-                <p>Median delta {formatSigned(comparison.outsider.medianDelta)}</p>
-              </>
-            )}
+            <h2 id="outsider-heading">{outsideWork} · {comparison.outsider.count} {plural(comparison.outsider.count, "issue")}</h2>
+            <CohortFigures summary={comparison.outsider} />
           </section>
         </div>
         {!noSamples ? (
           <p className="calibration-scale-limitation">
-            Deltas are measured on the opening scale of each repository. Where a scale spaces its comparison
-            points wider than one step — for example 1, 3, 5, 8, 10 — even a perfectly judged closure can carry a
-            delta the scale forces: an issue worth 4 can only ever be offered 3 or 5. The reported mean and
-            median delta do not separate that forced amount from judgment error.
+            Where a repository&apos;s opening labels leave gaps, for example 1, 3, 5, 8, 10, even a fair rating can
+            differ from the offer: an issue worth 4 can only be offered at 3 or 5. These figures do not separate that
+            difference from a misjudgement.
           </p>
         ) : null}
-        {comparison.differenceBetweenMeans === null ? (
-          <p className="calibration-difference">A difference between means needs at least one pair in both samples.</p>
-        ) : (
-          <p className="calibration-difference">Difference between means {formatSigned(comparison.differenceBetweenMeans)}</p>
-        )}
+        <p className="calibration-difference">{differencePhrase(comparison.differenceBetweenMeans)}</p>
         {byRepository.length === 0 ? null : (
           <section aria-labelledby="calibration-by-repository-heading">
             <h2 id="calibration-by-repository-heading">Calibration by repository</h2>
@@ -95,25 +87,17 @@ function RepositoryCalibration({ entry }: { entry: RepositoryCalibrationEntry })
       <h3>{repositoryName}</h3>
       <div className="calibration-grid">
         <RepositoryCohort
-          label={`${repositoryName} self-work sample`}
-          heading="Self-work sample"
+          label={`${repositoryName}: ${ownWork}`}
+          heading={ownWork}
           summary={comparison.selfWork}
-          emptyCopy="No self-work pairs yet"
         />
         <RepositoryCohort
-          label={`${repositoryName} outsider settlement sample`}
-          heading="Outsider settlement sample"
+          label={`${repositoryName}: ${outsideWork}`}
+          heading={outsideWork}
           summary={comparison.outsider}
-          emptyCopy="No outsider settlements yet"
         />
       </div>
-      {comparison.differenceBetweenMeans === null ? (
-        <p className="calibration-difference">A difference between means needs at least one pair in both samples.</p>
-      ) : (
-        <p className="calibration-difference">
-          Difference between means {formatSigned(comparison.differenceBetweenMeans)}
-        </p>
-      )}
+      <p className="calibration-difference">{differencePhrase(comparison.differenceBetweenMeans)}</p>
     </section>
   );
 }
@@ -122,7 +106,6 @@ type RepositoryCohortProps = {
   label: string;
   heading: string;
   summary: CalibrationSummary;
-  emptyCopy: string;
 };
 
 /**
@@ -132,22 +115,46 @@ type RepositoryCohortProps = {
  * to average; printing that nought here would read as a measured perfect
  * calibration, so the absence is named instead.
  */
-function RepositoryCohort({ label, heading, summary, emptyCopy }: RepositoryCohortProps) {
+function RepositoryCohort({ label, heading, summary }: RepositoryCohortProps) {
   return (
     <section aria-label={label}>
       <h4>
-        {heading} · {summary.count} {plural(summary.count, "pair")}
+        {heading} · {summary.count} {plural(summary.count, "issue")}
       </h4>
-      {summary.count === 0 ? (
-        <p>{emptyCopy}</p>
-      ) : (
-        <>
-          <p>Mean delta {formatSigned(summary.meanDelta)}</p>
-          <p>Median delta {formatSigned(summary.medianDelta)}</p>
-        </>
-      )}
+      <CohortFigures summary={summary} />
     </section>
   );
+}
+
+const ownWork = "Issues you closed yourself";
+const outsideWork = "Issues other people closed";
+
+function CohortFigures({ summary }: { summary: CalibrationSummary }) {
+  return summary.count === 0 ? <p>None has settled yet</p> : (
+    <>
+      <p>On average {offerPhrase(summary.meanDelta)}</p>
+      <p>Median: {offerPhrase(summary.medianDelta)}</p>
+    </>
+  );
+}
+
+function pointsPhrase(delta: number): string | null {
+  const points = formatUnsigned(Math.abs(delta));
+  return points === "0" ? null : `${points} ${points === "1" ? "point" : "points"}`;
+}
+
+/** A delta is the final points less the points of the opening label. */
+function offerPhrase(delta: number): string {
+  const points = pointsPhrase(delta);
+  return points === null ? "the same as the offer" : `${points} ${delta < 0 ? "below" : "above"} the offer`;
+}
+
+/** The difference is the mean of the sponsor's own work less that of outside work. */
+function differencePhrase(difference: number | null): string {
+  if (difference === null) return "A difference needs at least one settled issue of each kind.";
+  const points = pointsPhrase(difference);
+  return points === null ? "Difference: none. Your own work and other people's are rated alike."
+    : `Difference: your own work is rated ${points} ${difference < 0 ? "lower" : "higher"} than other people's.`;
 }
 
 type SelfWorkCalibrationListProps = {

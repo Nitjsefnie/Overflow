@@ -10,6 +10,7 @@ import { formatInstant } from "@/lib/format-instant";
 import { formatSigned } from "@/lib/format-signed";
 import { numericParam, type PageQuery } from "@/lib/page-query";
 import { plural } from "@/lib/plural";
+import { READ_FAILURE } from "@/lib/read-failure";
 
 export const metadata: Metadata = { title: "Settlement history" };
 
@@ -113,7 +114,7 @@ export default async function SettlementHistoryPage({ searchParams }: Settlement
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <section className="empty-state" aria-labelledby="settlement-history-error-heading">
           <h1 id="settlement-history-error-heading">Your settlement history could not be loaded.</h1>
-          <p>Check the ledger connection, then try this history again.</p>
+          <p>{READ_FAILURE}</p>
           <Link className="text-link" href="/settlements">
             Retry the settlement history
           </Link>

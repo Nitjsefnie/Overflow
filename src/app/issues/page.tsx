@@ -7,6 +7,7 @@ import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/se
 import type { EligibleIssueFilters, EligibleIssueProjection } from "@/lib/dashboard/eligible-issues";
 import { isParticipationEligible, type EnforcementState } from "@/lib/db/types";
 import { numericParam, type PageQuery } from "@/lib/page-query";
+import { READ_FAILURE } from "@/lib/read-failure";
 
 export const metadata: Metadata = { title: "Eligible issues" };
 
@@ -61,7 +62,7 @@ export function IssuesBoardContent({
           <input name="repository" defaultValue={repositoryValue(queryState)} placeholder="owner/name" />
         </label>
         <label className="field">
-          <span>Offered rating label</span>
+          <span>Opening label</span>
           <input name="openingLabel" defaultValue={openingLabelValue(queryState)} />
         </label>
         <label className="field">
@@ -74,6 +75,10 @@ export function IssuesBoardContent({
         </label>
         <button className="action-button" type="submit">Apply filters</button>
       </form>
+      <p className="field-help">
+        The offered points are an estimate. The sponsor sets the final points when your pull request merges, and each
+        round of requested changes takes one off.
+      </p>
       {issues.length > 0 ? (
         <div className="issue-list">
           {issues.map((issue) => (
@@ -176,7 +181,7 @@ export default async function IssuesPage({ searchParams }: IssuesPageProps = {})
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <section className="empty-state" aria-labelledby="issues-error-heading">
           <h1 id="issues-error-heading">Eligible issues could not be loaded.</h1>
-          <p>Check the ledger connection, then try this list again.</p>
+          <p>{READ_FAILURE}</p>
           <Link className="text-link" href="/issues">
             Retry eligible issues
           </Link>

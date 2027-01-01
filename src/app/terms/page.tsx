@@ -74,9 +74,11 @@ export function TermsNotice() {
       <section className="surface" aria-labelledby="terms-scoring-heading">
         <h2 id="terms-scoring-heading">How scoring works</h2>
         <p>
-          An issue carries its opening price from the day it is filed — the <code>offered:</code> label
-          its owner sets. When a merged pull request closes the issue, it settles at the{" "}
-          <code>settled:</code> label the work finally earned.
+          An issue has a price from the moment its sponsor puts an opening label on it. Each repository
+          chooses its own labels and says how many points, from 1 to 10, each stands for. When a merged
+          pull request closes the issue, the sponsor puts a second label on it, from the repository&apos;s
+          actual catalog, and then writes a comment; the points of that label settle the work. Both must be
+          there no later than fifteen minutes after the merge, or the work scores zero.
         </p>
         <p>
           Credits for a settlement are the final difficulty points minus the distinct review rounds it

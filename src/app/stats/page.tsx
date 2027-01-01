@@ -26,8 +26,8 @@ function StatsSections({ stats, progress, refreshMinutes }: { stats: SettledWork
         </p>
         <p><strong>{stats.contributors}</strong> {plural(stats.contributors, "contributor")}</p>
         <p>Distinct accounts with at least one settled pull request.</p>
-        <p><strong>{stats.points}</strong> {plural(stats.points, "point")}</p>
-        <p>The points those settlements moved to contributors.</p>
+        <p><strong>{stats.points}</strong> {plural(stats.points, "credit")}</p>
+        <p>The credits those settlements moved to contributors.</p>
         <p><strong>{stats.noRoundPullRequests}</strong> {plural(stats.noRoundPullRequests, "settled pull request")} merged with no changes-requested review round</p>
         <p>Settled pull requests with no changes-requested review standing when they merged.</p>
         {meanReviewRounds === null ? (
@@ -44,11 +44,13 @@ function StatsSections({ stats, progress, refreshMinutes }: { stats: SettledWork
           <p role="status">Owner progress is unavailable. Please try again later.</p>
         ) : (
           <>
-            <p><strong>{progress.registrationStarts}</strong> webhook-route registration {plural(progress.registrationStarts, "sign-in")} started.</p>
+            <p>
+              <strong>{progress.registrationStarts}</strong> {plural(progress.registrationStarts, "sign-in")} started to register a repository through a webhook.
+              Registrations through the GitHub App need no such sign-in and are not in this number.
+            </p>
             <p>
               <strong>{progress.repositories}</strong> {plural(progress.repositories, "repository", "repositories")} ever registered
               (<strong>{progress.githubRepositories}</strong> GitHub, <strong>{progress.gitlabRepositories}</strong> GitLab).
-              App-route registrations start with their registration request.
             </p>
             <p><strong>{progress.listedIssue}</strong> {plural(progress.listedIssue, "repository", "repositories")} listed an issue.</p>
             <p><strong>{progress.contributorReviewed}</strong> {plural(progress.contributorReviewed, "repository", "repositories")} had a contributor pull request reviewed.</p>

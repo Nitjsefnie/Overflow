@@ -32,7 +32,7 @@ export function ClosedPrDisputeList({ requests, moderation = false }: {
               {request.decidedBySoleModerator ? " — decided by the sole moderator" : ""}
             </p>
           )}
-          {request.moderatorFigure === null ? null : <p>Figure: {request.moderatorFigure} · Awarded points: {request.awardedPoints}</p>}
+          {request.moderatorFigure === null ? null : <p>Figure: {request.moderatorFigure} · Awarded credits: {request.awardedPoints}</p>}
           {moderation && request.state === "OPEN" ? <ClosedPrDisputeDecisionControl requestId={request.id} /> : null}
         </li>
       ))}

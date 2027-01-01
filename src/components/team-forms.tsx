@@ -135,8 +135,8 @@ export function DistributeForm({ members }: { members: readonly TeamMember[] }) 
   }, [members, memberId]);
   const whole = /^[1-9][0-9]*$/.test(points.trim());
   async function distribute() {
-    if (await send("POST", "/api/teams/distributions", { memberId, points: Number(points) }, "The points are distributed.",
-      unknownOutcome("the points were distributed", "the distributions"))) {
+    if (await send("POST", "/api/teams/distributions", { memberId, points: Number(points) }, "The credits are distributed.",
+      unknownOutcome("the credits were distributed", "the distributions"))) {
       setPoints("");
     }
   }
@@ -150,12 +150,12 @@ export function DistributeForm({ members }: { members: readonly TeamMember[] }) 
         </select>
       </label>
       <label className="field" htmlFor="team-distribute-points">
-        <span>Points (whole)</span>
+        <span>Credits (whole)</span>
         <input id="team-distribute-points" className="field-input" type="number" min={1} step={1} value={points} required
           onChange={(event) => setPoints(event.target.value)} />
       </label>
       <PendingButton className="action-button" type="button" pending={pending} disabled={!whole} onClick={() => void distribute()}>
-        Distribute the points
+        Distribute the credits
       </PendingButton>
       <FeedbackLine feedback={feedback} />
     </div>

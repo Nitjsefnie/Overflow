@@ -68,7 +68,7 @@ export const getSettledWorkStats = createSettledWorkReader();
 
 export const REGISTRATION_REFUSAL_LABELS: Record<RegistrationRefusalKind, string> = {
   MISSING_CATALOG_LABELS: "Missing catalog labels",
-  WEBHOOK_SCOPE_MISSING: "Token without webhook administration",
+  WEBHOOK_SCOPE_MISSING: "The sign-in did not allow Overflow to manage webhooks",
   NOT_ADMINISTRATOR_OR_APP_NOT_INSTALLED: "Not an administrator, or App not installed",
   NOT_PUBLIC: "Repository not public",
   ALREADY_REGISTERED: "Already registered",

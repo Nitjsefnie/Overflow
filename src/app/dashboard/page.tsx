@@ -21,6 +21,7 @@ import { WorkMailPanel } from "@/components/work-mail-panel";
 import { readContributorMailConfig } from "@/lib/accounts/work-mail-config";
 import { PostgresWorkMailStore } from "@/lib/accounts/work-mail-store";
 import { confirmSignInForAccountDeletion } from "@/lib/auth/account-deletion-sign-in-action";
+import { READ_FAILURE } from "@/lib/read-failure";
 
 export const metadata: Metadata = { title: "Ledger" };
 
@@ -63,18 +64,35 @@ export function DashboardContent({
         <BalanceCard dashboard={dashboard} />
         <aside className="surface ledger-note" aria-labelledby="next-move-heading">
           <p className="eyebrow">Next move</p>
-          <h2 id="next-move-heading">Offer work with a visible reserve.</h2>
-          <p>Register a repository, name its catalogs, and let reconciliation provide the evidence.</p>
-          <Link className="text-link" href="/repositories/new">
-            Register one repository
-          </Link>
+          {dashboard.registeredRepositories.some((repository) => repository.active) ? (
+            <>
+              <h2 id="next-move-heading">Offer an issue.</h2>
+              <p>Put one of your opening labels on an issue, and it appears on the board of the other members.</p>
+              <Link className="text-link" href="/repositories/new">Register another repository</Link>
+            </>
+          ) : (
+            <>
+              <h2 id="next-move-heading">Take an issue.</h2>
+              <p>Pick an issue on the board, claim it where it is filed, and earn credits when your pull request merges.</p>
+              <p>
+                <Link className="text-link" href="/issues">Find an issue</Link>
+                {" · "}
+                <Link className="text-link" href="/rules">Read the rules</Link>
+                {" · "}
+                <Link className="text-link" href="/repositories/new">Register a repository</Link>
+              </p>
+            </>
+          )}
         </aside>
       </div>
       <section className="recent-settlements surface shadow-offset" aria-labelledby="recent-settlements-heading">
         <p className="eyebrow">Closing-link evidence</p>
         <h2 id="recent-settlements-heading">Recent settlement proofs</h2>
         {dashboard.recentSettlements.length === 0 ? (
-          <p className="empty-copy">No settlement proof belongs to this ledger yet. Complete eligible work to add one.</p>
+          <p className="empty-copy">
+            No settlement yet. One appears here when your pull request closes another member&apos;s issue, or theirs
+            closes yours.
+          </p>
         ) : (
           <>
             <p className="settlement-history-cue">
@@ -175,8 +193,8 @@ export function DashboardContent({
         )}
       </section>
       <section className="surface" aria-labelledby="open-claims-heading">
-        <h2 id="open-claims-heading">Open claims</h2>
-        {dashboard.openClaims.length === 0 ? <p>No open claims are reserving your ledger.</p> : (
+        <h2 id="open-claims-heading">Claims on your issues</h2>
+        {dashboard.openClaims.length === 0 ? <p>Nobody holds a claim on your issues.</p> : (
           <ul className="facts-list">
             {dashboard.openClaims.map((claim) => (
               <li key={claim.id}>
@@ -427,7 +445,7 @@ export default async function DashboardPage() {
         <section className="empty-state" aria-labelledby="dashboard-error-title">
           <p className="eyebrow">Ledger unavailable</p>
           <h1 id="dashboard-error-title">The ledger could not be loaded.</h1>
-          <p>Check the database connection, then refresh this dashboard.</p>
+          <p>{READ_FAILURE}</p>
           <Link className="text-link" href="/dashboard">
             Try the ledger again
           </Link>

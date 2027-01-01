@@ -6,6 +6,7 @@ import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/se
 import { formatSigned } from "@/lib/format-signed";
 import type { MemberStanding } from "@/lib/members/queries";
 import { numericParam, type PageQuery } from "@/lib/page-query";
+import { READ_FAILURE } from "@/lib/read-failure";
 
 export const metadata: Metadata = { title: "Member standings" };
 
@@ -123,7 +124,7 @@ export default async function MembersStandingsPage({ searchParams }: MembersPage
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <section className="empty-state" aria-labelledby="members-standings-error-heading">
           <h1 id="members-standings-error-heading">The member standings could not be loaded.</h1>
-          <p>Check the ledger connection, then try the standings again.</p>
+          <p>{READ_FAILURE}</p>
           <Link className="text-link" href="/members">
             Retry the member standings
           </Link>

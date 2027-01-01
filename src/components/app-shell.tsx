@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { signOutAction } from "@/lib/auth/sign-out-action";
 import { KeepWorkMailConfirmation } from "@/components/work-mail-confirmation";
 
@@ -72,15 +72,38 @@ export function AppShell({ memberName, isModerator, children }: AppShellProps) {
       <main id="main-content" className="page-content">
         {children}
       </main>
-      <footer className="site-footer">
-        <p>Overflow keeps cooperative promises legible.</p>
-        <p>
-          <Link href="/account-data">Account data</Link>
-          {" · "}
-          <Link href="/third-party-notices.txt">Third-party notices</Link>
-        </p>
-      </footer>
+      <SiteFooter links={[...memberFooterLinks, ...publicFooterLinks]} />
     </div>
+  );
+}
+
+const memberFooterLinks = [
+  { href: "/team", label: "Team" },
+  { href: "/disputes", label: "Disputes" },
+  { href: "/contests", label: "Sanction contests" },
+];
+
+const publicFooterLinks = [
+  { href: "/rules", label: "Rules" },
+  { href: "/terms", label: "Terms" },
+  { href: "/stats", label: "Statistics" },
+  { href: "/account-data", label: "Account data" },
+  { href: "/third-party-notices.txt", label: "Third-party notices" },
+];
+
+function SiteFooter({ links }: { links: { href: string; label: string }[] }) {
+  return (
+    <footer className="site-footer">
+      <p>Overflow keeps cooperative promises legible.</p>
+      <p>
+        {links.map(({ href, label }, index) => (
+          <Fragment key={href}>
+            {index === 0 ? null : " · "}
+            <Link href={href}>{label}</Link>
+          </Fragment>
+        ))}
+      </p>
+    </footer>
   );
 }
 
@@ -121,14 +144,7 @@ export function PublicAppShell({ children }: PublicAppShellProps) {
         </nav>
       </header>
       {children}
-      <footer className="site-footer">
-        <p>Overflow keeps cooperative promises legible.</p>
-        <p>
-          <Link href="/account-data">Account data</Link>
-          {" · "}
-          <Link href="/third-party-notices.txt">Third-party notices</Link>
-        </p>
-      </footer>
+      <SiteFooter links={publicFooterLinks} />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { formatSigned } from "@/lib/format-signed";
 import { stripNamePrefix } from "@/lib/strip-name-prefix";
 import type { SettlementOverrideRequest } from "@/lib/overrides/service";
 import { UNLABELLED_POINTS } from "@/lib/overrides/unlabelled-points";
+import { READ_FAILURE } from "@/lib/read-failure";
 
 export const metadata: Metadata = { title: "Settlement proof" };
 
@@ -107,7 +108,7 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <section className="empty-state" aria-labelledby="proof-error-heading">
           <h1 id="proof-error-heading">Settlement proof could not be loaded.</h1>
-          <p>Check the ledger connection, then return to the dashboard.</p>
+          <p>{READ_FAILURE}</p>
           <Link className="text-link" href="/dashboard">
             Return to the ledger
           </Link>
