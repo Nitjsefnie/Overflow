@@ -39,7 +39,8 @@ afterAll(() => vi.resetModules());
 function setup(config: ContributorMailConfig = enabled, result: SendResult = { ok: true }) {
   const sent: WorkMailMessage[] = [];
   const store = {
-    requestConfirmation: vi.fn(async (): Promise<ConfirmationOutcome> => ({ kind: "send", token: issuedToken })),
+    requestConfirmation: vi.fn(async (): Promise<ConfirmationOutcome> => ({ kind: "send", token: issuedToken, confirmationId: "confirmation-1" })),
+    releaseConfirmation: vi.fn(async () => undefined),
     confirm: vi.fn(async () => true),
     getSubscription: vi.fn(async (): Promise<WorkMailSubscription | null> => null),
     deleteSubscription: vi.fn(async () => true),
@@ -76,7 +77,7 @@ describe("GET /api/account/work-mail", () => {
   it.each<[string, ContributorMailConfig, Record<string, string>]>([
     ["a notified subscription", enabled, { confirmedAt: "2026-10-01T10:00:00.000Z", lastNotifiedAt: "2026-10-02T11:00:00.000Z" }],
     ["a confirmed one before its first digest", enabled, { confirmedAt: "2026-10-01T10:00:00.000Z" }],
-    ["a pending one while the feature is off", disabled, { confirmExpiresAt: "2026-10-03T10:00:00.000Z" }],
+    ["a pending one while the feature is off", disabled, { confirmExpiresAt: "2126-10-03T10:00:00.000Z" }],
   ])("answers %s with its times as ISO strings, never constructing a transport", async (_name, config, times) => {
     const { dependencies, store } = setup(config);
     const none = { confirmedAt: null, confirmExpiresAt: null, lastNotifiedAt: null };
@@ -92,6 +93,13 @@ describe("GET /api/account/work-mail", () => {
     expect(store.getSubscription).toHaveBeenCalledWith("internal-id");
     expect(dependencies.createStore).toHaveBeenCalledWith(sql);
     expect(dependencies.createTransport).not.toHaveBeenCalled();
+  });
+
+  it("answers no expiry for a link that has ended", async () => {
+    const { dependencies, store } = setup();
+    store.getSubscription.mockResolvedValueOnce({ id: "x", address: "ada@example.net", confirmedAt: null, lastNotifiedAt: null,
+      confirmExpiresAt: new Date(Date.now() - 1), createdAt: new Date(0), updatedAt: new Date(0) });
+    await expect((await createWorkMailGetHandler(dependencies)()).json()).resolves.toMatchObject({ subscription: { confirmed: false, confirmExpiresAt: null } });
   });
 
   it("answers null when nothing is stored", async () => {
@@ -164,16 +172,18 @@ describe("POST /api/account/work-mail", () => {
     await pending;
   });
 
-  it.each([
-    ["a refused send", "reply", { ok: false, code: 550 } as SendResult],
-    ["a send that never reached a reply", "none", { ok: false, code: null } as SendResult],
-  ])("still answers 202 on %s and logs only the reply code", async (_label, code, result) => {
+  it.each<[string, string, SendResult]>([
+    ["a mail server that is down", "421", { ok: false, code: 421 }],
+    ["a send that never reached a reply", "none", { ok: false, code: null }],
+    ["a refused recipient", "550", { ok: false, code: 550, spent: true }],
+  ])("still answers 202 on %s, logs only the reply code and takes back an unspent request", async (_label, code, result) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const { dependencies, send } = setup(enabled, result);
+    const { dependencies, send, store } = setup(enabled, result);
     expect((await post(dependencies)).status).toBe(202);
     await settled(send);
     await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1), 30_000);
-    expect(warn).toHaveBeenCalledWith(`Work mail confirmation was not sent (reply code ${code === "reply" ? 550 : "none"}).`);
+    expect(warn).toHaveBeenCalledWith(`Work mail confirmation was not sent (reply code ${code}).`);
+    expect(store.releaseConfirmation.mock.calls).toEqual(!result.ok && result.spent ? [] : [["confirmation-1", issuedToken]]);
   });
 
   it("still answers 202 when the message cannot be built for a non-https origin, logging no detail", async () => {
@@ -188,8 +198,7 @@ describe("POST /api/account/work-mail", () => {
   });
 
   it.each<[string, ConfirmationOutcome, number, string, string | null]>([
-    ["the account cap", { kind: "account-limited", retryAfterSeconds: 3600 }, 429, "RATE_LIMITED", "3600"],
-    ["a shorter account cap", { kind: "account-limited", retryAfterSeconds: 17 }, 429, "RATE_LIMITED", "17"],
+    ["the account cap", { kind: "account-limited", retryAfterSeconds: 17 }, 429, "RATE_LIMITED", "17"],
     ["the spent daily ceiling", { kind: "ceiling" }, 503, "DAILY_LIMIT_REACHED", null],
   ])("answers %s with its status and the store's Retry-After", async (_name, outcome, status, code, retryAfter) => {
     const { dependencies, store } = setup();

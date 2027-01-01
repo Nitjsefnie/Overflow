@@ -121,7 +121,6 @@ type PublicAppShellProps = {
 export function PublicAppShell({ children }: PublicAppShellProps) {
   return (
     <div className="app-shell">
-      <KeepWorkMailConfirmation />
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
@@ -143,6 +142,7 @@ export function PublicAppShell({ children }: PublicAppShellProps) {
           </ul>
         </nav>
       </header>
+      <KeepWorkMailConfirmation />
       {children}
       <SiteFooter links={publicFooterLinks} />
     </div>

@@ -8,13 +8,15 @@ import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 type WorkMailState = {
   enabled: boolean;
-  subscription: { address: string; confirmed: boolean } | null;
+  subscription: { address: string; confirmed: boolean; confirmExpiresAt: string | null } | null;
 };
 
 /** `confirming` marks what the mailed link came to: moot once the address is confirmed, as on a second opening of it. */
 type Feedback = { kind: "error" | "success"; message: string; confirming?: boolean };
 
 const ROUTE = "/api/account/work-mail";
+/** When to look whether the mail just asked for went out; a send gives up after 30 s. */
+const SEND_CHECKS_MS = [2_000, 5_000, 10_000, 20_000];
 const JSON_HEADERS = { "content-type": "application/json" };
 
 async function refusalMessage(response: Response, fallback: string): Promise<string> {
@@ -34,6 +36,8 @@ export function WorkMailPanel() {
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  /** Counts the sends asked for, so each one starts its own checks. */
+  const [sends, setSends] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,6 +81,17 @@ export function WorkMailPanel() {
     })();
   }, []);
 
+  useEffect(() => {
+    if (sends === 0) return;
+    const timers: number[] = [];
+    let due = 0;
+    for (const wait of SEND_CHECKS_MS) {
+      due += wait;
+      timers.push(window.setTimeout(() => setLoadAttempt((attempt) => attempt + 1), due));
+    }
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [sends]);
+
   async function requestConfirmation(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const unknown = unknownOutcome("the address was saved", "the stored address");
@@ -94,7 +109,8 @@ export function WorkMailPanel() {
         return;
       }
       setAddress("");
-      setFeedback({ kind: "success", message: "Open the confirmation link sent to that address within 24 hours." });
+      setFeedback({ kind: "success", message: "A confirmation link is on its way to that address. Open it within 24 hours." });
+      setSends((count) => count + 1);
       setLoadAttempt((attempt) => attempt + 1);
     } catch {
       setFeedback({ kind: "error", message: unknown });
@@ -123,6 +139,8 @@ export function WorkMailPanel() {
   }
 
   const subscription = state?.subscription ?? null;
+  // The server ends the link of a mail that it could not send.
+  const linkEnded = subscription !== null && !subscription.confirmed && subscription.confirmExpiresAt === null;
   return (
     <section className="surface" aria-labelledby="work-mail-heading">
       <h2 id="work-mail-heading">Work mail</h2>
@@ -150,10 +168,14 @@ export function WorkMailPanel() {
             </div>
             <div>
               <dt>Status</dt>
-              <dd>{subscription.confirmed ? "Confirmed" : "Waiting for confirmation"}</dd>
+              <dd>{subscription.confirmed ? "Confirmed" : linkEnded ? "Not confirmed" : "Waiting for confirmation"}</dd>
             </div>
           </dl>
-          {subscription.confirmed ? null : (
+          {subscription.confirmed ? null : linkEnded ? (
+            <p className="feedback error" role="alert">
+              The confirmation mail could not be sent, or its link has expired. Ask for a new one.
+            </p>
+          ) : (
             <p className="field-help" data-testid="work-mail-pending-hint">
               No work mail is sent until you open the confirmation link mailed to this address.
             </p>
@@ -188,7 +210,7 @@ export function WorkMailPanel() {
         <p className="feedback error" role="alert">Work mail could not be loaded. Refresh the page to try again.</p>
       ) : null}
       {feedback?.kind === "error" && !(feedback.confirming && subscription?.confirmed) ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
-      {feedback?.kind === "success" ? <SuccessLine message={feedback.message} /> : null}
+      {feedback?.kind === "success" && !linkEnded ? <SuccessLine message={feedback.message} /> : null}
     </section>
   );
 }

@@ -15,6 +15,7 @@ import {
 import { getSql } from "@/lib/db/client";
 import type { SqlClient } from "@/lib/db/types";
 import { readBodyWithinLimit } from "@/lib/http/request-body";
+import { retryMessage } from "@/lib/http/retry-message";
 import { readTrustedOrigin, rejectUntrustedRequest } from "@/lib/security/request-origin";
 
 /** The POST body is one JSON object carrying one address of at most 254 characters. */
@@ -25,7 +26,7 @@ type Identity = NonNullable<Awaited<ReturnType<typeof findLiveAccountIdentity>>>
 
 export type WorkMailStore = Pick<
   PostgresWorkMailStore,
-  "requestConfirmation" | "confirm" | "getSubscription" | "deleteSubscription"
+  "requestConfirmation" | "releaseConfirmation" | "confirm" | "getSubscription" | "deleteSubscription"
 >;
 
 export type WorkMailRouteDependencies = {
@@ -82,7 +83,7 @@ export function createWorkMailGetHandler(dependencies: WorkMailRouteDependencies
           confirmed: stored.confirmedAt !== null,
           confirmedAt: iso(stored.confirmedAt),
           lastNotifiedAt: iso(stored.lastNotifiedAt),
-          confirmExpiresAt: iso(stored.confirmExpiresAt),
+          confirmExpiresAt: stored.confirmExpiresAt !== null && stored.confirmExpiresAt > new Date() ? iso(stored.confirmExpiresAt) : null,
         },
       });
     } catch {
@@ -96,14 +97,24 @@ async function deliverConfirmation(
   config: Extract<ContributorMailConfig, { enabled: true }>,
   createTransport: (smtp: SmtpSettings) => WorkMailTransport,
   to: string,
-  token: string,
+  { token, confirmationId }: { token: string; confirmationId: string },
+  store: WorkMailStore,
 ): Promise<void> {
+  let spent = false;
   try {
     const message = buildConfirmationMessage({ from: config.from, to, origin: readTrustedOrigin() ?? "", token });
     const result = await createTransport(config.smtp).send(message);
-    if (!result.ok) console.warn(`Work mail confirmation was not sent (reply code ${result.code ?? "none"}).`);
+    if (result.ok) return;
+    spent = result.spent === true;
+    console.warn(`Work mail confirmation was not sent (reply code ${result.code ?? "none"}).`);
   } catch {
     console.warn("Work mail confirmation was not sent.");
+  }
+  if (spent) return;
+  try {
+    await store.releaseConfirmation(confirmationId, token);
+  } catch {
+    console.error("Work mail confirmation could not be taken back.");
   }
 }
 
@@ -142,12 +153,12 @@ export function createWorkMailPostHandler(dependencies: WorkMailRouteDependencie
     switch (outcome.kind) {
       case "account-limited":
         return errorResponse(429, "RATE_LIMITED",
-          "Too many confirmation emails for this account. Retry after the number of seconds the Retry-After header names.",
+          retryMessage("Too many confirmation emails for this account.", outcome.retryAfterSeconds),
           { headers: { "retry-after": String(outcome.retryAfterSeconds) } });
       case "ceiling":
         return errorResponse(503, "DAILY_LIMIT_REACHED", "Overflow has sent all the email it may send today. Try again tomorrow.");
       case "send":
-        void deliverConfirmation(config, dependencies.createTransport ?? createSmtpsTransport, parsed.address, outcome.token);
+        void deliverConfirmation(config, dependencies.createTransport ?? createSmtpsTransport, parsed.address, outcome, caller.store);
         return Response.json({ requested: true }, { status: 202 });
       case "suppressed":
         return Response.json({ requested: true }, { status: 202 });

@@ -18,9 +18,10 @@ export async function workMailSurfaceAnswers(): Promise<Record<string, DerivedAn
       smtp: { host: "smtp.mail.example.org", port: 465, username: "sender", password: "stub" } }),
     createStore: () => ({
       requestConfirmation: async () => ({ kind: "suppressed" }),
+      releaseConfirmation: async () => {},
       confirm: async () => true,
       getSubscription: async () => ({ id: fixtureMemberId, address: "member@example.org", confirmedAt: at,
-        confirmExpiresAt: at, lastNotifiedAt: at, createdAt: at, updatedAt: at }),
+        confirmExpiresAt: new Date(Date.now() + 60_000), lastNotifiedAt: at, createdAt: at, updatedAt: at }),
       deleteSubscription: async () => true,
     }),
   };
@@ -33,7 +34,7 @@ export async function workMailSurfaceAnswers(): Promise<Record<string, DerivedAn
     "POST /api/account/work-mail/confirm": await derivedAnswer(await createWorkMailConfirmPostHandler(dependencies)(
       mutationRequest("/api/account/work-mail/confirm", "POST", { token: "stub" }))),
     "POST /api/work-mail/unsubscribe": await derivedAnswer(await createWorkMailUnsubscribePostHandler({
-      deleteSubscriptionById: async () => true, verifyToken: () => null,
+      unsubscribe: async () => true,
     })(new Request(new URL("/api/work-mail/unsubscribe?token=stub", memberRequest("/").url), { method: "POST" }))),
   }));
 }

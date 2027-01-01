@@ -253,7 +253,7 @@ Then restart `overflow.service` and check the journal for a warning naming a var
 
 The digest runs hourly, mails each confirmed address at most once per 24 hours and does not retry a failed send, whose issues count in the next day's digest instead; it logs fixed lines and SMTP reply codes, never an address, token or reply text. It starts with the reconciliation background, so `OVERFLOW_DISABLE_RECONCILIATION_SWEEP` stops it too — and with it the startup warnings and the retention prune that deletes unconfirmed addresses — while the opt-in routes stay live: members can still add and confirm an address, and confirmation mails still go out, but no digest is sent until the variable is cleared and the service restarted.
 
-The one-click unsubscribe URL carries its token in the query string (`/api/work-mail/unsubscribe?token=…`): the mail client's one-click `POST` and the unsubscribe page's button both request that URL, so nginx's access log records the token, for the log's normal retention. The token's only power is deleting the one subscription it names; it signs no session and reads nothing. A token signed under the previous `OVERFLOW_TOKEN_ENCRYPTION_KEY` still verifies during a key rotation.
+The one-click unsubscribe URL carries its token in the query string (`/api/work-mail/unsubscribe?token=…`): the mail client's one-click `POST` and the unsubscribe page's button both request that URL, so nginx's access log records the token, for the log's normal retention. The token's only power is deleting the one address it was mailed to; it signs no session and reads nothing. A token signed under the previous `OVERFLOW_TOKEN_ENCRYPTION_KEY` still verifies during a key rotation.
 
 ## Reconciliation
 

@@ -4,6 +4,7 @@ import postgres, { type Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { closeSql, getSql } from "@/lib/db/client";
+import { mintUnsubscribeToken } from "@/lib/accounts/work-mail-unsubscribe";
 import { PostgresWorkMailStore, deleteAllWorkMailData, reserveDailySend } from "@/lib/accounts/work-mail-store";
 import { startPostgresContainer } from "../support/postgres-container";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
@@ -318,23 +319,53 @@ describe("subscription reads and deletes", () => {
     expect((await store.requestConfirmation(userId, addressFor("after"), limits)).kind).toBe("account-limited");
   });
 
-  it("opting out with deleteSubscriptionById does not reset the address cap", async () => {
+  it("opting out by the mailed link does not reset the address cap", async () => {
     const address = addressFor("victim");
     for (let index = 0; index < 3; index += 1) {
       const userId = await insertUser();
       expect((await store.requestConfirmation(userId, address, limits)).kind).toBe("send");
-      expect(await store.deleteSubscriptionById((await store.getSubscription(userId))!.id)).toBe(true);
+      const { id } = (await store.getSubscription(userId))!;
+      expect(await store.unsubscribe(mintUnsubscribeToken(id, address, tokenKey))).toBe(true);
     }
     expect(await store.requestConfirmation(await insertUser(), address, limits)).toEqual({ kind: "suppressed" });
   });
 
-  it("deleteSubscriptionById removes that subscription only", async () => {
+  it("the mailed link deletes the address it was sent to and never another", async () => {
     const one = await confirmedSubscriber();
     const two = await confirmedSubscriber();
-    expect(await store.deleteSubscriptionById(one.id)).toBe(true);
-    expect(await subscriptionRow(one.userId)).toBeUndefined();
+    const link = mintUnsubscribeToken(one.id, one.address, tokenKey);
+    const changed = addressFor("changed");
+    await store.requestConfirmation(one.userId, changed, limits);
+    expect(await store.unsubscribe(link)).toBe(false);
+    expect((await subscriptionRow(one.userId))!.address).toBe(changed);
+    expect(await store.unsubscribe(mintUnsubscribeToken(one.id, changed, tokenKey))).toBe(true);
+    expect(await store.unsubscribe(mintUnsubscribeToken(one.id, changed, tokenKey))).toBe(false);
+    expect(await store.unsubscribe("not-a-token")).toBe(false);
     expect(await subscriptionRow(two.userId)).toBeDefined();
-    expect(await store.deleteSubscriptionById(one.id)).toBe(false);
+  });
+});
+
+describe("releaseConfirmation", () => {
+  it("gives the request back to both caps and the day, and ends its link only", async () => {
+    const userId = await insertUser();
+    const address = addressFor("outage");
+    const other = await confirmedSubscriber();
+    for (let index = 0; index < 4; index += 1) {
+      const outcome = await store.requestConfirmation(userId, address, limits);
+      if (outcome.kind !== "send") throw new Error(`request ${index} was ${outcome.kind}`);
+      await store.releaseConfirmation(outcome.confirmationId, outcome.token);
+      expect(await store.confirm(userId, outcome.token)).toBe(false);
+    }
+    expect(await confirmationsOf(userId)).toEqual([]);
+    expect(await dailySent()).toBe(1);
+    expect((await subscriptionRow(other.userId))!.confirmed_at).not.toBeNull();
+
+    // A later request's link outlives the release of an earlier one.
+    const earlier = await store.requestConfirmation(userId, address, limits);
+    const later = await store.requestConfirmation(userId, address, limits);
+    if (earlier.kind !== "send" || later.kind !== "send") throw new Error("a request was refused");
+    await store.releaseConfirmation(earlier.confirmationId, earlier.token);
+    expect(await store.confirm(userId, later.token)).toBe(true);
   });
 });
 

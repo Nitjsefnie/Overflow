@@ -45,6 +45,7 @@ describe("landing page", () => {
     try {
       window.history.replaceState(null, "", "/#work-mail-confirm=mailed-token");
       render(await HomePage());
+      expect(screen.getByRole("status")).toHaveTextContent("Sign in to confirm your address.");
       fireEvent.click(screen.getByRole("button", { name: "Sign in with GitHub to contribute" }));
       await waitFor(() => expect(signIn).toHaveBeenCalled());
       cleanup();
@@ -52,6 +53,9 @@ describe("landing page", () => {
       render(<WorkMailPanel />);
       await screen.findByTestId("work-mail-state");
       expect(requests).toContainEqual(["/api/account/work-mail/confirm", { token: "mailed-token" }]);
+      cleanup();
+      render(await HomePage());
+      expect(screen.queryByText("to confirm your address.")).not.toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();
       window.history.replaceState(null, "", "/");
