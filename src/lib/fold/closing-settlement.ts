@@ -8,15 +8,13 @@ import { settlementTeam } from "@/lib/fold/team-membership";
 import { validTimestamp } from "@/lib/fold/valid-timestamp";
 import type { GitHubPullRequestReview } from "@/lib/github/types";
 
-export type AuthoritativeClosingPullRequest = RepositoryFoldPullRequest & {
-  mergedAt: string;
-  mergeCommitOid: string;
-  finalCommitAt: string;
-};
+type MergedPullRequest = RepositoryFoldPullRequest & { mergedAt: string; mergeCommitOid: string };
+
+export type AuthoritativeClosingPullRequest = MergedPullRequest & { finalCommitAt: string };
 
 type ClosingPullRequestSelection =
   | { kind: "SELECTED"; pullRequest: AuthoritativeClosingPullRequest }
-  | { kind: "CROSS_REPOSITORY"; pullRequest: AuthoritativeClosingPullRequest }
+  | { kind: "CROSS_REPOSITORY"; pullRequest: MergedPullRequest }
   | { kind: "NONE" };
 
 /** What a merge is worth to its author: a price, a price still missing, or nothing (the sponsor's own work, a banned author). */
@@ -39,11 +37,9 @@ export function selectClosingPullRequest(
   worthOf: (pullRequest: AuthoritativeClosingPullRequest) => ClosingWorth,
 ): ClosingPullRequestSelection {
   const merged = pullRequests.filter(
-    (pullRequest): pullRequest is AuthoritativeClosingPullRequest =>
+    (pullRequest): pullRequest is MergedPullRequest =>
       pullRequest.state === "MERGED" &&
       validTimestamp(pullRequest.mergedAt) &&
-      validTimestamp(pullRequest.finalCommitAt) &&
-      Date.parse(pullRequest.finalCommitAt) <= Date.parse(pullRequest.mergedAt) &&
       typeof pullRequest.mergeCommitOid === "string" &&
       /^[0-9a-f]{40}$/i.test(pullRequest.mergeCommitOid),
   ).map((pullRequest) => ({
@@ -54,7 +50,10 @@ export function selectClosingPullRequest(
     return timestampDifference || left.number - right.number || left.id - right.id;
   });
 
-  const owned = merged.filter((pullRequest) => belongsToRegisteredRepository(registered, pullRequest));
+  const owned = merged.filter((pullRequest): pullRequest is AuthoritativeClosingPullRequest =>
+    belongsToRegisteredRepository(registered, pullRequest) &&
+    validTimestamp(pullRequest.finalCommitAt) &&
+    Date.parse(pullRequest.finalCommitAt) <= Date.parse(pullRequest.mergedAt));
   if (owned.length > 0) {
     // `closedAt` dates the last closing, so a later merge at or before it closed an issue that was reopened.
     const closings = owned.filter((pullRequest, index) =>
@@ -63,7 +62,8 @@ export function selectClosingPullRequest(
       ?? closings.filter((closing) => worthOf(closing) === "UNPRICED").at(-1) ?? closings[0]!;
     return { kind: "SELECTED", pullRequest };
   }
-  const foreign = merged[0];
+  // A foreign one prices nothing, so it needs no final commit; GitLab's is not read.
+  const foreign = merged.find((pullRequest) => !belongsToRegisteredRepository(registered, pullRequest));
   return foreign === undefined ? noClosingPullRequest : { kind: "CROSS_REPOSITORY", pullRequest: foreign };
 }
 
@@ -74,7 +74,7 @@ export function selectClosingPullRequest(
  * is exactly what a reused name looks like.
  */
 export function crossRepositoryReason(
-  pullRequest: AuthoritativeClosingPullRequest,
+  pullRequest: MergedPullRequest,
   registered: RepositoryFoldSnapshot["repository"],
 ): string {
   if (pullRequest.repositoryNameWithOwner.toLowerCase() !== registered.ownerName.toLowerCase()) {

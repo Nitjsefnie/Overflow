@@ -714,6 +714,7 @@ describe("GitLab collection pagination", () => {
   });
 });
 
+const registered = { githubRepositoryId: 278964, provider: "gitlab" } as Parameters<typeof selectClosingPullRequest>[1];
 describe("GitLabGateway", () => {
   it("reads an issue that a merge request of another project closed", async () => {
     // `Closes group/project#12` in a merge request of `gitlab-org/other`: closed_by lists it under that project's own iid.
@@ -727,9 +728,9 @@ describe("GitLabGateway", () => {
       ["/notes", []],
       ["/issues?", [issue]],
     ]));
-    await expect(client.listIssues({ owner: "gitlab-org", name: "gitlab" })).resolves.toMatchObject([
-      { number: 12, closingPullRequests: [{ number: 88, repositoryGitHubId: 999 }] },
-    ]);
+    const [{ closingPullRequests }] = await client.listIssues({ owner: "gitlab-org", name: "gitlab" });
+    expect(selectClosingPullRequest(closingPullRequests.map((entry) => ({ ...entry, reviews: [], rawDiff: "" })), registered, null, () => "PRICED"))
+      .toMatchObject({ kind: "CROSS_REPOSITORY", pullRequest: { number: 88, repositoryGitHubId: 999, repositoryNameWithOwner: "gitlab-org/other" } });
   });
 
   // The sponsor's token reads more of a public project than the public does.
@@ -918,8 +919,7 @@ describe("GitLabGateway", () => {
       ["/merge_requests/17", { ...mergeRequest, merge_commit_sha: null, squash_commit_sha: squashCommitSha }],
     ]));
     const pullRequest = await client.getPullRequest({ owner: "gitlab-org", name: "gitlab" }, 17);
-    const selection = selectClosingPullRequest([{ ...pullRequest!, reviews: [], rawDiff: "diff" }],
-      { githubRepositoryId: 278964, provider: "gitlab" } as Parameters<typeof selectClosingPullRequest>[1], null, () => "PRICED");
+    const selection = selectClosingPullRequest([{ ...pullRequest!, reviews: [], rawDiff: "diff" }], registered, null, () => "PRICED");
     expect(selection).toMatchObject({ kind: "SELECTED", pullRequest: { mergeCommitOid: squashCommitSha ?? "b".repeat(40) } });
   });
 
