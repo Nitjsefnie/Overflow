@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { config, proxy } from "../../src/proxy";
 
 // The proxy serves a per-request, nonce-based script CSP so
@@ -36,6 +36,14 @@ function nonceOf(response: Response) {
 }
 
 describe("proxy script CSP", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each([["development", true], ["production", false], ["test", false]])("under NODE_ENV %s allows eval: %s", (environment, allowed) => {
+    vi.stubEnv("NODE_ENV", environment);
+
+    expect(cspOf(proxy(request("/some-page"))).includes("'unsafe-eval'")).toBe(allowed);
+  });
+
   it("serves a nonce-based script-src CSP on the response", () => {
     const response = proxy(request("/some-page"));
 
