@@ -16,7 +16,8 @@ import type {
   RecalibratingAccountProjection,
   UnwritableClosureQueues,
 } from "@/lib/dashboard/queries";
-import type { AuditCandidateProjection, OpenAuditProjection } from "@/lib/dashboard/settlement-calibration";
+import type { AuditCandidateProjection } from "@/lib/dashboard/audit-candidates";
+import type { OpenAuditProjection } from "@/lib/dashboard/settlement-calibration";
 import {
   isModeratorSession,
   requireMemberPageSession,
@@ -104,7 +105,7 @@ export default async function ModerationPage() {
     audits = null;
   }
   try {
-    const { listAuditCandidates } = await import("@/lib/dashboard/settlement-calibration");
+    const { listAuditCandidates } = await import("@/lib/dashboard/audit-candidates");
     auditCandidates = await listAuditCandidates();
   } catch {
     auditCandidates = null;
