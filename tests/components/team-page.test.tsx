@@ -70,8 +70,8 @@ describe("team page", () => {
     expect(within(members[1]!).getByRole("button", { name: "Remove mira" })).toBeVisible();
     expect(screen.getByLabelText("GitHub login")).toBeVisible();
     expect(screen.getByLabelText("Member")).toBeVisible();
-    expect(screen.getByLabelText("Points (whole)")).toBeVisible();
-    expect(within(screen.getByRole("list", { name: "Team distributions" })).getByRole("listitem")).toHaveTextContent("3 to mira");
+    expect(screen.getByLabelText("Credits (whole)")).toBeVisible();
+    expect(within(screen.getByRole("list", { name: "Team distributions" })).getByRole("listitem")).toHaveTextContent("3 credits to mira");
   });
 
   it("shows a member the team without any lead control", () => {
@@ -80,14 +80,14 @@ describe("team page", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Quay" })).toBeVisible();
     expect(within(screen.getByRole("main")).queryByRole("button")).toBeNull();
     expect(screen.queryByLabelText("GitHub login")).toBeNull();
-    expect(screen.queryByLabelText("Points (whole)")).toBeNull();
+    expect(screen.queryByLabelText("Credits (whole)")).toBeNull();
   });
 
-  it("says so when no points were distributed", () => {
+  it("says so when no credits were distributed", () => {
     renderPage(memberId, { ...team, distributions: [] });
 
     expect(screen.queryByRole("list", { name: "Team distributions" })).toBeNull();
-    expect(screen.getByText("The lead has not distributed any points.")).toBeVisible();
+    expect(screen.getByText("The lead has not distributed any credits.")).toBeVisible();
   });
 
   it("adds a member by login and clears the field", async () => {
@@ -118,15 +118,15 @@ describe("team page", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
   });
 
-  it("distributes whole points to the chosen member and refuses a fraction before sending", async () => {
+  it("distributes whole credits to the chosen member and refuses a fraction before sending", async () => {
     const fetchMock = mockResponse({ distribution: {} }, 201);
     renderPage(leadId, team);
 
-    const distribute = screen.getByRole("button", { name: "Distribute the points" });
-    fireEvent.change(screen.getByLabelText("Points (whole)"), { target: { value: "1.5" } });
+    const distribute = screen.getByRole("button", { name: "Distribute the credits" });
+    fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: "1.5" } });
     expect(distribute).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Member"), { target: { value: memberId } });
-    fireEvent.change(screen.getByLabelText("Points (whole)"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: "4" } });
     fireEvent.click(distribute);
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -135,12 +135,12 @@ describe("team page", () => {
     }));
   });
 
-  it("keeps the distribute button disabled for zero points", () => {
+  it("keeps the distribute button disabled for zero credits", () => {
     const fetchMock = mockResponse({ distribution: {} }, 201);
     renderPage(leadId, team);
 
-    const distribute = screen.getByRole("button", { name: "Distribute the points" });
-    fireEvent.change(screen.getByLabelText("Points (whole)"), { target: { value: "0" } });
+    const distribute = screen.getByRole("button", { name: "Distribute the credits" });
+    fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: "0" } });
     expect(distribute).toBeDisabled();
     fireEvent.click(distribute);
 
@@ -153,8 +153,8 @@ describe("team page", () => {
     fireEvent.change(screen.getByLabelText("Member"), { target: { value: memberId } });
 
     rerender(<TeamContent memberName="Ada" isModerator={false} viewerId={leadId} team={{ ...team, members: [team.members[0]!] }} />);
-    fireEvent.change(screen.getByLabelText("Points (whole)"), { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Distribute the points" }));
+    fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Distribute the credits" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(fetchMock).toHaveBeenCalledWith("/api/teams/distributions", expect.objectContaining({
@@ -179,8 +179,8 @@ describe("team page", () => {
     mockResponse({ error: { code: "CONFLICT", message: "The team's balance cannot cover that distribution." } }, 409);
     renderPage(leadId, team);
 
-    fireEvent.change(screen.getByLabelText("Points (whole)"), { target: { value: "99" } });
-    fireEvent.click(screen.getByRole("button", { name: "Distribute the points" }));
+    fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: "99" } });
+    fireEvent.click(screen.getByRole("button", { name: "Distribute the credits" }));
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("cannot cover that distribution"));
     expect(refresh).not.toHaveBeenCalled();
@@ -194,7 +194,7 @@ describe("team page", () => {
       ["Create the team", null, "Team name", "Quay", "the team was created. Reload this page and check whether you have a team"],
       ["Add the member", team, "GitHub login", "Niko", "the member was added. Reload this page and check the member list"],
       ["Remove mira", team, null, "", "the member was removed. Reload this page and check the member list"],
-      ["Distribute the points", team, "Points (whole)", "4", "the points were distributed. Reload this page and check the distributions"],
+      ["Distribute the credits", team, "Credits (whole)", "4", "the credits were distributed. Reload this page and check the distributions"],
     ])("names the outcome of %j unknown", async (button, view, field, value, unknown) => {
       vi.stubGlobal("fetch", vi.fn(answer));
       renderPage(leadId, view);

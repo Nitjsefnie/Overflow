@@ -156,13 +156,14 @@ describe("signed-out landing chrome", () => {
     await waitFor(() => expect(mocks.signInAsContributor).toHaveBeenCalledOnce());
   });
 
-  it("renders the same footer as the member shell", () => {
+  it("ends the member shell's footer with its own links", () => {
     const member = render(
       <AppShell memberName="Lin" isModerator={false}>
         <p>content</p>
       </AppShell>,
     );
-    const memberFooter = screen.getByRole("contentinfo").textContent;
+    const footerLinks = () => within(screen.getByRole("contentinfo")).getAllByRole("link").map((link) => link.textContent);
+    const memberLinks = footerLinks();
     member.unmount();
 
     render(
@@ -170,13 +171,9 @@ describe("signed-out landing chrome", () => {
         <p>content</p>
       </PublicAppShell>,
     );
-    const publicFooter = screen.getByRole("contentinfo").textContent;
-
-    expect(memberFooter?.length ?? 0).toBeGreaterThan(0);
-    // The two shells carry the same footer, asserted as equality between the
-    // rendered shells — never as a literal sentence, so either side can reword
-    // as long as both move together.
-    expect(publicFooter).toEqual(memberFooter);
+    // Compared between the rendered shells, never as a literal sentence, so
+    // either side can reword as long as both move together.
+    expect(memberLinks.slice(-footerLinks().length)).toEqual(footerLinks());
   });
 
   it("keeps the composed shell mains from re-insetting inside the shell", () => {

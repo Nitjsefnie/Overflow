@@ -6,6 +6,7 @@ import { startPostgresContainer } from "../support/postgres-container";
 import { closeSql, getSql } from "@/lib/db/client";
 import { type DashboardSql } from "@/lib/dashboard/queries";
 import { loadCalibrationCohorts } from "@/lib/dashboard/settlement-calibration";
+import { sponsorsRepository } from "@/lib/dashboard/sponsored-repositories";
 
 /**
  * Issue 499: loadCalibrationCohorts read the self-work cohort and the outsider
@@ -103,6 +104,11 @@ describe("the calibration cohort loader reads one database snapshot", () => {
       { selfWorkSees, outsiderSees },
       "the two cohorts disagree about a pair committed between the two selections",
     ).toEqual({ selfWorkSees: false, outsiderSees: false });
+  });
+
+  it("tells a sponsor of a repository from a contributor to it", async () => {
+    await expect(sponsorsRepository(seeded.creditorId)).resolves.toBe(true);
+    await expect(sponsorsRepository(seeded.accountId)).resolves.toBe(false);
   });
 
   /**

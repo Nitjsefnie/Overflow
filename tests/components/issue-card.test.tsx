@@ -33,10 +33,10 @@ describe("eligible issue card", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Map the tidal cache" })).toBeVisible();
-    expect(factValues()).toEqual(["moonlit ridge", "5", "8"]);
+    expect(factValues()).toEqual(["moonlit ridge", "5 points", "8 points"]);
     expect(screen.getByText("Sponsor: harbour-owner")).toBeVisible();
     expect(screen.getByText("Claim: assigned to mira")).toBeVisible();
-    expect(screen.getByText("Headroom: −3")).toBeVisible();
+    expect(screen.getByText("Sponsor's balance after open claims: −3")).toBeVisible();
   });
 
   it("reads an ambiguous multiple-assignee claim as a phrase instead of the reserved sentinel login", () => {
@@ -211,81 +211,15 @@ describe("eligible issue card", () => {
     expect(lines[0].textContent?.includes("2026-09-01 10:00 UTC")).toBe(true);
   });
 
-  it("strips the catalog name prefix from an opening label that carries it", () => {
-    render(
-      <IssueCard
-        issue={{
-          id: "issue-42",
-          repositoryName: "co-op/harbour",
-          issueNumber: 42,
-          title: "Map the tidal cache",
-          url: "https://github.com/co-op/harbour/issues/42",
-          openingName: "perceived difficulty",
-          openingLabel: "perceived difficulty: 3",
-          comparisonPoints: 5,
-          reservePoints: 8,
-          asksOutsideRepository: false,
-          doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
-        }}
-      />,
-    );
+  it.each([
+    { comparisonPoints: 5, reservePoints: 8, values: ["perceived difficulty: 3", "5 points", "8 points"] },
+    { comparisonPoints: 1, reservePoints: 1, values: ["perceived difficulty: 3", "1 point"] },
+  ])("names the label as the issue carries it, and a reserve of $reservePoints only beside another offer", ({ values, ...points }) => {
+    const issue = { ...doneWhenIssue(null), openingName: "perceived difficulty", openingLabel: "perceived difficulty: 3", ...points };
+    render(<IssueCard issue={issue} />);
 
-    // The term carries the catalog name and the value carries only the value —
-    // a perception-catalog label stores "<name>: <value>", so the name must
-    // not repeat inside the opening row.
-    expect(factTerms()).toEqual(["perceived difficulty", "Comparison", "Reserve"]);
-    expect(factValues()).toEqual(["3", "5", "8"]);
-  });
-
-  it("leaves an opening label without the name prefix unchanged", () => {
-    render(
-      <IssueCard
-        issue={{
-          id: "issue-42",
-          repositoryName: "co-op/harbour",
-          issueNumber: 42,
-          title: "Map the tidal cache",
-          url: "https://github.com/co-op/harbour/issues/42",
-          openingName: "perceived difficulty",
-          openingLabel: "delta",
-          comparisonPoints: 5,
-          reservePoints: 8,
-          asksOutsideRepository: false,
-          doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
-        }}
-      />,
-    );
-
-    expect(factTerms()).toEqual(["perceived difficulty", "Comparison", "Reserve"]);
-    expect(factValues()).toEqual(["delta", "5", "8"]);
-  });
-
-  it("renders each fact's value alone under its term", () => {
-    render(
-      <IssueCard
-        issue={{
-          id: "issue-42",
-          repositoryName: "co-op/harbour",
-          issueNumber: 42,
-          title: "Map the tidal cache",
-          url: "https://github.com/co-op/harbour/issues/42",
-          openingName: "Promise band",
-          openingLabel: "moonlit ridge",
-          comparisonPoints: 5,
-          reservePoints: 8,
-          asksOutsideRepository: false,
-          doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
-        }}
-      />,
-    );
-
-    // The term carries the field name and the value carries only the value —
-    // the opening row's label never repeats the term as a name prefix.
-    expect(factTerms()).toEqual(["Promise band", "Comparison", "Reserve"]);
-    expect(factValues()).toEqual(["moonlit ridge", "5", "8"]);
+    expect(factTerms()).toEqual(["Opening label", "Offered at", "Held from the sponsor while claimed"].slice(0, values.length));
+    expect(factValues()).toEqual(values);
   });
 
   it("treats GitHub strings as text rather than markup", () => {
@@ -368,8 +302,8 @@ describe("eligible issue card", () => {
       />,
     );
 
-    expect(screen.getByText("Headroom: −0.57")).toBeVisible();
-    expect(screen.queryByText("Headroom: −0.5714285714285714")).not.toBeInTheDocument();
+    expect(screen.getByText("Sponsor's balance after open claims: −0.57")).toBeVisible();
+    expect(screen.queryByText("Sponsor's balance after open claims: −0.5714285714285714")).not.toBeInTheDocument();
   });
 
   it("keeps the shared formatter's en-US grouping for a large positive headroom", () => {
@@ -393,8 +327,8 @@ describe("eligible issue card", () => {
       />,
     );
 
-    expect(screen.getByText("Headroom: +1,234.5")).toBeVisible();
-    expect(screen.queryByText("Headroom: +1234.5")).not.toBeInTheDocument();
+    expect(screen.getByText("Sponsor's balance after open claims: +1,234.5")).toBeVisible();
+    expect(screen.queryByText("Sponsor's balance after open claims: +1234.5")).not.toBeInTheDocument();
   });
 });
 
