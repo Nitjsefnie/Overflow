@@ -141,7 +141,7 @@ describe("closed PR URL filing", () => {
     if (provider === 'gitlab') await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login, verified_at)
       values (${f.accountId}, 'gitlab', ${f.origin}, ${f.forgeId}, 'author', now())`;
     const request = await service().fileDispute({ id: f.accountId }, filing(f));
-    const evidence = (id = f.pr.id) => sql`select payload from repository_reconciliation_evidence_facts
+    const evidence = (id = f.pr.id) => sql`select payload || jsonb_strip_nulls(jsonb_build_object('rawDiff', raw_diff)) as payload from repository_reconciliation_evidence_facts
       where repository_id = ${f.repositoryId} and kind = 'pull_request' and subject_key = ${String(id)}`;
     expect(await evidence()).toEqual([]);
     const [storedIssue] = await sql`select github_issue_id from issues where id = ${f.issueId}`;

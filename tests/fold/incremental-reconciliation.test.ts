@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import type { Sql } from "postgres";
+import postgres, { type Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { closeSql, getSql } from "@/lib/db/client";
@@ -91,7 +91,7 @@ describe("incremental reconciliation", () => {
     const [cachedIssueFact] = await sql<{ payload: { body?: string; comments: Array<{ body: string }>; closingPullRequests: Array<Record<string, unknown>> } }[]>`
       select payload from repository_reconciliation_evidence_facts where repository_id = ${f.id} and kind = 'issue' and subject_key = ${String(issue.id)}`;
     const [cachedPrFact] = await sql<{ payload: { id: number; rawDiff: string } }[]>`
-      select payload from repository_reconciliation_evidence_facts where repository_id = ${f.id} and kind = 'pull_request' and subject_key = ${String(pr.id)}`;
+      select payload || jsonb_strip_nulls(jsonb_build_object('rawDiff', raw_diff)) as payload from repository_reconciliation_evidence_facts where repository_id = ${f.id} and kind = 'pull_request' and subject_key = ${String(pr.id)}`;
     expect(cachedIssueFact).toBeDefined();
     expect(cachedPrFact).toBeDefined();
     // New cache writes stop holding body text: comment bodies
@@ -448,7 +448,7 @@ describe("incremental reconciliation", () => {
     const [pr] = await sql`select pr.proof_sha256, (select count(*)::int from review_rounds r where r.pull_request_id = pr.id) as reviews
       from pull_requests pr where pr.repository_id = ${f.id}`;
     expect(pr).toEqual({ proof_sha256: createHash("sha256").update("replacement diff").digest("hex"), reviews: 1 });
-    expect((await f.store.getReconciliationEvidence(f.id))?.pullRequests).toMatchObject([{ rawDiff: "replacement diff", reviews: [{ id: 501 }] }]);
+    expect((await f.store.getReconciliationEvidence(f.id))?.pullRequests).toMatchObject([{ proofSha256: pr!.proof_sha256, reviews: [{ id: 501 }] }]);
   });
 
   // Mutants: IGNORE_REDERIVE, NEVER_REPAIR_MISSED_WEBHOOK, KEEP_FULL_PASS_ABSENT_ISSUE.
@@ -482,7 +482,7 @@ describe("incremental reconciliation", () => {
     const full = await f.run();
     if (full.skipped) throw new Error("Expected a completed full pass.");
     expect(f.scans.at(-1)).toBeUndefined();
-    expect((await f.store.getReconciliationEvidence(f.id))?.pullRequests.map(({ rawDiff }) => rawDiff)).toEqual([diffAt(9), diffAt(9)]);
+    expect(await sql`select raw_diff from repository_reconciliation_evidence_facts where repository_id = ${f.id} and kind = 'pull_request'`).toEqual([{ raw_diff: diffAt(9) }, { raw_diff: diffAt(9) }]);
     expect([full.changes, await derived(f.id), await settled()]).toEqual([0, before, proofs]);
     expect(await sql`select count(*)::int as count from reconciliation_changes
       where reconciliation_run_id = ${full.runId} and entity_kind = 'SETTLEMENT'`).toEqual([{ count: 0 }]);
@@ -637,6 +637,42 @@ describe("incremental reconciliation", () => {
   });
 
   // Mutants: ENQUEUE_PR_ENVELOPE_AS_ISSUE.
+  // Mutants: a statement per row, a cached fact sent again, the stored diff read with the evidence.
+  it("runs the same statements for one changed issue whatever the repository holds, sends that issue alone and reads no stored diff", async () => {
+    const sent: { query: string; parameters: unknown[] }[] = [];
+    const counted = postgres(process.env.OVERFLOW_DATABASE_URL!, { max: 1, onnotice: () => {}, debug: (_, query, parameters) => { sent.push({ query, parameters }); } });
+    try {
+      await counted`select 1`; // the connection's own startup reads are not the pass's
+      const passes = [];
+      for (const more of [0, 12]) {
+        const f = await fixture();
+        f.reviews = [{ id: 601, state: "CHANGES_REQUESTED", submittedAt: "2026-09-01T09:00:00Z", dismissal: null }];
+        for (let index = 0; index < more; index += 1) {
+          const issue = structuredClone(f.issues[1]!);
+          Object.assign(issue, { id: externalId++, number: 20 + index });
+          issue.history[0]!.id = `opening-${issue.id}`;
+          Object.assign(issue.closingPullRequests[0]!, { id: externalId++, number: 40 + index });
+          f.issues.push(issue);
+        }
+        f.issues[0]!.updatedAt = "2026-09-01T12:00:00Z";
+        await f.run();
+        const before = await derived(f.id);
+        Object.assign(f.issues[0]!, { title: "Retitled", updatedAt: "2026-09-08T10:01:00Z" });
+        f.store = new PostgresFoldStore(counted, encryptionKey);
+        sent.length = 0;
+        await f.runAt("2026-09-08T10:02:00Z");
+        expect(await derived(f.id)).toEqual({ ...before, issues: before.issues.map((issue, index) => index === 0 ? { ...issue, title: "Retitled" } : issue) });
+        const facts = sent.filter(({ query }) => query.includes("repository_reconciliation_evidence_facts"));
+        expect(facts.filter(({ query }) => query.includes("raw_diff")).map(({ query, parameters }) => [/^\s*insert/.test(query), JSON.stringify(parameters).match(/subject_key[^,]*/g)?.length]))
+          .toEqual([[true, 2]]);
+        passes.push(sent.length);
+      }
+      expect(passes[1]).toBe(passes[0]);
+    } finally {
+      await counted.end();
+    }
+  });
+
   it("enqueues a genuine issue delivery but nothing for a PR-carrying issue envelope", async () => {
     const f = await fixture();
     // A full PR-carrying issues-event payload parses to no delivery at all, so

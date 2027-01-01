@@ -90,7 +90,7 @@ describe("a budget-bound reconciliation walk", () => {
     f.facts[0]!.closingPullRequests = prs;
     f.facts[1]!.closingPullRequests = [prs[0]!];
     const storedFacts = () => sql<{ kind: string; subject_key: string; payload: Record<string, unknown> }[]>`
-      select kind, subject_key, payload from repository_reconciliation_evidence_facts
+      select kind, subject_key, payload || jsonb_strip_nulls(jsonb_build_object('rawDiff', raw_diff)) as payload from repository_reconciliation_evidence_facts
       where repository_id = ${f.repositoryId} order by kind, subject_key`;
     await reconcileRepository({ store: f.store, github: f.gateway, now: () => at, onBudgetChange: () => {} }, f.repositoryId);
     const legacy = await storedFacts();

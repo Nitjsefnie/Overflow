@@ -1,3 +1,4 @@
+import type { DiffEvidence } from "@/lib/fold/diff-fingerprint";
 import type {
   GitHubIssue,
   GitHubIssueComment,
@@ -12,7 +13,8 @@ import type {
 // metadata row that survived the migration honest: its facts table starts
 // empty, and a matching format would let a partial pass read that emptiness as
 // "nothing cached" instead of forcing the full pass that repopulates it.
-export const RECONCILIATION_EVIDENCE_FORMAT = 4;
+// Format 5 moves the diff out of the payload: a release that looks for it there reads upstream.
+export const RECONCILIATION_EVIDENCE_FORMAT = 5;
 
 /**
  * Fixed nonblank string that replaces every nonblank cached comment body when
@@ -61,7 +63,7 @@ type BodyNarrowed<Issue extends BodyBearingCachedIssue> = Omit<Issue, "body"> & 
  * Drops body text from cached issues: comment bodies become
  * `CACHED_COMMENT_BODY_PLACEHOLDER` when nonblank and "" when blank, and the
  * issue's and its nested pull requests' own bodies are removed outright.
- * Reviews, rawDiff, ids, logins, timestamps and history events pass through
+ * Reviews, ids, logins, timestamps and history events pass through
  * untouched. Accepts already-narrowed issues, so re-running the narrowing (as
  * the unregistration scrub may) is a no-op.
  */
@@ -92,8 +94,7 @@ export function narrowCachedIssueBodies<Issue extends BodyBearingCachedIssue>(
 export type ReconciliationPullRequestEvidence = {
   id: number;
   reviews: GitHubPullRequestReview[];
-  rawDiff: string;
-};
+} & DiffEvidence;
 
 export type DirtyReconciliationSubject = GitHubSubject & {
   kind: "ISSUE" | "PULL_REQUEST";
@@ -131,5 +132,7 @@ export type ReconciliationSynchronization = {
   keptIssueGitHubIds?: number[];
   closureRecheckCursor?: number | null;
   pullRequests: ReconciliationPullRequestEvidence[];
+  /** Ids folded from the cache: not written. */
+  unchanged?: { issues: Set<number>; pullRequests: Set<number> };
   dirtySubjects: DirtyReconciliationSubject[];
 };

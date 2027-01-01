@@ -1,12 +1,13 @@
 import { randomBytes } from "node:crypto";
-import { writeSync } from "node:fs";
+import { readFileSync, writeSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { closeSql, getSql } from "@/lib/db/client";
+import { diffFingerprint } from "@/lib/fold/diff-fingerprint";
 import { readReconciliationEvidence } from "@/lib/fold/evidence-facts";
-import { RECONCILIATION_EVIDENCE_FORMAT } from "@/lib/fold/reconciliation-evidence";
+import { RECONCILIATION_EVIDENCE_FORMAT, type ReconciliationPullRequestEvidence } from "@/lib/fold/reconciliation-evidence";
 import { PostgresFoldStore } from "@/lib/fold/postgres-store";
 import type { FoldIssue, FoldResult } from "@/lib/fold/repository-fold";
 import type { GitHubIssue } from "@/lib/github/types";
@@ -96,7 +97,7 @@ describe("durable reconciliation evidence", () => {
     const cached = await restarted.getReconciliationEvidence(repositoryId);
     expect(cached).toEqual({
       version: 1, formatVersion: RECONCILIATION_EVIDENCE_FORMAT, checkpoint: first, lastFullPassAt: first, lastOpenListingAt: first, omittedOversizedFacts: 0, closureRecheckCursor: null,
-      issues: [{ ...rawIssue(), body: undefined }], pullRequests: [{ id: 201, reviews: [], rawDiff: "retained diff" }],
+      issues: [{ ...rawIssue(), body: undefined }], pullRequests: [{ id: 201, reviews: [], proofSha256: diffFingerprint("retained diff") }],
     });
     expect(cached!.issues[0]).not.toHaveProperty("body");
     expect(await restarted.getReconciliationCooldown(repositoryId)).toBeNull();
@@ -211,6 +212,40 @@ describe("durable reconciliation evidence", () => {
     expect(cached?.pullRequests.map(({ id }) => id)).toEqual([201]);
   });
 
+  it("migrates a stored diff beside the fingerprint the fold computes for it, whatever its index lines look like", async () => {
+    const { store, repositoryId, fold } = await materializeRepositoryFixture(sql);
+    await store.withRepositoryReconciliation(repositoryId, async () => store.materialize({ repositoryId, runId: await store.beginRun(repositoryId), fold, synchronization: synchronization() }));
+    const index = "index c57eff55e1..719be62e91";
+    const diffs = ["", "no index line", `${index} 100644\n+x\n`, `a\n${index}\nb`, `${index}\r\n${index}`, `a\r${index}`, `a\u2028${index}`, ` ${index}`, `${index} 100644 x`,
+      `+${index}\n${index} 100755`, "index c5..71 100644", "index ABCDEF..123456", "ž\n" + index];
+    const rolledBack = new Error("rolled back");
+    await expect(sql.begin(async (transaction) => {
+      await transaction`alter table repository_reconciliation_evidence_facts drop column raw_diff, drop column proof_sha256`;
+      await transaction`update repository_reconciliation_evidence set format_version = 4`;
+      await transaction`delete from repository_reconciliation_evidence_facts where kind = 'pull_request'`;
+      for (const [id, rawDiff] of diffs.entries()) await transaction`insert into repository_reconciliation_evidence_facts
+        values (${repositoryId}, 'pull_request', ${String(id)}, ${transaction.json({ id, reviews: [], rawDiff })})`;
+      await transaction.unsafe(readFileSync("db/migrations/109_stored_diff_columns.sql", "utf8"));
+      expect(await transaction`select payload, raw_diff, proof_sha256 from repository_reconciliation_evidence_facts where kind = 'pull_request' order by subject_key::int`)
+        .toEqual(diffs.map((rawDiff, id) => ({ payload: { id, reviews: [] }, raw_diff: rawDiff, proof_sha256: diffFingerprint(rawDiff) })));
+      expect(await transaction`select distinct format_version, (select payload->>'title' from repository_reconciliation_evidence_facts where repository_id = ${repositoryId}
+        and kind = 'issue') as title from repository_reconciliation_evidence`).toEqual([{ format_version: RECONCILIATION_EVIDENCE_FORMAT, title: rawIssue().title }]);
+      throw rolledBack;
+    })).rejects.toBe(rolledBack);
+  });
+
+  it("keeps the stored diff under new reviews when the publication carries only its fingerprint", async () => {
+    const { store, repositoryId, fold } = await materializeRepositoryFixture(sql);
+    const publish = async (expectedVersion: number | null, pullRequests: ReconciliationPullRequestEvidence[]) => store.withRepositoryReconciliation(repositoryId,
+      async () => store.materialize({ repositoryId, runId: await store.beginRun(repositoryId), fold, synchronization: { ...synchronization(), expectedVersion, pullRequests } }));
+    await publish(null, synchronization().pullRequests);
+    const reviews = [{ id: 9, state: "APPROVED" as const, submittedAt: null, dismissal: null }];
+    const proof = diffFingerprint("retained diff");
+    await publish(1, [{ id: 201, reviews, proofSha256: proof }]);
+    expect(await sql`select payload, raw_diff, proof_sha256 from repository_reconciliation_evidence_facts where repository_id = ${repositoryId} and kind = 'pull_request'`)
+      .toEqual([{ payload: { id: 201, reviews }, raw_diff: "retained diff", proof_sha256: proof }]);
+  });
+
   // A fold committing between the read's metadata and facts selects would
   // hand the fold a metadata/facts pair from different writes. The version
   // fence turns such a pairing into a wasted pass, never a wrong publish, but
@@ -244,7 +279,7 @@ describe("durable reconciliation evidence", () => {
     const document = await readReconciliationEvidence(countingSql, repositoryId);
     expect(document).toEqual({
       version: 1, formatVersion: RECONCILIATION_EVIDENCE_FORMAT, checkpoint: first, lastFullPassAt: first, lastOpenListingAt: first, omittedOversizedFacts: 0, closureRecheckCursor: null,
-      issues: [{ ...rawIssue(), body: undefined }], pullRequests: [{ id: 201, reviews: [], rawDiff: "retained diff" }],
+      issues: [{ ...rawIssue(), body: undefined }], pullRequests: [{ id: 201, reviews: [], proofSha256: diffFingerprint("retained diff") }],
     });
     expect(statements).toBe(1);
     // Two facts joined to their metadata row: one row per fact. An

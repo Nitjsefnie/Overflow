@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TransactionClient } from "@/lib/db/types";
+import { scrubPublicationForSuppressions } from "@/lib/fold/data-subject-suppression";
 import {
   DEFAULT_RECONCILIATION_FACT_BYTE_LIMIT,
   chunkEvidenceFactWrites,
@@ -304,5 +305,21 @@ describe("synchronizeReconciliationEvidence oversized log", () => {
     } finally {
       errorLog.mockRestore();
     }
+  });
+});
+
+describe("scrubPublicationForSuppressions over cached issues", () => {
+  it("has a cached issue sent again exactly when the scrub changed it", () => {
+    const nobody = { actorLogin: null, actorGitHubUserId: null };
+    const naming = [{ authorLogin: "old" }, { claimAssigneeGitHubUserId: 7 }, { history: [{ ...nobody, kind: "CLOSED", actorLogin: "old" }] },
+      { history: [{ ...nobody, kind: "ASSIGNED", assigneeLogin: "old" }] }, { comments: [{ authorLogin: null, authorGitHubUserId: 7 }] },
+      { closingPullRequests: [{ authorLogin: "old", authorGitHubUserId: null }] }] as unknown as Partial<NarrowedCachedIssue>[];
+    const issues = [...naming, {}].map((fields, id) => issue({ id, ...fields }));
+    const unchanged = { issues: new Set(issues.map(({ id }) => id)), pullRequests: new Set<number>() };
+    scrubPublicationForSuppressions({
+      fold: { issues: [], pullRequests: [], settlements: [], selfWorkCalibrations: [], unwritableClosures: [], ledgerEntries: [], policyViolations: [] },
+      synchronization: { expectedVersion: 1, scanStartedAt: new Date(0), full: false, openListed: false, issues, pullRequests: [], dirtySubjects: [], unchanged },
+    }, [{ forgeId: 7, logins: new Set(["old"]) }]);
+    expect([...unchanged.issues]).toEqual([naming.length]);
   });
 });

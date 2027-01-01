@@ -20,8 +20,8 @@ export async function disputeComparisons(sql: SqlClient, requestIds: string[]): 
     landing_number: number | null; landing_title: string | null; landing_payload: unknown;
   }[]>`
     select requests.id, repositories.owner_name, repositories.provider, repositories.instance_url, requests.landed_commit_url,
-      closed.pull_request_number as closed_number, closed.title as closed_title, closed_fact.payload as closed_payload,
-      landing.pull_request_number as landing_number, landing.title as landing_title, landing_fact.payload as landing_payload
+      closed.pull_request_number as closed_number, closed.title as closed_title, closed_fact.payload || jsonb_strip_nulls(jsonb_build_object('rawDiff', closed_fact.raw_diff)) as closed_payload,
+      landing.pull_request_number as landing_number, landing.title as landing_title, landing_fact.payload || jsonb_strip_nulls(jsonb_build_object('rawDiff', landing_fact.raw_diff)) as landing_payload
     from closed_pr_dispute_requests requests
     join pull_requests closed on closed.id = requests.pull_request_id
     join registered_repositories repositories on repositories.id = closed.repository_id

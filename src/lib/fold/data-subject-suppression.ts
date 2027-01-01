@@ -79,10 +79,10 @@ function scrubIdentityPair(
   identity: { login: string | null; githubUserId: number | null },
   person: SuppressedForgePerson,
   writeBack: (scrubbed: { login: string; githubUserId: null }) => void,
-): void {
-  if (identityNamesPerson(identity.login, identity.githubUserId, person)) {
-    writeBack({ login: DATA_SUBJECT_TOMBSTONE_LOGIN, githubUserId: null });
-  }
+): boolean {
+  const matched = identityNamesPerson(identity.login, identity.githubUserId, person);
+  if (matched) writeBack({ login: DATA_SUBJECT_TOMBSTONE_LOGIN, githubUserId: null });
+  return matched;
 }
 
 /**
@@ -105,10 +105,10 @@ type IssueIdentityPayload = Pick<
  * stored facts and the import scrub of fresh reads share this one definition.
  * Content fields (titles, labels, history text, the raw diff) are kept: the
  * cache's free text belongs to the repository's record, and the diff is
- * settlement-proof material.
+ * settlement-proof material. Returns whether it changed anything.
  */
-export function scrubIssueIdentity(payload: IssueIdentityPayload, person: SuppressedForgePerson): void {
-  scrubIdentityPair(
+export function scrubIssueIdentity(payload: IssueIdentityPayload, person: SuppressedForgePerson): boolean {
+  let changed = scrubIdentityPair(
     { login: payload.authorLogin, githubUserId: payload.authorGitHubUserId },
     person,
     (scrubbed) => {
@@ -116,40 +116,42 @@ export function scrubIssueIdentity(payload: IssueIdentityPayload, person: Suppre
       payload.authorGitHubUserId = scrubbed.githubUserId;
     },
   );
-  scrubIdentityPair(
+  changed = scrubIdentityPair(
     { login: payload.claimAssigneeGitHubLogin, githubUserId: payload.claimAssigneeGitHubUserId },
     person,
     (scrubbed) => {
       payload.claimAssigneeGitHubLogin = scrubbed.login;
       payload.claimAssigneeGitHubUserId = scrubbed.githubUserId;
     },
-  );
+  ) || changed;
   for (const event of payload.history) {
-    scrubIdentityPair(
+    changed = scrubIdentityPair(
       { login: event.actorLogin, githubUserId: event.actorGitHubUserId },
       person,
       (scrubbed) => {
         event.actorLogin = scrubbed.login;
         event.actorGitHubUserId = scrubbed.githubUserId;
       },
-    );
+    ) || changed;
     if ((event.kind === "ASSIGNED" || event.kind === "UNASSIGNED") && namesPerson(event.assigneeLogin, person)) {
       event.assigneeLogin = DATA_SUBJECT_TOMBSTONE_LOGIN;
+      changed = true;
     }
   }
   for (const comment of payload.comments) {
-    scrubIdentityPair(
+    changed = scrubIdentityPair(
       { login: comment.authorLogin, githubUserId: comment.authorGitHubUserId },
       person,
       (scrubbed) => {
         comment.authorLogin = scrubbed.login;
         comment.authorGitHubUserId = scrubbed.githubUserId;
       },
-    );
+    ) || changed;
   }
   for (const pullRequest of payload.closingPullRequests) {
-    scrubPullRequestIdentity(pullRequest, person);
+    changed = scrubPullRequestIdentity(pullRequest, person) || changed;
   }
+  return changed;
 }
 
 /**
@@ -159,8 +161,8 @@ export function scrubIssueIdentity(payload: IssueIdentityPayload, person: Suppre
 export function scrubPullRequestIdentity(
   payload: Pick<GitHubPullRequest, "authorLogin" | "authorGitHubUserId">,
   person: SuppressedForgePerson,
-): void {
-  scrubIdentityPair(
+): boolean {
+  return scrubIdentityPair(
     { login: payload.authorLogin, githubUserId: payload.authorGitHubUserId },
     person,
     (scrubbed) => {
@@ -183,8 +185,9 @@ export function scrubFoldResultForPerson(
   person: SuppressedForgePerson,
   evidence: ReconciliationSynchronization["issues"] = [],
 ): void {
+  const evidenceById = new Map(evidence.map((row) => [row.id, row]));
   for (const issue of fold.issues) {
-    const source = evidence.find((row) => row.id === issue.githubIssueId);
+    const source = evidenceById.get(issue.githubIssueId);
     if (identityNamesPerson(issue.ownerGitHubLogin, source?.authorGitHubUserId, person)) {
       issue.ownerGitHubLogin = DATA_SUBJECT_TOMBSTONE_LOGIN;
     }
@@ -213,7 +216,7 @@ export function scrubFoldResultForPerson(
     }
   }
   for (const settlement of fold.settlements) {
-    const source = evidence.find((row) => row.id === settlement.githubIssueId);
+    const source = evidenceById.get(settlement.githubIssueId);
     if (identityNamesPerson(settlement.settledLabelActorLogin, source?.history.find((event) => event.id === settlement.settledLabelEventId)?.actorGitHubUserId, person)) {
       settlement.settledLabelActorLogin = DATA_SUBJECT_TOMBSTONE_LOGIN;
     }
@@ -230,7 +233,7 @@ export function scrubFoldResultForPerson(
     );
   }
   for (const calibration of fold.selfWorkCalibrations) {
-    const source = evidence.find((row) => row.id === calibration.githubIssueId);
+    const source = evidenceById.get(calibration.githubIssueId);
     if (identityNamesPerson(calibration.actualLabelActorLogin, source?.history.find((event) => event.id === calibration.actualLabelEventId)?.actorGitHubUserId, person)) {
       calibration.actualLabelActorLogin = DATA_SUBJECT_TOMBSTONE_LOGIN;
     }
@@ -241,7 +244,7 @@ export function scrubFoldResultForPerson(
   for (const violation of fold.policyViolations) {
     if (!("openingSourceActorLogin" in violation)) continue;
     const actorLogin = violation.openingSourceActorLogin;
-    const source = evidence.find((row) => row.id === violation.githubIssueId);
+    const source = evidenceById.get(violation.githubIssueId);
     const actorIds = new Set(source?.history.filter((event) => event.kind === "LABELED"
       && event.label === violation.openingLabel && (event.actorLogin?.trim() || "unknown") === actorLogin)
       .map((event) => event.actorGitHubUserId));
@@ -291,12 +294,8 @@ export function scrubPublicationForSuppressions(publication: {
     scrubFoldResultForPerson(publication.fold, person, publication.synchronization?.issues);
     if (publication.synchronization !== undefined) {
       for (const issue of publication.synchronization.issues) {
-        scrubIssueIdentity(issue, person);
-      }
-      for (const pullRequest of publication.synchronization.pullRequests) {
-        // A pull-request fact carries reviews and the raw diff only — no
-        // identity fields to scrub.
-        void pullRequest;
+        // A changed cached issue is sent again.
+        if (scrubIssueIdentity(issue, person)) publication.synchronization.unchanged?.issues.delete(issue.id);
       }
     }
   }
