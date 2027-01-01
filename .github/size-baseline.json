@@ -6,7 +6,6 @@
   "baseline": {
     "scripts/check-page-geometry.mjs": 1367,
     "src/app/globals.css": 1233,
-    "src/components/repository-form.tsx": 809,
     "src/lib/fold/repository-fold.ts": 1171,
     "src/lib/github/client.ts": 1429,
     "src/lib/repositories/register.ts": 1852,
