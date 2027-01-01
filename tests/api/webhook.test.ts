@@ -325,8 +325,10 @@ describe("GitHub webhook route", () => {
     expect(processWebhookMock).not.toHaveBeenCalled();
   });
 
-  it("returns retryable 503 when delivery processing fails", async () => {
+  it("answers 503 and reports the missed repository when delivery processing fails", async () => {
+    const onMissed = vi.fn();
     const route = createGitHubWebhookPostHandler({
+      onMissed,
       checkRateLimit: () => true,
       lookupCredential: async () => webhookCredential("github", secret),
       processWebhook: vi.fn().mockRejectedValue(new Error("upstream connection refused")),
@@ -341,6 +343,7 @@ describe("GitHub webhook route", () => {
       );
 
       expect(response.status).toBe(503);
+      expect(onMissed).toHaveBeenCalledExactlyOnceWith({ hook: webhookCredential("github", secret).credentialId });
     } finally {
       logged.mockRestore();
     }

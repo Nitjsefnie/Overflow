@@ -5,6 +5,7 @@ import type { StartedTestContainer } from "testcontainers";
 import { createGitHubAppWebhookPostHandler, POST, type GitHubAppWebhookRouteDependencies } from "@/app/api/github/app-webhook/route";
 import { closeSql, getSql } from "@/lib/db/client";
 import { PostgresRepositoryStore } from "@/lib/repositories/postgres-store";
+import { missedDeliveries, queueMissedRepositories } from "@/lib/webhooks/missed-deliveries";
 import { PostgresWebhookDeliveryStore } from "@/lib/webhooks/postgres-delivery-store";
 import { processWebhook } from "@/lib/webhooks/processor";
 import { parseGitHubWebhookDeliveryDetailed } from "@/lib/github/webhook-schema";
@@ -217,13 +218,15 @@ describe("registration App webhook receiver", () => {
     const repo = await fixture();
     const store = new PostgresWebhookDeliveryStore(sql);
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const response = await createGitHubAppWebhookPostHandler({ ...dependencies,
+    const onMissed = vi.fn();
+    const response = await createGitHubAppWebhookPostHandler({ ...dependencies, onMissed,
       processWebhook: (delivery, scope) => processWebhook({ store,
         enqueueReconciliation: async () => { throw new Error("unsafe\n\u001b" + "x".repeat(10_000)); },
       }, delivery, scope),
     })(request(payload(repo.githubId, "owner/unsafe\n\u001b" + "z".repeat(10_000))));
     expect(response.status).toBe(503);
     expect(await response.text()).toBe("");
+    expect(onMissed).toHaveBeenCalledExactlyOnceWith({ githubAppRepositoryId: repo.githubId });
     expect((await effects(repo.repositoryId)).receipts).toMatchObject([{ processing_state: "FAILED" }]);
     expect(logged).toHaveBeenCalledTimes(1);
     expect(logged.mock.calls[0]).toHaveLength(2);
@@ -234,15 +237,27 @@ describe("registration App webhook receiver", () => {
     }
   });
 
-  it("returns a bounded retry response when registration lookup fails", async () => {
+  it("answers 503 and reports the missed repository when registration lookup fails", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const response = await createGitHubAppWebhookPostHandler({ ...dependencies,
+    const onMissed = vi.fn();
+    const response = await createGitHubAppWebhookPostHandler({ ...dependencies, onMissed,
       findActiveAppRegistrationByGitHubRepositoryId: async () => { throw new Error("private database details"); },
     })(request());
     expect(response.status).toBe(503);
     expect(await response.text()).toBe("");
     expect(logged).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(logged.mock.calls)).not.toContain("private database details");
+    expect(onMissed).toHaveBeenCalledExactlyOnceWith({ githubAppRepositoryId: 42 });
+  });
+
+  it("queues a read of the active App registrations whose deliveries were missed, and of no other repository", async () => {
+    const [app, hook, other, left] = [await fixture(), await fixture(true), await fixture(), await fixture()];
+    await sql`update registered_repositories set active = false, unregistered_at = now() where id = ${left.repositoryId}`;
+    await sql`delete from repository_reconciliation_jobs`;
+    await queueMissedRepositories([app, hook, left].map(({ githubId }) => ({ githubAppRepositoryId: githubId })), sql);
+    expect(await sql`select repository_id, reason, state from repository_reconciliation_jobs`)
+      .toEqual([{ repository_id: app.repositoryId, reason: "WEBHOOK", state: "PENDING" }]);
+    expect((await effects(other.repositoryId)).jobs).toHaveLength(0);
   });
 
   it("production POST uses the registration secret, real stores and a persistent receiver bucket", async () => {
@@ -255,6 +270,11 @@ describe("registration App webhook receiver", () => {
       responses.push((await POST(request(payload(repo.githubId)))).status);
     }
     expect(responses).toContain(202);
+    const missed = vi.spyOn(missedDeliveries, "record").mockImplementation(() => {});
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+    vi.spyOn(PostgresRepositoryStore.prototype, "findActiveAppRegistrationByGitHubRepositoryId").mockRejectedValueOnce(new Error("down"));
+    expect((await POST(request(payload(repo.githubId)))).status).toBe(503);
+    expect(missed).toHaveBeenCalledExactlyOnceWith({ githubAppRepositoryId: repo.githubId });
     expect(responses.at(-1)).toBe(429);
     expect((await effects(repo.repositoryId)).receipts).toHaveLength(1);
     expect(logged).toHaveBeenCalledTimes(1);

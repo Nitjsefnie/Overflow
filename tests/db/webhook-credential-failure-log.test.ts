@@ -4,11 +4,12 @@ import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { closeSql, getSql } from "@/lib/db/client";
-import { createGitHubWebhookPostHandler } from "@/app/api/github/webhooks/route";
-import { createGitLabWebhookPostHandler } from "@/app/api/gitlab/webhooks/route";
+import { createGitHubWebhookPostHandler, POST as postGitHub } from "@/app/api/github/webhooks/route";
+import { createGitLabWebhookPostHandler, POST as postGitLab } from "@/app/api/gitlab/webhooks/route";
 import { PostgresRepositoryStore } from "@/lib/repositories/postgres-store";
 import type { WebhookCredentialLookup } from "@/lib/webhooks/credentials";
 import { logField } from "@/lib/webhooks/log-field";
+import { missedDeliveries, queueMissedRepositories } from "@/lib/webhooks/missed-deliveries";
 import { startPostgresContainer } from "../support/postgres-container";
 import { validDifficultyScheme } from "../support/difficulty-scheme";
 
@@ -44,12 +45,13 @@ describe.each(["github", "gitlab"] as const)("%s receiver journals an unreadable
   it("answers 503 and journals the phase, the encoded selector and the error class only", async () => {
     const selector = randomUUID();
     await seedCredentialRow(provider, selector);
-    const store = new PostgresRepositoryStore(sql, KEY);
-    const route = createRoute(provider, (inner, expected) => store.findWebhookCredential(inner, expected));
+    vi.stubEnv("OVERFLOW_TOKEN_ENCRYPTION_KEY", KEY);
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const missed = vi.spyOn(missedDeliveries, "record").mockImplementation(() => {});
 
     try {
-      const response = await route(bareRequest(provider, selector));
+      const response = await (provider === "github" ? postGitHub : postGitLab)(bareRequest(provider, selector));
+      expect(missed).toHaveBeenCalledExactlyOnceWith({ hook: selector });
       expect(response.status).toBe(503);
       // The journal line carries the phase, the selector encoded through
       // logField, and the error's class name — never the message, which for a
@@ -57,12 +59,17 @@ describe.each(["github", "gitlab"] as const)("%s receiver journals an unreadable
       // which resets the recorded calls.
       expect(errorSpy).toHaveBeenCalledExactlyOnceWith(
         `Webhook credential lookup failed (phase credential lookup, selector ${logField(selector)},`
-          + ` error ${logField("Error")}); answered 503 so the forge retries.`,
+          + ` error ${logField("Error")}); answered 503. A read of the repository is queued once the database takes it.`,
       );
     } finally {
       errorSpy.mockRestore();
+      missed.mockRestore();
+      vi.unstubAllEnvs();
     }
     expect(await receiptCount()).toBe(0);
+    await queueMissedRepositories([{ hook: selector }, { hook: randomUUID() }]);
+    expect(await sql`select r.webhook_credential_id as hook, j.reason from repository_reconciliation_jobs j
+      join registered_repositories r on r.id = j.repository_id`).toEqual([{ hook: selector, reason: "WEBHOOK" }]);
   });
 
   it("bounds the line per selector: one detail, counted silence inside the quiet window", async () => {

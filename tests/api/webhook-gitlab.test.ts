@@ -321,8 +321,10 @@ describe("GitLab webhook route", () => {
     }
   });
 
-  it("answers 503 and lets the instance retry when processing fails", async () => {
+  it("answers 503 and reports the missed repository when processing fails", async () => {
+    const onMissed = vi.fn();
     const route = createGitLabWebhookPostHandler({
+      onMissed,
       checkRateLimit: () => true,
       lookupCredential: async () => webhookCredential("gitlab", secret),
       processWebhook: vi.fn().mockRejectedValue(new Error("upstream connection refused")),
@@ -331,6 +333,7 @@ describe("GitLab webhook route", () => {
     try {
       const response = await route(request(issuePayload, gitlabHeaders({ "Idempotency-Key": "stable-message" })));
       expect(response.status).toBe(503);
+      expect(onMissed).toHaveBeenCalledExactlyOnceWith({ hook: webhookCredential("gitlab", secret).credentialId });
       // The receipt key and the execution UUID an operator looks up in
       // GitLab's delivery log differ here, so the line must carry both.
       const [message] = logged.mock.calls[0] ?? [];

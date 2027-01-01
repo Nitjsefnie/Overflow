@@ -8,6 +8,7 @@ import { PostgresRepositoryStore } from "@/lib/repositories/postgres-store";
 import { normalizeInstanceUrl } from "@/lib/forge/identities";
 import { webhookSelector, type WebhookCredentialLookup } from "@/lib/webhooks/credentials";
 import { errorClassName, errorLogToken, logField } from "@/lib/webhooks/log-field";
+import { missedDeliveries, type MissedDelivery } from "@/lib/webhooks/missed-deliveries";
 import { readBodyWithinLimit } from "@/lib/http/request-body";
 import { FailureLogger } from "@/lib/worker/failure-logger";
 import {
@@ -20,6 +21,8 @@ export type GitLabWebhookRouteDependencies = {
   checkRateLimit: () => boolean;
   lookupCredential: WebhookCredentialLookup;
   processWebhook(delivery: GitHubWebhookDelivery, scope: WebhookReceiptScope): Promise<WebhookProcessingResult>;
+  /** Told of every delivery that failed on our side, so its repository is read anyway. */
+  onMissed?: (missed: MissedDelivery) => void;
 };
 
 // GitLab documents no webhook payload ceiling the way GitHub does; the
@@ -56,8 +59,9 @@ export function createGitLabWebhookPostHandler(dependencies: GitLabWebhookRouteD
       credentialLookupFailures.failure(
         `webhook-credential-lookup:${selector}`,
         `Webhook credential lookup failed (phase credential lookup, selector ${logField(selector)},`
-          + ` error ${logField(errorClassName(error))}); answered 503 so the forge retries.`,
+          + ` error ${logField(errorClassName(error))}); answered 503. A read of the repository is queued once the database takes it.`,
       );
+      dependencies.onMissed?.({ hook: selector });
       return new Response(null, { status: 503 });
     }
     if (credential === null || credential.provider !== "gitlab" || credential.credentialId !== selector) {
@@ -120,7 +124,7 @@ export function createGitLabWebhookPostHandler(dependencies: GitLabWebhookRouteD
         // logField into one quoted, escaped, length-bounded token.
         console.warn(
           `Webhook delivery ${logField(delivery.deliveryId)} (execution ${logField(delivery.executionId)})`
-            + " is still being processed by an earlier attempt; answered 503 so it is retried.",
+            + " is still being processed by an earlier attempt; answered 503.",
         );
         return new Response(null, { status: 503 });
       }
@@ -148,6 +152,7 @@ export function createGitLabWebhookPostHandler(dependencies: GitLabWebhookRouteD
           + ` forge id ${delivery.repositoryGitHubId}).`,
         errorLogToken(error),
       );
+      dependencies.onMissed?.({ hook: selector });
       return new Response(null, { status: 503 });
     }
   };
@@ -174,6 +179,7 @@ export async function POST(request: Request): Promise<Response> {
   return createGitLabWebhookPostHandler({
     checkRateLimit: () => webhookRateLimiter.admit(),
     lookupCredential: (selector, provider) => new PostgresRepositoryStore().findWebhookCredential(selector, provider),
+    onMissed: (missed) => missedDeliveries.record(missed),
     processWebhook: async (delivery, scope) => {
       const store = new PostgresWebhookDeliveryStore();
       return processWebhook({
