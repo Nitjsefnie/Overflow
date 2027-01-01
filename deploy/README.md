@@ -2232,7 +2232,7 @@ the repository's:
   this decision.** `/var/mail/mail` on this host is root's own system mail
   regardless of where the alert recipient routes — every retained
   `T=address_file` line is `R=mail4root ... => /var/mail/mail
-  <root@vmi3458323.contaboserver.net>`, and the alert address appears in none
+  <root@HOST>`, and the alert address appears in none
   of them. No `logrotate` entry on this host covers `/var/mail/mail`, so a
   retained record is an unbounded one unless you write the rule yourself,
   whether or not it ever holds an alert:
