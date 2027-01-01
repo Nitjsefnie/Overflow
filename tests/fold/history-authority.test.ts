@@ -216,13 +216,7 @@ function historySnapshot(): RepositoryFoldSnapshot {
       ownerName: "octo/example",
       active: true,
       registeredAt: "2026-01-01T00:00:00.000Z",
-      sponsor: {
-        id: "sponsor",
-        githubUserId: 1001,
-        githubLogin: "owner",
-        enforcementState: "ACTIVE",
-        moderationEvents: [],
-      },
+      sponsor: { id: "sponsor", githubUserId: 1001, githubLogin: "owner", enforcementState: "ACTIVE", moderationEvents: [] },
       difficultyScheme: {
         openingName: "Offer band",
         actualName: "Delivered band",
@@ -231,10 +225,7 @@ function historySnapshot(): RepositoryFoldSnapshot {
           { label: "M", comparisonPoints: 5, reservePoints: 5 },
           { label: "L", comparisonPoints: 8, reservePoints: 8 },
         ],
-        actualLabels: Array.from({ length: 10 }, (_, index) => ({
-          label: `delivered/${index + 1}`,
-          points: index + 1,
-        })),
+        actualLabels: Array.from({ length: 10 }, (_, index) => ({ label: `delivered/${index + 1}`, points: index + 1 })),
       },
     },
     users: [

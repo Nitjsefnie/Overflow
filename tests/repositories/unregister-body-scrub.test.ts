@@ -28,12 +28,7 @@ const SCRUBBED_COMMENT_BODY = "Cached comment body the unregistration must scrub
 // The cached reviews and raw diff are settlement evidence the unregistration
 // must carry through untouched, so the fixture makes them distinctive.
 const RAW_DIFF = "diff --git a/scrub b/scrub\n+bytes the unregistration must never touch\n";
-const REVIEWS = [{
-  id: 7_401,
-  state: "APPROVED" as const,
-  submittedAt: "2026-09-01T09:30:00.000Z",
-  dismissal: null,
-}];
+const REVIEWS = [{ id: 7_401, state: "APPROVED" as const, submittedAt: "2026-09-01T09:30:00.000Z", dismissal: null }];
 
 beforeAll(async () => {
   const started = await startPostgresContainer({
@@ -51,11 +46,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await closeSql();
   await container?.stop();
-  if (originalDatabaseUrl === undefined) {
-    delete process.env.OVERFLOW_DATABASE_URL;
-  } else {
-    process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-  }
+  if (originalDatabaseUrl === undefined) { delete process.env.OVERFLOW_DATABASE_URL; } else { process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl; }
 });
 
 describe("scrubbing free text when a repository is unregistered", () => {
@@ -65,9 +56,7 @@ describe("scrubbing free text when a repository is unregistered", () => {
     expect(await sql`update issues set done_when = 'Done when the suite passes.' where repository_id = ${repository.repositoryId} returning id`)
       .toHaveLength(1);
 
-    await expect(store.unregisterRepository(registrationOf(repository))).resolves.toMatchObject({
-      kind: "UNREGISTERED",
-    });
+    await expect(store.unregisterRepository(registrationOf(repository))).resolves.toMatchObject({ kind: "UNREGISTERED" });
     expect(await issueBodies(repository.repositoryId)).toEqual([{ body: null }]);
     expect(await sql`select done_when from issues where repository_id = ${repository.repositoryId}`).toEqual([{ done_when: null }]);
     expect(await pullRequestBodies(repository.repositoryId)).toEqual([{ body: null }]);
@@ -100,9 +89,7 @@ describe("scrubbing free text when a repository is unregistered", () => {
       await fixture.store.withRepositoryReconciliation(fixture.repositoryId, async () => fixture.store.materialize({
         repositoryId: fixture.repositoryId, runId: await fixture.store.beginRun(fixture.repositoryId), fold: fixture.fold }));
       expect(interleaved).toHaveBeenCalledOnce();
-    } finally {
-      interleaved.mockRestore();
-    }
+    } finally { interleaved.mockRestore(); }
     expect(await sql`
       select issues.github_issue_id::text as id, issues.done_when, repositories.active from issues
       join registered_repositories repositories on repositories.id = issues.repository_id
@@ -163,9 +150,7 @@ describe("scrubbing free text when a repository is unregistered", () => {
     // stays blank.
     expect(Object.hasOwn(cachedIssue!, "body")).toBe(false);
     expect(Object.hasOwn(cachedIssue!.closingPullRequests[0]!, "body")).toBe(false);
-    expect(cachedIssue!.comments.map(({ body }) => body)).toEqual([
-      CACHED_COMMENT_BODY_PLACEHOLDER, "",
-    ]);
+    expect(cachedIssue!.comments.map(({ body }) => body)).toEqual([CACHED_COMMENT_BODY_PLACEHOLDER, ""]);
     // The cached reviews and raw diff pass through byte for byte.
     expect(after.pullRequestsRaw).toBe(before.pullRequestsRaw);
   });
@@ -197,9 +182,7 @@ function registrationOf(repository: { ownerName: string; sponsorId: string }): {
   ownerName: string;
   sponsorId: string;
   provider: "github";
-} {
-  return { ownerName: repository.ownerName, sponsorId: repository.sponsorId, provider: "github" };
-}
+} { return { ownerName: repository.ownerName, sponsorId: repository.sponsorId, provider: "github" }; }
 
 async function registeredRepository(): Promise<{ repositoryId: string; ownerName: string; sponsorId: string }> {
   const githubUserId = externalId++;
@@ -457,9 +440,6 @@ function difficultyScheme() {
     openingName: "Size",
     actualName: "Delivered",
     openingLabels: [{ label: "M", comparisonPoints: 5, reservePoints: 5 }],
-    actualLabels: Array.from({ length: 10 }, (_, index) => ({
-      label: `delivered/${index + 1}`,
-      points: index + 1,
-    })),
+    actualLabels: Array.from({ length: 10 }, (_, index) => ({ label: `delivered/${index + 1}`, points: index + 1 })),
   };
 }
