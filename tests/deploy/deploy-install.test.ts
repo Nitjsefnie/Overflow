@@ -757,9 +757,7 @@ it.each([
   "The documented pnpm commands\n    copy package files into private inodes.",
   "> The documented pnpm commands copy package files into private inodes.",
   "- The documented pnpm commands copy package files into private inodes.",
-])("does not validate prose as code: %s", (prose) => {
-  expect(validateDocument(prose)).toBe(0);
-});
+])("does not validate prose as code: %s", (prose) => { expect(validateDocument(prose)).toBe(0); });
 
 it.each([
   "pnpm install --frozen-lockfile",
@@ -828,8 +826,7 @@ it.each(["***", "* * *", "___"])("recognizes indented code after a thematic brea
 });
 
 it("uses list content indentation when distinguishing prose from code", () => {
-  expect(validateDocument("- The documented pnpm commands\n\n    copy package files into private inodes."))
-    .toBe(0);
+  expect(validateDocument("- The documented pnpm commands\n\n    copy package files into private inodes.")).toBe(0);
   // CommonMark: the 6-space indented line is a real code region inside the
   // list item, so the closed grammar rejects the constructed command itself.
   expect(() => validateDocument("- The documented commands\n\n      $'p\\x6epm' install --frozen-lockfile"))
@@ -838,8 +835,7 @@ it("uses list content indentation when distinguishing prose from code", () => {
 
 it("recognizes indented code on a list item's first line", () => {
   // CommonMark: a real indented code region, judged by the closed grammar.
-  expect(() => validateDocument("-     $'p\\x6epm' install --frozen-lockfile"))
-    .toThrow("Non-literal command word");
+  expect(() => validateDocument("-     $'p\\x6epm' install --frozen-lockfile")).toThrow("Non-literal command word");
 });
 
 it("counts tabs at Markdown column stops inside containers", () => {

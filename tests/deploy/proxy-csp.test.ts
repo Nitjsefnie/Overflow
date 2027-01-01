@@ -109,16 +109,11 @@ describe("proxy matcher config", () => {
   const pinnedMatcher = [
     {
       source: "/((?!_next/static|_next/image|favicon.ico).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
+      missing: [{ type: "header", key: "next-router-prefetch" }, { type: "header", key: "purpose", value: "prefetch" }],
     },
   ];
 
-  it("is pinned to the exact matcher literal", () => {
-    expect(config.matcher).toEqual(pinnedMatcher);
-  });
+  it("is pinned to the exact matcher literal", () => { expect(config.matcher).toEqual(pinnedMatcher); });
 
   // Compile the matcher the way Next's build does and evaluate it the way
   // next-server does per request: getMiddlewareMatchers wraps the source with
@@ -136,9 +131,7 @@ describe("proxy matcher config", () => {
       ) => Parameters<typeof import("next/dist/shared/lib/router/utils/middleware-route-matcher").getMiddlewareRouteMatcher>[0];
     };
     const compiled = getMiddlewareMatchers(matcher, {});
-    const { getMiddlewareRouteMatcher } = await import(
-      "next/dist/shared/lib/router/utils/middleware-route-matcher"
-    );
+    const { getMiddlewareRouteMatcher } = await import("next/dist/shared/lib/router/utils/middleware-route-matcher");
     return (pathname: string, headers: Record<string, string> = {}) =>
       getMiddlewareRouteMatcher(compiled)(pathname, { headers } as Parameters<ReturnType<typeof getMiddlewareRouteMatcher>>[1], {});
   }
