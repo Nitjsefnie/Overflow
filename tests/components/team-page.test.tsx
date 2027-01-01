@@ -12,7 +12,6 @@ import type { TeamInvitation, TeamView } from "@/lib/teams/store";
 const leadId = "00000000-0000-4000-8000-000000000001";
 const memberId = "00000000-0000-4000-8000-000000000002";
 const teamId = "00000000-0000-4000-8000-000000000003";
-
 const invitedId = "00000000-0000-4000-8000-000000000004";
 
 const invitation: TeamInvitation = { teamId, teamName: "Quay", leadLogin: "lead", invitedAt: "2026-10-04T10:00:00.000Z" };
@@ -39,6 +38,10 @@ function mockResponse(body: unknown, status = 200) {
   return fetchMock;
 }
 
+function expectSent(fetchMock: ReturnType<typeof mockResponse>, url: string, method: string, body: unknown) {
+  expect(fetchMock).toHaveBeenCalledWith(url, expect.objectContaining({ method, body: JSON.stringify(body) }));
+}
+
 describe("team page", () => {
   it("offers a create form to an account in no team", async () => {
     const fetchMock = mockResponse({ team: {} }, 201);
@@ -51,9 +54,7 @@ describe("team page", () => {
     fireEvent.click(create);
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith("/api/teams", expect.objectContaining({
-      method: "POST", body: JSON.stringify({ name: "Quay" }),
-    }));
+    expectSent(fetchMock, "/api/teams", "POST", { name: "Quay" });
   });
 
   it("names a failed read instead of offering to create a team", () => {
@@ -103,9 +104,7 @@ describe("team page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Niko is invited"));
-    expect(fetchMock).toHaveBeenCalledWith("/api/teams/members", expect.objectContaining({
-      method: "POST", body: JSON.stringify({ githubLogin: "Niko" }),
-    }));
+    expectSent(fetchMock, "/api/teams/members", "POST", { githubLogin: "Niko" });
     expect(screen.getByLabelText("GitHub login")).toHaveValue("");
     expect(refresh).toHaveBeenCalled();
   });
@@ -122,7 +121,7 @@ describe("team page", () => {
 
     fireEvent.click(screen.getByRole("button", { name: button }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith(url, expect.objectContaining({ method, body: JSON.stringify(body) }));
+    expectSent(fetchMock, url, method, body);
     rerender(<TeamContent memberName="Ada" isModerator={false} viewerId={viewerId} invitations={[]}
       team={viewerId === leadId && view !== null ? { ...view, invitations: [] } : view === null ? team : null} />);
 
@@ -144,39 +143,27 @@ describe("team page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove mira" }));
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith("/api/teams/members", expect.objectContaining({
-      method: "DELETE", body: JSON.stringify({ memberId }),
-    }));
+    expectSent(fetchMock, "/api/teams/members", "DELETE", { memberId });
     await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
   });
 
-  it("distributes whole credits to the chosen member and refuses a fraction before sending", async () => {
+  it("distributes whole credits to the chosen member and refuses a fraction or zero before sending", async () => {
     const fetchMock = mockResponse({ distribution: {} }, 201);
     renderPage(leadId, team);
 
     const distribute = screen.getByRole("button", { name: "Distribute the credits" });
-    fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: "1.5" } });
-    expect(distribute).toBeDisabled();
+    for (const refused of ["1.5", "0"]) {
+      fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: refused } });
+      expect(distribute).toBeDisabled();
+      fireEvent.click(distribute);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Member"), { target: { value: memberId } });
     fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: "4" } });
     fireEvent.click(distribute);
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith("/api/teams/distributions", expect.objectContaining({
-      method: "POST", body: JSON.stringify({ memberId, points: 4 }),
-    }));
-  });
-
-  it("keeps the distribute button disabled for zero credits", () => {
-    const fetchMock = mockResponse({ distribution: {} }, 201);
-    renderPage(leadId, team);
-
-    const distribute = screen.getByRole("button", { name: "Distribute the credits" });
-    fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: "0" } });
-    expect(distribute).toBeDisabled();
-    fireEvent.click(distribute);
-
-    expect(fetchMock).not.toHaveBeenCalled();
+    expectSent(fetchMock, "/api/teams/distributions", "POST", { memberId, points: 4 });
   });
 
   it("distributes to the first remaining member once the selected member leaves the list", async () => {
@@ -189,9 +176,7 @@ describe("team page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Distribute the credits" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith("/api/teams/distributions", expect.objectContaining({
-      body: JSON.stringify({ memberId: leadId, points: 2 }),
-    }));
+    expectSent(fetchMock, "/api/teams/distributions", "POST", { memberId: leadId, points: 2 });
   });
 
   it("announces a removal in a status line that outlives the removed member's row", async () => {
