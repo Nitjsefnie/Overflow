@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./desktop-site.css";
 
 // The proxy's nonce-based script CSP (src/proxy.ts) reaches Next's
 // bootstrap scripts only on dynamically rendered documents: prerendered HTML

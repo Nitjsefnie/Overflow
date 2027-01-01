@@ -444,10 +444,11 @@ const FOLD_BUDGET: BudgetRow[] = [
 // declaration is pinned as text rather than resolved. These narrow the page's
 // gutter and shrink the line under the lede; measured, they move the button up
 // (621.00 to 572.00 at 390x600), never down.
+const NARROW = "(max-width: 520px), (max-device-width: 600px) and (min-width: 900px)";
 const CONDITIONAL_OVERRIDES = [
-  "page | (max-width: 520px) | .app-shell, .landing-page | width: min(100% - 1.2rem, 1180px)",
-  "trade | (max-width: 520px) | .landing-trade | margin-bottom: 0px",
-  "trade | (max-width: 520px) | .landing-trade | font-size: 0.875rem",
+  `page | ${NARROW} | .app-shell, .landing-page | width: min(100% - 1.2rem, 1180px)`,
+  `trade | ${NARROW} | .landing-trade | margin-bottom: 0px`,
+  `trade | ${NARROW} | .landing-trade | font-size: 0.875rem`,
 ];
 
 // Two terms are keywords rather than lengths, so they are compared as a rank:
@@ -496,7 +497,7 @@ const UNRESOLVED_LENGTH = /[\d.]+(?:[sld]?(?:vw|vh|vi|vb|vmin|vmax)|cq(?:w|h|i|b
 
 function atViewport(css: string, width: number): string {
   const sides: Record<string, number> = { vw: width, vh: VIEWPORT_HEIGHT, vmin: Math.min(width, VIEWPORT_HEIGHT), vmax: Math.max(width, VIEWPORT_HEIGHT) };
-  const resolved = css.replace(VIEWPORT_LENGTH, (_, value: string, unit: string) => `${(Number(value) * sides[unit.toLowerCase()]) / 100}px`);
+  const resolved = css.replace(/ \* var\(--(vw|vh), 1\1\)/g, "$1").replace(VIEWPORT_LENGTH, (_, value: string, unit: string) => `${(Number(value) * sides[unit.toLowerCase()]) / 100}px`);
   const left = UNRESOLVED_LENGTH.exec(resolved);
   if (left) throw new Error(`the fold budget cannot resolve "${left[0]}" at ${width}px wide; measure the fold in a browser and teach this guard the unit`);
   return resolved;

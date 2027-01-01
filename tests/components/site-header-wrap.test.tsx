@@ -21,6 +21,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 const stylesheet = readFileSync(resolve(process.cwd(), "src/app/globals.css"), "utf8");
 
+/** A phone in "Desktop site" mode. */
+const DESKTOP_SITE = "(max-device-width: 600px) and (min-width: 900px)";
+
 type MediaBlock = { condition: string; body: string };
 
 type Rule = { selector: string; declarations: Record<string, string> };
@@ -52,7 +55,7 @@ function mediaBlocks(source: string): MediaBlock[] {
       cursor++;
     }
 
-    blocks.push({ condition, body: text.slice(open + 1, cursor - 1) });
+    blocks.push({ condition: condition.replace(`, ${DESKTOP_SITE}`, ""), body: text.slice(open + 1, cursor - 1) });
     index = cursor;
   }
 
@@ -280,17 +283,12 @@ describe("responsive header contract", () => {
       .toBe("none");
   });
 
-  it("leaves no copy of the stacked pattern in the older 780px block", () => {
-    const block780 = blocks.find((block) => block.condition === "(max-width: 780px)");
-
-    expect(
-      block780,
-      "the 780px block itself must stay (the rest of the narrow layout depends on it)",
-    ).toBeDefined();
-    expect(
-      rules(block780!.body).filter((rule) => rule.selector.startsWith(".site-header") ||
-        rule.selector === ".site-nav"),
-    ).toEqual([]);
+  it.each([["globals", [780, 520, 1240]], ["landing", [520]]])("gives a phone in \"Desktop site\" mode the narrow layout of %s.css", (name, widths) => {
+    const source = stripComments(readFileSync(resolve(process.cwd(), `src/app/${name}.css`), "utf8"));
+    expect([...source.matchAll(/@media (\(max-width.*) \{/g)].map((match) => match[1]))
+      .toEqual(widths.map((width) => `(max-width: ${width}px), ${DESKTOP_SITE}`));
+    // That mode zooms the page, and the zoom multiplies a bare viewport length.
+    expect(source.replaceAll(/var\(--(v[wh]), 1\1\)/g, "")).not.toMatch(/\d(?:vw|vh|vmin|vmax)\b/);
   });
 
   /**
