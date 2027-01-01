@@ -645,7 +645,7 @@ const PAGE_CONTRACTS = [
  * Discover the Chrome binary: env override first, then the common names on
  * PATH and /usr/bin.
  */
-function discoverChrome() {
+export function discoverChrome() {
   const searchDirs = [...new Set((process.env.PATH ?? "")
     .split(":")
     .filter(Boolean)
@@ -670,7 +670,7 @@ function discoverChrome() {
 }
 
 /** Wait for a WebSocket to open. */
-function openSocket(url) {
+export function openSocket(url) {
   return new Promise((resolveOpen, rejectOpen) => {
     const ws = new WebSocket(url);
     ws.addEventListener("open", () => resolveOpen(ws));
@@ -679,7 +679,7 @@ function openSocket(url) {
 }
 
 /** Minimal CDP client: one browser-level socket, flat sessions. */
-class DevTools {
+export class DevTools {
   constructor(socket) {
     this.socket = socket;
     this.nextId = 1;
@@ -975,7 +975,7 @@ async function startServer(workDir, owner) {
 }
 
 /** Evaluate an expression in the page, returning its value. */
-async function evaluate(client, sessionId, expression) {
+export async function evaluate(client, sessionId, expression) {
   const { result } = await client.send("Runtime.evaluate", {
     expression,
     returnByValue: true,
@@ -1017,7 +1017,7 @@ async function pollFor(client, sessionId, expression, timeoutMs, waitingFor) {
  * measures differently) and the frame that paints the post-font relayout.
  * Measuring before both is how a clean page reads a mutant's geometry.
  */
-async function settleLayout(client, sessionId) {
+export async function settleLayout(client, sessionId) {
   await evaluateAsync(client, sessionId, "document.fonts.ready.then(() => true)");
   await evaluateAsync(client, sessionId, "new Promise((resolve) => requestAnimationFrame(() => resolve(true)))");
 }
