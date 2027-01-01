@@ -74,7 +74,8 @@ describe("team page", () => {
     expect(members[0]).toHaveTextContent("lead (lead)");
     expect(within(members[0]!).queryByRole("button")).toBeNull();
     expect(within(members[1]!).getByRole("button", { name: "Remove mira" })).toBeVisible();
-    expect(screen.getByLabelText("GitHub login")).toBeVisible();
+    expect(screen.getByLabelText("GitHub username")).toBeVisible();
+    expect(screen.getByText("Only somebody who has signed in to Overflow can be invited.")).toBeVisible();
     expect(screen.getByLabelText("Member")).toBeVisible();
     expect(screen.getByLabelText("Credits (whole)")).toBeVisible();
     expect(within(screen.getByRole("list", { name: "Team distributions" })).getByRole("listitem")).toHaveTextContent("3 credits to mira");
@@ -85,7 +86,7 @@ describe("team page", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Quay" })).toBeVisible();
     expect(within(screen.getByRole("main")).getAllByRole("button").map((button) => button.textContent)).toEqual(["Leave the team"]);
-    expect(screen.queryByLabelText("GitHub login")).toBeNull();
+    expect(screen.queryByLabelText("GitHub username")).toBeNull();
     expect(screen.queryByLabelText("Credits (whole)")).toBeNull();
   });
 
@@ -100,13 +101,26 @@ describe("team page", () => {
     const fetchMock = mockResponse({ member: { userId: memberId }, invited: true }, 201);
     renderPage(leadId, team);
 
-    fireEvent.change(screen.getByLabelText("GitHub login"), { target: { value: " Niko " } });
+    fireEvent.change(screen.getByLabelText("GitHub username"), { target: { value: " Niko " } });
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Niko is invited"));
     expectSent(fetchMock, "/api/teams/members", "POST", { githubLogin: "Niko" });
-    expect(screen.getByLabelText("GitHub login")).toHaveValue("");
+    expect(screen.getByLabelText("GitHub username")).toHaveValue("");
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it.each([
+    [404, "NOT_FOUND", "No active account matches.", ` Check the username, or ask Niko to sign in at ${window.location.origin} and then invite them again.`],
+    [409, "CONFLICT", "An account belongs to at most one team.", ""],
+  ])("adds how to go on to a refused invitation only when no account matches: %i", async (status, code, message, advice) => {
+    mockResponse({ error: { code, message } }, status);
+    renderPage(leadId, team);
+
+    fireEvent.change(screen.getByLabelText("GitHub username"), { target: { value: " Niko " } });
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(`${message}${advice}`);
   });
 
   it.each([
@@ -209,7 +223,7 @@ describe("team page", () => {
   ])("after %s", (_label, answer) => {
     it.each([
       ["Create the team", null, "Team name", "Quay", "the team was created. Reload this page and check whether you have a team"],
-      ["Invite", team, "GitHub login", "Niko", "the invitation was sent. Reload this page and check the open invitations"],
+      ["Invite", team, "GitHub username", "Niko", "the invitation was sent. Reload this page and check the open invitations"],
       ["Remove mira", team, null, "", "the member was removed. Reload this page and check the member list"],
       ["Distribute the credits", team, "Credits (whole)", "4", "the credits were distributed. Reload this page and check the distributions"],
     ])("names the outcome of %j unknown", async (button, view, field, value, unknown) => {

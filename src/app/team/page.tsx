@@ -90,6 +90,7 @@ export function TeamContent({ memberName, isModerator, viewerId, team, invitatio
             <>
               <section className="surface" aria-labelledby="team-add-heading">
                 <h2 id="team-add-heading">Invite a member</h2>
+                <p className="mono-meta">Only somebody who has signed in to Overflow can be invited.</p>
                 <InviteMemberForm invitations={team.invitations} />
               </section>
               <section className="surface" aria-labelledby="team-distribute-heading">
