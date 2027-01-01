@@ -665,7 +665,7 @@ most `4 KiB`; extra body fields are rejected.
 | Method | Request | Success |
 | --- | --- | --- |
 | `GET /api/forge-identities` | No body or query required. | `200` `{ "identities": [<linked identity>, ...] }`. Each identity has `id`, `provider`, `instanceUrl`, `forgeLogin`, `verifiedAt`, and `tokenFailedAt` (a timestamp or `null`). No token is returned. |
-| `POST /api/forge-identities` | `{ "instanceUrl": <string>, "token": <nonempty string> }`. The URL must be an absolute HTTPS instance URL. The GitLab token must verify with `read_api` or `api` scope; re-linking one's own identity refreshes it. | `201` `{ "identity": <linked identity> }`, in the same shape as a GET array entry. |
+| `POST /api/forge-identities` | `{ "instanceUrl": <string>, "token": <nonempty string> }`. The URL must be an absolute HTTPS instance URL. The GitLab token must be a personal access token, not a project or group one, with the `read_api` or `api` scope; re-linking one's own identity refreshes it. | `201` `{ "identity": <linked identity> }`, in the same shape as a GET array entry. |
 | `DELETE /api/forge-identities` | `{ "id": <string> }`, the linked identity id. | `200` `{ "deleted": true }`. Only the caller's own identity can be removed. |
 
 All three methods answer failures through `{ "error": { "code": "...", "message": "..." } }`. A failed session lookup or store construction returns a JSON `502` with `UPSTREAM_FAILURE` and the fixed message below. `GET` gives the same response when the identity list read fails.
@@ -675,7 +675,7 @@ All three methods answer failures through `{ "error": { "code": "...", "message"
 | 400 | `INVALID_REQUEST` | `Invalid forge identity link request.` (POST) or `Invalid forge identity unlink request.` (DELETE): malformed JSON or schema-invalid body. |
 | 400 | `INVALID_INPUT` | (POST) The service's message identifies an invalid instance URL; submit an absolute HTTPS URL. |
 | 401 | `UNAUTHENTICATED` | `Sign in is required.` A browser session is required for every method. |
-| 401 | `UNVERIFIED` | (POST) The service's message explains why GitLab could not verify the token or its read scope. |
+| 401 | `UNVERIFIED` | (POST) The service's message explains why GitLab could not verify the token or its read scope, or that the token is a project or group access token. |
 | 403 | `FORBIDDEN` | `The request origin is not allowed.` (writes): missing or foreign `Origin`. |
 | 403 | `FORBIDDEN` | `A member account is required.` (writes): the signed-in account no longer exists. |
 | 403 | `FORBIDDEN` | `That forge identity is already linked to another account.` (POST): the verified identity belongs to someone else. |

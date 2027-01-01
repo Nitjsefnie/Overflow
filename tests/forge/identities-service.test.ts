@@ -167,6 +167,16 @@ describe("linkForgeIdentity", () => {
     expect(upserts).toEqual([]);
   });
 
+  it("refuses the bot of a project access token, asking for a personal one and storing no row", async () => {
+    const { store, upserts } = fakeStore();
+    const { fetchImplementation } = fetchStub({ [USER_URL]: { status: 200, body: { id: 9012, username: "project_58_bot", bot: true } }, [SELF_URL]: SELF_READ_API });
+    await expect(linkForgeIdentity(
+      { store, tokenEncryptionKey: TEST_KEY, fetch: fetchImplementation },
+      { userId: "user-1", instanceUrl: "https://gitlab.example.com", token: "glpat-live" },
+    )).rejects.toMatchObject({ code: "UNVERIFIED", message: expect.stringContaining("personal access token") });
+    expect(upserts).toEqual([]);
+  });
+
   it("bounds the scopes echoed into the refusal", async () => {
     const { store, upserts } = fakeStore();
     const scopes = Array.from({ length: 20 }, (_, index) => `scope_${index}_${"x".repeat(100)}`);

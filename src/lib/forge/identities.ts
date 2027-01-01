@@ -269,6 +269,13 @@ export async function linkForgeIdentity(
     if (typeof id !== "number" || typeof username !== "string") {
       throw upstreamShapeFailure("identity fields");
     }
+    // GitLab gives a project or group access token a bot of its own, which never applies the member's labels.
+    if (body?.bot === true) {
+      throw new ForgeIdentityError(
+        "UNVERIFIED",
+        `That token belongs to the bot ${username}, as a project or group access token does. Overflow recognises you by the account a token belongs to: create a personal access token in your own GitLab account and link that.`,
+      );
+    }
     forgeUser = { id, username };
     await verifyReadApiScope(fetchImplementation, instanceUrl, input.token, controller.signal);
   } finally {
