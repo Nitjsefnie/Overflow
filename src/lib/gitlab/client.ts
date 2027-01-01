@@ -14,6 +14,7 @@ import type {
   GitHubWebhook,
   GitHubWebhookConfiguration,
 } from "@/lib/github/types";
+import { parseRetryAfterSeconds } from "@/lib/github/errors";
 import { GitLabApiError, responseJson, responseJsonArray } from "@/lib/gitlab/api-error";
 import { CollectionWalkBound } from "@/lib/gitlab/collection-walk-bound";
 import {
@@ -588,7 +589,7 @@ export class GitLabGateway {
       }
       return !sendsHookEvents(before) || before.url !== configuration.callbackUrl;
     } catch (error) {
-      if (error instanceof GitLabApiError) throw new GitLabApiError(error.status);
+      if (error instanceof GitLabApiError) throw new GitLabApiError(error.status, null, error.retryAfterSeconds);
       throw error;
     }
   }
@@ -640,7 +641,7 @@ export class GitLabGateway {
       clearTimeout(timeout);
     }
     if (status < 200 || status >= 300) {
-      throw new GitLabApiError(status, body);
+      throw new GitLabApiError(status, body, parseRetryAfterSeconds(headers));
     }
     return { status, headers, body };
   }

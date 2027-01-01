@@ -10,13 +10,19 @@ import type { GitLabRestResponse } from "@/lib/gitlab/client";
 export class GitLabApiError extends Error {
   public readonly body: string | null;
   public readonly status: number;
+  /** With `retryAfterSeconds`, what makes a 429 a wait instead of a failure (github/errors.ts). */
+  public readonly rateLimited: boolean;
+  public readonly retryAfterSeconds: number | null;
 
   public constructor(
     status: number,
     body: string | null = null,
+    retryAfterSeconds: number | null = null,
   ) {
     super(`GitLab API request failed with status ${status}.`);
     this.status = status;
+    this.rateLimited = status === 429;
+    this.retryAfterSeconds = retryAfterSeconds;
     this.name = "GitLabApiError";
     this.body = body === null ? null : body.slice(0, 500);
   }

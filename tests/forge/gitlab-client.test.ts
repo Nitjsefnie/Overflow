@@ -1468,6 +1468,8 @@ index 0123456..789abcd 100644
       status: 401,
     });
     await expect(client.getRepositoryById(278964)).rejects.toBeInstanceOf(GitLabApiError);
+    const limited = gateway(async () => new Response("Retry later\n", { status: 429, headers: { "retry-after": "42" } }));
+    await expect(limited.getRepositoryById(278964)).rejects.toMatchObject({ rateLimited: true, retryAfterSeconds: 42 });
   });
 
   it("encodes the instance-supplied issue number and repository path in the disappeared-issue line", async () => {

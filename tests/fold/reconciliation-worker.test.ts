@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { GitHubApiError, GitHubGraphqlRequestError } from "@/lib/github/errors";
+import { GitLabApiError } from "@/lib/gitlab/api-error";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FAILURE_LOG_QUIET_WINDOW_MS, FailureLogger } from "@/lib/worker/failure-logger";
 import { errorLogToken, logField } from "@/lib/webhooks/log-field";
@@ -127,7 +128,10 @@ describe("running the next reconciliation job", () => {
   it.each([
     { name: "retry-after", error: () => new GitHubApiError(403, true, 120, null, { "retry-after": "120" }), expected: "2030-01-02T03:06:05.678Z" },
     { name: "primary reset", error: () => new GitHubApiError(403, true, null, null, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(new Date("2030-01-02T03:09:05Z").getTime() / 1000) }), expected: "2030-01-02T03:09:05Z" },
-  ])("defers a wrapped $name failure to GitHub's deadline and reports it", async ({ error, expected }) => {
+    { name: "GitLab retry-after", error: () => new GitLabApiError(429, null, 42), expected: "2030-01-02T03:04:47.678Z" },
+    { name: "GitLab 429 without guidance", error: () => new GitLabApiError(429), expected: "2030-01-02T03:05:05.678Z" },
+    { name: "GitLab retry-after of zero", error: () => new GitLabApiError(429, null, 0), expected: "2030-01-02T03:04:35.678Z" },
+  ])("defers a wrapped $name failure to the forge's deadline and reports it", async ({ error, expected }) => {
     const { store, calls } = createFakeStore({ jobs: [job()] });
     const failure = new Error("Fold failed", { cause: new Error("Request failed", { cause: error() }) });
     const reported: unknown[] = [];
