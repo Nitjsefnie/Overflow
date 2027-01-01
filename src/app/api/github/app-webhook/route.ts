@@ -5,6 +5,7 @@ import { verifyGitHubWebhookSignature } from "@/lib/github/webhook-signature";
 import { readBodyWithinLimit } from "@/lib/http/request-body";
 import { PostgresRepositoryStore } from "@/lib/repositories/postgres-store";
 import { errorClassName, errorLogToken, logField } from "@/lib/webhooks/log-field";
+import { missedDeliveries, type MissedDelivery } from "@/lib/webhooks/missed-deliveries";
 import { PostgresWebhookDeliveryStore } from "@/lib/webhooks/postgres-delivery-store";
 import { processWebhook, type WebhookProcessingResult, type WebhookReceiptScope } from "@/lib/webhooks/processor";
 import { createReceiverRateLimiter, WEBHOOK_RATE_LIMIT_CAPACITY, WEBHOOK_RATE_LIMIT_REFILL_PER_MINUTE } from "@/lib/webhooks/rate-limit";
@@ -15,6 +16,8 @@ export type GitHubAppWebhookRouteDependencies = {
   checkRateLimit: () => boolean;
   findActiveAppRegistrationByGitHubRepositoryId(id: number): Promise<{ repositoryId: string } | null>;
   processWebhook(delivery: GitHubWebhookDelivery, scope: WebhookReceiptScope): Promise<WebhookProcessingResult>;
+  /** Told of every delivery that failed on our side, so its repository is read anyway. */
+  onMissed?: (missed: MissedDelivery) => void;
 };
 
 const GITHUB_WEBHOOK_BODY_LIMIT_BYTES = 25 * 1024 * 1024;
@@ -30,7 +33,7 @@ export function createGitHubAppWebhookPostHandler(dependencies: GitHubAppWebhook
     if (!dependencies.secret) {
       configurationFailures.failure(
         "github-app-webhook-secret",
-        "GitHub registration App webhook secret is not configured; answered 503 so GitHub retries.",
+        "GitHub registration App webhook secret is not configured; answered 503. GitHub does not send it again; the sweep reads what was missed.",
       );
       return new Response(null, { status: 503 });
     }
@@ -69,8 +72,9 @@ export function createGitHubAppWebhookPostHandler(dependencies: GitHubAppWebhook
     } catch (error) {
       registrationLookupFailures.failure(
         "github-app-registration-lookup",
-        `GitHub App registration lookup failed (phase registration lookup, error ${logField(errorClassName(error))}); answered 503 so GitHub retries.`,
+        `GitHub App registration lookup failed (phase registration lookup, error ${logField(errorClassName(error))}); answered 503. A read of the repository is queued once the database takes it.`,
       );
+      dependencies.onMissed?.({ githubAppRepositoryId: delivery.repositoryGitHubId });
       return new Response(null, { status: 503 });
     }
     // The lookup admits only active GitHub App rows. OAuth hook registrations
@@ -82,7 +86,7 @@ export function createGitHubAppWebhookPostHandler(dependencies: GitHubAppWebhook
         provider: "github", registrationId: registration.repositoryId, bodyDigest,
       });
       if (processed.status === "IN_PROGRESS") {
-        console.warn(`Webhook delivery ${logField(delivery.deliveryId)} is still being processed by an earlier attempt; answered 503 so it is retried.`);
+        console.warn(`Webhook delivery ${logField(delivery.deliveryId)} is still being processed by an earlier attempt; answered 503.`);
         return new Response(null, { status: 503 });
       }
       return new Response(null, { status: 202 });
@@ -93,6 +97,7 @@ export function createGitHubAppWebhookPostHandler(dependencies: GitHubAppWebhook
           + ` GitHub id ${delivery.repositoryGitHubId}).`,
         errorLogToken(error),
       );
+      dependencies.onMissed?.({ githubAppRepositoryId: delivery.repositoryGitHubId });
       return new Response(null, { status: 503 });
     }
   };
@@ -109,6 +114,7 @@ export async function POST(request: Request): Promise<Response> {
     secret: readEnv("GITHUB_REGISTRATION_APP_WEBHOOK_SECRET"),
     checkRateLimit: () => webhookRateLimiter.admit(),
     findActiveAppRegistrationByGitHubRepositoryId: (id) => new PostgresRepositoryStore().findActiveAppRegistrationByGitHubRepositoryId(id),
+    onMissed: (missed) => missedDeliveries.record(missed),
     processWebhook: async (delivery, scope) => {
       const store = new PostgresWebhookDeliveryStore();
       return processWebhook({
