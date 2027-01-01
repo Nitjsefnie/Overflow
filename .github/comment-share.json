@@ -531,10 +531,6 @@
     353,
     525
   ],
-  "src/app/calibration/page.tsx": [
-    434,
-    2141
-  ],
   "src/app/contests/page.tsx": [
     1002,
     4967
@@ -1164,8 +1160,8 @@
     5047
   ],
   "tests/components/landing-chrome.test.tsx": [
-    1742,
-    7226
+    1697,
+    7183
   ],
   "tests/components/landing.test.tsx": [
     8189,
