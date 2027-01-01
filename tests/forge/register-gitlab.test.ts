@@ -211,7 +211,7 @@ describe("GitLab repository registration", () => {
     expect(hookBody).toEqual({
       url: expect.stringMatching(/^https:\/\/overflow\.example\/api\/gitlab\/webhooks\?hook=[0-9a-f-]{36}$/),
       token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
-      issues_events: true,
+      issues_events: true, confidential_issues_events: true,
       merge_requests_events: true, note_events: true,
       push_events: false,
     });

@@ -103,7 +103,7 @@ describe("existing registration webhook upgrade", () => {
     callbackUrl.searchParams.set("hook", f.credentialId);
     f.hook.events.push("issue_comment");
     f.hook.config.url = callbackUrl.toString();
-    Object.assign(f.gitlabHook, { url: callbackUrl.toString(), issues_events: true, merge_requests_events: true, note_events: true });
+    Object.assign(f.gitlabHook, { url: callbackUrl.toString(), issues_events: true, confidential_issues_events: true, merge_requests_events: true, note_events: true });
     if (change === "events") {
       if (provider === "github") f.hook.events = f.hook.events.filter((event) => event !== "issue_comment");
       else f.gitlabHook.issues_events = false;

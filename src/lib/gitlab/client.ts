@@ -100,10 +100,16 @@ type GitLabHookObject = {
 } & Record<keyof typeof hookEvents, boolean>;
 
 /** GitLab silently drops an undeclared flag such as `issue_events`. */
-const hookEvents = { issues_events: true, merge_requests_events: true, note_events: true } as const;
+const hookEvents = {
+  issues_events: true,
+  // The only event that says an issue has just become confidential.
+  confidential_issues_events: true,
+  merge_requests_events: true,
+  note_events: true,
+} as const;
 
 function sendsHookEvents(hook: GitLabHookObject): boolean {
-  return hook.issues_events === true && hook.merge_requests_events === true && hook.note_events === true;
+  return (Object.keys(hookEvents) as (keyof typeof hookEvents)[]).every((event) => hook[event] === true);
 }
 
 /**

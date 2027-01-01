@@ -5,16 +5,19 @@ import { GitLabGateway, GitLabApiError, gitlabCollectionTotal } from "@/lib/gitl
 import { logField } from "@/lib/webhooks/log-field";
 import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
 
+const subscribed = { issues_events: true, confidential_issues_events: true, merge_requests_events: true, note_events: true };
+
 describe("scoped GitLab hook configuration", () => {
   it.each([
-    ["unchanged", true, true, true, "https://example.test/hook", false],
-    ["missing issues events", false, true, true, "https://example.test/hook", true],
-    ["missing merge request events", true, false, true, "https://example.test/hook", true],
-    ["missing comment events", true, true, false, "https://example.test/hook", true],
-    ["changed URL", true, true, true, "https://old.test/hook", true],
-  ])("reports whether %s changes the GitLab subscription", async (_name, issues, mergeRequests, notes, url, changed) => {
+    ["unchanged", {}, false],
+    ["missing issues events", { issues_events: false }, true],
+    ["missing confidential issue events", { confidential_issues_events: false }, true],
+    ["missing merge request events", { merge_requests_events: false }, true],
+    ["missing comment events", { note_events: false }, true],
+    ["changed URL", { url: "https://old.test/hook" }, true],
+  ])("reports whether %s changes the GitLab subscription", async (_name, differs, changed) => {
     const methods: string[] = [];
-    let remote = { id: 81, url, issues_events: issues, merge_requests_events: mergeRequests, note_events: notes, push_events: true };
+    let remote = { id: 81, url: "https://example.test/hook", ...subscribed, push_events: true, ...differs };
     const gateway = new GitLabGateway({ instanceUrl: "https://gitlab.test", token: "synthetic-pat", fetch: async (input, init) => {
       const request = new Request(input, init);
       methods.push(request.method);
@@ -34,8 +37,7 @@ describe("scoped GitLab hook configuration", () => {
     expect(error).toMatchObject({ status: 403, body: null });
   });
   it("updates the callback and token together despite complete event subscriptions", async () => {
-    let remote = { id: 81, url: "https://old.test/hook", token: "old", issues_events: true,
-      merge_requests_events: true, note_events: true, push_events: true };
+    let remote = { id: 81, url: "https://old.test/hook", token: "old", ...subscribed, push_events: true };
     const methods: string[] = [];
     const putBodies: unknown[] = [];
     const gateway = new GitLabGateway({ instanceUrl: "https://gitlab.test", token: "synthetic-pat", fetch: async (input, init) => {
@@ -55,16 +57,15 @@ describe("scoped GitLab hook configuration", () => {
     // Exact parameter map: the flag GitLab declares is `issues_events`; a
     // singular `issue_events` alongside it would be dropped as undeclared.
     expect(putBodies[0]).toEqual({
-      merge_requests_events: true, note_events: true,
+      ...subscribed,
       push_events: true,
-      issues_events: true,
       url: "https://overflow.test/hook?hook=scoped",
       token: "scoped-token",
     });
   });
 
   it.each(["id", "url", "events", "preserved event"])("rejects a configured GitLab hook with incorrect %s", async (wrong) => {
-    const before = { id: 81, url: "https://old.test", issues_events: true, merge_requests_events: true, note_events: true, push_events: true };
+    const before = { id: 81, url: "https://old.test", ...subscribed, push_events: true };
     const gateway = new GitLabGateway({ instanceUrl: "https://gitlab.test", token: "synthetic-pat", fetch: async (_input, init) => {
       if (init?.method !== "PUT") return Response.json(before);
       const config = JSON.parse(String(init.body));
@@ -1452,12 +1453,11 @@ index 0123456..789abcd 100644
     expect(bodies[0]).toEqual({
       url: "https://overflow.example/api/github/webhooks",
       token: "s3cret",
-      issues_events: true,
-      merge_requests_events: true, note_events: true,
+      ...subscribed,
       push_events: false,
     });
     await client.ensureWebhookEvents({ owner: "gitlab-org", name: "gitlab" }, 77, "s3cret");
-    expect(bodies[1]).toEqual({ issues_events: true, merge_requests_events: true, note_events: true });
+    expect(bodies[1]).toEqual(subscribed);
     await expect(client.deleteWebhook({ owner: "gitlab-org", name: "gitlab" }, 77)).resolves.toBeUndefined();
   });
 
