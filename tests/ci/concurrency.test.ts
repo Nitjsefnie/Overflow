@@ -227,8 +227,8 @@ const UNBOUNDED_BY_CHOICE = new Map<string, {
     reason: "A running screen may be mid-delivery of its review and sticky status comment; cancelling it can leave a partial review that no later run removes. A newer head's run replaces only a pending one and edits the status comment last.",
     group: "pin-guard-${{ github.event.pull_request.number }}", "cancel-in-progress": false, queue: undefined }],
   ["ledger-relay.yml", {
-    reason: "The relay posts the check-runs branch protection requires. Every schedule, workflow_dispatch (with or without run_id), and workflow_run start shares the literal ledger-relay group, so only one relay run writes at a time across the repository. cancel-in-progress false preserves the running start. Up to 100 pending starts wait in FIFO order (ordering is not guaranteed); a full queue cancels the new arrival. Every start sweeps to attest a cancelled arrival's producer within the sweep window.",
-    group: "ledger-relay", "cancel-in-progress": false, queue: "max" }],
+    reason: "The relay posts the check-runs branch protection requires. Every schedule, workflow_dispatch (with or without run_id), and workflow_run start shares the literal ledger-relay group, so only one relay run writes at a time across the repository. cancel-in-progress false preserves the running start. One more start waits and a newer arrival replaces it; every start sweeps the latest completions, so the replacing start attests the replaced start's producer.",
+    group: "ledger-relay", "cancel-in-progress": false, queue: undefined }],
   ["secret-scan.yml", {
     reason: "No PR event reaches this main producer. The secret-scan PR job lives in pr-gates.yml with a per-PR cancelling group. This file checks main on push and dispatch and schedule. Its SHA-keyed group preserves every in-flight run, so another merged SHA cannot cancel a conclusion that deployment reads.",
     group: "secret-scan-${{ github.sha }}", "cancel-in-progress": false, queue: undefined }],
