@@ -8,13 +8,15 @@ import { NextRequest, NextResponse } from "next/server";
 // single-sourced here; next.config keeps only the X-Frame-Options
 // fallback. No default-src (which would silently constrain styles, images and
 // connects this app has not audited), no unsafe-inline and no unsafe-eval (the
-// nonce plus strict-dynamic replaces them). Next parses the nonce out of the
+// nonce plus strict-dynamic replaces them); only the development server, whose
+// React rebuilds server stacks with eval, gets unsafe-eval. Next parses the nonce out of the
 // request's Content-Security-Policy header and applies it to its own scripts
 // automatically, so the request and the response carry the same value.
 
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-  const contentSecurityPolicyHeaderValue = `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'; frame-ancestors 'none'`;
+  const developmentEval = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+  const contentSecurityPolicyHeaderValue = `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${developmentEval}; frame-ancestors 'none'`;
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
