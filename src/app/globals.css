@@ -440,10 +440,6 @@ dd {
   max-width: none;
 }
 
-.empty-state form + form {
-  margin-top: 1rem;
-}
-
 .repository-form {
   max-width: 62rem;
 }
@@ -731,6 +727,7 @@ button:is(:disabled, [aria-disabled="true"]) {
   margin-bottom: 0;
 }
 
+.empty-state form + form,
 .moderation-controls {
   margin-top: 1rem;
 }
