@@ -1,3 +1,5 @@
+import { GitLabApiError } from "@/lib/gitlab/api-error";
+
 export interface GitHubRateLimitDetails {
   readonly rateLimited: boolean;
   readonly retryAfterSeconds: number | null;
@@ -33,6 +35,8 @@ export function githubRateLimitNotBefore(error: GitHubRateLimitDetails, now: Dat
   const nowMs = now.getTime();
   const retryMs = error.retryAfterSeconds === null ? NaN : nowMs + error.retryAfterSeconds * 1000;
   const retryAt = Number.isFinite(new Date(retryMs).getTime()) ? retryMs : null;
+  // GitLab counts by the minute; the floor prevents a busy loop.
+  if (error instanceof GitLabApiError) return new Date(Math.max(nowMs + 30_000, retryAt ?? nowMs + 60_000));
   const headers = error instanceof GitHubApiError || error instanceof GitHubGraphqlRequestError
     ? error.headers : undefined;
   const reset = headers?.["x-ratelimit-remaining"] === "0" ? headers["x-ratelimit-reset"] : undefined;
@@ -268,7 +272,7 @@ export function classifyGitHubGraphqlRateLimit(errors: unknown, headers: Headers
   return { rateLimited, retryAfterSeconds: parseRetryAfterSeconds(headers) };
 }
 
-function parseRetryAfterSeconds(headers: Headers): number | null {
+export function parseRetryAfterSeconds(headers: Headers): number | null {
   const retryAfter = headers.get("retry-after");
   return retryAfter !== null && /^\d+$/.test(retryAfter) && Number.isSafeInteger(Number(retryAfter))
     ? Number(retryAfter)
