@@ -304,7 +304,7 @@ describe("GET /api/repositories/labels", () => {
     expect(JSON.stringify(body)).not.toMatch(/access-token-should-not-leak|private-body|private-header/);
   });
 
-  it("answers a GitHub 404 with the GITHUB_ACCESS guidance through the real gateway", async () => {
+  it("answers a GitHub 404 with the name it could not find through the real gateway", async () => {
     readSession.mockResolvedValue(memberSession());
     stubStoredToken();
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
@@ -317,7 +317,7 @@ describe("GET /api/repositories/labels", () => {
     expect(body).toEqual({
       error: {
         code: "GITHUB_ACCESS",
-        message: "GitHub answered 404 for the request to read the repository labels. GitHub returns 404 rather than 403 when it will not reveal a resource, which can indicate missing authorization. The repository may also have been renamed, moved or deleted. This may be caused by missing authorization for the Overflow OAuth application. Review Overflow's authorization at https://github.com/settings/applications, then retry.",
+        message: "GitHub has no public repository octo/overflow. Check the spelling. Private repositories cannot be registered.",
       },
     });
     expect(JSON.stringify(body)).not.toMatch(/access-token-should-not-leak|private-body|private-header/);

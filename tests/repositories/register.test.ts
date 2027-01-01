@@ -627,15 +627,15 @@ describe("explicit repository registration", () => {
     expect(Object.hasOwn(error, "cause")).toBe(false);
   });
 
-  it.each([403, 404])("explains lookup HTTP %s without guessing the owner type", async (status) => {
+  it("explains lookup HTTP 403 without guessing the owner type", async () => {
     const harness = createHarness();
-    harness.dependencies.github.getRepository = async () => { throw new GitHubApiError(status); };
+    harness.dependencies.github.getRepository = async () => { throw new GitHubApiError(403); };
 
     const error = await registerRepository(harness.dependencies, createInput()).catch((error: unknown) => error);
     expect(error).toMatchObject({ code: "GITHUB_ACCESS" });
     const message = (error as Error).message;
     expect(message).toContain("retrieve the submitted GitHub repository");
-    expect(message).toContain(String(status));
+    expect(message).toContain("403");
     expect(message).toContain("https://github.com/settings/applications");
     expect(message).toContain("For an organization-owned repository, an organization owner may additionally need to approve the Overflow application under the organization's third-party application access policy.");
     expect(message).not.toContain("https://github.com/organizations/");

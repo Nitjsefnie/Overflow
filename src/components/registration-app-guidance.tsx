@@ -18,7 +18,7 @@ export function RegistrationAppHelp({ install }: { install: RegistrationAppInsta
 export function RegistrationAppAlternative({ install }: { install: RegistrationAppInstall | null }) {
   return <p>
     Or register through this instance&apos;s registration App, which needs no <code>admin:repo_hook</code> permission:{" "}
-    {install === null ? "install it" : <a href={install.url}>install it</a>} on the repository, choose &quot;GitHub App&quot; as the{" "}
+    {install === null ? "install it" : <a href={install.url}>install it</a>} on the repository, choose &quot;Install our GitHub App&quot; as the{" "}
     registration method above, and register.
   </p>;
 }

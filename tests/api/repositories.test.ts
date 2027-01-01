@@ -336,9 +336,9 @@ describe("POST /api/repositories", () => {
   });
 
   it.each([
-    [403, "GitHub refused to retrieve the submitted GitHub repository (HTTP 403)."],
-    [404, "GitHub answered 404 for the request to retrieve the submitted GitHub repository. GitHub returns 404 rather than 403 when it will not reveal a resource, which can indicate missing authorization. The repository may also have been renamed, moved or deleted."],
-  ] as const)("returns actionable HTTP 403 for a lookup HTTP %s failure", async (status, observation) => {
+    [403, `GitHub refused to retrieve the submitted GitHub repository (HTTP 403). ${ambiguous403Advice} This may be caused by missing authorization for the Overflow OAuth application. For an organization-owned repository, an organization owner may additionally need to approve the Overflow application under the organization's third-party application access policy. Review Overflow's authorization at https://github.com/settings/applications, then retry registration.`],
+    [404, "GitHub has no public repository octo/overflow. Check the spelling. Private repositories cannot be registered."],
+  ] as const)("returns actionable HTTP 403 for a lookup HTTP %s failure", async (status, message) => {
     const dependencies = successfulDependencies();
     dependencies.github = failingGitHubGateway("lookup", status);
     const handler = createRepositoryPostHandler({
@@ -350,10 +350,7 @@ describe("POST /api/repositories", () => {
 
     const response = await handler(jsonRequest(validInput()));
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: {
-      code: "GITHUB_ACCESS",
-      message: `${observation} ${status === 403 ? `${ambiguous403Advice} ` : ""}This may be caused by missing authorization for the Overflow OAuth application. For an organization-owned repository, an organization owner may additionally need to approve the Overflow application under the organization's third-party application access policy. Review Overflow's authorization at https://github.com/settings/applications, then retry registration.`,
-    } });
+    expect(await response.json()).toEqual({ error: { code: "GITHUB_ACCESS", message } });
   });
 
   describe.each([
@@ -482,7 +479,7 @@ describe("POST /api/repositories", () => {
         expect(message).not.toContain(ambiguitySentence);
         expect(message).not.toContain(waitInstruction);
         if (status === 404) {
-          expect(message.endsWith("Review Overflow's authorization at https://github.com/settings/applications, then retry registration.")).toBe(true);
+          expect(message.endsWith(step === "lookup" ? "Private repositories cannot be registered." : "Review Overflow's authorization at https://github.com/settings/applications, then retry registration.")).toBe(true);
         }
       }
       expect(JSON.stringify(body)).not.toMatch(/access-token-should-not-leak|private-body|private-header/);

@@ -75,11 +75,11 @@ function RulesSections() {
             , a GitHub Action that provides /claim, /unclaim and /release. On GitLab, Overflow does not check for
             comment-based claiming: a project member who can assign issues assigns the contributor.
           </li>
-          <li>To offer an issue, put an opening-catalog label on it. {OPENING_LABEL_RULE}</li>
+          <li>To offer an issue, put an opening label on it. {OPENING_LABEL_RULE}</li>
           <li>{DONE_WHEN_RULE}</li>
           <li>
-            Between the closing pull request&apos;s final commit and fifteen minutes after its merge, put an
-            actual-catalog label on the issue, then a comment, to settle the work. The comment must be nonblank, but its
+            Between the closing pull request&apos;s final commit and fifteen minutes after its merge, put a
+            result label on the issue, then a comment, to settle the work. The comment must be nonblank, but its
             wording is not checked; the label and the comment must both be the sponsor&apos;s, and the comment must not
             be edited after the window closes.
           </li>

@@ -667,9 +667,9 @@ This is the convention with real consequences outside the repository, so it gets
 its own section.
 
 Overflow prices work from labels on the issue. This repository's own catalog is
-`offered: trivial` through `offered: deep` for the opening catalog, each
+`offered: trivial` through `offered: deep` for the opening labels, each
 carrying comparison and reserve points from 1 through 10, and `settled: 1`
-through `settled: 10` for the actual catalog. `README.md` and the in-product
+through `settled: 10` for the result labels. `README.md` and the in-product
 rules page at `src/app/rules/page.tsx` state the rules the ledger applies; they
 are worth reading in full before you touch a label.
 
@@ -688,7 +688,7 @@ The two consequences to hold on to:
   minutes after the merge. Both halves are the evidence, and the comment's
   wording is not checked; a label with no comment settles nothing. A comment edited after the
   window closes settles nothing either — its current body is not evidence of
-  what was written before the close. Exactly one actual-catalog label may be
+  what was written before the close. Exactly one result label may be
   active — two settle nothing. Labels on the pull request never price anything.
 
 Those orderings are checked with a **fifteen-minute tolerance**, because they

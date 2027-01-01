@@ -106,6 +106,17 @@ export async function completeGitHubUnregistration(
   };
 }
 
+/** GitHub shows every public repository to every token, so a 404 for one is never a missing authorization. */
+export function noPublicRepositoryMessage({ owner, name }: GitHubRepositoryReference): string {
+  return `GitHub has no public repository ${owner}/${name}. Check the spelling. Private repositories cannot be registered.`;
+}
+
+export function githubLookupError(error: unknown, reference: GitHubRepositoryReference): RepositoryRegistrationError {
+  return error instanceof GitHubApiError && error.status === 404 && classifyGitHubApiFailure(error) === "ACCESS"
+    ? new RepositoryRegistrationError("GITHUB_ACCESS", noPublicRepositoryMessage(reference))
+    : githubSetupError(error, null, "retrieve the submitted GitHub repository");
+}
+
 export function githubSetupError(
   error: unknown,
   repository: GitHubRepository | null,

@@ -24,7 +24,7 @@ import {
 } from "@/lib/repositories/registration-errors";
 import {
   completeGitHubUnregistration,
-  githubSetupError,
+  githubLookupError, githubSetupError,
   registerGitHubAppRepository,
 } from "@/lib/repositories/github-registration-flow";
 import { generateWebhookCredential, webhookCallbackUrl, type WebhookCredential } from "@/lib/webhooks/credentials";
@@ -1639,7 +1639,7 @@ async function getSubmittedRepository(
   try {
     return await github.getRepository(repository);
   } catch (error) {
-    throw githubSetupError(error, null, "retrieve the submitted GitHub repository");
+    throw githubLookupError(error, repository);
   }
 }
 
