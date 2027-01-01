@@ -488,8 +488,8 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
         });
       } else if (
         // Contract gap 1, forge-neutral: only explicit NOT_PLANNED or DUPLICATE
-        // reasons exempt a closure. GitLab carries no state_reason (contract
-        // item 16), so its absent reason never skips a missing-PR row here.
+        // reasons exempt a closure. GitLab gives one to a moved or duplicate
+        // issue only, so any other absent reason keeps its missing-PR row.
         issue.stateReason !== "NOT_PLANNED" && issue.stateReason !== "DUPLICATE"
           && evidenceWindowReachable(evidenceWindowClosedAt, registeredAtTime)
       ) {
