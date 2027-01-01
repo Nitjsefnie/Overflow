@@ -174,8 +174,8 @@ export function ForgeIdentitiesPanel() {
                     {identity.tokenFailedAt != null ? (
                       <span data-testid="forge-identity-needs-re-verification">
                         {" "}
-                        Needs re-verification — a recent read through this identity was rejected, so
-                        re-link it to restore folding.
+                        This token no longer works: GitLab refused it. Link a new one so that Overflow can
+                        read your projects again.
                       </span>
                     ) : null}
                   </dd>
@@ -230,8 +230,8 @@ export function ForgeIdentitiesPanel() {
           />
         </label>
         <p className="field-help" id="forge-token-scope">
-          Create the token with the <code>read_api</code> scope. <code>read_user</code> alone is not enough;
-          the broader <code>api</code> scope also works.
+          To register a project, create the token with the <code>api</code> scope: Overflow needs it to install its
+          webhook. If you only contribute, <code>read_api</code> is enough.
         </p>
         <PendingButton className="quiet-button" type="submit" pending={busy} disabled={instanceUrl === "" || token === ""}>
           Link identity

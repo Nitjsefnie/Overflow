@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell, PublicAppShell } from "@/components/app-shell";
 import { DISPUTE_CONTESTABLE_CASE, DISPUTE_RULES, SANCTION_CONTEST_RULES } from "@/lib/disputes";
-import { OPENING_LABEL_RULE } from "@/lib/domain/listing-rule";
+import { DONE_WHEN_RULE, OPENING_LABEL_RULE } from "@/lib/domain/listing-rule";
 import { RULES_REVISION } from "@/lib/legal-revisions";
 import { SANCTION_EFFECT_RULES } from "@/lib/sanctions";
 
@@ -72,6 +72,7 @@ function RulesSections() {
             comment-based claiming: a project member who can assign issues assigns the contributor.
           </li>
           <li>To offer an issue, put an opening-catalog label on it. {OPENING_LABEL_RULE}</li>
+          <li>{DONE_WHEN_RULE}</li>
           <li>
             Between the closing pull request&apos;s final commit and fifteen minutes after its merge, put an
             actual-catalog label on the issue, then a comment, to settle the work. The comment must be nonblank, but its
@@ -99,7 +100,7 @@ function RulesSections() {
         <ul className="rules-list">
           <li>Review rounds are changes-requested reviews, counted as they stood at merge.</li>
           <li>Work in a repository you sponsor does not change balances.</li>
-          <li>Open issues assigned to outside contributors reserve points from your balance.</li>
+          <li>Open issues assigned to outside contributors hold credits from your balance.</li>
           <li>Available headroom is your settled balance minus those reservations; it can be negative.</li>
           <li>A balance funds a posted price; it does not guarantee that anyone will pick the work up.</li>
           <li>
@@ -134,6 +135,11 @@ function RulesSections() {
             <li key={rule}>{rule}</li>
           ))}
         </ul>
+        <p>
+          Ask at the foot of the settlement&apos;s proof page, which you open from{" "}
+          <Link href="/settlements">Settlements</Link>. If your pull request was closed and its change landed through
+          another one, ask on the <Link href="/disputes">closed PR disputes page</Link>.
+        </p>
         <h3>Contesting a sanction</h3>
         <ul className="rules-list">
           {SANCTION_CONTEST_RULES.map((rule) => (

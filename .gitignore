@@ -276,6 +276,7 @@ src/lib/stats/*
 !src/lib/stats/*.ts
 !src/lib/processing-activities.ts
 !src/lib/disputes.ts
+!src/lib/read-failure.ts
 !src/lib/sanctions.ts
 !src/lib/format-instant.ts
 !src/lib/format-signed.ts

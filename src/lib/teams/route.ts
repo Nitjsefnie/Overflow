@@ -40,7 +40,7 @@ function refusalResponse(refusal: TeamRefusal): Response {
     case "invalid_name":
       return errorResponse(422, "INVALID_INPUT", "A team needs a nonblank name.");
     case "invalid_points":
-      return errorResponse(422, "INVALID_INPUT", "Distribute a whole number of points of at least 1.");
+      return errorResponse(422, "INVALID_INPUT", "Distribute a whole number of credits of at least 1.");
     case "name_taken":
       return errorResponse(409, "CONFLICT", "Another team already has that name.");
     case "already_in_team":

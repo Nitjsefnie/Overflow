@@ -14,7 +14,7 @@ import { plural } from "@/lib/plural";
 import "./landing.css";
 
 export const metadata: Metadata = {
-  title: "Overflow — cooperative points",
+  title: "Overflow — cooperative credits",
 };
 
 type LandingPageProps = RegistrationAppDisplayProps & { /** The page a signed-out visitor asked for. */ destination?: string | null };
@@ -24,12 +24,12 @@ export function LandingPage({ registrationAppConfigured = false, registrationApp
     <main className="landing-page" id="main-content">
       <section className="landing-hero" aria-labelledby="landing-title">
         <p className="eyebrow">A cooperative ledger for open-source work</p>
-        <h1 id="landing-title">Cooperative points for open-source work.</h1>
+        <h1 id="landing-title">Cooperative credits for open-source work.</h1>
         <p className="landing-lede">
-          Overflow records completed work, its proof, and points.
+          Overflow records completed work, its proof, and credits.
         </p>
         <p className="landing-trade">
-          You start at 0 points; take an issue and earn its points when your pull request merges; spend points on issues you post, which stay on offer until you are {STARTING_CREDIT_LIMIT} points below zero.
+          You start at 0 credits. Take an issue and earn credits when your pull request merges. Spend credits on issues you post, which stay on offer until you are {STARTING_CREDIT_LIMIT} credits below zero.
         </p>
         {destination === null ? null : <p role="status">The page you opened needs a sign-in. Sign in with GitHub to go on to it.</p>}
         <form action={signInAsContributor}>
@@ -67,7 +67,7 @@ export function LandingPage({ registrationAppConfigured = false, registrationApp
       <section aria-labelledby="landing-examples-title">
         <h2 id="landing-examples-title">Examples of issue sizes</h2>
         <p>These examples use Overflow&apos;s own opening catalog; each repository chooses its own.</p>
-        <p>While an issue is assigned to an outside contributor, its listed points are reserved from the sponsor&apos;s balance; on merge, the contributor earns the settled points minus one per distinct changes-requested review round, with a minimum of zero.</p>
+        <p>While an issue is assigned to an outside contributor, as many credits as its listed points are held from the sponsor&apos;s balance. On merge, the contributor earns one credit per settled point, minus one per distinct changes-requested review round, with a minimum of zero.</p>
         <div className="landing-principles landing-examples">
           {OVERFLOW_OPENING_CATALOG.map((entry) => (
             <article key={entry.label}>
@@ -80,16 +80,16 @@ export function LandingPage({ registrationAppConfigured = false, registrationApp
       </section>
       <section className="landing-principles" aria-label="How Overflow works">
         <article>
-          <h2>Promises are explicit</h2>
-          <p>Each repository chooses its own opening and actual catalog language.</p>
+          <h2>Each repository rates its own issues</h2>
+          <p>It chooses its labels and says how many points, from 1 to 10, each stands for.</p>
         </article>
         <article>
-          <h2>Proof closes the loop</h2>
-          <p>Linked GitHub issues and pull requests show why a settlement moved.</p>
+          <h2>Every credit can be traced</h2>
+          <p>Each settlement links the issue, the pull request and the merge that it came from.</p>
         </article>
         <article>
-          <h2>Calibration stays accountable</h2>
-          <p>Samples compare self-work with outsider settlements without turning people into a retention metric.</p>
+          <h2>Ratings are compared</h2>
+          <p>Overflow compares how sponsors rate outside work with how they rate their own, so that low ratings of outside work are noticed.</p>
         </article>
       </section>
       <nav className="landing-links" aria-label="More information">

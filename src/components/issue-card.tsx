@@ -2,7 +2,7 @@ import type { EligibleIssueProjection } from "@/lib/dashboard/eligible-issues";
 import { formatInstant } from "@/lib/format-instant";
 import { formatSigned } from "@/lib/format-signed";
 import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
-import { stripNamePrefix } from "@/lib/strip-name-prefix";
+import { plural } from "@/lib/plural";
 
 type IssueCardProps = {
   issue: EligibleIssueProjection;
@@ -27,32 +27,34 @@ export function IssueCard({ issue }: IssueCardProps) {
         ) : null}
         <div className="issue-card-done-when">
           {issue.doneWhen === null ? (
-            <p>No done-when statement from the sponsor.</p>
+            <p>The sponsor has not said what finishes this issue. Ask on the issue if its text leaves it open.</p>
           ) : (
             <>
-              <p>The sponsor&apos;s done-when statement. {issue.doneWhen.notice}</p>
+              <p>What finishes this issue, in the sponsor&apos;s words. {issue.doneWhen.notice}</p>
               <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{issue.doneWhen.text}</pre>
             </>
           )}
         </div>
         {issue.sponsorLogin !== undefined ? <p>Sponsor: {issue.sponsorLogin}</p> : null}
         {issue.claimState !== undefined ? <p>Claim: {claimPhrase(issue.claimState, issue.assigneeGitHubLogin)}</p> : null}
-        {issue.availableHeadroom !== undefined ? <p>Headroom: {formatSigned(issue.availableHeadroom)}</p> : null}
+        {issue.availableHeadroom !== undefined ? <p>Sponsor&apos;s balance after open claims: {formatSigned(issue.availableHeadroom)}</p> : null}
         <p className="mono-meta">Opened {formatInstant(issue.createdAt)}</p>
       </div>
       <dl className="issue-facts">
         <div>
-          <dt>{issue.openingName}</dt>
-          <dd>{stripNamePrefix(issue.openingLabel, issue.openingName)}</dd>
+          <dt>Opening label</dt>
+          <dd>{issue.openingLabel}</dd>
         </div>
         <div>
-          <dt>Comparison</dt>
-          <dd>{issue.comparisonPoints}</dd>
+          <dt>Offered at</dt>
+          <dd>{issue.comparisonPoints} {plural(issue.comparisonPoints, "point")}</dd>
         </div>
-        <div>
-          <dt>Reserve</dt>
-          <dd>{issue.reservePoints}</dd>
-        </div>
+        {issue.reservePoints === issue.comparisonPoints ? null : (
+          <div>
+            <dt>Held from the sponsor while claimed</dt>
+            <dd>{issue.reservePoints} {plural(issue.reservePoints, "point")}</dd>
+          </div>
+        )}
       </dl>
     </article>
   );

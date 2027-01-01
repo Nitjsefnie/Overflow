@@ -356,7 +356,7 @@ const BOARD_QUERY = `
         or repayment_issues.id is not null
       )
       and ($3::text is null or lower(repositories.owner_name) = lower($4::text))
-      -- A card shows the label without its catalog's name (stripNamePrefix).
+      -- The label matches with or without its catalog's name.
       and ($5::text is null or lower(issues.opening_label) in (
         lower($6::text), lower((repositories.difficulty_scheme ->> 'openingName') || ': ' || $6::text)
       ))

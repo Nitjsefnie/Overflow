@@ -544,7 +544,7 @@ export function AccountDataNotice() {
           </li>
           <li>
             A credit limit is computed per account from its history of repaying settled work: ten
-            points plus one for every ten points of repaid debt. Once an account&apos;s settled
+            credits plus one for every ten credits of repaid debt. Once an account&apos;s settled
             balance falls to minus that limit, its repositories&apos; open issues leave the issues
             board — all but one repayment issue — until completed work restores the balance.
           </li>

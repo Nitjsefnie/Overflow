@@ -4,6 +4,7 @@ import { DecisionNotice } from "@/components/decision-notice";
 import { AddMemberForm, CreateTeamForm, DistributeForm, TeamMemberList } from "@/components/team-forms";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { formatInstant } from "@/lib/format-instant";
+import { plural } from "@/lib/plural";
 import { PostgresTeamStore, type TeamView } from "@/lib/teams/store";
 
 export const metadata: Metadata = { title: "Team" };
@@ -30,7 +31,7 @@ export function TeamContent({ memberName, isModerator, viewerId, team }: TeamCon
         <h1 id="team-title">{team == null ? "Work as a team." : team.name}</h1>
         <p>
           A team’s lead adds and removes members. Credit for a member’s merged work lands on the team’s balance,
-          and only the lead moves whole points from it to members’ own balances.
+          and only the lead moves whole credits from it to members’ own balances.
         </p>
       </section>
       {team !== undefined ? null : (
@@ -52,7 +53,7 @@ export function TeamContent({ memberName, isModerator, viewerId, team }: TeamCon
         <>
           <section className="surface" aria-labelledby="team-balance-heading">
             <h2 id="team-balance-heading">Team balance</h2>
-            <p><span data-team-balance>{team.balance}</span> points</p>
+            <p><span data-team-balance>{team.balance}</span> {plural(team.balance, "credit")}</p>
             <p className="mono-meta">Created {formatInstant(team.createdAt)}</p>
           </section>
           <section className="surface" aria-labelledby="team-members-heading">
@@ -66,7 +67,7 @@ export function TeamContent({ memberName, isModerator, viewerId, team }: TeamCon
                 <AddMemberForm />
               </section>
               <section className="surface" aria-labelledby="team-distribute-heading">
-                <h2 id="team-distribute-heading">Distribute points</h2>
+                <h2 id="team-distribute-heading">Distribute credits</h2>
                 <p className="mono-meta">The team’s balance cannot go below zero through a distribution.</p>
                 <DistributeForm members={team.members} />
               </section>
@@ -75,12 +76,12 @@ export function TeamContent({ memberName, isModerator, viewerId, team }: TeamCon
           <section className="surface" aria-labelledby="team-distributions-heading">
             <h2 id="team-distributions-heading">Distributions</h2>
             {team.distributions.length === 0 ? (
-              <p className="mono-meta">The lead has not distributed any points.</p>
+              <p className="mono-meta">The lead has not distributed any credits.</p>
             ) : (
               <ol className="override-history" aria-label="Team distributions">
                 {team.distributions.map((distribution) => (
                   <li key={distribution.id}>
-                    <p>{distribution.points} to {distribution.memberLogin}</p>
+                    <p>{distribution.points} {plural(distribution.points, "credit")} to {distribution.memberLogin}</p>
                     <p className="mono-meta">{formatInstant(distribution.createdAt)}</p>
                   </li>
                 ))}

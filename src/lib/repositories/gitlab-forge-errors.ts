@@ -36,9 +36,9 @@ export function gitlabWebhookError(
   if (error instanceof GitLabApiError && error.status === 403) {
     return new RepositoryRegistrationError(
       "GITHUB_ACCESS",
-      `GitLab refused to ${step} (HTTP 403). The linked identity does not hold maintainer permission `
-        + "on this project, or the instance refuses webhook management for it. "
-        + `Check the token's access, then retry ${retryNoun}.`,
+      `GitLab did not let Overflow ${step} (HTTP 403). The token needs the api scope, and your account needs `
+        + "the Maintainer role on this project. "
+        + `Link a new token on your dashboard, then retry ${retryNoun}.`,
     );
   }
   if (error instanceof GitLabApiError && error.status === 404) {

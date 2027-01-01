@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { PendingButton } from "@/components/pending-button";
 import type { ClaimPathVerdict } from "@/lib/domain/claim-path";
 import type { ActualDifficultyLabel, OpeningDifficultyLabel } from "@/lib/domain/difficulty-scheme";
-import { listingRule } from "@/lib/domain/listing-rule";
+import { DONE_WHEN_RULE, listingRule } from "@/lib/domain/listing-rule";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
 import { isGitLabProjectShape, parseSingleRepository } from "@/lib/repositories/form-reference";
@@ -79,7 +79,7 @@ const defaultValues: RepositoryFormValues = {
 // unchanged before the form reads its labels, so typing does not fire one request per keystroke.
 const labelsFetchDebounceMs = 300;
 
-const gitlabIntro = "You need a verified GitLab identity linked to the instance you register through. Its catalogs stay yours to name.";
+const gitlabIntro = "You need a GitLab identity linked with a token that has the api scope, and the Maintainer role on the project. Its catalogs stay yours to name.";
 
 const copy = {
   registration: {
@@ -223,9 +223,7 @@ export function RepositoryForm({
     setLabelsStatus("loading");
     setLabelsRefusal(null);
     const timer = setTimeout(() => {
-      fetch(labelsRequest.url, {
-        credentials: "same-origin",
-      })
+      fetch(labelsRequest.url, { credentials: "same-origin" })
         .then(async (response) => {
           const body = (await response.json().catch(() => null)) as { labels?: unknown; error?: { message?: string } } | null;
           if (!response.ok) {
@@ -514,6 +512,8 @@ export function RepositoryForm({
           <fieldset className="catalog-fieldset" aria-describedby={`${catalogHelpId}-opening`}>
             <legend>Opening catalog</legend>
             <p className="field-help" id={`${catalogHelpId}-opening`}>Opening labels offer an issue: an issue carrying one is listed on the board with the comparison and reserve points that label maps to. Pick from labels the repository already has; the form lists only those.</p>
+            <p className="field-help">Comparison points are the difficulty you expect; they are shown to contributors and compared with the final points. Reserve points are held from your balance while somebody works on the issue. Most repositories use the same number for both.</p>
+            {isCatalogChange ? null : <p className="field-help">{DONE_WHEN_RULE}</p>}
             <div className="catalog-rows">
               {values.openingLabels.map((openingLabel, index) => (
                 <div className="catalog-row" key={openingLabel.rowId}>

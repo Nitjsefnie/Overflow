@@ -5,6 +5,7 @@ import { CalibrationPanel, SelfWorkCalibrationList } from "@/components/calibrat
 import { SELF_WORK_CALIBRATION_HISTORY_LIMIT, type SelfWorkCalibrationProjection } from "@/lib/dashboard/settlement-calibration";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { numericParam, type PageQuery } from "@/lib/page-query";
+import { READ_FAILURE } from "@/lib/read-failure";
 
 export const metadata: Metadata = { title: "Calibration" };
 
@@ -18,6 +19,7 @@ export default async function CalibrationPage({ searchParams }: CalibrationPageP
   try {
     const { loadCalibrationCohorts, getCalibrationComparison, getCalibrationComparisonByRepository } =
       await import("@/lib/dashboard/settlement-calibration");
+    const { sponsorsRepository } = await import("@/lib/dashboard/sponsored-repositories");
     // The breakdown shares the comparison's arm: it is the same measurement read
     // per repository, so a page that lost it would show a pooled mean over two
     // opening scales with nothing saying so. Both views derive from one cohort
@@ -25,12 +27,13 @@ export default async function CalibrationPage({ searchParams }: CalibrationPageP
     const cohorts = await loadCalibrationCohorts(session.user.id);
     const comparison = getCalibrationComparison(cohorts);
     const byRepository = getCalibrationComparisonByRepository(cohorts);
+    const sponsors = await sponsorsRepository(session.user.id);
     const { resolveIssuesBoardPage } = await import("@/lib/dashboard/eligible-issues");
     const { page } = resolveIssuesBoardPage(numericParam(query.page), SELF_WORK_CALIBRATION_HISTORY_LIMIT);
     const calibrations = await listCalibrations(session.user.id, page);
     return (
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
-        <CalibrationPanel comparison={comparison} byRepository={byRepository} />
+        <CalibrationPanel comparison={comparison} byRepository={byRepository} sponsorsRepository={sponsors} />
         {calibrations === null ? (
           <p className="mono-meta">Your calibrated closures could not be loaded.</p>
         ) : (
@@ -43,7 +46,7 @@ export default async function CalibrationPage({ searchParams }: CalibrationPageP
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <section className="empty-state" aria-labelledby="calibration-error-heading">
           <h1 id="calibration-error-heading">Calibration samples could not be loaded.</h1>
-          <p>Check the ledger connection, then retry the comparison.</p>
+          <p>{READ_FAILURE}</p>
           <Link className="text-link" href="/calibration">
             Retry calibration
           </Link>

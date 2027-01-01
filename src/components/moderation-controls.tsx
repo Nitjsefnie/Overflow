@@ -432,7 +432,7 @@ export function RecalibrationCreditAdjustmentControl({
         kind: "success",
         message:
           typeof appliedTotal === "number"
-            ? `Applied a ${appliedTotal}-point credit adjustment to ${targetLogin}.`
+            ? `Applied a ${appliedTotal}-credit adjustment to ${targetLogin}.`
             : `The credit adjustment was applied to ${targetLogin}.`,
       });
       setApplyReason("");
@@ -509,7 +509,7 @@ export function RecalibrationCreditAdjustmentControl({
   const applyTitle = !actionable
     ? `Not actionable — ${actionabilityText(preview.actionability.reason)}`
     : zeroFigure
-      ? "The proposed adjustment total is 0 points — nothing to apply"
+      ? "The proposed adjustment total is 0 credits — nothing to apply"
       : undefined;
   const appliedAdjustments = preview.adjustments.filter((adjustment) => adjustment.reversalOf === null);
   const reversedIds = new Set(
@@ -526,7 +526,7 @@ export function RecalibrationCreditAdjustmentControl({
         <>
           <p>Gap per pair: {formatSigned(preview.figure.gapPerPair)}</p>
           <p>
-            Proposed adjustment total: {preview.figure.totalAmount} {plural(preview.figure.totalAmount, "point")}
+            Proposed adjustment total: {preview.figure.totalAmount} {plural(preview.figure.totalAmount, "credit")}
           </p>
           {preview.lines.length === 0 ? null : (
             <div>
@@ -569,7 +569,7 @@ export function RecalibrationCreditAdjustmentControl({
           {appliedAdjustments.map((adjustment) => (
             <li key={adjustment.id}>
               <p>
-                {adjustment.totalAmount} {plural(adjustment.totalAmount, "point")} · {formatInstant(adjustment.createdAt)} · {adjustment.reason}
+                {adjustment.totalAmount} {plural(adjustment.totalAmount, "credit")} · {formatInstant(adjustment.createdAt)} · {adjustment.reason}
               </p>
               {reversedIds.has(adjustment.id) ? (
                 <p>Reversed</p>

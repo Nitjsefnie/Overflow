@@ -7,6 +7,7 @@ import { formatInstant } from "@/lib/format-instant";
 import type { SettlementOverrideRequest } from "@/lib/overrides/service";
 import { UNLABELLED_POINTS } from "@/lib/overrides/unlabelled-points";
 import { stripNamePrefix } from "@/lib/strip-name-prefix";
+import { READ_FAILURE } from "@/lib/read-failure";
 
 export const metadata: Metadata = { title: "Calibration proof" };
 
@@ -111,7 +112,7 @@ export default async function CalibrationProofPage({ params }: CalibrationProofP
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <section className="empty-state" aria-labelledby="calibration-proof-error-heading">
           <h1 id="calibration-proof-error-heading">Calibration proof could not be loaded.</h1>
-          <p>Check the ledger connection, then return to the dashboard.</p>
+          <p>{READ_FAILURE}</p>
           <Link className="text-link" href="/dashboard">
             Return to the ledger
           </Link>

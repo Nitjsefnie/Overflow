@@ -356,7 +356,7 @@ angle-bracketed text is substituted at runtime:
 | 409 | `CONFLICT` | `The project webhook created for the submitted repository collided with one a different registration already records. The submitted project is not registered. Registering again requests a new webhook, so retry once before treating this as stored state that has to be resolved.` | The collision is on the hook id the instance returned for this attempt, and registering again requests another one, so retry once first. |
 | 502 | `UPSTREAM_FAILURE` | `Unable to save the repository registration.` | Saving the registration failed; check service health before retrying. |
 | 401 | `GITHUB_CREDENTIALS` | `GitLab rejected the linked identity's token (HTTP 401) while trying to create the project webhook. Relink your GitLab identity on the Ledger page, then retry registration.` | The instance rejected the linked token itself when the hook was installed. Refresh the identity by relinking it, then retry. |
-| 403 | `GITHUB_ACCESS` | `GitLab refused to create the project webhook (HTTP 403). The linked identity does not hold maintainer permission on this project, or the instance refuses webhook management for it. Check the token's access, then retry registration.` | The instance answered but refused the hook. Check the token's roles on the project. |
+| 403 | `GITHUB_ACCESS` | `GitLab did not let Overflow create the project webhook (HTTP 403). The token needs the api scope, and your account needs the Maintainer role on this project. Link a new token on your dashboard, then retry registration.` | The instance answered but refused the hook. Check the token's roles on the project. |
 | 403 | `GITHUB_ACCESS` | `GitLab answered 404 for the request to create the project webhook. The project may have been renamed, moved or deleted. Check the project, then retry registration.` | The instance hid the hook endpoint or the project is gone. Check the project path and the token's access. |
 | 429 | `GITHUB_RATE_LIMITED` | `GitLab rate-limited the request to create the project webhook (HTTP 429). Please retry registration later.` | The instance limited the hook creation. Wait, then retry. |
 | 502 | `UPSTREAM_FAILURE` | `Unable to create the project webhook on GitLab.` | Every other hook-creation failure — a transport failure or an unexpected instance answer. Check the instance's health, then retry. |
@@ -1269,7 +1269,7 @@ zero.
 | 413 | `PAYLOAD_TOO_LARGE` | `The request body is too large.` | The body exceeds `4 KiB`. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `The request must use the application/json content type.` | A declared non-JSON media type. |
 | 422 | `INVALID_REQUEST` | `Invalid team request.` | Unreadable JSON, a missing, extra or mistyped field, a blank or overlong name or login, or points below 1 or not whole. |
-| 422 | `INVALID_INPUT` | `A team needs a nonblank name.` / `Distribute a whole number of points of at least 1.` | The store refused the name or the points. |
+| 422 | `INVALID_INPUT` | `A team needs a nonblank name.` / `Distribute a whole number of credits of at least 1.` | The store refused the name or the points. |
 | 500 | `MISCONFIGURED` | `The server is not configured to accept this request.` | Session writes: `OVERFLOW_APP_URL` is absent or malformed. |
 | 502 | `UPSTREAM_FAILURE` | `Unable to complete the team request.` or `Unable to authorize the member request.` | The credential lookup, the database read or the write failed; retry when the service recovers. |
 
