@@ -5442,7 +5442,6 @@
         0.0
       ],
       "tests/ci/verify-pr-tree.test.ts": [
-        2.91,
         3.85,
         6.58,
         6.92,
@@ -5451,7 +5450,8 @@
         5.04,
         4.33,
         2.87,
-        2.55
+        2.55,
+        5.64
       ],
       "tests/ci/verify-step-reachability.test.ts": [
         0.03
@@ -5772,7 +5772,6 @@
         0.67
       ],
       "tests/db/closed-pr-dispute-store.test.ts": [
-        6.91,
         3.58,
         4.62,
         5.4,
@@ -5781,7 +5780,8 @@
         4.67,
         2.26,
         6.36,
-        2.61
+        2.61,
+        7.18
       ],
       "tests/db/closed-pr-dispute-url.test.ts": [
         14.93
@@ -5817,7 +5817,8 @@
         0.54,
         2.7,
         0.55,
-        2.33
+        2.33,
+        2.45
       ],
       "tests/db/data-subject-requests.test.ts": [
         3.23,
@@ -5877,10 +5878,10 @@
         5.92,
         2.8,
         2.08,
-        2.81
+        2.81,
+        4.83
       ],
       "tests/db/migration-checksum.test.ts": [
-        4.5,
         3.07,
         7.32,
         7.41,
@@ -5889,7 +5890,8 @@
         7.46,
         3.05,
         2.41,
-        4.54
+        4.54,
+        5.55
       ],
       "tests/db/migration-compatibility.test.ts": [
         3.07,
@@ -6038,7 +6040,8 @@
         7.47,
         12.2,
         8.27,
-        5.98
+        5.98,
+        17.05
       ],
       "tests/db/second-registration-import.test.ts": [
         0.18
@@ -6071,10 +6074,10 @@
         3.03,
         1.72,
         3.76,
-        1.6
+        1.6,
+        3.77
       ],
       "tests/db/sweep-repository-share.test.ts": [
-        8.78,
         14.09,
         4.23,
         11.37,
@@ -6083,7 +6086,8 @@
         9.42,
         4.35,
         3.94,
-        9.26
+        9.26,
+        11.61
       ],
       "tests/db/sweep-round-store.test.ts": [
         2.59,
@@ -6103,7 +6107,6 @@
         0.39
       ],
       "tests/db/team-settlements.test.ts": [
-        5.91,
         4.33,
         3.63,
         5.74,
@@ -6112,7 +6115,8 @@
         3.08,
         5.64,
         3.5,
-        2.6
+        2.6,
+        5.87
       ],
       "tests/db/team-store.test.ts": [
         0.36,
@@ -6156,7 +6160,8 @@
         2.36,
         4.34,
         2.33,
-        2.15
+        2.15,
+        3.71
       ],
       "tests/deploy/alert-units.test.ts": [
         0.05
@@ -6182,7 +6187,8 @@
         76.33,
         188.81,
         89.4,
-        78.99
+        78.99,
+        143.39
       ],
       "tests/deploy/csp-dynamic-pages.test.ts": [
         0.0
@@ -6198,7 +6204,8 @@
         5.05,
         1.22,
         1.28,
-        1.3
+        1.3,
+        3.61
       ],
       "tests/deploy/deploy-revision-ledger.test.ts": [
         10.03,
@@ -6230,7 +6237,8 @@
         43.87,
         49.25,
         29.79,
-        27.12
+        27.12,
+        41.13
       ],
       "tests/deploy/edge-instrumentation-bundle.test.ts": [
         72.21,
@@ -6251,7 +6259,6 @@
         0.06
       ],
       "tests/deploy/next-config.test.ts": [
-        13.7,
         26.37,
         13.85,
         20.21,
@@ -6260,7 +6267,8 @@
         31.89,
         12.65,
         12.25,
-        10.53
+        10.53,
+        18.72
       ],
       "tests/deploy/postgres-patch.test.ts": [
         0.08
@@ -6416,7 +6424,8 @@
         4.44,
         5.18,
         3.28,
-        2.74
+        2.74,
+        4.72
       ],
       "tests/fold/materialization-removals.test.ts": [
         0.65
@@ -6830,7 +6839,6 @@
         0.01
       ],
       "tests/lib/snapshot-updater-cli.test.ts": [
-        182.78,
         188.87,
         333.61,
         338.72,
@@ -6839,7 +6847,8 @@
         196.63,
         352.28,
         204.93,
-        188.33
+        188.33,
+        345.99
       ],
       "tests/lib/strip-name-prefix.test.ts": [
         0.0
@@ -6903,6 +6912,9 @@
         8.76,
         7.89,
         17.44
+      ],
+      "tests/moderation/sanction-notices.test.ts": [
+        0.35
       ],
       "tests/moderation/service.test.ts": [
         0.05
@@ -7052,7 +7064,6 @@
         0.01
       ],
       "tests/scripts/perf-workloads.test.ts": [
-        10.15,
         23.04,
         12.58,
         26.22,
@@ -7061,10 +7072,10 @@
         33.24,
         11.29,
         12.27,
-        24.68
+        24.68,
+        37.02
       ],
       "tests/scripts/ratchets.test.ts": [
-        5.25,
         3.45,
         6.12,
         3.69,
@@ -7073,7 +7084,8 @@
         2.87,
         13.26,
         2.71,
-        4.91
+        4.91,
+        5.46
       ],
       "tests/scripts/resolve-suite-pull-request.test.ts": [
         37.47
