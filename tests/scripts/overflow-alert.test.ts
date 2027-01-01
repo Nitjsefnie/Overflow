@@ -554,11 +554,7 @@ describe("overflow-alert.sh send stage", () => {
   });
 
   it("submits to the endpoint OVERFLOW_ALERT_SMTP_URL names, rather than to a hardcoded one", () => {
-
-    const run = runAlert({
-      recipient: validRecipient,
-      smtpUrl: "smtp://127.0.0.1:2525",
-    });
+    const run = runAlert({ recipient: validRecipient, smtpUrl: "smtp://127.0.0.1:2525" });
 
     expect(run.status).toBe(0);
     expect(urlArgument(run.argv), "the endpoint must be the one the variable names").toBe(
@@ -572,7 +568,6 @@ describe("overflow-alert.sh send stage", () => {
   });
 
   it("hands the client an endpoint containing a space as ONE argument", () => {
-
     const spacedEndpoint = "smtp://127.0.0.1: 25";
     const run = runAlert({ recipient: validRecipient, smtpUrl: spacedEndpoint });
 
@@ -601,12 +596,6 @@ describe("overflow-alert.sh send stage", () => {
 
     expect(run.status).toBe(0);
     expectJournal(run.mail, "(reading the journal failed)\n");
-  });
-
-  it("propagates the submission failure as its own exit status", () => {
-    const run = runAlert({ recipient: validRecipient, curlStatus: 7 });
-
-    expect(run.status).toBe(7);
   });
 });
 
@@ -1421,15 +1410,6 @@ describe("overflow-alert.sh throttle", () => {
     expect(existsSync(join(stateDir, "overflow-backup.service"))).toBe(true);
   });
 
-  it("records nothing when the submission fails", () => {
-    const stateDir = makeStateDir();
-    const run = runAlert({ recipient: validRecipient, stateDir, curlStatus: 7 });
-
-    expect(run.status).toBe(7);
-    expect(run.sent).toBe(true);
-    expect(existsSync(join(stateDir, unit)), "a failed submission leaves no state").toBe(false);
-  });
-
   it("mails anyway, and still exits 0, when the state directory cannot be created", () => {
     const root = makeStateDir();
     writeFileSync(join(root, "blocker"), "a regular file, not a directory\n");
@@ -1499,6 +1479,7 @@ describe("overflow-alert.sh exit-status contract", () => {
       const run = runAlert({ recipient: validRecipient, stateDir, curlStatus: code });
 
       expect(run.status, `curl's ${code} is not the misconfiguration class`).toBe(code);
+      expect(run.sent).toBe(true);
       expect(existsSync(join(stateDir, unit))).toBe(false);
     }
   });
@@ -1512,23 +1493,20 @@ describe("overflow-alert.sh exit-status contract", () => {
 });
 
 describe("the driven clock the budget cases measure with", () => {
-  it("advances by exactly the step, whatever the real clock does in between", async () => {
-
+  /** Reads the date shim the way a run does, moved by `step` a reading. */
+  function clockReader(step: string): () => number {
     const directory = makeScratchDir();
     const shimPath = join(directory, "date");
     writeFileSync(shimPath, dateShim);
     chmodSync(shimPath, 0o755);
-    const clockCalls = join(directory, "clock-calls");
-    const clockBase = join(directory, "clock-base");
-
-    const readClock = (): number => {
+    return () => {
       const result = spawnSync(shimPath, ["+%s"], {
         env: {
           NODE_ENV: "test",
           PATH: "/usr/bin:/bin",
-          OVERFLOW_TEST_CLOCK_BASE: clockBase,
-          OVERFLOW_TEST_CLOCK_CALLS: clockCalls,
-          OVERFLOW_TEST_CLOCK_STEP: "1",
+          OVERFLOW_TEST_CLOCK_BASE: join(directory, "clock-base"),
+          OVERFLOW_TEST_CLOCK_CALLS: join(directory, "clock-calls"),
+          OVERFLOW_TEST_CLOCK_STEP: step,
         },
         encoding: "utf8",
       });
@@ -1536,7 +1514,10 @@ describe("the driven clock the budget cases measure with", () => {
 
       return Number(result.stdout.trim());
     };
+  }
 
+  it("advances by exactly the step, whatever the real clock does in between", async () => {
+    const readClock = clockReader("1");
     const first = readClock();
     // A real second has to pass, or the two readings are the same instant and
     // there is nothing to compare.
@@ -1547,27 +1528,7 @@ describe("the driven clock the budget cases measure with", () => {
   });
 
   it("is the real clock when no step is set, so every other case is untouched", () => {
-    const directory = makeScratchDir();
-    const shimPath = join(directory, "date");
-    writeFileSync(shimPath, dateShim);
-    chmodSync(shimPath, 0o755);
-
-    const readClock = (): number => {
-      const result = spawnSync(shimPath, ["+%s"], {
-        env: {
-          NODE_ENV: "test",
-          PATH: "/usr/bin:/bin",
-          OVERFLOW_TEST_CLOCK_BASE: join(directory, "clock-base"),
-          OVERFLOW_TEST_CLOCK_CALLS: join(directory, "clock-calls"),
-          OVERFLOW_TEST_CLOCK_STEP: "0",
-        },
-        encoding: "utf8",
-      });
-      if (result.error) throw result.error;
-
-      return Number(result.stdout.trim());
-    };
-
+    const readClock = clockReader("0");
     // Two readings of the untouched clock must agree to within a second of each
     // other and with the wall clock: this is the branch every throttle case in
     // the suite takes, and a shim that froze time here would silently date
