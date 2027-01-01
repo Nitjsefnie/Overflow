@@ -112,4 +112,5 @@ export const appliedMigrationNames: readonly string[] = [
   "105_issue_forge_created_at.sql",
   "106_owner_name_per_forge_instance.sql",
   "107_settlement_claimed_at.sql",
+  "108_review_global_key_drops.sql",
 ];

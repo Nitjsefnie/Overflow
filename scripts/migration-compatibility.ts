@@ -58,6 +58,9 @@ function matchShapes(tokens: readonly SqlToken[], allowDefault: boolean): [strin
       ),
     )],
     ["drop table", hasWords(tokens, ["drop", "table"])],
+    // An earlier release may name the key in an ON CONFLICT clause.
+    ["drop constraint", hasWords(tokens, ["drop", "constraint"])],
+    ["drop index", hasWords(tokens, ["drop", "index"])],
     ["rename", statements.some((statement) => {
       const alter = statement.findIndex((token) => wordIs(token, "alter"));
       return alter >= 0 && statement.slice(alter + 1).some((token) => wordIs(token, "rename"));

@@ -450,6 +450,16 @@ describe("readiness endpoint against real databases", () => {
     }
   });
 
+  it("flags the dropped global keys on an instance that applied them before the classifier knew them", async () => {
+    const sql = getSql();
+    const flagged = () => sql`select name from schema_migrations where mixed_version_review and name like '10%' order by name`;
+    const before = await flagged();
+    expect(before.map((row) => row.name)).toContain("104_forge_numbers_without_global_keys.sql");
+    await sql`update schema_migrations set mixed_version_review = false where name like '10%'`;
+    await sql.unsafe((await readMigrationTree()).get("108_review_global_key_drops.sql")!);
+    expect(await flagged()).toEqual([{ name: "104_forge_numbers_without_global_keys.sql" }]);
+  });
+
   it("journals only ahead flagged filenames in applied-name order, with behind taking precedence", async () => {
     const errorSpy = spyOnProbeJournal();
     const sql = getSql();
