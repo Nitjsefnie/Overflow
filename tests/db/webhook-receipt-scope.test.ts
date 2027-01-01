@@ -281,11 +281,7 @@ describe("scoped webhook receipts", () => {
       const leased = await receiptRows(scope, key);
 
       const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
-      try {
-        expect((await send("execution-2")).status).toBe(503);
-      } finally {
-        warned.mockRestore();
-      }
+      try { expect((await send("execution-2")).status).toBe(503); } finally { warned.mockRestore(); }
       expect(await receiptRows(scope, key)).toEqual(leased);
 
       expect(await store.markFailed(first.receiptId, first.leaseToken, "ignored")).toBe(true);
@@ -424,9 +420,7 @@ async function claimWhileHeld(
       }
       throw new Error("The claim settled without queueing behind the held receipt");
     });
-  } finally {
-    await pending?.catch(() => undefined);
-  }
+  } finally { await pending?.catch(() => undefined); }
   if (pending === undefined) throw new Error("The claim never started");
   return pending;
 }

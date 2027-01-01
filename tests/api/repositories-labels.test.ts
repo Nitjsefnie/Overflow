@@ -73,9 +73,7 @@ const consoleOutputAllowed = new Set<string>();
 afterEach(() => {
   try {
     for (const method of ["log", "info", "warn", "error", "debug"] as const) {
-      if (!consoleOutputAllowed.has(method)) {
-        expect(console[method]).not.toHaveBeenCalled();
-      }
+      if (!consoleOutputAllowed.has(method)) { expect(console[method]).not.toHaveBeenCalled(); }
     }
   } finally {
     consoleOutputAllowed.clear();
@@ -104,9 +102,7 @@ describe("GET /api/repositories/labels", () => {
     const response = await labelsRoute.GET(labelsRequest());
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
   });
 
   it("returns a structured 401 when the session user has no eligible role", async () => {
@@ -115,9 +111,7 @@ describe("GET /api/repositories/labels", () => {
     const response = await labelsRoute.GET(labelsRequest());
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
   });
 
   it.each([
@@ -165,9 +159,7 @@ describe("GET /api/repositories/labels", () => {
     const body = await response.json();
 
     expect(response.status).toBe(502);
-    expect(body).toEqual({
-      error: { code: "UPSTREAM_FAILURE", message: "Unable to read the repository labels on GitHub." },
-    });
+    expect(body).toEqual({ error: { code: "UPSTREAM_FAILURE", message: "Unable to read the repository labels on GitHub." } });
     expect(JSON.stringify(body)).not.toContain(storedToken);
   });
 
@@ -218,18 +210,13 @@ describe("GET /api/repositories/labels", () => {
     readSession.mockResolvedValue(memberSession());
     stubStoredToken();
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
-      new Response("private-body access-token-should-not-leak", {
-        status: 500,
-        headers: { "x-private": "private-header" },
-      })));
+      new Response("private-body access-token-should-not-leak", { status: 500, headers: { "x-private": "private-header" } })));
 
     const response = await labelsRoute.GET(labelsRequest());
     const body = await response.json();
 
     expect(response.status).toBe(502);
-    expect(body).toEqual({
-      error: { code: "UPSTREAM_FAILURE", message: "Unable to read the repository labels on GitHub." },
-    });
+    expect(body).toEqual({ error: { code: "UPSTREAM_FAILURE", message: "Unable to read the repository labels on GitHub." } });
     expect(JSON.stringify(body)).not.toMatch(/access-token-should-not-leak|private-body|private-header/);
   });
 
@@ -242,10 +229,7 @@ describe("GET /api/repositories/labels", () => {
     readSession.mockResolvedValue(memberSession());
     stubStoredToken();
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
-      new Response("private-body access-token-should-not-leak", {
-        status: 503,
-        headers: { "x-private": "private-header" },
-      })));
+      new Response("private-body access-token-should-not-leak", { status: 503, headers: { "x-private": "private-header" } })));
 
     await labelsRoute.GET(labelsRequest());
 
@@ -264,10 +248,7 @@ describe("GET /api/repositories/labels", () => {
     readSession.mockResolvedValue(memberSession());
     stubStoredToken();
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
-      new Response("private-body access-token-should-not-leak", {
-        status: 401,
-        headers: { "x-private": "private-header" },
-      })));
+      new Response("private-body access-token-should-not-leak", { status: 401, headers: { "x-private": "private-header" } })));
 
     const response = await labelsRoute.GET(labelsRequest());
     const body = await response.json();
@@ -308,10 +289,7 @@ describe("GET /api/repositories/labels", () => {
     readSession.mockResolvedValue(memberSession());
     stubStoredToken();
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
-      new Response("private-body access-token-should-not-leak", {
-        status: 403,
-        headers: { "x-private": "private-header" },
-      })));
+      new Response("private-body access-token-should-not-leak", { status: 403, headers: { "x-private": "private-header" } })));
 
     const response = await labelsRoute.GET(labelsRequest());
     const body = await response.json();
@@ -330,10 +308,7 @@ describe("GET /api/repositories/labels", () => {
     readSession.mockResolvedValue(memberSession());
     stubStoredToken();
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
-      new Response("private-body access-token-should-not-leak", {
-        status: 404,
-        headers: { "x-private": "private-header" },
-      })));
+      new Response("private-body access-token-should-not-leak", { status: 404, headers: { "x-private": "private-header" } })));
 
     const response = await labelsRoute.GET(labelsRequest());
     const body = await response.json();
@@ -537,9 +512,7 @@ describe("GET /api/repositories/labels (GitLab)", () => {
     const body = await response.json();
 
     expect(response.status).toBe(502);
-    expect(body).toEqual({
-      error: { code: "UPSTREAM_FAILURE", message: "Unable to read the repository labels on GitLab." },
-    });
+    expect(body).toEqual({ error: { code: "UPSTREAM_FAILURE", message: "Unable to read the repository labels on GitLab." } });
     expect(console.error).toHaveBeenCalledTimes(1);
     // The log line itself is part of the contract — the fixed phrase an
     // operator greps the service log for — so it is pinned exactly.
@@ -568,9 +541,7 @@ describe("GET /api/repositories/labels (GitLab)", () => {
     const body = await response.json();
 
     expect(response.status).toBe(502);
-    expect(body).toEqual({
-      error: { code: "UPSTREAM_FAILURE", message: "Unable to read the repository labels on GitLab." },
-    });
+    expect(body).toEqual({ error: { code: "UPSTREAM_FAILURE", message: "Unable to read the repository labels on GitLab." } });
     const boundError = vi.mocked(console.error).mock.calls.flat()
       .find((argument): argument is Error => argument instanceof Error);
     expect(boundError?.message).toContain("repository labels");
@@ -585,17 +556,13 @@ describe("GET /api/repositories/labels (GitLab)", () => {
     consoleOutputAllowed.add("error");
     readSession.mockResolvedValue(memberSession());
     stubLinkedIdentity();
-    stubGitLabGatewayFailure(
-      new GitLabApiError(0, "GitLab returned an unparsable body from /projects/group%2Fproj/labels."),
-    );
+    stubGitLabGatewayFailure(new GitLabApiError(0, "GitLab returned an unparsable body from /projects/group%2Fproj/labels."));
 
     const response = await labelsRoute.GET(gitlabLabelsRequest());
     const body = await response.json();
 
     expect(response.status).toBe(502);
-    expect(body).toEqual({
-      error: { code: "UPSTREAM_FAILURE", message: "Unable to read the repository labels on GitLab." },
-    });
+    expect(body).toEqual({ error: { code: "UPSTREAM_FAILURE", message: "Unable to read the repository labels on GitLab." } });
     const failure = vi.mocked(console.error).mock.calls.flat()
       .find((argument): argument is InstanceType<typeof GitLabApiError> => argument instanceof GitLabApiError);
     expect(failure).toBeDefined();
@@ -611,9 +578,7 @@ describe("GET /api/repositories/labels (GitLab)", () => {
     const body = await response.json();
 
     expect(response.status).toBe(400);
-    expect(body).toEqual({
-      error: { code: "INVALID_REQUEST", message: "The instance URL must be an absolute URL." },
-    });
+    expect(body).toEqual({ error: { code: "INVALID_REQUEST", message: "The instance URL must be an absolute URL." } });
     expect(getForgeToken).not.toHaveBeenCalled();
   });
 
@@ -632,9 +597,7 @@ describe("GET /api/repositories/labels (GitLab)", () => {
     const body = await response.json();
 
     expect(response.status).toBe(400);
-    expect(body).toEqual({
-      error: { code: "INVALID_REQUEST", message: "The instance URL must use https." },
-    });
+    expect(body).toEqual({ error: { code: "INVALID_REQUEST", message: "The instance URL must use https." } });
     expect(getForgeToken).not.toHaveBeenCalled();
     expect(GitLabGateway).not.toHaveBeenCalled();
     expect(listRepositoryLabels).not.toHaveBeenCalled();
@@ -657,9 +620,7 @@ describe("GET /api/repositories/labels (GitLab)", () => {
       const body = await response.json();
 
       expect(response.status).toBe(503);
-      expect(body).toEqual({
-        error: { code: "CONFIGURATION", message: "Token encryption is not configured." },
-      });
+      expect(body).toEqual({ error: { code: "CONFIGURATION", message: "Token encryption is not configured." } });
       expect(getForgeToken).not.toHaveBeenCalled();
     } finally {
       if (previousKey === undefined) delete process.env.OVERFLOW_TOKEN_ENCRYPTION_KEY;
@@ -671,9 +632,7 @@ describe("GET /api/repositories/labels (GitLab)", () => {
     readSession.mockResolvedValue(memberSession());
     stubLinkedIdentity("gitlab-pat");
     const getRepositoryById = vi.fn();
-    GitLabGateway.mockImplementation(function () {
-      return { getRepositoryById, listRepositoryLabels };
-    });
+    GitLabGateway.mockImplementation(function () { return { getRepositoryById, listRepositoryLabels }; });
     getRepositoryById.mockResolvedValue(null);
 
     const response = await labelsRoute.GET(gitlabLabelsRequest("4242"));
@@ -694,9 +653,7 @@ describe("GET /api/repositories/labels (GitLab)", () => {
     readSession.mockResolvedValue(memberSession());
     stubLinkedIdentity("gitlab-pat");
     const getRepositoryById = vi.fn();
-    GitLabGateway.mockImplementation(function () {
-      return { getRepositoryById, listRepositoryLabels };
-    });
+    GitLabGateway.mockImplementation(function () { return { getRepositoryById, listRepositoryLabels }; });
     getRepositoryById.mockResolvedValue({ id: 4242, owner: "group", name: "proj" });
     listRepositoryLabels.mockResolvedValue(new Set(["bug"]));
 
@@ -736,9 +693,7 @@ describe("GET /api/repositories/labels (GitLab)", () => {
     const response = await labelsRoute.GET(gitlabLabelsRequest(project));
 
     expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: expectedMessage },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "INVALID_REQUEST", message: expectedMessage } });
   });
 });
 
@@ -747,12 +702,8 @@ describe("createLabelsGetHandler (the injected factory)", () => {
     const handler = labelsRoute.createLabelsGetHandler({
       getSession: async () => ({ user: { id: "sponsor-id", role: "MEMBER" as const } }),
       getGitHubAccessToken: async () => "stored-github-oauth-token",
-      createGitHubGateway: () => ({
-        listRepositoryLabels: async () => new Set(["opening:medium", "actual:light"]),
-      }),
-      createForgeIdentityStore: () => ({
-        getForgeToken: async () => ({ token: "gitlab-pat", identityId: "identity-1" }),
-      }),
+      createGitHubGateway: () => ({ listRepositoryLabels: async () => new Set(["opening:medium", "actual:light"]) }),
+      createForgeIdentityStore: () => ({ getForgeToken: async () => ({ token: "gitlab-pat", identityId: "identity-1" }) }),
     });
 
     const response = await handler(labelsRequest());
@@ -766,17 +717,13 @@ describe("createLabelsGetHandler (the injected factory)", () => {
       getSession: async () => null,
       getGitHubAccessToken: async () => null,
       createGitHubGateway: () => ({ listRepositoryLabels: async () => new Set() }),
-      createForgeIdentityStore: () => ({
-        getForgeToken: async () => null,
-      }),
+      createForgeIdentityStore: () => ({ getForgeToken: async () => null }),
     });
 
     const response = await handler(labelsRequest());
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: "Sign in is required." },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: "Sign in is required." } });
   });
 });
 
@@ -794,23 +741,15 @@ function stubGitLabGatewayLabels(labels: string[]): void {
   // `new GitLabGateway(...)`, and vitest refuses to construct a mock whose
   // implementation is not a constructor — returning the instance object from
   // a plain function is the supported shape.
-  GitLabGateway.mockImplementation(function () {
-    return { listRepositoryLabels };
-  });
+  GitLabGateway.mockImplementation(function () { return { listRepositoryLabels }; });
   listRepositoryLabels.mockResolvedValue(new Set(labels));
 }
 
 function stubGitLabGatewayFailure(error: Error): void {
-  GitLabGateway.mockImplementation(function () {
-    return { listRepositoryLabels };
-  });
+  GitLabGateway.mockImplementation(function () { return { listRepositoryLabels }; });
   listRepositoryLabels.mockRejectedValue(error);
 }
 
-function memberSession() {
-  return { user: { id: "sponsor-id", role: "MEMBER" as const } };
-}
+function memberSession() { return { user: { id: "sponsor-id", role: "MEMBER" as const } }; }
 
-function stubStoredToken() {
-  vi.spyOn(PostgresRepositoryStore.prototype, "getGitHubAccessToken").mockResolvedValue(storedToken);
-}
+function stubStoredToken() { vi.spyOn(PostgresRepositoryStore.prototype, "getGitHubAccessToken").mockResolvedValue(storedToken); }

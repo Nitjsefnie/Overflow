@@ -87,18 +87,12 @@ function gitlabHeaders(overrides: Record<string, string> = {}): Record<string, s
 function gitlabHeadersWithout(...names: Array<"event" | "uuid" | "token">): Record<string, string> {
   const headers = gitlabHeadersBase();
   const keys = { event: "x-gitlab-event", uuid: "x-gitlab-webhook-uuid", token: "x-gitlab-token" } as const;
-  for (const name of names) {
-    delete headers[keys[name]];
-  }
+  for (const name of names) { delete headers[keys[name]]; }
   return headers;
 }
 
 function gitlabHeadersBase(): Record<string, string> {
-  return {
-    "x-gitlab-event": "Issue Hook",
-    "x-gitlab-webhook-uuid": "uuid-1",
-    "x-gitlab-token": secret,
-  };
+  return { "x-gitlab-event": "Issue Hook", "x-gitlab-webhook-uuid": "uuid-1", "x-gitlab-token": secret };
 }
 
 describe("GitLab webhook route", () => {
@@ -339,9 +333,7 @@ describe("GitLab webhook route", () => {
       const [message] = logged.mock.calls[0] ?? [];
       expect(message).toEqual(expect.stringContaining("stable-message"));
       expect(message).toEqual(expect.stringContaining("uuid-1"));
-    } finally {
-      logged.mockRestore();
-    }
+    } finally { logged.mockRestore(); }
   });
 
   // path_with_namespace is trimmed but otherwise free text, and the receipt
@@ -380,9 +372,7 @@ describe("GitLab webhook route", () => {
       // token and is never flattened into the message.
       expect(message).not.toContain(rootCause.message);
       expect(loggedError).toBe(errorLogToken(rootCause));
-    } finally {
-      logged.mockRestore();
-    }
+    } finally { logged.mockRestore(); }
   });
 
   // The error a failed delivery carries is the instance's own text — its
@@ -409,9 +399,7 @@ describe("GitLab webhook route", () => {
       expect(rendered).not.toContain("\n");
       expect(rendered).not.toContain("\u001b");
       expect(rendered).toBe(`${logField("Error")}: ${logField(hostile)}`);
-    } finally {
-      logged.mockRestore();
-    }
+    } finally { logged.mockRestore(); }
   });
 
   it("encodes a terminal escape in both identifiers of the still-in-progress line", async () => {
@@ -432,9 +420,7 @@ describe("GitLab webhook route", () => {
       const [message] = warned.mock.calls[0] ?? [];
       expect(message).not.toContain("\u001b");
       expect(message).toContain("delivery \"key\\u001b[2Jz\" (execution \"uuid\\u001b[2Kz\")");
-    } finally {
-      warned.mockRestore();
-    }
+    } finally { warned.mockRestore(); }
   });
 
   // The GitLab twin of the GitHub receiver's burst guard: 429 is
@@ -456,9 +442,7 @@ describe("GitLab webhook route", () => {
     });
 
     const burstStatuses: number[] = [];
-    for (let i = 0; i < WEBHOOK_RATE_LIMIT_CAPACITY; i += 1) {
-      burstStatuses.push((await route(headerlessRequest())).status);
-    }
+    for (let i = 0; i < WEBHOOK_RATE_LIMIT_CAPACITY; i += 1) { burstStatuses.push((await route(headerlessRequest())).status); }
     // A headerless delivery is admitted past the limiter and refused next by
     // the missing headers (400), so admission and refusal stay distinguishable.
     expect(burstStatuses).toEqual(Array.from({ length: WEBHOOK_RATE_LIMIT_CAPACITY }, () => 400));
@@ -505,12 +489,8 @@ describe("GitLab webhook route: the shared processor and the body cap", () => {
         markProcessed: async () => true,
         markFailed: async () => true,
       },
-      enqueueReconciliation: async (repositoryId) => {
-        enqueued.push(repositoryId);
-      },
-      reconcileRepository: async (repositoryId) => {
-        reconciled.push(repositoryId);
-      },
+      enqueueReconciliation: async (repositoryId) => { enqueued.push(repositoryId); },
+      reconcileRepository: async (repositoryId) => { reconciled.push(repositoryId); },
     };
     const route = createGitLabWebhookPostHandler({
       checkRateLimit: () => true,
@@ -530,9 +510,7 @@ describe("GitLab webhook route: the shared processor and the body cap", () => {
     const { stream, record } = trackedBodyStream(CHUNK_COUNT);
     const processWebhookMock = vi.fn();
     const route = createGitLabWebhookPostHandler({ checkRateLimit: () => true, lookupCredential: async () => webhookCredential("gitlab", secret), processWebhook: processWebhookMock });
-    const response = await route(streamRequest(stream, {
-      "content-length": String(WEBHOOK_BODY_LIMIT_BYTES + 1),
-    }));
+    const response = await route(streamRequest(stream, { "content-length": String(WEBHOOK_BODY_LIMIT_BYTES + 1) }));
     expect(response.status).toBe(413);
     expect(record.handedOutBytes).toBe(0);
     expect(processWebhookMock).not.toHaveBeenCalled();
@@ -592,11 +570,7 @@ describe("GitLab webhook route: the shared processor and the body cap", () => {
     } finally {
       getSql.mockRestore();
       credentialLookup.mockRestore();
-      if (originalDatabaseUrl === undefined) {
-        delete process.env.OVERFLOW_DATABASE_URL;
-      } else {
-        process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-      }
+      if (originalDatabaseUrl === undefined) { delete process.env.OVERFLOW_DATABASE_URL; } else { process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl; }
     }
   });
 });
@@ -622,9 +596,7 @@ function trackedBodyStream(chunkCount: number): {
         chunksSent += 1;
         record.handedOutBytes += CHUNK_BYTES;
       },
-      cancel() {
-        record.cancelled = true;
-      },
+      cancel() { record.cancelled = true; },
     },
     { highWaterMark: 0 },
   );
@@ -650,7 +622,5 @@ function streamRequest(
 // answer, so the limiter's ordering ahead of the header reads is observable —
 // an admitted delivery answers 400 here, a declined one 429.
 function headerlessRequest(): Request {
-  return new Request("https://overflow.test/api/gitlab/webhooks?hook=181a4fbb-64d1-44fd-82da-cd191613798c", {
-    method: "POST",
-  });
+  return new Request("https://overflow.test/api/gitlab/webhooks?hook=181a4fbb-64d1-44fd-82da-cd191613798c", { method: "POST" });
 }

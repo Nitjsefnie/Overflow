@@ -766,10 +766,7 @@ describe("the settlement override gates' bearer credentials", () => {
     const response = await handler(tokenRequest({ settlementId, reason: "Wrong." }));
 
     await expect(response.json()).resolves.toEqual({
-      error: {
-        code: "UPSTREAM_FAILURE",
-        message: "Unable to authorize the member request.",
-      },
+      error: { code: "UPSTREAM_FAILURE", message: "Unable to authorize the member request." },
     });
     expect(requestOverride).not.toHaveBeenCalled();
   });
@@ -777,10 +774,7 @@ describe("the settlement override gates' bearer credentials", () => {
   it("decides a moderator-owned token's correction as its owner", async () => {
     const deps = tokenDependencies({ getCurrentRole: vi.fn().mockResolvedValue("MODERATOR") });
     const decideRequest = vi.fn().mockResolvedValue({ ...recorded, state: "GRANTED", settledPoints: 6 });
-    const handler = createSettlementOverridePatchHandler({
-      ...deps,
-      createService: async () => ({ decideRequest }),
-    });
+    const handler = createSettlementOverridePatchHandler({ ...deps, createService: async () => ({ decideRequest }) });
 
     const response = await handler(
       tokenRequest({ action: "grant", settledPoints: 6, reason: "The work was delivered." }, "PATCH"),
@@ -799,10 +793,7 @@ describe("the settlement override gates' bearer credentials", () => {
   it("answers a demoted moderator owner's token with the moderator refusal", async () => {
     const deps = tokenDependencies({ getCurrentRole: vi.fn().mockResolvedValue("MEMBER") });
     const decideRequest = vi.fn();
-    const handler = createSettlementOverridePatchHandler({
-      ...deps,
-      createService: async () => ({ decideRequest }),
-    });
+    const handler = createSettlementOverridePatchHandler({ ...deps, createService: async () => ({ decideRequest }) });
 
     const response = await handler(
       tokenRequest({ action: "decline", reason: "No longer allowed." }, "PATCH"),
@@ -822,10 +813,7 @@ describe("the settlement override gates' bearer credentials", () => {
       findAccountByTokenHash: vi.fn().mockRejectedValue(new Error("token store outage")),
     });
     const decideRequest = vi.fn();
-    const handler = createSettlementOverridePatchHandler({
-      ...deps,
-      createService: async () => ({ decideRequest }),
-    });
+    const handler = createSettlementOverridePatchHandler({ ...deps, createService: async () => ({ decideRequest }) });
 
     const response = await handler(
       tokenRequest({ action: "decline", reason: "Nope." }, "PATCH"),
@@ -833,10 +821,7 @@ describe("the settlement override gates' bearer credentials", () => {
     );
 
     await expect(response.json()).resolves.toEqual({
-      error: {
-        code: "UPSTREAM_FAILURE",
-        message: "Unable to authorize the moderator request.",
-      },
+      error: { code: "UPSTREAM_FAILURE", message: "Unable to authorize the moderator request." },
     });
     expect(decideRequest).not.toHaveBeenCalled();
   });

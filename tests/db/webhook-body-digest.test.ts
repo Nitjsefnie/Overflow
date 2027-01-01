@@ -98,11 +98,7 @@ describe("webhook body-digest replay dedup", () => {
       const failing = await githubSender(fixture, { failEnqueue: true });
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       let first: Response;
-      try {
-        first = await failing.send({ deliveryId: "gh-failed-1", body });
-      } finally {
-        errorSpy.mockRestore();
-      }
+      try { first = await failing.send({ deliveryId: "gh-failed-1", body }); } finally { errorSpy.mockRestore(); }
       expect(first.status).toBe(503);
       expect(await receiptRows(fixture.repositoryId)).toEqual([
         {
@@ -143,11 +139,7 @@ describe("webhook body-digest replay dedup", () => {
 
       const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
       let leased: Response;
-      try {
-        leased = await sender.send({ deliveryId: "gh-lease-1", body });
-      } finally {
-        warned.mockRestore();
-      }
+      try { leased = await sender.send({ deliveryId: "gh-lease-1", body }); } finally { warned.mockRestore(); }
       expect(leased.status).toBe(503);
       expect(await receiptRows(fixture.repositoryId)).toEqual([
         {
@@ -519,9 +511,7 @@ function storeDelivery(deliveryKey: string, projectId: number): GitHubWebhookDel
   };
 }
 
-function claimDeliveryExecution(deliveryKey: string): string {
-  return `${deliveryKey}-execution`;
-}
+function claimDeliveryExecution(deliveryKey: string): string { return `${deliveryKey}-execution`; }
 
 /**
  * Seeds a receipt in the previous release's shape — every column the current
@@ -539,9 +529,7 @@ async function seedLegacyReceipt(registrationId: string, deliveryKey: string, pr
     )`;
 }
 
-function legacyExecutionId(deliveryKey: string): string {
-  return `${deliveryKey}-execution`;
-}
+function legacyExecutionId(deliveryKey: string): string { return `${deliveryKey}-execution`; }
 
 function receiptRows(registrationId: string) {
   return sql`select delivery_key, execution_id, processing_state, attempt_count, body_digest
@@ -563,6 +551,4 @@ function reconciliationJobs(repositoryId: string) {
 
 const distinctDeliveryKey = (n: number): string => sha256(`overflow-1041 distinct delivery key ${n}`);
 
-function sha256(body: string): string {
-  return createHash("sha256").update(body).digest("hex");
-}
+function sha256(body: string): string { return createHash("sha256").update(body).digest("hex"); }

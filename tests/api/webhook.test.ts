@@ -101,10 +101,7 @@ describe("GitHub webhook route", () => {
   it("answers 400 for a correctly signed unparseable JSON body", async () => {
     const processWebhookMock = vi.fn();
     const route = createGitHubWebhookPostHandler({ checkRateLimit: () => true, lookupCredential: async () => webhookCredential("github", secret), processWebhook: processWebhookMock });
-    const response = await route(request("{", {
-      "x-github-event": "pull_request",
-      "x-github-delivery": "bad-json",
-    }));
+    const response = await route(request("{", { "x-github-event": "pull_request", "x-github-delivery": "bad-json" }));
     expect(response.status).toBe(400);
     expect(processWebhookMock).not.toHaveBeenCalled();
   });
@@ -175,12 +172,7 @@ describe("GitHub webhook route", () => {
     const processWebhookMock = vi.fn().mockResolvedValue({ status: "PROCESSED" });
     const route = createGitHubWebhookPostHandler({ checkRateLimit: () => true, lookupCredential: async () => webhookCredential("github", secret), processWebhook: processWebhookMock });
 
-    const response = await route(
-      request(rawPayload, {
-        "x-github-event": "pull_request",
-        "x-github-delivery": "delivery-1",
-      }),
-    );
+    const response = await route(request(rawPayload, { "x-github-event": "pull_request", "x-github-delivery": "delivery-1" }));
 
     expect(response.status).toBe(202);
     expect(processWebhookMock).toHaveBeenCalledWith({
@@ -215,12 +207,8 @@ describe("GitHub webhook route", () => {
         markProcessed: async () => true,
         markFailed: async () => true,
       },
-      enqueueReconciliation: async (repositoryId) => {
-        enqueued.push(repositoryId);
-      },
-      reconcileRepository: async (repositoryId) => {
-        reconciled.push(repositoryId);
-      },
+      enqueueReconciliation: async (repositoryId) => { enqueued.push(repositoryId); },
+      reconcileRepository: async (repositoryId) => { reconciled.push(repositoryId); },
     };
     const route = createGitHubWebhookPostHandler({
       checkRateLimit: () => true,
@@ -229,10 +217,7 @@ describe("GitHub webhook route", () => {
     });
 
     const response = await route(
-      request(rawPayload, {
-        "x-github-event": "pull_request",
-        "x-github-delivery": "delivery-scheduled",
-      }),
+      request(rawPayload, { "x-github-event": "pull_request", "x-github-delivery": "delivery-scheduled" }),
     );
 
     expect(response.status).toBe(202);
@@ -258,9 +243,7 @@ describe("GitHub webhook route", () => {
           return true;
         },
       },
-      enqueueReconciliation: async () => {
-        throw new Error("PostgreSQL is unreachable");
-      },
+      enqueueReconciliation: async () => { throw new Error("PostgreSQL is unreachable"); },
     };
     const route = createGitHubWebhookPostHandler({
       checkRateLimit: () => true,
@@ -272,17 +255,12 @@ describe("GitHub webhook route", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const response = await route(
-        request(rawPayload, {
-          "x-github-event": "pull_request",
-          "x-github-delivery": "delivery-unqueued",
-        }),
+        request(rawPayload, { "x-github-event": "pull_request", "x-github-delivery": "delivery-unqueued" }),
       );
 
       expect(response.status).toBe(503);
       expect(markedFailed).toEqual([{ receiptId: "receipt-1", leaseToken: "lease-1" }]);
-    } finally {
-      logged.mockRestore();
-    }
+    } finally { logged.mockRestore(); }
   });
 
   it("rejects an invalid signature before attempting to parse malformed JSON", async () => {
@@ -310,9 +288,7 @@ describe("GitHub webhook route", () => {
     const processWebhookMock = vi.fn();
     const route = createGitHubWebhookPostHandler({ checkRateLimit: () => true, lookupCredential: async () => webhookCredential("github", secret), processWebhook: processWebhookMock });
 
-    const missingDelivery = await route(
-      request(rawPayload, { "x-github-event": "pull_request" }),
-    );
+    const missingDelivery = await route(request(rawPayload, { "x-github-event": "pull_request" }));
     const unmaterializedAction = await route(
       request(JSON.stringify({ ...JSON.parse(rawPayload), action: "converted_to_draft" }), {
         "x-github-event": "pull_request",
@@ -335,18 +311,11 @@ describe("GitHub webhook route", () => {
     });
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const response = await route(
-        request(rawPayload, {
-          "x-github-event": "pull_request",
-          "x-github-delivery": "delivery-4",
-        }),
-      );
+      const response = await route(request(rawPayload, { "x-github-event": "pull_request", "x-github-delivery": "delivery-4" }));
 
       expect(response.status).toBe(503);
       expect(onMissed).toHaveBeenCalledExactlyOnceWith({ hook: webhookCredential("github", secret).credentialId });
-    } finally {
-      logged.mockRestore();
-    }
+    } finally { logged.mockRestore(); }
   });
 
   it.each([
@@ -384,17 +353,12 @@ describe("GitHub webhook route", () => {
     const rootCause = new Error("probe enqueue root cause");
     const processWebhookMock = vi.fn().mockRejectedValue(rootCause);
     const calls: unknown[][] = [];
-    const logged = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      calls.push(args);
-    });
+    const logged = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { calls.push(args); });
     try {
       const route = createGitHubWebhookPostHandler({ checkRateLimit: () => true, lookupCredential: async () => webhookCredential("github", secret), processWebhook: processWebhookMock });
 
       const response = await route(
-        request(rawPayload, {
-          "x-github-event": "pull_request",
-          "x-github-delivery": "delivery-diagnostic",
-        }),
+        request(rawPayload, { "x-github-event": "pull_request", "x-github-delivery": "delivery-diagnostic" }),
       );
 
       expect(response.status).toBe(503);
@@ -408,9 +372,7 @@ describe("GitHub webhook route", () => {
       // The error rides as the encoded token: one bounded line,
       // so no text it picked up can forge journal lines or drive the terminal.
       expect(loggedError).toBe(errorLogToken(rootCause));
-    } finally {
-      logged.mockRestore();
-    }
+    } finally { logged.mockRestore(); }
   });
 
   // A GitLab-style hostile payload can ride the error a processing failure
@@ -421,17 +383,12 @@ describe("GitHub webhook route", () => {
     const rootCause = new Error(hostile);
     const processWebhookMock = vi.fn().mockRejectedValue(rootCause);
     const calls: unknown[][] = [];
-    const logged = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      calls.push(args);
-    });
+    const logged = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { calls.push(args); });
     try {
       const route = createGitHubWebhookPostHandler({ checkRateLimit: () => true, lookupCredential: async () => webhookCredential("github", secret), processWebhook: processWebhookMock });
 
       const response = await route(
-        request(rawPayload, {
-          "x-github-event": "pull_request",
-          "x-github-delivery": "delivery-hostile-error",
-        }),
+        request(rawPayload, { "x-github-event": "pull_request", "x-github-delivery": "delivery-hostile-error" }),
       );
 
       expect(response.status).toBe(503);
@@ -442,9 +399,7 @@ describe("GitHub webhook route", () => {
       expect(rendered).not.toContain("\n");
       expect(rendered).not.toContain("\u001b");
       expect(rendered).toBe(`${logField("Error")}: ${logField(hostile)}`);
-    } finally {
-      logged.mockRestore();
-    }
+    } finally { logged.mockRestore(); }
   });
 
   // repository.full_name is trimmed but otherwise free text, and the
@@ -479,9 +434,7 @@ describe("GitHub webhook route", () => {
       // encoded token and is never flattened into the message.
       expect(message).not.toContain(rootCause.message);
       expect(loggedError).toBe(errorLogToken(rootCause));
-    } finally {
-      logged.mockRestore();
-    }
+    } finally { logged.mockRestore(); }
   });
 
   it("encodes a terminal escape in the delivery id of the still-in-progress line", async () => {
@@ -502,9 +455,7 @@ describe("GitHub webhook route", () => {
       const [message] = warned.mock.calls[0] ?? [];
       expect(message).not.toContain("\u001b");
       expect(message).toContain("\"delivery\\u001b[2Jz\"");
-    } finally {
-      warned.mockRestore();
-    }
+    } finally { warned.mockRestore(); }
   });
 
   it("keeps the processor's cause chain intact through the route's diagnostic", async () => {
@@ -519,14 +470,10 @@ describe("GitHub webhook route", () => {
         markProcessed: async () => true,
         markFailed: async () => true,
       },
-      enqueueReconciliation: async () => {
-        throw rootCause;
-      },
+      enqueueReconciliation: async () => { throw rootCause; },
     };
     const calls: unknown[][] = [];
-    const logged = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      calls.push(args);
-    });
+    const logged = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { calls.push(args); });
     try {
       const route = createGitHubWebhookPostHandler({
         checkRateLimit: () => true,
@@ -535,10 +482,7 @@ describe("GitHub webhook route", () => {
       });
 
       const response = await route(
-        request(rawPayload, {
-          "x-github-event": "pull_request",
-          "x-github-delivery": "delivery-cause-chain",
-        }),
+        request(rawPayload, { "x-github-event": "pull_request", "x-github-delivery": "delivery-cause-chain" }),
       );
 
       expect(response.status).toBe(503);
@@ -551,9 +495,7 @@ describe("GitHub webhook route", () => {
       expect(loggedError).toBe(
         `${logField("Error")}: ${logField("Webhook processing failed.")}; ${logField("Error")}: ${logField("probe enqueue root cause")}`,
       );
-    } finally {
-      logged.mockRestore();
-    }
+    } finally { logged.mockRestore(); }
   });
 
   // A delivery is rejected for size before its body is buffered, so an
@@ -707,9 +649,7 @@ describe("GitHub webhook route", () => {
     });
 
     const burstStatuses: number[] = [];
-    for (let i = 0; i < WEBHOOK_RATE_LIMIT_CAPACITY; i += 1) {
-      burstStatuses.push((await route(headerlessRequest())).status);
-    }
+    for (let i = 0; i < WEBHOOK_RATE_LIMIT_CAPACITY; i += 1) { burstStatuses.push((await route(headerlessRequest())).status); }
     // A headerless delivery is admitted past the limiter and refused next by
     // the missing headers (400), so admission and refusal stay distinguishable.
     expect(burstStatuses).toEqual(Array.from({ length: WEBHOOK_RATE_LIMIT_CAPACITY }, () => 400));
@@ -756,11 +696,7 @@ describe("GitHub webhook route", () => {
     } finally {
       getSql.mockRestore();
       credentialLookup.mockRestore();
-      if (originalDatabaseUrl === undefined) {
-        delete process.env.OVERFLOW_DATABASE_URL;
-      } else {
-        process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-      }
+      if (originalDatabaseUrl === undefined) { delete process.env.OVERFLOW_DATABASE_URL; } else { process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl; }
     }
   });
 });
@@ -782,11 +718,7 @@ function request(
   const signature = createHmac("sha256", secret).update(body).digest("hex");
   return new Request("https://overflow.test/api/github/webhooks?hook=181a4fbb-64d1-44fd-82da-cd191613798c", {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...headers,
-      "x-hub-signature-256": `sha256=${signature}`,
-    },
+    headers: { "content-type": "application/json", ...headers, "x-hub-signature-256": `sha256=${signature}` },
     body,
   });
 }
@@ -812,9 +744,7 @@ function trackedBodyStream(chunkCount: number): {
         chunksSent += 1;
         record.handedOutBytes += CHUNK_BYTES;
       },
-      cancel() {
-        record.cancelled = true;
-      },
+      cancel() { record.cancelled = true; },
     },
     { highWaterMark: 0 },
   );
@@ -827,10 +757,7 @@ function streamRequest(
 ): Request {
   return new Request("https://overflow.test/api/github/webhooks?hook=181a4fbb-64d1-44fd-82da-cd191613798c", {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...headers,
-    },
+    headers: { "content-type": "application/json", ...headers },
     body: stream,
     // A Request with a stream body requires declaring the duplex direction;
     // undici sets no Content-Length for a stream body, which is exactly the
@@ -843,7 +770,5 @@ function streamRequest(
 // answer, so the limiter's ordering ahead of the header reads is observable —
 // an admitted delivery answers 400 here, a declined one 429.
 function headerlessRequest(): Request {
-  return new Request("https://overflow.test/api/github/webhooks?hook=181a4fbb-64d1-44fd-82da-cd191613798c", {
-    method: "POST",
-  });
+  return new Request("https://overflow.test/api/github/webhooks?hook=181a4fbb-64d1-44fd-82da-cd191613798c", { method: "POST" });
 }
