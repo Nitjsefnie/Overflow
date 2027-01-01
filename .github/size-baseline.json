@@ -1,6 +1,6 @@
 {
   "trees": {
-    "tests/": 194613
+    "tests/": 194544
   },
   "schema_version": 1,
   "baseline": {
@@ -9,7 +9,7 @@
     "src/lib/fold/repository-fold.ts": 1171,
     "src/lib/github/client.ts": 1429,
     "src/lib/repositories/register.ts": 1790,
-    "tests/db/schema.test.ts": 4999,
+    "tests/db/schema.test.ts": 4996,
     "tests/github/graphql.test.ts": 2776
   }
 }
