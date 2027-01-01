@@ -537,7 +537,7 @@ describe("migration 041: token re-verification marking", () => {
     await expect(store.markTokenRejected("00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-000000000000")).resolves.toBeUndefined();
   });
 
-  it("clears the marker when the owner re-links the identity, keeping verifiedAt", async () => {
+  it("clears the marker and restarts the failed projects of the instance when the owner re-links the identity", async () => {
     const store = new PostgresForgeIdentityStore(sql, TEST_ENCRYPTION_KEY);
     const [user] = await sql<{ id: string }[]>`
       insert into users (github_user_id, github_login) values (930008, 'relink-owner') returning id
@@ -558,6 +558,18 @@ describe("migration 041: token re-verification marking", () => {
     await store.markTokenRejected(user!.id, first!.id);
     expect((await store.listForUser(user!.id)).find((identity) => identity.id === first!.id)!.tokenFailedAt).not.toBeNull();
 
+    const project = async (id: number, state: string, failed: boolean, instanceUrl = link.instanceUrl, active = true) => {
+      const [row] = await sql<{ id: string }[]>`
+        insert into registered_repositories (github_repository_id, owner_name, sponsor_id, visibility, difficulty_scheme, provider, instance_url, forge_project_id, active)
+        values (${id}, ${`relink/${id}`}, ${user!.id}, 'PUBLIC', ${sql.json(validDifficultyScheme())}, 'gitlab', ${instanceUrl}, ${id}, ${active}) returning id`;
+      await sql`insert into repository_reconciliation_jobs (repository_id, reason, state, attempt_count, run_after, last_failure_at)
+        values (${row!.id}, 'SWEEP', ${state}, 5, now() + interval '1 hour', ${failed ? new Date() : null})`;
+    };
+    await project(7101, "FAILED", true);
+    await project(7102, "PENDING", true);
+    await project(7103, "PENDING", false);
+    await project(7104, "FAILED", true, "https://other-relink.example.com");
+    await project(7105, "FAILED", true, link.instanceUrl, false);
     const refreshed = await store.upsertIdentity({
       userId: user!.id, forgeLogin: "after", encryptedToken: "v1.new.envelope", ...link,
     });
@@ -567,6 +579,10 @@ describe("migration 041: token re-verification marking", () => {
     const listed = await store.listForUser(user!.id);
     expect(listed.find((identity) => identity.id === first!.id)!.tokenFailedAt).toBeNull();
     expect(listed.find((identity) => identity.id === sibling!.id)!.tokenFailedAt).not.toBeNull();
+    const due = await sql<{ id: number }[]>`select forge_project_id::int as id from repository_reconciliation_jobs as jobs
+      join registered_repositories as repositories on repositories.id = jobs.repository_id
+      where repositories.sponsor_id = ${user!.id} and jobs.state = 'PENDING' and jobs.run_after <= now() and jobs.attempt_count = 0 order by 1`;
+    expect(due.map(({ id }) => id)).toEqual([7101, 7102]);
   });
 });
 
