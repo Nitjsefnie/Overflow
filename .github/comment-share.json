@@ -996,8 +996,8 @@
     3491
   ],
   "src/lib/security/route-rate-limit.ts": [
-    2681,
-    5329
+    2629,
+    5277
   ],
   "src/lib/security/server-action-origin.ts": [
     894,
@@ -1320,8 +1320,8 @@
     7300
   ],
   "tests/deploy/alert-units.test.ts": [
-    3594,
-    10576
+    3468,
+    10450
   ],
   "tests/deploy/bounce-units.test.ts": [
     3510,
