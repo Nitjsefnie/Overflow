@@ -242,6 +242,56 @@ describe("audit targeting against PostgreSQL", () => {
     expect((await getDashboard(sponsorId)).claimedIssues).toEqual([]);
   });
 
+  it("leaves a bot's work out of the credits that wait for a sign-in", async () => {
+    const sponsorId = await insertUser("lena");
+    const repositoryId = await insertRepository({ ownerName: "example/bots", sponsorId, active: true });
+    for (const bot of [true, false]) await insertSettlement({ repositoryId, debtorId: sponsorId, creditorId: null, status: "UNCLAIMED", bot });
+
+    const dashboard = await getDashboard(sponsorId);
+    expect(dashboard.waitingCredits).toEqual({ credits: 6, settlements: 1 });
+    expect(dashboard.recentSettlements.map((settlement) => settlement.neverClaimed).sort()).toEqual(["BOT", null]);
+  });
+
+  it("names the open issues without a price to their claimant and to their sponsor", async () => {
+    const [sponsorId, contributorId] = [await insertUser("mona"), await insertUser("nils")];
+    const [{ github_user_id: contributor }] = await sql<{ github_user_id: string }[]>`select github_user_id from users where id = ${contributorId}`;
+    await sql`insert into user_forge_identities (user_id, provider, instance_url, forge_user_id, forge_login, encrypted_token)
+      values (${contributorId}, 'gitlab', 'https://gitlab.example', 5151, 'nils-gl', 'token')`;
+    const repository = async (ownerName: string, { active = true, instance = null as string | null } = {}) => {
+      const id = await insertRepository({ ownerName, sponsorId, active });
+      await sql`insert into repository_reconciliation_evidence (repository_id, version, format_version, checkpoint, last_full_pass_at)
+        values (${id}, 1, 1, now(), now())`;
+      if (instance !== null) await sql`update registered_repositories set provider = 'gitlab', instance_url = ${instance}, forge_project_id = ${nextExternalId()} where id = ${id}`;
+      return id;
+    };
+    const unpriced = async (repositoryId: string, number: number, assignee: string | null, { code = "OPENING_LABEL_MISSING", state = "OPEN" } = {}) => {
+      const id = 8_000 + number;
+      await sql`insert into repository_policy_violations (repository_id, violation) values (${repositoryId}, ${sql.json({ code, githubIssueId: id, reason: "None." })})`;
+      await sql`insert into repository_reconciliation_evidence_facts (repository_id, kind, subject_key, payload)
+        values (${repositoryId}, 'issue', ${String(id)}, ${sql.json({ id, number, title: "Mend the net", url: `https://forge.example/${number}`, state,
+          claimAssigneeGitHubLogin: assignee === null ? null : "holder", claimAssigneeGitHubUserId: assignee === null ? null : Number(assignee) })})`;
+    };
+    const [hub, gone, linked, elsewhere] = [await repository("example/hub"), await repository("example/closed-down", { active: false }),
+      await repository("group/unpriced", { instance: "https://GitLab.example" }), await repository("group/foreign", { instance: "https://other.example" })];
+    await unpriced(hub, 1, contributor);
+    await unpriced(hub, 2, contributor, { code: "OPENING_LABEL_LATE" });
+    await unpriced(hub, 3, contributor, { state: "CLOSED" });
+    await unpriced(hub, 4, "999");
+    await unpriced(gone, 5, contributor);
+    await unpriced(linked, 6, "5151");
+    await unpriced(elsewhere, 7, "5151");
+    for (let number = 20; number < 31; number += 1) await unpriced(hub, number, null);
+
+    const claimant = await getDashboard(contributorId);
+    expect(claimant.unpricedClaims.map((claim) => claim.issueNumber)).toEqual([1, 2, 6]);
+    expect(claimant.unpricedClaims[0]).toEqual({ repositoryName: "example/hub", issueNumber: 1, title: "Mend the net", url: "https://forge.example/1" });
+    expect(claimant.unpricedIssues).toEqual({ total: 0, newest: [] });
+    const sponsor = await getDashboard(sponsorId);
+    expect(sponsor.unpricedClaims).toEqual([]);
+    expect(sponsor.unpricedIssues.total).toBe(15);
+    expect(sponsor.unpricedIssues.newest.map((issue) => issue.issueNumber)).toEqual([30, 29, 28, 27, 26, 25, 24, 23, 22, 21]);
+  });
+
   it("shows a sponsor the open issues whose opening label the ledger refused", async () => {
     const sponsorId = await insertUser("kira");
     const repositoryId = await insertRepository({ ownerName: "example/slip", sponsorId, active: true });
@@ -592,6 +642,7 @@ async function insertSettlement(input: {
   debtorId: string;
   creditorId: string | null;
   status: "SETTLED" | "UNSETTLED" | "UNCLAIMED";
+  bot?: boolean;
 }): Promise<void> {
   const { issueId, pullRequestId } = await insertMergedWork({
     repositoryId: input.repositoryId,
@@ -602,12 +653,13 @@ async function insertSettlement(input: {
   const credits = settledPoints === null ? 0 : Math.max(0, settledPoints - 1);
   await sql`
     insert into settlements (
-      pull_request_id, issue_id, creditor_id, creditor_github_login, debtor_id,
+      pull_request_id, issue_id, creditor_id, creditor_github_login, creditor_github_user_id, debtor_id,
       opening_comparison_points, settled_points, review_rounds, credits, proof_sha256, status
     )
     values (
       ${pullRequestId}, ${issueId}, ${input.creditorId},
-      ${input.status === "UNCLAIMED" ? "outsider-login" : null}, ${input.debtorId},
+      ${input.status === "UNCLAIMED" ? "outsider-login" : null},
+      ${input.status === "UNCLAIMED" && input.bot !== true ? nextExternalId() : null}, ${input.debtorId},
       4, ${settledPoints}, 1, ${credits}, ${proofFor(nextExternalId())}, ${input.status}
     )
   `;

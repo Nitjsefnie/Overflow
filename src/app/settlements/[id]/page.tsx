@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { SettlementCorrections } from "@/components/settlement-corrections";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
-import { settlementStatusLabel, signInExplanation, waitingExplanation } from "@/lib/dashboard/labels";
+import { creditsTerm, settlementStatusLabel, signInExplanation, teamExplanation, waitingExplanation } from "@/lib/dashboard/labels";
 import { unsettledStatus } from "@/lib/dashboard/unsettled-status";
 import { formatSigned } from "@/lib/format-signed";
 import { stripNamePrefix } from "@/lib/strip-name-prefix";
@@ -36,10 +36,12 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
         </AppShell>
       );
     }
-    const corrections = await listCorrections(session.user.id, settlement.id);
+    const mayCorrect = settlement.viewerCanRequestCorrection !== false;
+    const corrections = mayCorrect ? await listCorrections(session.user.id, settlement.id) : null;
     const unsettled = settlement.status === "UNSETTLED" ? unsettledStatus(settlement.settledAt) : null;
     const explanation = unsettled?.explanation
-      ?? (settlement.status === "UNCLAIMED" ? waitingExplanation(settlement.credits) : signInExplanation(settlement));
+      ?? (settlement.status === "UNCLAIMED" ? waitingExplanation(settlement) : signInExplanation(settlement));
+    const teamWork = teamExplanation(settlement);
     const unlabelled = settlement.settledPoints === null ? unsettled?.label ?? "Awaiting settlement" : UNLABELLED_POINTS;
     return (
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
@@ -76,7 +78,7 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
               <dd>{settlement.reviewRounds}</dd>
             </div>
             <div>
-              <dt>{settlement.status === "UNCLAIMED" ? "Credits waiting for the contributor to sign in" : settlement.status === "DONATED" ? "Credits donated" : "Credits moved"}</dt>
+              <dt>{creditsTerm(settlement)}</dt>
               <dd>{settlement.credits}</dd>
             </div>
             <div>
@@ -88,6 +90,7 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
               <dd><code>{settlement.mergeCommitOid ?? "Unavailable"}</code></dd>
             </div>
           </dl>
+          {teamWork === null ? null : <p>{teamWork}</p>}
           {explanation === null ? null : <p>{explanation}</p>}
           {settlement.settledLabel === null && settlement.settledPoints !== null ? (
             <p className="proof-fingerprint">
@@ -103,7 +106,7 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
             GitHub closing-link proof <code>{settlement.proofSha256}</code>
           </p>
         </article>
-        <SettlementCorrections target={{ kind: "settlement", settlementId: settlement.id }} requests={corrections} />
+        {mayCorrect ? <SettlementCorrections target={{ kind: "settlement", settlementId: settlement.id }} requests={corrections} /> : null}
       </AppShell>
     );
   } catch {

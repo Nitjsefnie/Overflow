@@ -18,13 +18,13 @@ const historyRow: SettlementHistoryProjection = {
   issueUrl: "https://github.com/octo/overflow/issues/134",
   credits: 3,
   reviewRounds: 1,
-  balanceEffect: 3, reversed: false, claimedAt: null,
+  balanceEffect: 3, reversed: false, claimedAt: null, neverClaimed: null, teamName: null,
   settledAt: "2026-09-09T00:00:00.000Z",
 };
 
 const proof: SettlementProofProjection = {
   id: settlementId,
-  status: "SETTLED",
+  status: "SETTLED", neverClaimed: null, teamName: null,
   repositoryName: "octo/overflow",
   issueNumber: 134,
   issueTitle: "Read API for the settlement ledger",

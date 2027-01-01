@@ -1,3 +1,4 @@
+import type { NeverClaimed } from "@/lib/dashboard/never-claimed";
 import type { UserRole } from "@/lib/db/types";
 
 export type SettlementOverrideState = "OPEN" | "GRANTED" | "DECLINED";
@@ -25,6 +26,7 @@ export type SettlementOverrideRequest = {
 export type SettlementOverrideEvidence = {
   settlementId: string;
   status: "SETTLED" | "UNSETTLED" | "UNCLAIMED" | "DONATED";
+  neverClaimed: NeverClaimed | null;
   openingComparisonPoints: number;
   settledLabel: string | null;
   settledPoints: number | null;

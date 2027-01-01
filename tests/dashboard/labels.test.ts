@@ -6,7 +6,7 @@ it.each([
   [1, "Priced at 1 credit. It leaves your balance when the contributor signs in to Overflow with, or links, the account that did the work."],
   [3, "Priced at 3 credits. They leave your balance when the contributor signs in to Overflow with, or links, the account that did the work."],
 ])("says what waiting work of %i credits will cost", (credits, text) => {
-  expect(waitingExplanation(credits)).toBe(text);
+  expect(waitingExplanation({ credits, neverClaimed: null })).toBe(text);
 });
 
 it.each([

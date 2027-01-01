@@ -1,3 +1,4 @@
+import { neverClaimed } from "@/lib/dashboard/never-claimed";
 import { getSql } from "@/lib/db/client";
 import type { SqlClient } from "@/lib/db/types";
 import { applyGrantedCorrection } from "@/lib/fold/granted-correction";
@@ -35,6 +36,8 @@ type OpenRequestRow = RequestRow & {
   issue_url: string;
   settlement_id: string | null;
   settlement_status: "SETTLED" | "UNSETTLED" | "UNCLAIMED" | "DONATED" | null;
+  creditor_github_login: string | null;
+  creditor_github_user_id: number | string | null;
   opening_comparison_points: number | string | null;
   settled_label: string | null;
   settlement_settled_points: number | string | null;
@@ -113,7 +116,7 @@ export class PostgresSettlementOverrideStore implements SettlementOverrideStore 
         repositories.owner_name as repository_name,
         issues.issue_number, issues.title as issue_title, issues.url as issue_url,
         settlements.id as settlement_id,
-        settlements.status::text as settlement_status,
+        settlements.status::text as settlement_status, settlements.creditor_github_login, settlements.creditor_github_user_id,
         settlements.opening_comparison_points,
         issues.settled_label,
         settlements.settled_points as settlement_settled_points,
@@ -310,6 +313,7 @@ function toEvidence(row: OpenRequestRow): SettlementOverrideEvidence | null {
   return {
     settlementId: row.settlement_id,
     status: row.settlement_status,
+    neverClaimed: neverClaimed({ ...row, status: row.settlement_status }),
     openingComparisonPoints: toInteger(row.opening_comparison_points),
     settledLabel: row.settled_label,
     settledPoints: row.settlement_settled_points === null ? null : toInteger(row.settlement_settled_points),

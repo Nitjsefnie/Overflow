@@ -24,7 +24,7 @@ const settled: SettlementHistoryProjection = {
   issueUrl: "https://github.com/co-op/harbour/issues/9",
   credits: 4,
   reviewRounds: 3,
-  balanceEffect: 4, reversed: false, claimedAt: null,
+  balanceEffect: 4, reversed: false, claimedAt: null, neverClaimed: null, teamName: null,
   settledAt: "2026-09-03T00:00:00.000Z",
 };
 
@@ -37,7 +37,7 @@ const unsettled: SettlementHistoryProjection = {
   issueUrl: "https://github.com/co-op/harbour/issues/8",
   credits: 0,
   reviewRounds: 1,
-  balanceEffect: 0, reversed: false, claimedAt: null,
+  balanceEffect: 0, reversed: false, claimedAt: null, neverClaimed: null, teamName: null,
   settledAt: "2026-09-02T00:00:00.000Z",
 };
 
@@ -50,7 +50,7 @@ const unclaimed: SettlementHistoryProjection = {
   issueUrl: "https://github.com/co-op/harbour/issues/7",
   credits: 6,
   reviewRounds: 0,
-  balanceEffect: -6, reversed: false, claimedAt: null,
+  balanceEffect: -6, reversed: false, claimedAt: null, neverClaimed: null, teamName: null,
   settledAt: "2026-09-01T00:00:00.000Z",
 };
 
@@ -63,7 +63,7 @@ const donated: SettlementHistoryProjection = {
   issueUrl: "https://github.com/co-op/harbour/issues/6",
   credits: 6,
   reviewRounds: 1,
-  balanceEffect: 0, reversed: false, claimedAt: null,
+  balanceEffect: 0, reversed: false, claimedAt: null, neverClaimed: null, teamName: null,
   settledAt: "2026-08-31T00:00:00.000Z",
 };
 
@@ -108,6 +108,16 @@ describe("settlement history page", () => {
     const donatedRow = rows[3] as HTMLElement;
     expect(donatedRow.querySelector(".settlement-status")).toHaveClass("settlement-status-donated");
     expect(within(donatedRow).getByText("6 credits · review deduction 1 · balance effect 0")).toBeVisible();
+  });
+
+  it("says who holds the credits of a team member's work, and that a bot's work moves none", () => {
+    renderHistory([{ ...settled, balanceEffect: 0, teamName: "Harbour crew" }, { ...unclaimed, balanceEffect: 0, neverClaimed: "BOT" }]);
+
+    const [team, bot] = historyRows();
+    expect(team?.querySelector(".settlement-history-note")).toHaveTextContent(/^4 credits went to the balance of the team Harbour crew/);
+    expect(bot?.querySelector(".settlement-status")).toHaveTextContent("Done by a bot");
+    expect(bot?.querySelector(".settlement-history-note")).toHaveTextContent(/no credits move/);
+    expect(bot).not.toHaveTextContent(/signs in/);
   });
 
   it("keeps unsettled work visible as found and scored zero rather than as an error", () => {

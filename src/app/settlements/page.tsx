@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { Pager } from "@/components/pager";
-import { settlementStatusLabel, signInExplanation, waitingExplanation } from "@/lib/dashboard/labels";
+import { settlementStatusLabel, signInExplanation, teamExplanation, waitingExplanation } from "@/lib/dashboard/labels";
 import { type SettlementStatus } from "@/lib/dashboard/queries";
 import { SETTLEMENT_HISTORY_LIMIT, type SettlementHistoryProjection } from "@/lib/dashboard/settlement-calibration";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { unsettledStatus } from "@/lib/dashboard/unsettled-status";
+import { NO_PRICE_RULE } from "@/lib/domain/listing-rule";
 import { formatInstant } from "@/lib/format-instant";
 import { formatSigned } from "@/lib/format-signed";
 import { numericParam, type PageQuery } from "@/lib/page-query";
@@ -34,8 +35,8 @@ export function SettlementHistoryContent({ memberName, isModerator, settlements,
         <p className="eyebrow">Closing-link evidence</p>
         <h1 id="settlement-history-title">Every settlement on your ledger.</h1>
         <p>
-          Newest first, and nothing is filtered out: work that merged and scored zero is listed beside work that
-          paid. A page holds up to {SETTLEMENT_HISTORY_LIMIT} settlements.
+          Newest first: work that merged and scored zero is listed beside work that paid. {NO_PRICE_RULE} Such work
+          is not listed. A page holds up to {SETTLEMENT_HISTORY_LIMIT} settlements.
         </p>
       </section>
       {settlements.length === 0 && page > 1 ? (
@@ -45,7 +46,7 @@ export function SettlementHistoryContent({ memberName, isModerator, settlements,
       ) : settlements.length === 0 ? (
         <section className="empty-state" aria-labelledby="no-settlements-heading">
           <h2 id="no-settlements-heading">No settlement is recorded against this account yet.</h2>
-          <p>A settlement appears here once a merged pull request closes an issue your account is party to.</p>
+          <p>A settlement appears here once a merged pull request closes a priced issue your account is party to. {NO_PRICE_RULE}</p>
           <Link className="text-link" href="/issues">
             Find eligible issues
           </Link>
@@ -73,7 +74,9 @@ export function SettlementHistoryContent({ memberName, isModerator, settlements,
                     {settlement.reviewRounds} · balance effect {formatSigned(settlement.balanceEffect)}
                     {settlement.reversed ? " · reversed by a dispute" : null}
                   </p>
-                  <p className="settlement-history-note">{settlement.reversed ? REVERSED_EXPLANATION : statusExplanation(settlement)}</p>
+                  <p className="settlement-history-note">
+                    {[teamExplanation(settlement), settlement.reversed ? REVERSED_EXPLANATION : statusExplanation(settlement)].filter(Boolean).join(" ")}
+                  </p>
                   <Link className="text-link" href={`/settlements/${settlement.id}`}>
                     View proof for issue #{settlement.issueNumber}
                   </Link>
@@ -133,13 +136,13 @@ function statusClassName(status: SettlementStatus): string {
 }
 
 function statusExplanation(settlement: SettlementHistoryProjection): string {
-  const { status, settledAt, credits } = settlement;
+  const { status, settledAt } = settlement;
   if (status === "SETTLED") {
     const signedIn = signInExplanation(settlement);
     return (signedIn === null ? "" : `${signedIn} `) + "Settled from the issue owner's actual-catalog label, or from a moderator's correction, less one point for each distinct review round.";
   }
   if (status === "UNCLAIMED") {
-    return waitingExplanation(credits);
+    return waitingExplanation(settlement);
   }
   if (status === "DONATED") {
     return "Priced and recorded, and given away: the contributor marked the claim /donate before the merge, so no credits moved.";

@@ -597,6 +597,7 @@ const fixtureOpenOverrideListEntry: OpenSettlementOverrideRequest = {
   settlement: {
     settlementId: fixtureSettlementRowId,
     status: "SETTLED",
+    neverClaimed: null,
     openingComparisonPoints: 5,
     settledLabel: "opening:medium",
     settledPoints: 3,

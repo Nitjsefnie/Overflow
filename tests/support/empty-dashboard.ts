@@ -18,6 +18,8 @@ export function emptyDashboard(): DashboardProjection {
     recentSettlements: [],
     openClaims: [],
     claimedIssues: [],
+    unpricedClaims: [],
+    unpricedIssues: { total: 0, newest: [] },
     refusedOpeningLabels: [],
     registeredRepositories: [],
     enforcementNotices: [],

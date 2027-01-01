@@ -5,6 +5,7 @@ import {
   type RepositoryCalibrationEntry,
 } from "@/lib/calibration/statistics";
 import { resolveBoardPage } from "@/lib/dashboard/eligible-issues";
+import { neverClaimed, type NeverClaimed } from "@/lib/dashboard/never-claimed";
 import {
   defaultSnapshotScope, readNullableMergeOid, readNullableText, readNullableTimestamp, readNumber, readSettlementStatus,
   readText, readTimestamp, resolveSql,
@@ -15,6 +16,10 @@ import {
 export type SettlementHistoryProjection = {
   id: string;
   status: SettlementStatus;
+  /** Why the credits never leave the balance, where nobody can sign in for the work. */
+  neverClaimed: NeverClaimed | null;
+  /** The team that holds the credits, named to its lead and to the member who did the work. */
+  teamName: string | null;
   repositoryName: string;
   issueNumber: number;
   issueTitle: string;
@@ -36,6 +41,10 @@ export const SETTLEMENT_HISTORY_LIMIT = 200;
 export type SettlementProofProjection = {
   id: string;
   status: SettlementStatus;
+  /** Why the credits never leave the balance, where nobody can sign in for the work. */
+  neverClaimed: NeverClaimed | null;
+  /** The team that holds the credits, named to its lead and to the member who did the work. */
+  teamName: string | null;
   repositoryName: string;
   issueNumber: number;
   issueTitle: string;
@@ -64,6 +73,8 @@ export type SettlementProofProjection = {
   mergedAt?: string | null;
   balanceEffect?: number;
   reversed?: boolean;
+  /** False for a team's lead, who reads the proof without being a party to it. */
+  viewerCanRequestCorrection?: boolean;
 };
 
 /**
@@ -131,6 +142,9 @@ type HistoryOptions = Pick<DashboardQueryDependencies, "sql"> & { page?: number 
 type SettlementHistoryRow = {
   id: string;
   status: string;
+  creditor_github_login?: string | null;
+  creditor_github_user_id?: number | string | null;
+  team_name?: string | null;
   repository_name: string;
   issue_number: number | string;
   issue_title: string;
@@ -146,6 +160,9 @@ type SettlementHistoryRow = {
 type SettlementProofRow = {
   id: string;
   status: string;
+  creditor_github_login?: string | null;
+  creditor_github_user_id?: number | string | null;
+  team_name?: string | null;
   repository_name: string;
   issue_number: number | string;
   issue_title: string;
@@ -174,6 +191,7 @@ type SettlementProofRow = {
   merged_at?: string | Date | null;
   balance_effect?: number | string;
   dispute_granted?: boolean;
+  viewer_can_request_correction?: boolean;
 };
 
 type SelfWorkCalibrationProofRow = {
@@ -238,7 +256,7 @@ type OpenAuditRow = {
 };
 
 /**
- * Lists every settlement the account is party to, newest merge first. `UNSETTLED` rows stay in the list because
+ * Lists every settlement the account is party to or whose team it leads, newest merge first. `UNSETTLED` rows stay in the list because
  * work that merged and scored zero is part of the record a balance was built from.
  */
 export async function listSettlementHistory(
@@ -250,7 +268,8 @@ export async function listSettlementHistory(
   const rows = await sql<SettlementHistoryRow[]>`
     select
       settlements.id,
-      settlements.status::text as status,
+      settlements.status::text as status, settlements.creditor_github_login, settlements.creditor_github_user_id,
+      teams.name as team_name,
       repositories.owner_name as repository_name,
       issues.issue_number,
       issues.title as issue_title,
@@ -273,13 +292,16 @@ export async function listSettlementHistory(
     join issues on issues.id = settlements.issue_id
     join pull_requests on pull_requests.id = settlements.pull_request_id
     join registered_repositories as repositories on repositories.id = issues.repository_id
-    where (settlements.creditor_id = ${accountId} or settlements.debtor_id = ${accountId})
+    left join teams on teams.id = settlements.team_id and (teams.lead_id = ${accountId} or settlements.creditor_id = ${accountId})
+    where (settlements.creditor_id = ${accountId} or settlements.debtor_id = ${accountId} or teams.lead_id = ${accountId})
     order by settled_at desc, settlements.id desc
     limit ${limit} offset ${offset}
   `;
   return rows.map((row) => ({
     id: readText(row.id, "Settlement identifier"),
     status: readSettlementStatus(row.status),
+    neverClaimed: neverClaimed(row),
+    teamName: row.team_name ?? null,
     repositoryName: readText(row.repository_name, "Repository name"),
     issueNumber: readNumber(row.issue_number, "Issue number"),
     issueTitle: readText(row.issue_title, "Issue title"),
@@ -301,7 +323,8 @@ export async function getSettlementProof(
   const [row] = await sql<SettlementProofRow[]>`
     select
       settlements.id,
-      settlements.status::text as status,
+      settlements.status::text as status, settlements.creditor_github_login, settlements.creditor_github_user_id,
+      teams.name as team_name,
       repositories.owner_name as repository_name,
       repositories.difficulty_scheme ->> 'openingName' as opening_name,
       repositories.difficulty_scheme ->> 'actualName' as actual_name,
@@ -337,13 +360,15 @@ export async function getSettlementProof(
         select from closed_pr_dispute_requests as disputes
         where disputes.decision = 'GRANTED' and disputes.issue_id = settlements.issue_id
           and disputes.landed_pull_request_id = settlements.pull_request_id
-      ) as dispute_granted
+      ) as dispute_granted,
+      coalesce(settlements.creditor_id = ${accountId}, false) or settlements.debtor_id = ${accountId} as viewer_can_request_correction
     from settlements
     join issues on issues.id = settlements.issue_id
     join pull_requests on pull_requests.id = settlements.pull_request_id
     join registered_repositories as repositories on repositories.id = issues.repository_id
+    left join teams on teams.id = settlements.team_id and (teams.lead_id = ${accountId} or settlements.creditor_id = ${accountId})
     where settlements.id = ${settlementId}
-      and (settlements.creditor_id = ${accountId} or settlements.debtor_id = ${accountId})
+      and (settlements.creditor_id = ${accountId} or settlements.debtor_id = ${accountId} or teams.lead_id = ${accountId})
     limit 1
   `;
   if (row === undefined) {
@@ -353,6 +378,8 @@ export async function getSettlementProof(
   const projection: SettlementProofProjection = {
     id: readText(row.id, "Settlement identifier"),
     status: readSettlementStatus(row.status),
+    neverClaimed: neverClaimed(row),
+    teamName: row.team_name ?? null,
     repositoryName: readText(row.repository_name, "Repository name"),
     issueNumber: readNumber(row.issue_number, "Issue number"),
     issueTitle: readText(row.issue_title, "Issue title"),
@@ -389,6 +416,9 @@ export async function getSettlementProof(
   if (row.merge_commit_oid !== undefined) {
     projection.mergeCommitOid = readNullableMergeOid(row.merge_commit_oid);
     projection.mergedAt = readNullableTimestamp(row.merged_at, "Merge time");
+  }
+  if (row.viewer_can_request_correction !== undefined) {
+    projection.viewerCanRequestCorrection = row.viewer_can_request_correction;
   }
   if (row.balance_effect !== undefined) {
     Object.assign(projection, standingEffect(row));

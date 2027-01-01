@@ -53,7 +53,7 @@ describe("member dashboard", () => {
       recentSettlements: [
         {
           id: "settlement-9",
-          status: "SETTLED",
+          status: "SETTLED", neverClaimed: null,
           repositoryName: "co-op/harbour",
           issueNumber: 9,
           issueTitle: "Close the lock",
@@ -95,7 +95,7 @@ describe("member dashboard", () => {
       recentSettlements: [
         {
           id: "settlement-6",
-          status: "SETTLED",
+          status: "SETTLED", neverClaimed: null,
           repositoryName: "co-op/harbour",
           issueNumber: 6,
           issueTitle: "Close the lock",
@@ -110,7 +110,7 @@ describe("member dashboard", () => {
         },
         {
           id: "settlement-5",
-          status: "SETTLED",
+          status: "SETTLED", neverClaimed: null,
           repositoryName: "co-op/harbour",
           issueNumber: 5,
           issueTitle: "Chart the shoal",
@@ -140,7 +140,7 @@ describe("member dashboard", () => {
       recentSettlements: [
         {
           id: "settlement-7",
-          status: "UNCLAIMED",
+          status: "UNCLAIMED", neverClaimed: null,
           repositoryName: "co-op/harbour",
           issueNumber: 7,
           issueTitle: "Dredge the channel",
@@ -165,7 +165,7 @@ describe("member dashboard", () => {
   it("tells a donated settlement's credits apart from paid ones with the same figures", () => {
     const paid = {
       id: "settlement-5",
-      status: "SETTLED" as const,
+      status: "SETTLED" as const, neverClaimed: null,
       repositoryName: "co-op/harbour",
       issueNumber: 5,
       issueTitle: "Chart the shoal",
@@ -718,6 +718,19 @@ describe("member dashboard", () => {
     expect(cellValue("refused-opening-labels-heading", "Chart the reef", "Reason")).toBe("Applied too late.");
     expect(cellValue("refused-opening-labels-heading", "co-op/unread", "Reason")).toBe("Applied by `helper`.");
     expect(screen.getByRole("link", { name: "co-op/harbour #7: Chart the reef" })).toHaveAttribute("href", "https://github.com/co-op/harbour/issues/7");
+  });
+
+  it("lists claimed issues without a price, and a sponsor's own with their total", () => {
+    renderDashboard({
+      unpricedClaims: [{ repositoryName: "co-op/quay", issueNumber: 8, title: "Splice the rope", url: "https://github.com/co-op/quay/issues/8" }],
+      unpricedIssues: { total: 12, newest: [
+        { repositoryName: "co-op/harbour", issueNumber: 9, title: "Paint the pier", url: "https://github.com/co-op/harbour/issues/9", assigneeGitHubLogin: "holder" }] },
+    });
+
+    expect(cellValue("claimed-issues-heading", "Splice the rope", "Credits")).toMatch(/^None: the issue has no opening label that counts/);
+    expect(screen.queryByText("No open issue of another member is assigned to you.")).toBeNull();
+    expect(cellValue("unpriced-issues-heading", "Paint the pier", "Assignee")).toBe("holder");
+    expect(sectionFor("unpriced-issues-heading")).toHaveTextContent(/12 of your open issues have no opening label/);
   });
 
   it("keeps the three list sections' empty states rendering without any list item", () => {
