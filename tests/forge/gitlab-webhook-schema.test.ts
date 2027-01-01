@@ -90,6 +90,12 @@ describe("GitLab webhook issue delivery", () => {
     expect(delivery?.forge?.instanceUrl).toBe("https://gitlab.example.com:8443");
   });
 
+  it.each([["2026-12-31 15:23:28 UTC", "2026-12-31T15:23:28Z"], ["2026-12-31 16:23:28 +0100", "2026-12-31T16:23:28+01:00"]])(
+    "reads the time %s that a GitLab older than 19.0 sends", (sent, updatedAt) => {
+      expect(parse(payload({}, { updated_at: sent }))?.issue?.updatedAt).toBe(updatedAt);
+    },
+  );
+
   it("keeps a null description as an empty body", () => {
     const delivery = parse(payload({}, { description: null }));
     expect(delivery?.issue?.body).toBe("");
