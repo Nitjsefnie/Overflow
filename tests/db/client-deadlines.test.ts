@@ -120,6 +120,28 @@ describe("database client deadlines", () => {
     }
   });
 
+  it("gives up what both pools wait for when a connected database stops answering, and serves the same clients afterwards", async () => {
+    vi.stubEnv("OVERFLOW_DATABASE_CONNECT_TIMEOUT_SECONDS", "1");
+    const sql = await openPoolWithStatementTimeout(undefined);
+    const coordination = getCoordinationSql();
+    await Promise.all([sql`select 1`, coordination`select 1`]);
+    const reported = vi.spyOn(console, "error").mockImplementation(() => {});
+    const containerId = started.container.getId();
+    await exec("docker", ["pause", containerId]);
+    try {
+      // Without the watch none of the three settles before the database resumes.
+      const waiting = [sql`select 1`, sql.begin((tx) => tx`select 1`), coordination`select 1`];
+      expect(await Promise.allSettled(waiting)).toEqual(waiting.map(() => expect.objectContaining({ status: "rejected" })));
+      expect(reported).toHaveBeenCalledWith(expect.stringContaining("does not answer"));
+    } finally {
+      await exec("docker", ["unpause", containerId]);
+      reported.mockRestore();
+      vi.stubEnv("OVERFLOW_DATABASE_CONNECT_TIMEOUT_SECONDS", undefined);
+    }
+    expect(await sql`select 1 as value`).toEqual([{ value: 1 }]);
+    expect(await coordination`select 1 as value`).toEqual([{ value: 1 }]);
+  }, 60_000);
+
   it("cancels a lock-blocked query within the statement deadline while the lock is still held", async () => {
     const sql = await openPoolWithStatementTimeout("500");
     await sql`create table if not exists db_deadlines_lock_fixture (id int primary key)`;

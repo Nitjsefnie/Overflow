@@ -1,6 +1,7 @@
 import { readEnv } from "../env.ts";
 import postgres from "postgres";
 import type { SqlClient, TransactionCallback } from "@/lib/db/types";
+import { replaceableClient, watchForStall, type ReplaceableClient, type StallWatch } from "./stall-watch.ts";
 export { redactPostgresError } from "./redact-postgres-error.ts";
 
 /** Connections available for ordinary application work. */
@@ -34,6 +35,9 @@ export const RECONCILIATION_COORDINATION_POOL_MAX = WORK_POOL_MAX;
  * connect in 5 s; it has no disabled value, so a dead database never hangs.
  */
 const CONNECT_TIMEOUT_SECONDS = 5;
+
+/** Seconds a server that no longer answers gets beyond the connect deadline before waiting queries are given up. */
+const STALL_ANSWER_SECONDS = 5;
 
 /** The longest connect deadline whose milliseconds fit Node's 32-bit timer; a longer one would fire at once. */
 const MAX_CONNECT_TIMEOUT_SECONDS = Math.floor(2147483647 / 1000);
@@ -146,8 +150,19 @@ function openPool(max: number, statementTimeout: string): SqlClient {
   });
 }
 
-let client: SqlClient | undefined;
-let coordinationClient: SqlClient | undefined;
+let client: ReplaceableClient | undefined;
+let coordinationClient: ReplaceableClient | undefined;
+let stallWatch: StallWatch | undefined;
+
+/** One watch serves both pools, since they share the server; a stall gives up what either waits for. */
+function openWatchedPool(max: number, statementTimeout: string): ReplaceableClient {
+  const watch = stallWatch ??= watchForStall({
+    openProbe: () => openPool(1, COORDINATION_STATEMENT_TIMEOUT_MS),
+    answerWithinSeconds: () => STALL_ANSWER_SECONDS + connectTimeoutSeconds(),
+    onStall: () => { client?.replace(); coordinationClient?.replace(); },
+  });
+  return replaceableClient(() => openPool(max, statementTimeout), watch.onUse);
+}
 
 function requireDatabaseUrl(): string {
   const databaseUrl = readEnv("DATABASE_URL");
@@ -159,18 +174,18 @@ function requireDatabaseUrl(): string {
 
 export function getSql(): SqlClient {
   if (client === undefined) {
-    client = openPool(WORK_POOL_MAX, statementTimeoutMs());
+    client = openWatchedPool(WORK_POOL_MAX, statementTimeoutMs());
   }
 
-  return client;
+  return client.sql;
 }
 
 export function getCoordinationSql(): SqlClient {
   if (coordinationClient === undefined) {
-    coordinationClient = openPool(RECONCILIATION_COORDINATION_POOL_MAX, COORDINATION_STATEMENT_TIMEOUT_MS);
+    coordinationClient = openWatchedPool(RECONCILIATION_COORDINATION_POOL_MAX, COORDINATION_STATEMENT_TIMEOUT_MS);
   }
 
-  return coordinationClient;
+  return coordinationClient.sql;
 }
 
 export function withTransaction<T>(fn: TransactionCallback<T>): Promise<T> {
@@ -180,7 +195,9 @@ export function withTransaction<T>(fn: TransactionCallback<T>): Promise<T> {
 export async function closeSql(): Promise<void> {
   const activeClient = client;
   const activeCoordinationClient = coordinationClient;
+  const activeStallWatch = stallWatch;
   client = undefined;
   coordinationClient = undefined;
-  await Promise.all([activeClient?.end(), activeCoordinationClient?.end()]);
+  stallWatch = undefined;
+  await Promise.all([activeClient?.end(), activeCoordinationClient?.end(), activeStallWatch?.end()]);
 }

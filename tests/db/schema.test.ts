@@ -199,28 +199,25 @@ describe("initial PostgreSQL materialization", () => {
     const accountId = await insertUserWithLogin(sql, "zero-boundary-account");
     const githubUserId = await githubUserIdOf(sql, accountId);
     const queries: unknown[][] = [];
+    const array = vi.fn(sql.array);
     // Record the store's SQL boundary while executing every query against the real database.
     const recordingSql = new Proxy(sql, {
+      get: (target, key) => key === "array" ? array : Reflect.get(target, key) as unknown,
       apply(target, thisArg, args) {
         queries.push(args);
         return Reflect.apply(target, thisArg, args);
       },
     });
-    const array = vi.spyOn(sql, "array");
-    try {
-      const store = new PostgresFoldStore(recordingSql);
-      expect(await store.findUsersByGitHubUserIds([0])).toEqual([]);
-      expect(queries).toEqual([]);
-      expect(array).not.toHaveBeenCalled();
+    const store = new PostgresFoldStore(recordingSql);
+    expect(await store.findUsersByGitHubUserIds([0])).toEqual([]);
+    expect(queries).toEqual([]);
+    expect(array).not.toHaveBeenCalled();
 
-      expect(await store.findUsersByGitHubUserIds([githubUserId, 0])).toEqual([
-        expect.objectContaining({ id: accountId, githubUserId }),
-      ]);
-      expect(queries).toHaveLength(1);
-      expect(array).toHaveBeenCalledExactlyOnceWith([String(githubUserId)]);
-    } finally {
-      array.mockRestore();
-    }
+    expect(await store.findUsersByGitHubUserIds([githubUserId, 0])).toEqual([
+      expect.objectContaining({ id: accountId, githubUserId }),
+    ]);
+    expect(queries).toHaveLength(1);
+    expect(array).toHaveBeenCalledExactlyOnceWith([String(githubUserId)]);
   });
 
   it("records each numbered migration only once", async () => {
