@@ -478,9 +478,7 @@ describe("account CLI with PostgreSQL", () => {
       expect(forgeExport.logins).not.toContain(DELETED_ACCOUNT_LOGIN);
       const forgeRemoval = JSON.parse(results[5]!.stdout);
       expect(forgeRemoval.kind).toBe("REMOVED");
-    } finally {
-      tempDirectories.dispose(home);
-    }
+    } finally { tempDirectories.dispose(home); }
     const row = await userRow(githubUserId);
     // The forge removal ran last: its tombstone is the final login on the
     // pseudonymised row the account deletion stamped.
