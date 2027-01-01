@@ -1074,6 +1074,8 @@ Classification denies these shapes by default, ignoring SQL comments and
 matching case-insensitively after normalizing whitespace:
 
 - `ALTER TABLE ... DROP [COLUMN] [IF EXISTS] <column>` and `DROP TABLE`;
+- `DROP CONSTRAINT` and `DROP INDEX`, since a retained release may name the
+  key in an `ON CONFLICT` clause;
 - any `ALTER ... RENAME` form;
 - `ALTER [COLUMN] <column> [SET DATA] TYPE` (the `COLUMN` keyword is optional);
 - `SET NOT NULL`;
@@ -1098,8 +1100,8 @@ comment `-- overflow: mixed-version safe: <reason>` downgrades a shape hit to
 `-` only with a non-empty reason explaining why retained releases are safe;
 an empty reason does not count, and marker-looking text inside a block comment
 never authorizes a migration. The review marker beats the safe marker when
-both occur. Adding or dropping constraints and dropping a column default are
-not classified; use the voluntary review marker for those risks too.
+both occur. Adding a constraint and dropping a column default are not
+classified; use the voluntary review marker for those risks too.
 
 A pending `review` entry makes the script refuse before migration. Review
 each entry against the still-serving release and every retained rollback

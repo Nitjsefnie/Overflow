@@ -292,7 +292,7 @@ export const lexicalCompatibilityFixtures = [
   { name: "084_unsupported_beats_safe.sql", contents: String.raw`-- overflow: mixed-version safe: cannot authorize unknown lexing
 SELECT U&'\oops';`, status: "review\tunsupported lexical form" },
   { name: "085_optional_add_default.sql", contents: "ALTER TABLE items ADD required text NOT NULL DEFAULT 'ready';", status: "-" },
-  { name: "086_constraint_actions.sql", contents: "ALTER TABLE items DROP CONSTRAINT check_note, ADD CONSTRAINT check_note CHECK (note IS NOT NULL);", status: "-" },
+  { name: "086_constraint_actions.sql", contents: "ALTER TABLE items DROP CONSTRAINT check_note, ADD CONSTRAINT check_note CHECK (note IS NOT NULL);", status: "review\tdrop constraint" },
   { name: "087_column_actions.sql", contents: "ALTER TABLE items ALTER note DROP DEFAULT, ALTER note DROP NOT NULL, ALTER note DROP EXPRESSION IF EXISTS, ALTER note DROP IDENTITY IF EXISTS, ALTER note ADD GENERATED ALWAYS AS IDENTITY;", status: "-" },
   { name: "088_constraint_kinds.sql", contents: "ALTER TABLE items ADD PRIMARY KEY (note), ADD UNIQUE (note), ADD CHECK (note IS NOT NULL), ADD FOREIGN KEY (note) REFERENCES other(note), ADD EXCLUDE (note WITH =), ADD NOT NULL note;", status: "-" },
   { name: "089_unclosed_unicode.sql", contents: "SELECT U&'abc", status: "review\tunsupported lexical form" },
