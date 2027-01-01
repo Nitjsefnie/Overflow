@@ -68,9 +68,13 @@ useradd --system --gid overflow --home-dir /srv/overflow \
 
 `/root` is mode `0700`, so an unprivileged account cannot reach a runtime
 installed under it — including an nvm installation in root's home. Install the
-pinned version system-wide and symlink the binary the unit names.
+pinned version system-wide and symlink the binary the unit names. The first two
+commands install what a clean Debian or Ubuntu lacks for the download and for
+the pinned Node, which does not start without `libatomic1`.
 
 ```bash
+apt-get update
+apt-get install -y ca-certificates curl libatomic1 xz-utils
 cd /tmp
 curl -fsSLO https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz
 curl -fsSLO https://nodejs.org/dist/v26.15.1/SHASUMS256.txt
@@ -146,6 +150,17 @@ The `[ -e ]` guard is what makes this safe on a host that already runs
 Overflow: `install` would otherwise truncate the secrets that are already
 there. Populate the file before section 5 — its migration step reads
 `OVERFLOW_DATABASE_URL` out of it.
+
+On a new host, create the PostgreSQL 17 database and the role that owns it
+first. `createuser` asks for the role's password; `OVERFLOW_DATABASE_URL` is then
+`postgresql://overflow_app:<password>@127.0.0.1:5432/overflow`, with any
+character of the password that a URL reserves percent-encoded.
+
+```bash
+cd /tmp
+runuser -u postgres -- createuser --pwprompt overflow_app
+runuser -u postgres -- createdb --owner=overflow_app overflow
+```
 
 A host that configured the read-only reconciliation App retires it: remove
 `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH` and `OVERFLOW_GITHUB_APP_SLUG`

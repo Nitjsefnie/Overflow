@@ -18,8 +18,19 @@ If the maintainer is unavailable, new deployments and secret rotation stop, mode
 
 These steps stand up a local copy of the application against a local PostgreSQL database.
 
-1. Copy `.env.example` to `.env` and replace every placeholder. Generate `AUTH_SECRET` with `openssl rand -base64 32`; generate `OVERFLOW_TOKEN_ENCRYPTION_KEY` with `node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))"`, which prints the exact 43-character unpadded base64url form the service accepts.
-2. Use an already-installed PostgreSQL 17 server **or** start the local Compose service:
+1. Install Node and pnpm. `engines` in `package.json` names both versions; take Node from <https://nodejs.org/en/download>. On a minimal Debian or Ubuntu, Node also needs `apt-get install -y libatomic1`. Node 26 ships no corepack, so install pnpm with `npm install -g pnpm`; inside the checkout it changes to the pinned version by itself. The commands below run in a clone of this repository.
+2. Copy `.env.example` to `.env` and replace every placeholder. For a copy on your own machine:
+
+   | Variable | Value |
+   | --- | --- |
+   | `OVERFLOW_DATABASE_URL` | `postgresql://overflow:overflow_local_only@127.0.0.1:5432/overflow` for the Compose service of step 3 |
+   | `OVERFLOW_APP_URL` | `http://127.0.0.1:3000` |
+   | `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | From a GitHub OAuth app: Settings, Developer settings, OAuth Apps, New OAuth App, with the callback URL `http://127.0.0.1:3000/api/auth/callback/github`. Any text will do as long as nobody signs in; the public pages work without an app. |
+   | `OVERFLOW_GITHUB_WEBHOOK_URL`, `OVERFLOW_GITLAB_WEBHOOK_URL` | Any HTTPS address, for example `https://example.com/api/github/webhooks`, until you register a repository: its forge must be able to reach them. |
+   | `OVERFLOW_MODERATOR_GITHUB_USER_IDS` | Empty, or your own GitHub account id. |
+
+   Generate `AUTH_SECRET` with `openssl rand -base64 32`; generate `OVERFLOW_TOKEN_ENCRYPTION_KEY` with `node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))"`, which prints the exact 43-character unpadded base64url form the service accepts.
+3. Use an already-installed PostgreSQL 17 server **or** start the local Compose service:
 
    ```bash
    docker compose up -d postgres
@@ -35,7 +46,7 @@ These steps stand up a local copy of the application against a local PostgreSQL 
    connect. Use a trusted development network and set `OVERFLOW_APP_URL` and the OAuth
    callback URL to the host and port those clients use.
 
-3. Point `OVERFLOW_DATABASE_URL` at that database, then install and migrate:
+4. Point `OVERFLOW_DATABASE_URL` at that database, then install and migrate:
 
    ```bash
    pnpm install --frozen-lockfile
@@ -44,7 +55,7 @@ These steps stand up a local copy of the application against a local PostgreSQL 
 
    If `POSTGRES_HOST_PORT` is overridden, use that same host port in `OVERFLOW_DATABASE_URL`.
 
-4. Start the application:
+5. Start the application:
 
    ```bash
    pnpm dev
