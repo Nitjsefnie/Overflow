@@ -476,8 +476,8 @@
     2823
   ],
   "src/app/api/mcp/route.ts": [
-    2886,
-    10657
+    2819,
+    10699
   ],
   "src/app/api/moderation/audits/route.ts": [
     254,
@@ -535,10 +535,6 @@
     1002,
     4967
   ],
-  "src/app/dashboard/page.tsx": [
-    2190,
-    11431
-  ],
   "src/app/layout.tsx": [
     526,
     871
@@ -576,8 +572,8 @@
     3629
   ],
   "src/components/unregister-repository-control.tsx": [
-    1383,
-    4269
+    1200,
+    4519
   ],
   "src/instrumentation-node.ts": [
     2394,
@@ -1196,8 +1192,8 @@
     3356
   ],
   "tests/dashboard/page-module-moderator-standing.test.ts": [
-    1678,
-    6025
+    1612,
+    6030
   ],
   "tests/dashboard/redirect-loop.test.ts": [
     815,
