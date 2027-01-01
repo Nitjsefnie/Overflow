@@ -23,15 +23,14 @@ export function AppShell({ memberName, isModerator, children }: AppShellProps) {
         <nav aria-label="Member navigation">
           {/* The account-data notice is deliberately NOT in this list. The
               header contract is measured: the moderator nav (the widest
-              Overflow ships) fills the middle column to 749.5px of its 757.9px
-              at every desktop width, so a ninth link — any ninth link, given
-              the 16px column gap — wraps inside the column and re-creates the
+              Overflow ships) nearly fills the middle column at every desktop
+              width, so a ninth link wraps inside the column and re-creates the
               issue-40 defect. The notice links from the footer instead, and
               scripts/measure-header-geometry.mjs holds the line if this list
               ever changes. */}
           <ul className="site-nav">
             <li>
-              <Link href="/dashboard">Ledger</Link>
+              <Link href="/dashboard">Dashboard</Link>
             </li>
             <li>
               <Link href="/issues">Issues</Link>

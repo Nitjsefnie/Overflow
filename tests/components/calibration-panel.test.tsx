@@ -672,7 +672,7 @@ describe("self-work calibration proof page", () => {
     render(await CalibrationProofPage(calibrationParams));
 
     expect(screen.getByRole("heading", { name: "Calibration proof could not be loaded." })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Return to the ledger" })).toHaveAttribute("href", "/dashboard");
+    expect(screen.getByRole("link", { name: "Return to the dashboard" })).toHaveAttribute("href", "/dashboard");
   });
 });
 

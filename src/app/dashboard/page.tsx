@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { BalanceCard } from "@/components/balance-card";
 import { findLiveModeratorStanding, isLastLiveModeratorStanding } from "@/lib/accounts/deletion";
 import { enforcementStateLabel, waitingLabel } from "@/lib/dashboard/labels";
+import type { readPageNotices } from "@/lib/dashboard/page-notices";
 import type { DashboardProjection } from "@/lib/dashboard/queries";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { getSql } from "@/lib/db/client";
@@ -24,7 +25,7 @@ import { confirmSignInForAccountDeletion } from "@/lib/auth/account-deletion-sig
 import { READ_FAILURE } from "@/lib/read-failure";
 import { PostgresApiTokenStore } from "@/lib/tokens/postgres-store";
 
-export const metadata: Metadata = { title: "Ledger" };
+export const metadata: Metadata = { title: "Dashboard" };
 
 type DashboardContentProps = {
   memberName: string;
@@ -45,6 +46,7 @@ type DashboardContentProps = {
   moderatorFloorConfigured?: boolean;
   workMailPanel?: boolean;
   apiToken?: { expiresAt: Date; expired: boolean } | null;
+  notices?: Awaited<ReturnType<typeof readPageNotices>>;
 };
 
 export function DashboardContent({
@@ -55,6 +57,7 @@ export function DashboardContent({
   moderatorFloorConfigured = false,
   workMailPanel = false,
   apiToken = null,
+  notices: { awaitingPoints, unregisteredClaims } = { awaitingPoints: [], unregisteredClaims: [] },
 }: DashboardContentProps) {
   const sponsoring = dashboard.registeredRepositories.some((repository) => repository.active);
   const atLimit = sponsoring && dashboard.settledBalance <= -dashboard.creditLimit;
@@ -62,10 +65,18 @@ export function DashboardContent({
   return (
     <AppShell memberName={memberName} isModerator={isModerator}>
       <section className="page-heading" aria-labelledby="dashboard-title">
-        <p className="eyebrow">Member dashboard</p>
-        <h1 id="dashboard-title">Keep the ledger in view.</h1>
-        <p>Headroom is settled balance minus reservations on open work assigned to outside contributors.</p>
+        <p className="eyebrow">Dashboard</p>
+        <h1 id="dashboard-title">Your credits.</h1>
+        <p>You earn them with work on other members&apos; issues and spend them on your own.</p>
       </section>
+      {awaitingPoints.map((merged) => (
+        <p key={merged.settlementId} className={`feedback ${merged.sponsor ? "warning" : "pending"}`}>
+          <a href={merged.issueUrl}>{merged.repositoryName} #{merged.issueNumber}</a> was merged.{" "}
+          {merged.sponsor
+            ? `Put a result label on it and then write a comment by ${merged.until}, or the contributor gets nothing.`
+            : `The sponsor has until ${merged.until} to set the points.`}
+        </p>
+      ))}
       {atLimit ? (
         <p className="feedback warning">
           Your balance of {formatSigned(dashboard.settledBalance)} has reached your limit of {limit}. Only one of your
@@ -75,7 +86,7 @@ export function DashboardContent({
         </p>
       ) : null}
       <div className="dashboard-grid">
-        <BalanceCard dashboard={dashboard} />
+        <BalanceCard dashboard={dashboard} sponsoring={dashboard.registeredRepositories.length > 0} />
         <aside className="surface ledger-note" aria-labelledby="next-move-heading">
           <p className="eyebrow">Next move</p>
           {sponsoring && !atLimit ? (
@@ -100,12 +111,11 @@ export function DashboardContent({
         </aside>
       </div>
       <section className="recent-settlements surface shadow-offset" aria-labelledby="recent-settlements-heading">
-        <p className="eyebrow">Closing-link evidence</p>
         <h2 id="recent-settlements-heading">Recent settlement proofs</h2>
         {dashboard.recentSettlements.length === 0 ? (
           <p className="empty-copy">
-            No settlement yet. One appears here when your pull request closes another member&apos;s issue, or theirs
-            closes yours.
+            {awaitingPoints.length > 0 ? "The first settlement appears here when its points are set."
+              : "No settlement yet. One appears here when your pull request closes another member's issue, or theirs closes yours."}
           </p>
         ) : (
           <>
@@ -117,7 +127,7 @@ export function DashboardContent({
               {dashboard.recentSettlements.map((settlement) => (
                 <li key={settlement.id}>
                   <article className="recent-settlement">
-                    <p className="mono-meta">{settlement.repositoryName} · closing-link proof</p>
+                    <p className="mono-meta">{settlement.repositoryName}</p>
                     <p className="recent-settlement-links">
                       <a href={settlement.issueUrl}>Issue #{settlement.issueNumber}: {settlement.issueTitle}</a>
                       <a href={settlement.pullRequestUrl}>
@@ -185,7 +195,7 @@ export function DashboardContent({
       )}
       <section className="surface" aria-labelledby="claimed-issues-heading">
         <h2 id="claimed-issues-heading">Issues you claimed</h2>
-        {dashboard.claimedIssues.length + dashboard.unpricedClaims.length === 0 ? <p>No open issue of another member is assigned to you.</p> : (
+        {dashboard.claimedIssues.length + dashboard.unpricedClaims.length + unregisteredClaims.length === 0 ? <p>No open issue of another member is assigned to you.</p> : (
           <ul className="facts-list">
             {dashboard.claimedIssues.map((claim) => (
               <li key={claim.id}>
@@ -209,7 +219,7 @@ export function DashboardContent({
                 </dl>
               </li>
             ))}
-            {dashboard.unpricedClaims.map((claim) => (
+            {[...dashboard.unpricedClaims, ...unregisteredClaims].map((claim) => (
               <li key={claim.url}>
                 <dl className="issue-facts">
                   <div>
@@ -220,7 +230,10 @@ export function DashboardContent({
                   </div>
                   <div>
                     <dt>Credits</dt>
-                    <dd>None: the issue has no opening label that counts, so work on it earns no credits.</dd>
+                    <dd>
+                      {"id" in claim ? "None while the repository is unregistered. Ask the sponsor before you go on."
+                        : "None: the issue has no opening label that counts, so work on it earns no credits."}
+                    </dd>
                   </div>
                 </dl>
               </li>
@@ -388,12 +401,14 @@ export default async function DashboardPage() {
   const session = await requireMemberPageSession();
   try {
     const { getDashboard } = await import("@/lib/dashboard/queries");
+    const { readPageNotices } = await import("@/lib/dashboard/page-notices");
     const dashboard = await getDashboard(session.user.id);
     // The pre-confirm warning's two booleans, read through the deletion path's
     // own helper so the page and the deletion can never disagree about what a
     // live moderator is. A failure here degrades exactly like a failed ledger
     // read: to the error state below.
     const sql = getSql();
+    const notices = await readPageNotices(session.user.id);
     const standing = await findLiveModeratorStanding(sql, session.user.id);
     const moderatorFloorConfigured =
       normalizeModeratorGitHubUserIds(readEnv("MODERATOR_GITHUB_USER_IDS")).size > 0;
@@ -409,17 +424,17 @@ export default async function DashboardPage() {
         moderatorFloorConfigured={moderatorFloorConfigured}
         workMailPanel={workMailPanel}
         apiToken={apiToken}
+        notices={notices}
       />
     );
   } catch {
     return (
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <section className="empty-state" aria-labelledby="dashboard-error-title">
-          <p className="eyebrow">Ledger unavailable</p>
-          <h1 id="dashboard-error-title">The ledger could not be loaded.</h1>
+                    <h1 id="dashboard-error-title">Your dashboard could not be loaded.</h1>
           <p>{READ_FAILURE}</p>
           <Link className="text-link" href="/dashboard">
-            Try the ledger again
+            Try again
           </Link>
         </section>
       </AppShell>

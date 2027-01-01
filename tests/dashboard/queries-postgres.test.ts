@@ -5,6 +5,7 @@ import { runMigrations } from "../../scripts/migrate";
 import { startPostgresContainer } from "../support/postgres-container";
 import { closeSql, getSql } from "@/lib/db/client";
 import { getDashboard, listModerationRepositories } from "@/lib/dashboard/queries";
+import { readPageNotices } from "@/lib/dashboard/page-notices";
 import { listAuditCandidates } from "@/lib/dashboard/audit-candidates";
 
 let container: StartedTestContainer | undefined;
@@ -240,6 +241,31 @@ describe("audit targeting against PostgreSQL", () => {
     expect(claimedIssues[0]).toEqual({ id: expect.any(String), repositoryName: "example/quay", issueNumber: 1, title: "Mend the net",
       url: "https://forge.example/1", openingName: "Scope", openingLabel: "size/M", alreadySettled: false });
     expect((await getDashboard(sponsorId)).claimedIssues).toEqual([]);
+
+    // A sanction also deactivates a repository, and is not the contributor's to read.
+    const unregistered = async (claimant: string) => (await readPageNotices(claimant)).unregisteredClaims.map(({ issueNumber }) => issueNumber);
+    expect(await unregistered(contributorId)).toEqual([]);
+    await sql`update registered_repositories set unregistered_at = now() where owner_name = 'example/gone'`;
+    expect(await unregistered(contributorId)).toEqual([3]);
+    expect(await unregistered(sponsorId)).toEqual([]);
+    await sql`update registered_repositories set unregistered_at = now() - interval '31 days' where owner_name = 'example/gone'`;
+    expect(await unregistered(contributorId)).toEqual([]);
+  });
+
+  it("names merged work to both sides while its points can still be set", async () => {
+    const sponsorId = await insertUser("kira");
+    const contributorId = await insertUser("liam");
+    const repositoryId = await insertRepository({ ownerName: "example/jetty", sponsorId, active: true });
+    await insertSettlement({ repositoryId, debtorId: sponsorId, creditorId: contributorId, status: "UNSETTLED" });
+    await insertSettlement({ repositoryId, debtorId: sponsorId, creditorId: contributorId, status: "SETTLED" });
+    const merged = (ago: string) => sql`update pull_requests set merged_at = now() - ${ago}::interval where repository_id = ${repositoryId}`;
+    const sides = async () => Promise.all([sponsorId, contributorId, await insertUser("mona")].map(async (id) =>
+      (await readPageNotices(id)).awaitingPoints.map(({ repositoryName, sponsor }) => [repositoryName, sponsor])));
+
+    await merged("14 minutes");
+    expect(await sides()).toEqual([[["example/jetty", true]], [["example/jetty", false]], []]);
+    await merged("16 minutes");
+    expect(await sides()).toEqual([[], [], []]);
   });
 
   it("leaves a bot's work out of the credits that wait for a sign-in", async () => {

@@ -113,7 +113,7 @@ describe("settlement proof page", () => {
 
   it.each([
     ["while the sponsor can still settle the work", 15, "Awaiting settlement", /until 2026-09-05 11:15 UTC/],
-    ["once the window has closed", 16, "Found · scored zero", /scored zero: the merge was recorded/],
+    ["once the window has closed", 16, "Found · scored zero", /ask for a correction/],
   ])("names an unsettled merge's state %s", async (_name, minutes, label, explanation) => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(settlementRow.merged_at) + minutes * 60_000 });
     try {

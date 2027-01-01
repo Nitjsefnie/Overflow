@@ -29,6 +29,7 @@ vi.mock("@/lib/dashboard/session", () => ({
   requireMemberPageSession,
   isModeratorSession: () => false,
 }));
+vi.mock("@/lib/dashboard/page-notices", () => ({ readPageNotices: async () => ({ awaitingPoints: [], unregisteredClaims: [] }) }));
 vi.mock("@/lib/dashboard/queries", () => ({ getDashboard }));
 vi.mock("@/lib/db/client", () => ({ getSql }));
 

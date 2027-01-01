@@ -117,7 +117,7 @@ export default async function CalibrationProofPage({ params }: CalibrationProofP
           <h1 id="calibration-proof-error-heading">Calibration proof could not be loaded.</h1>
           <p>{READ_FAILURE}</p>
           <Link className="text-link" href="/dashboard">
-            Return to the ledger
+            Return to the dashboard
           </Link>
         </section>
       </AppShell>

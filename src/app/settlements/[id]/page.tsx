@@ -28,9 +28,9 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
         <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
           <section className="empty-state" aria-labelledby="proof-not-found-heading">
             <h1 id="proof-not-found-heading">Settlement proof is not available.</h1>
-            <p>Return to your ledger and choose a settlement that belongs to your account.</p>
+            <p>Return to your dashboard and choose a settlement that belongs to your account.</p>
             <Link className="text-link" href="/dashboard">
-              Return to the ledger
+              Return to the dashboard
             </Link>
           </section>
         </AppShell>
@@ -116,7 +116,7 @@ export default async function SettlementPage({ params }: SettlementPageProps) {
           <h1 id="proof-error-heading">Settlement proof could not be loaded.</h1>
           <p>{READ_FAILURE}</p>
           <Link className="text-link" href="/dashboard">
-            Return to the ledger
+            Return to the dashboard
           </Link>
         </section>
       </AppShell>

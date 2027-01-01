@@ -15,6 +15,6 @@ export function unsettledStatus(mergedAt: string): { label: string; explanation:
     explanation: `The merge was recorded. The sponsor can settle the work until ${until}; without the settled label and its rationale comment by then it scores zero.`,
   } : {
     label: "Found · scored zero",
-    explanation: "Found and scored zero: the merge was recorded, but the settled label or its rationale comment was missing or landed outside the evidence window, so no credits moved.",
+    explanation: "The sponsor did not set the points within fifteen minutes of the merge, so no credits moved. If the work was accepted, ask for a correction at the foot of the proof page; a moderator decides.",
   };
 }
