@@ -5353,7 +5353,6 @@
         0.0
       ],
       "tests/ci/advisory-tracking.test.ts": [
-        5.8,
         9.92,
         4.42,
         3.67,
@@ -5362,7 +5361,8 @@
         9.4,
         4.31,
         8.45,
-        7.3
+        7.3,
+        8.54
       ],
       "tests/ci/audit-acceptance.test.ts": [
         0.0
@@ -5375,13 +5375,13 @@
         22.15,
         34.04,
         21.24,
-        36.61
+        36.61,
+        20.75
       ],
       "tests/ci/base-freshness.test.ts": [
         0.58
       ],
       "tests/ci/ci-records.test.ts": [
-        6.25,
         11.18,
         11.72,
         7.22,
@@ -5390,7 +5390,8 @@
         11.4,
         10.17,
         6.03,
-        12.43
+        12.43,
+        5.88
       ],
       "tests/ci/comment-share.test.ts": [
         0.0
@@ -5403,7 +5404,6 @@
         1.88
       ],
       "tests/ci/dependency-audit-pr.test.ts": [
-        23.21,
         49.73,
         46.77,
         26.31,
@@ -5412,7 +5412,8 @@
         27.13,
         42.1,
         44.14,
-        25.87
+        25.87,
+        46.18
       ],
       "tests/ci/dependency-audit-push.test.ts": [
         0.93
@@ -5454,7 +5455,6 @@
         0.0
       ],
       "tests/ci/verify-pr-tree.test.ts": [
-        2.55,
         5.64,
         3.58,
         6.33,
@@ -5463,7 +5463,8 @@
         2.27,
         7.25,
         6.1,
-        5.8
+        5.8,
+        10.5
       ],
       "tests/ci/verify-step-reachability.test.ts": [
         0.03
@@ -5700,7 +5701,6 @@
         2.63
       ],
       "tests/dashboard/queries.test.ts": [
-        5.21,
         5.15,
         4.49,
         7.98,
@@ -5709,7 +5709,8 @@
         10.0,
         8.84,
         9.08,
-        5.2
+        5.2,
+        8.42
       ],
       "tests/dashboard/redirect-loop.test.ts": [
         0.12
@@ -5737,7 +5738,8 @@
         2.7,
         3.44,
         1.68,
-        3.5
+        3.5,
+        4.34
       ],
       "tests/db/abandoned-reconciliation-runs.test.ts": [
         0.87
@@ -5761,7 +5763,8 @@
         2.96,
         0.92,
         2.75,
-        3.23
+        3.23,
+        1.33
       ],
       "tests/db/api-token-expiry.test.ts": [
         0.62
@@ -5773,7 +5776,6 @@
         0.02
       ],
       "tests/db/backup-restore.test.ts": [
-        11.13,
         4.2,
         9.15,
         4.55,
@@ -5782,7 +5784,8 @@
         10.26,
         11.65,
         4.6,
-        9.32
+        9.32,
+        6.13
       ],
       "tests/db/board-generic-plan.test.ts": [
         0.44
@@ -5924,7 +5927,6 @@
         5.18
       ],
       "tests/db/migration-checksum.test.ts": [
-        7.46,
         3.05,
         2.41,
         4.54,
@@ -5933,7 +5935,8 @@
         6.6,
         7.65,
         6.05,
-        2.36
+        2.36,
+        3.87
       ],
       "tests/db/migration-compatibility.test.ts": [
         4.46,
@@ -5960,7 +5963,6 @@
         0.02
       ],
       "tests/db/migration-upgrade.test.ts": [
-        110.74,
         52.16,
         51.15,
         121.86,
@@ -5969,7 +5971,8 @@
         49.93,
         118.27,
         141.29,
-        142.49
+        142.49,
+        155.97
       ],
       "tests/db/pickup.test.ts": [
         0.05
@@ -6015,7 +6018,8 @@
       ],
       "tests/db/reconciliation-cost.test.ts": [
         1.37,
-        2.71
+        2.71,
+        0.94
       ],
       "tests/db/reconciliation-evidence.test.ts": [
         1.65,
@@ -6111,7 +6115,6 @@
         1.89
       ],
       "tests/db/sweep-catchup.test.ts": [
-        2.68,
         2.49,
         5.42,
         3.82,
@@ -6120,7 +6123,8 @@
         5.77,
         2.35,
         5.13,
-        6.74
+        6.74,
+        6.9
       ],
       "tests/db/sweep-pass-store.test.ts": [
         3.03,
@@ -6135,7 +6139,6 @@
         2.0
       ],
       "tests/db/sweep-repository-share.test.ts": [
-        4.35,
         3.94,
         9.26,
         11.61,
@@ -6144,7 +6147,8 @@
         10.39,
         3.85,
         5.14,
-        11.12
+        11.12,
+        4.74
       ],
       "tests/db/sweep-round-store.test.ts": [
         2.04,
@@ -6212,7 +6216,6 @@
         20.35
       ],
       "tests/deploy/account-cli.test.ts": [
-        2.36,
         4.34,
         2.33,
         2.15,
@@ -6221,7 +6224,8 @@
         2.7,
         4.77,
         5.07,
-        2.82
+        2.82,
+        2.18
       ],
       "tests/deploy/alert-units.test.ts": [
         0.05
@@ -6262,7 +6266,6 @@
         0.48
       ],
       "tests/deploy/deploy-readme-fallback.test.ts": [
-        2.37,
         6.02,
         5.05,
         1.22,
@@ -6271,7 +6274,8 @@
         3.61,
         3.96,
         1.3,
-        1.93
+        1.93,
+        5.34
       ],
       "tests/deploy/deploy-revision-ledger.test.ts": [
         13.45,
@@ -6286,7 +6290,6 @@
         15.0
       ],
       "tests/deploy/deploy-revision-startup-sweep.test.ts": [
-        51.4,
         26.06,
         20.22,
         51.45,
@@ -6295,7 +6298,8 @@
         22.41,
         33.42,
         50.0,
-        35.7
+        35.7,
+        49.42
       ],
       "tests/deploy/deploy-revision.test.ts": [
         27.54,
@@ -6328,7 +6332,6 @@
         0.06
       ],
       "tests/deploy/next-config.test.ts": [
-        29.67,
         14.47,
         31.89,
         12.65,
@@ -6337,7 +6340,8 @@
         18.72,
         11.54,
         22.36,
-        21.85
+        21.85,
+        10.42
       ],
       "tests/deploy/postgres-patch.test.ts": [
         0.08
@@ -6346,7 +6350,6 @@
         0.09
       ],
       "tests/deploy/reconcile-cli.test.ts": [
-        8.88,
         15.29,
         8.27,
         8.44,
@@ -6355,13 +6358,13 @@
         7.94,
         15.28,
         17.35,
-        9.22
+        9.22,
+        7.91
       ],
       "tests/deploy/register-path-aliases.test.ts": [
         0.3
       ],
       "tests/deploy/release-build.test.ts": [
-        105.92,
         134.49,
         68.96,
         70.17,
@@ -6370,7 +6373,8 @@
         138.77,
         141.05,
         164.16,
-        97.86
+        97.86,
+        85.69
       ],
       "tests/deploy/release-check.test.ts": [
         4.8,
@@ -6393,7 +6397,8 @@
         3.11,
         5.56,
         3.47,
-        5.79
+        5.79,
+        3.4
       ],
       "tests/deploy/release-script.test.ts": [
         13.31,
@@ -6797,7 +6802,6 @@
         0.02
       ],
       "tests/lib/dispute-http-surface.test.ts": [
-        3.24,
         6.04,
         8.96,
         9.25,
@@ -6806,7 +6810,8 @@
         6.84,
         3.88,
         14.65,
-        3.99
+        3.99,
+        4.64
       ],
       "tests/lib/drain-summary-logger.test.ts": [
         0.0
@@ -6839,7 +6844,6 @@
         1.3
       ],
       "tests/lib/http-surface-non-envelope.test.ts": [
-        63.82,
         62.5,
         113.47,
         65.49,
@@ -6848,10 +6852,10 @@
         65.89,
         52.49,
         87.46,
-        105.38
+        105.38,
+        97.71
       ],
       "tests/lib/http-surface-record.test.ts": [
-        68.58,
         37.08,
         28.84,
         29.79,
@@ -6860,10 +6864,10 @@
         56.53,
         73.57,
         29.1,
-        72.77
+        72.77,
+        29.53
       ],
       "tests/lib/http-surface-snapshot.test.ts": [
-        29.45,
         30.08,
         64.85,
         51.32,
@@ -6872,7 +6876,8 @@
         27.81,
         56.77,
         59.75,
-        31.86
+        31.86,
+        64.87
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
         97.9,
@@ -6929,7 +6934,6 @@
         0.01
       ],
       "tests/lib/snapshot-updater-cli.test.ts": [
-        352.28,
         204.93,
         188.33,
         345.99,
@@ -6938,7 +6942,8 @@
         280.62,
         274.15,
         348.01,
-        367.26
+        367.26,
+        204.99
       ],
       "tests/lib/strip-name-prefix.test.ts": [
         0.0
@@ -7176,7 +7181,6 @@
         13.3
       ],
       "tests/scripts/ratchets.test.ts": [
-        3.63,
         2.87,
         13.26,
         2.71,
@@ -7185,7 +7189,8 @@
         3.09,
         2.86,
         5.04,
-        3.06
+        3.06,
+        5.69
       ],
       "tests/scripts/resolve-suite-pull-request.test.ts": [
         37.47
@@ -7223,7 +7228,8 @@
         1.46,
         3.02,
         3.77,
-        1.77
+        1.77,
+        3.52
       ],
       "tests/security/github-authorization-url.test.ts": [
         0.14
