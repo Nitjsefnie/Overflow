@@ -14,6 +14,23 @@ export type ClaimedIssueProjection = {
   alreadySettled: boolean;
 };
 
+/** An open issue of an active repository that has no opening label that counts, so work on it earns nothing. */
+export type UnpricedIssueProjection = {
+  repositoryName: string;
+  issueNumber: number;
+  title: string;
+  url: string;
+};
+
+/** This sponsor's open issues without an opening label: how many, and the newest of them. */
+export type UnpricedIssuesProjection = {
+  total: number;
+  newest: (UnpricedIssueProjection & { assigneeGitHubLogin: string | null })[];
+};
+
+/** How many of a sponsor's unpriced issues are named; the newest are the ones not assigned yet. */
+export const UNPRICED_ISSUES_LISTED = 10;
+
 /** An open issue of this sponsor that stays off the board because its opening label was refused. */
 export type RefusedOpeningLabelProjection = {
   repositoryName: string;
@@ -40,6 +57,17 @@ export type ClaimedIssueRow = {
   already_settled: boolean;
   repository_url: string | null;
   identity_urls: string[] | null;
+};
+
+export type UnpricedIssueRow = {
+  repository_name: string;
+  issue_number: string;
+  title: string;
+  url: string;
+  assignee_login: string | null;
+  repository_url: string | null;
+  identity_urls: string[] | null;
+  total: number | string;
 };
 
 export type RefusedOpeningLabelRow = {
@@ -84,9 +112,63 @@ export const REFUSED_OPENING_LABELS = `
     and coalesce(facts.payload ->> 'state', 'OPEN') = 'OPEN'
 `;
 
+// The fold drops an issue without a counted opening label; the violation it records and its last read remain.
+const unpricedOpenIssues = (links: string) => `
+  select repositories.owner_name as repository_name, facts.payload ->> 'number' as issue_number, facts.payload ->> 'title' as title,
+    facts.payload ->> 'url' as url, facts.payload ->> 'claimAssigneeGitHubLogin' as assignee_login,
+    (facts.payload ->> 'id')::bigint as forge_issue_id, repositories.instance_url as repository_url, links.identity_urls
+  from repository_policy_violations as violations
+  join registered_repositories as repositories on repositories.id = violations.repository_id and repositories.active
+  join repository_reconciliation_evidence_facts as facts on facts.repository_id = violations.repository_id
+    and facts.kind = 'issue' and facts.subject_key = violations.violation ->> 'githubIssueId'
+  left join lateral (
+    select array_agg(identities.instance_url) as identity_urls from user_forge_identities as identities
+    where identities.user_id = $1 and identities.provider = 'gitlab'
+      and identities.forge_user_id = (facts.payload ->> 'claimAssigneeGitHubUserId')::bigint
+  ) as links on repositories.provider = 'gitlab'
+  where facts.payload ->> 'state' = 'OPEN' and ${links}`;
+
+const ASSIGNED_TO_MEMBER = `(links.identity_urls is not null or repositories.provider = 'github'
+      and (facts.payload ->> 'claimAssigneeGitHubUserId')::bigint = (select github_user_id from users where id = $1))`;
+
+export const UNPRICED_CLAIMS = unpricedOpenIssues(`repositories.sponsor_id <> $1 and ${ASSIGNED_TO_MEMBER}
+    and violations.violation ->> 'code' in
+      ('OPENING_LABEL_MISSING', 'OPENING_LABEL_LATE', 'OPENING_LABEL_UNAUTHORIZED', 'OPENING_LABEL_UNATTRIBUTABLE')`);
+
+export const UNPRICED_ISSUES = `
+  select unpriced.*, count(*) over () as total from (${unpricedOpenIssues(`repositories.sponsor_id = $1
+    and ${ASSIGNED_TO_MEMBER} is not true and violations.violation ->> 'code' = 'OPENING_LABEL_MISSING'`)}) as unpriced
+  order by unpriced.forge_issue_id desc limit ${UNPRICED_ISSUES_LISTED}
+`;
+
+/** A GitLab id names a member only on the instance the link names. */
+function assignedToMember(row: Pick<ClaimedIssueRow, "repository_url" | "identity_urls">): boolean {
+  return row.identity_urls === null || outsideGitlabClaims([[row.repository_url, row.identity_urls, 0, 1]]).count === 0;
+}
+
+function toUnpricedIssue(row: UnpricedIssueRow): UnpricedIssueProjection {
+  return {
+    repositoryName: readText(row.repository_name, "Unpriced issue repository"),
+    issueNumber: readNumber(row.issue_number, "Unpriced issue number"),
+    title: readText(row.title, "Unpriced issue title"),
+    url: readText(row.url, "Unpriced issue URL"),
+  };
+}
+
+export function toUnpricedClaims(rows: UnpricedIssueRow[] | null | undefined): UnpricedIssueProjection[] {
+  return (rows ?? []).filter(assignedToMember).map(toUnpricedIssue);
+}
+
+export function toUnpricedIssues(rows: UnpricedIssueRow[] | null | undefined): UnpricedIssuesProjection {
+  return {
+    total: rows?.[0] === undefined ? 0 : readNumber(rows[0].total, "Unpriced issue count"),
+    newest: (rows ?? []).map((row) => ({ ...toUnpricedIssue(row), assigneeGitHubLogin: row.assignee_login })),
+  };
+}
+
 export function toClaimedIssues(rows: ClaimedIssueRow[] | null | undefined): ClaimedIssueProjection[] {
   return (rows ?? [])
-    .filter((row) => row.identity_urls === null || outsideGitlabClaims([[row.repository_url, row.identity_urls, 0, 1]]).count === 0)
+    .filter(assignedToMember)
     .map((row) => ({
       id: readText(row.id, "Claimed issue identifier"),
       repositoryName: readText(row.repository_name, "Claimed issue repository"),
