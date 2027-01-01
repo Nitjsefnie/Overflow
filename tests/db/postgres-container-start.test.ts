@@ -6,7 +6,7 @@ import { startPostgresContainer } from "../support/postgres-container";
 
 const LOG_LINE = "the stalled container's own log line";
 
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 async function sharedStartFailure(): Promise<string> {
   const provide = vi.fn();
@@ -48,4 +48,22 @@ it.each([
 
   expect(await privateStartFailure()).toContain("the second start's own failure");
   expect(start).toHaveBeenCalledTimes(2);
+});
+
+it("pulls again after the registry refused, and gives up after the third refusal", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const failureAfter = async (milliseconds: number) => {
+    const failure = sharedStartFailure();
+    await vi.advanceTimersByTimeAsync(milliseconds);
+    return failure;
+  };
+  const refusal = 'server error - failed to resolve reference "docker.io/library/postgres": failed to authorize: connection reset by peer';
+  const start = vi.spyOn(GenericContainer.prototype, "start").mockRejectedValue(new Error("the next start's own failure"))
+    .mockRejectedValueOnce(new Error(refusal));
+  expect(await failureAfter(2_000)).toContain("the next start's own failure");
+  expect(start).toHaveBeenCalledTimes(2);
+
+  start.mockRejectedValue(new Error(refusal));
+  expect(await failureAfter(10_000)).toContain("connection reset by peer");
+  expect(start).toHaveBeenCalledTimes(5);
 });
