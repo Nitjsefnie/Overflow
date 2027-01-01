@@ -10,6 +10,7 @@ import { isUnclassifiedGitLabFailure } from "@/lib/gitlab/api-error";
 import { GitLabApiError, GitLabGateway } from "@/lib/gitlab/client";
 import { plural } from "@/lib/plural";
 import { gitLabAddressRefusal, gitLabProjectPath } from "@/lib/repositories/form-reference";
+import { noPublicRepositoryMessage } from "@/lib/repositories/github-registration-flow";
 import { PostgresRepositoryStore } from "@/lib/repositories/postgres-store";
 
 /**
@@ -44,13 +45,14 @@ export function createLabelsGetHandler(dependencies: LabelsRouteDependencies) {
     // same-origin browser fetch() GET sends none, so guarding this verb would
     // refuse the read the registration form makes. The session gate is what
     // limits this route; see the moderation GET routes for the standing pattern.
+    let reference: ReturnType<typeof parseLabelsQuery> = null;
     try {
       const session = await dependencies.getSession();
       if (session === null) {
         return errorResponse(401, "UNAUTHENTICATED", "Sign in is required.");
       }
 
-      const reference = parseLabelsQuery(request);
+      reference = parseLabelsQuery(request);
       if (reference === null) {
         return errorResponse(400, "INVALID_REQUEST", "Invalid repository labels request.");
       }
@@ -75,20 +77,12 @@ export function createLabelsGetHandler(dependencies: LabelsRouteDependencies) {
     if (error instanceof GitHubApiError && classifyGitHubApiFailure(error) === "CREDENTIALS") {
       return errorResponse(401, "GITHUB_CREDENTIALS", "GitHub rejected the authorization Overflow holds for this account (HTTP 401) while trying to read the repository labels. To refresh the authorization, sign out of Overflow and sign in again with GitHub, then retry.");
     }
-    // A 403 or 404 carrying no rate-limit evidence is GitHub refusing or
-    // withholding the labels read — GitHub answers 404 rather than 403 when it
-    // will not reveal a resource, and a bare 403 cannot separate a missing
-    // application authorization from a secondary rate limit. Same access
-    // vocabulary as the registration endpoint's githubSetupError
-    // (github-registration-flow.ts); a 403 that does carry rate-limit evidence
-    // falls through to the rate-limit arm below.
+    // A bare 403 cannot separate a missing application authorization from a
+    // secondary rate limit; one that carries rate-limit evidence falls through
+    // to the rate-limit arm below.
     if (error instanceof GitHubApiError && classifyGitHubApiFailure(error) === "ACCESS") {
-      if (error.status === 404) {
-        return errorResponse(
-          403,
-          "GITHUB_ACCESS",
-          "GitHub answered 404 for the request to read the repository labels. GitHub returns 404 rather than 403 when it will not reveal a resource, which can indicate missing authorization. The repository may also have been renamed, moved or deleted. This may be caused by missing authorization for the Overflow OAuth application. Review Overflow's authorization at https://github.com/settings/applications, then retry.",
-        );
+      if (error.status === 404 && reference !== null && "owner" in reference) {
+        return errorResponse(403, "GITHUB_ACCESS", noPublicRepositoryMessage(reference));
       }
       return errorResponse(
         403,

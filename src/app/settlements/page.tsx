@@ -139,7 +139,7 @@ function statusExplanation(settlement: SettlementHistoryProjection): string {
   const { status, settledAt } = settlement;
   if (status === "SETTLED") {
     const signedIn = signInExplanation(settlement);
-    return (signedIn === null ? "" : `${signedIn} `) + "Settled from the issue owner's actual-catalog label, or from a moderator's correction, less one point for each distinct review round.";
+    return (signedIn === null ? "" : `${signedIn} `) + "Settled from the issue owner's result label, or from a moderator's correction, less one point for each distinct review round.";
   }
   if (status === "UNCLAIMED") {
     return waitingExplanation(settlement);

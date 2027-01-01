@@ -77,7 +77,7 @@ export function TermsNotice() {
           An issue has a price from the moment its sponsor puts an opening label on it. Each repository
           chooses its own labels and says how many points, from 1 to 10, each stands for. When a merged
           pull request closes the issue, the sponsor puts a second label on it, from the repository&apos;s
-          actual catalog, and then writes a comment; the points of that label settle the work. Both must be
+          result labels, and then writes a comment; the points of that label settle the work. Both must be
           there no later than fifteen minutes after the merge, or the work scores zero.
         </p>
         <p>

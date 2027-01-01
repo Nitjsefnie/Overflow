@@ -205,10 +205,20 @@ const githubAccessRefusals: RegistrationFailure[] = gatewaySteps.map(({ step, na
 }));
 
 // A GitHub 404 hides the resource rather than refusing it, and says so: the message observes what
-// the 404 can mean before the same trailing authorization note. At the first gateway step the
-// repository was never looked up, so the observation loses its "since it was looked up" clause —
-// the published cell stands for that clause with its own placeholder.
-const githubAccessHidings: RegistrationFailure[] = gatewaySteps.map(({ step, named }) => ({
+// the 404 can mean before the same trailing authorization note. The lookup itself is not among
+// them: a public repository is never hidden, so its 404 names the repository instead.
+const missingRepository: RegistrationFailure = {
+  what: "a GitHub repository that does not exist",
+  status: githubAccessStatus,
+  raise: (dependencies) => {
+    dependencies.github.getRepository = async () => {
+      throw new GitHubApiError(404);
+    };
+  },
+  publishes: (surfaced) => (cell) => cell.replace("<owner/name>", "octo/overflow") === surfaced,
+};
+
+const githubAccessHidings: RegistrationFailure[] = gatewaySteps.slice(1).map(({ step, named }) => ({
   what: `a GitHub 404 hiding while trying to ${named}`,
   status: githubAccessStatus,
   raise: (dependencies) => {
@@ -466,6 +476,7 @@ const registrationFailures = [
   ...registrationConflicts,
   ...githubCredentialRejections,
   ...githubAccessRefusals,
+  missingRepository,
   ...githubAccessHidings,
   ...githubRateLimits,
   ...githubOutages,

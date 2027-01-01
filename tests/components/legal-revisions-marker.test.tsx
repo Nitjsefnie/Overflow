@@ -239,9 +239,9 @@ describe("legal revision markers", () => {
     // for the same reason. Bumping a REVISION constant is a deliberate edit
     // of this file's expectation — that is what makes the bump reviewable: the
     // bump and the pin it trips arrive in the same diff.
-    expect(TERMS_REVISION.version).toBe("1.7");
+    expect(TERMS_REVISION.version).toBe("1.8");
     expect(ACCOUNT_DATA_REVISION.version).toBe("1.28");
-    expect(RULES_REVISION.version).toBe("1.14");
+    expect(RULES_REVISION.version).toBe("1.15");
   });
 
   it("dates the revisions that say what a sanctioned author's work earns from when they take effect", () => {

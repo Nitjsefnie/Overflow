@@ -95,7 +95,7 @@ describe("repository registration page scope gate", () => {
     const notice = scopeNotice()!;
     expect(notice.querySelectorAll("p")).toHaveLength(2);
     expect(notice.querySelectorAll("p")[1]!.textContent).toBe("Or register through this instance's registration App, " +
-      'which needs no admin:repo_hook permission: install it on the repository, choose "GitHub App" as the registration method above, and register.');
+      'which needs no admin:repo_hook permission: install it on the repository, choose "Install our GitHub App" as the registration method above, and register.');
     const link = within(notice).queryByRole("link", { name: "install it" });
     if (slug === "overflow-registration") expect(link).toHaveAttribute("href", "https://github.com/apps/overflow-registration/installations/new");
     else expect(link).toBeNull();
@@ -148,7 +148,7 @@ describe("repository registration page scope gate", () => {
 
     render(await NewRepositoryPage());
 
-    const forge = screen.getByRole("combobox", { name: "Forge" });
+    const forge = screen.getByRole("combobox", { name: "GitHub or GitLab" });
     expect(forge).toHaveValue("github");
     expect(registrationForm()).toContainElement(forge);
     // The GitHub path is gated: no repository field, no submit, the
@@ -173,7 +173,7 @@ describe("repository registration page scope gate", () => {
     mocks.requireMemberPageSession.mockResolvedValue(memberSession(false));
 
     render(await NewRepositoryPage());
-    fireEvent.change(screen.getByRole("combobox", { name: "Forge" }), { target: { value: "gitlab" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "GitHub or GitLab" }), { target: { value: "gitlab" } });
 
     expect(screen.getByRole("combobox", { name: "Instance" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Project" })).toBeInTheDocument();
@@ -187,7 +187,7 @@ describe("repository registration page scope gate", () => {
     mocks.requireMemberPageSession.mockResolvedValue(memberSession(false));
 
     render(await NewRepositoryPage());
-    const forge = screen.getByRole("combobox", { name: "Forge" });
+    const forge = screen.getByRole("combobox", { name: "GitHub or GitLab" });
     fireEvent.change(forge, { target: { value: "gitlab" } });
     fireEvent.change(forge, { target: { value: "github" } });
 

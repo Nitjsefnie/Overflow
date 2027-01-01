@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import {
   addOpeningLabel, clearLabelSelections, createFormState, hasCompleteCatalog, isNamed, isPointValue, labelOptions,
@@ -9,13 +9,13 @@ import {
 } from "@/components/repository-form-state";
 import { PendingButton } from "@/components/pending-button";
 import type { ClaimPathVerdict } from "@/lib/domain/claim-path";
-import { DONE_WHEN_RULE, listingRule } from "@/lib/domain/listing-rule";
+import { DONE_WHEN_RULE } from "@/lib/domain/listing-rule";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
 import { isGitLabProjectShape, parseSingleRepository } from "@/lib/repositories/form-reference";
 import { RegistrationAppHelp, RegistrationAppAlternative, type RegistrationAppDisplayProps } from "@/components/registration-app-guidance";
 
-type Feedback = { kind: "error" | "success" | "warning"; message: string; code?: string } | null;
+type Feedback = { kind: "error" | "success"; message: string; code?: string; claimHelp?: ReactNode } | null;
 
 /** The route's refusal for a stored authorization GitHub reports as unable to administer webhooks. */
 const WEBHOOK_SCOPE_REQUIRED_CODE = "GITHUB_WEBHOOK_SCOPE_REQUIRED";
@@ -55,8 +55,8 @@ type RepositoryFormProps = RegistrationAppDisplayProps & {
 // fed from the labels route once the repository reference is complete.
 const defaultValues: RepositoryFormValues = {
   repositoryUrl: "",
-  openingName: "Opening catalog",
-  actualName: "Result catalog",
+  openingName: "Opening labels",
+  actualName: "Result labels",
   openingLabels: [
     { label: "", comparisonPoints: 3, reservePoints: 3 },
     { label: "", comparisonPoints: 6, reservePoints: 6 },
@@ -72,14 +72,14 @@ const defaultValues: RepositoryFormValues = {
 // unchanged before the form reads its labels, so typing does not fire one request per keystroke.
 const labelsFetchDebounceMs = 300;
 
-const gitlabIntro = "You need a GitLab identity linked with a token that has the api scope, and the Maintainer role on the project. Its catalogs stay yours to name.";
+const gitlabIntro = "You need a GitLab identity linked with a token that has the api scope, and the Maintainer role on the project. You choose two lists of labels: one offers an issue at a price, the other sets the final points.";
 
 const copy = {
   registration: {
     formLabel: "Register one repository",
     eyebrow: "Explicit registration",
     heading: "Register one repository",
-    intro: "You need GitHub administrator permission for this one repository. Its catalogs stay yours to name.",
+    intro: "You need GitHub administrator permission for this one repository. You choose two lists of labels: one offers an issue at a price, the other sets the final points.",
     submit: "Register repository",
     submitting: "Registering…",
     failure: unknownOutcome("the repository was registered", "the registered repositories on your dashboard"),
@@ -88,7 +88,7 @@ const copy = {
     formLabel: "Change a repository's difficulty catalog",
     eyebrow: "Catalog change",
     heading: "Change a repository's difficulty catalog",
-    intro: "Choose one of your repositories, change what you need and save. Work that is already settled keeps its price; the new catalog counts for issues closed from now on. To change the catalog of a GitLab project, use the API.",
+    intro: "A repository's catalog is its opening labels and its result labels. Choose one of your repositories, change what you need and save. Work that is already settled keeps its price; the new catalog counts for issues closed from now on. To change the catalog of a GitLab project, use the API.",
     submit: "Save catalog",
     submitting: "Saving…",
     failure: unknownOutcome("the catalog change was saved", "the repository's catalog on your dashboard"),
@@ -297,7 +297,7 @@ export function RepositoryForm({
       const form = event.currentTarget;
       flushSync(() => {
         setMarksMissing(true);
-        setFeedback({ kind: "error", message: "Give every catalog entry a label and a points mapping." });
+        setFeedback({ kind: "error", message: "Choose a label and points for every entry." });
       });
       form.querySelector<HTMLElement>('[aria-invalid="true"]:enabled')?.focus();
       return;
@@ -305,7 +305,7 @@ export function RepositoryForm({
     setMarksMissing(false);
     const repeated = repeatedLabel(values);
     if (repeated !== undefined) {
-      setFeedback({ kind: "error", message: `The label "${repeated}" is picked more than once. Each label can stand in only one entry of the two catalogs.` });
+      setFeedback({ kind: "error", message: `The label "${repeated}" is picked more than once. Each label can stand in only one entry of the two lists.` });
       return;
     }
 
@@ -345,9 +345,9 @@ export function RepositoryForm({
         return;
       }
       setFeedback({
-        kind: responseBody?.claimPath === "NO_EVIDENCE_FOUND" || responseBody?.claimPath === "NOT_CHECKED" ? "warning" : "success",
-        message: registrationMessage(ownerName, responseBody?.initialImportScheduled, responseBody?.claimPath,
-          values.openingLabels.map((label) => label.label), provider),
+        kind: "success",
+        message: registrationMessage(ownerName, responseBody?.initialImportScheduled),
+        claimHelp: claimHelp(responseBody?.claimPath, provider),
       });
     } catch {
       setFeedback({ kind: "error", message: text.failure });
@@ -392,7 +392,7 @@ export function RepositoryForm({
 
       {!isCatalogChange ? (
         <label className="field">
-          <span>Forge</span>
+          <span>GitHub or GitLab</span>
           <select
             name="forge"
             value={provider}
@@ -415,8 +415,8 @@ export function RepositoryForm({
               setFeedback(null);
             }}
           >
-            <option value="oauth_hook">OAuth webhook authorization</option>
-            <option value="app">GitHub App</option>
+            <option value="oauth_hook">Overflow adds a webhook (needs permission to manage webhooks)</option>
+            <option value="app">Install our GitHub App (read-only)</option>
           </select>
         </label>
       ) : null}
@@ -495,7 +495,7 @@ export function RepositoryForm({
         <>
           <div className="form-grid">
             <label className="field">
-              <span>Opening catalog display name</span>
+              <span>Name of the opening labels</span>
               <input
                 value={values.openingName}
                 {...missing(isNamed(values.openingName))}
@@ -504,7 +504,7 @@ export function RepositoryForm({
               />
             </label>
             <label className="field">
-              <span>Actual catalog display name</span>
+              <span>Name of the result labels</span>
               <input
                 value={values.actualName}
                 {...missing(isNamed(values.actualName))}
@@ -528,7 +528,7 @@ export function RepositoryForm({
           ) : null}
 
           <fieldset className="catalog-fieldset" aria-describedby={`${catalogHelpId}-opening`}>
-            <legend>Opening catalog</legend>
+            <legend>Opening labels</legend>
             <p className="field-help" id={`${catalogHelpId}-opening`}>Opening labels offer an issue: an issue carrying one is listed on the board with the comparison and reserve points that label maps to. Pick from labels the repository already has; the form lists only those.</p>
             <p className="field-help">Comparison points are the difficulty you expect; they are shown to contributors and compared with the final points. Reserve points are held from your balance while somebody works on the issue. Most repositories use the same number for both.</p>
             {isCatalogChange ? null : <p className="field-help">{DONE_WHEN_RULE}</p>}
@@ -591,13 +591,13 @@ export function RepositoryForm({
           </fieldset>
 
           <fieldset className="catalog-fieldset" aria-describedby={`${catalogHelpId}-actual`}>
-            <legend>Actual catalog</legend>
-            <p className="field-help" id={`${catalogHelpId}-actual`}>Actual labels confirm the points: between the closing pull request&apos;s final commit and fifteen minutes after its merge, the sponsor puts an actual-catalog label on the issue, then a comment, to settle the work. Every point from 1 through 10 needs exactly one label, picked from labels the repository already has.</p>
+            <legend>Result labels</legend>
+            <p className="field-help" id={`${catalogHelpId}-actual`}>Result labels set the final points: between the closing pull request&apos;s final commit and fifteen minutes after its merge, the sponsor puts a result label on the issue, then a comment, to settle the work. Every point from 1 through 10 needs exactly one label, picked from labels the repository already has.</p>
             <div className="catalog-rows actual-catalog">
               {values.actualLabels.map((actualLabel) => (
                 <div className="catalog-row actual-row" key={actualLabel.points}>
                   <label className="field">
-                    <span>Actual label for {actualLabel.points} point{actualLabel.points === 1 ? "" : "s"}</span>
+                    <span>Result label for {actualLabel.points} point{actualLabel.points === 1 ? "" : "s"}</span>
                     <select
                       value={actualLabel.label}
                       {...missing(isNamed(actualLabel.label))}
@@ -619,7 +619,7 @@ export function RepositoryForm({
 
           {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
           {feedback?.kind === "success" ? <p className="feedback success" role="status">{feedback.message}</p> : null}
-          {feedback?.kind === "warning" ? <p className="feedback warning" role="status">{feedback.message}</p> : null}
+          {feedback?.claimHelp === undefined ? null : <p className="feedback pending" role="status">{feedback.claimHelp}</p>}
           <PendingButton className="action-button" type="submit" pending={isSubmitting}>
             {isSubmitting ? text.submitting : text.submit}
           </PendingButton>
@@ -675,25 +675,20 @@ function catalogChangeMessage(ownerName: string, changed: boolean | undefined, v
   return `${ownerName}'s difficulty catalog was changed.${version} work whose evidence window closes after the change; work already settled keeps its price.`;
 }
 
-function registrationMessage(ownerName: string, initialImportScheduled: boolean | undefined, claimPath: RegistrationResponse["claimPath"], openingLabelNames: string[], provider: ForgeProvider): string {
-  // Both import branches say what lists an issue instead of promising an
-  // appearance the import cannot deliver.
-  const listedRule = `${listingRule(openingLabelNames)}.`;
-  let message = `${ownerName} is registered.`;
-  if (initialImportScheduled === true) {
-    message = `${ownerName} is registered. Its existing issues are being imported; ${listedRule}`;
-  } else if (initialImportScheduled === false) {
-    message = `${ownerName} is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; ${listedRule}`;
-  }
+function registrationMessage(ownerName: string, initialImportScheduled: boolean | undefined): string {
+  const message = `${ownerName} is registered. Next: put one of your opening labels on an issue.`;
+  if (initialImportScheduled === undefined) return message;
+  return `${message} ${initialImportScheduled
+    ? "Its existing issues are being imported."
+    : "Its existing issues could not be queued for import; the next repair sweep picks them up."}`;
+}
 
-  if (claimPath === "NO_EVIDENCE_FOUND") {
-    return `${message} Overflow found no workflow in this repository that it recognizes as assigning the author of an issue comment. The check reads only workflow text and does not recognize every workflow that does this, so confirm that a workflow or an installed app assigns the commenter. If nothing does, contributors cannot claim issues themselves by commenting, and someone who can assign issues in this repository must assign them before any credit is reserved; add a workflow triggered by issue_comment that assigns the commenter, as Overflow's own .github/workflows/claim.yml does.`;
-  }
-  if (claimPath === "NOT_CHECKED") {
-    const claimSentence = provider === "gitlab"
-      ? "Overflow does not check GitLab repositories for comment-based claiming: GitLab CI has no issue-comment trigger. On GitLab, a contributor claims an issue by being assigned to it by a project member who can assign issues."
-      : "Overflow could not read this repository's workflows, so it does not know whether comment-based claiming is set up. Check yourself whether an installed app or a workflow triggered by issue_comment assigns the comment author.";
-    return `${message} ${claimSentence}`;
-  }
-  return message;
+/** How contributors take an issue, where the sponsor may still have to arrange it. */
+function claimHelp(claimPath: RegistrationResponse["claimPath"], provider: ForgeProvider): ReactNode {
+  if (claimPath !== "NO_EVIDENCE_FOUND" && claimPath !== "NOT_CHECKED") return undefined;
+  if (provider === "gitlab") return "On GitLab nobody can take an issue by comment: assign contributors yourself.";
+  const claimAction = <a href="https://github.com/Nitjsefnie-Actions/claim">claim action</a>;
+  return claimPath === "NO_EVIDENCE_FOUND"
+    ? <>Contributors cannot take issues by comment yet, as far as we can see. Add the {claimAction}, or assign them yourself.</>
+    : <>Overflow could not read this repository&apos;s workflows. If contributors cannot take issues by comment yet, add the {claimAction}, or assign them yourself.</>;
 }

@@ -289,7 +289,7 @@ describe("repository registration form", () => {
 
     const choice = screen.getByRole("combobox", { name: "GitHub registration method" });
     expect(choice).toHaveValue("oauth_hook");
-    expect(within(choice).getByRole("option", { name: "GitHub App" })).toBeInTheDocument();
+    expect(within(choice).getByRole("option", { name: "Install our GitHub App (read-only)" })).toBeInTheDocument();
     fireEvent.change(choice, { target: { value: "app" } });
     if (method === "oauth_hook") {
       fireEvent.change(choice, { target: { value: "oauth_hook" } });
@@ -302,34 +302,27 @@ describe("repository registration form", () => {
     expect(JSON.parse(String(submitCalls[0]!.init.body))).toEqual(expected);
   });
 
-  describe.each([
-    [undefined, "success", ""],
-    ["EVIDENCE_FOUND", "success", ""],
-    ["NO_EVIDENCE_FOUND", "warning", " Overflow found no workflow in this repository that it recognizes as assigning the author of an issue comment. The check reads only workflow text and does not recognize every workflow that does this, so confirm that a workflow or an installed app assigns the commenter. If nothing does, contributors cannot claim issues themselves by commenting, and someone who can assign issues in this repository must assign them before any credit is reserved; add a workflow triggered by issue_comment that assigns the commenter, as Overflow's own .github/workflows/claim.yml does."],
-    ["NOT_CHECKED", "warning", " Overflow could not read this repository's workflows, so it does not know whether comment-based claiming is set up. Check yourself whether an installed app or a workflow triggered by issue_comment assigns the comment author."],
-  ])("claimPath: %s", (claimPath, kind, claimMessage) => {
-    it.each([
-      [true, "co-op/harbour is registered. Its existing issues are being imported; an issue is listed once you, its sponsor, apply one of the opening labels (moonlit ridge, granite path) to it, no later than 15 minutes after its first assignment."],
-      [false, "co-op/harbour is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; an issue is listed once you, its sponsor, apply one of the opening labels (moonlit ridge, granite path) to it, no later than 15 minutes after its first assignment."],
-      [undefined, "co-op/harbour is registered."],
-    ])("composes the complete message with initialImportScheduled: %s", async (initialImportScheduled, importMessage) => {
-      stubFormApi(() => Response.json({
-        repository: { ownerName: "co-op/harbour" },
-        initialImportScheduled,
-        claimPath,
-      }, { status: 201 }));
-      const { container } = render(<RepositoryForm initialValues={initialValues} />);
+  const next = "co-op/harbour is registered. Next: put one of your opening labels on an issue.";
+  const noClaimPath = "Contributors cannot take issues by comment yet, as far as we can see. Add the claim action, or assign them yourself.";
+  it.each([
+    [undefined, undefined, [next]],
+    [true, "EVIDENCE_FOUND", [`${next} Its existing issues are being imported.`]],
+    [false, "EVIDENCE_FOUND", [`${next} Its existing issues could not be queued for import; the next repair sweep picks them up.`]],
+    [undefined, "NO_EVIDENCE_FOUND", [next, noClaimPath]],
+    [undefined, "NOT_CHECKED", [next, "Overflow could not read this repository's workflows. If contributors cannot take issues by comment yet, add the claim action, or assign them yourself."]],
+  ])("reports a registration as a success (import %s, claim path %s)", async (initialImportScheduled, claimPath, messages) => {
+    stubFormApi(() => Response.json({ repository: { ownerName: "co-op/harbour" }, initialImportScheduled, claimPath }, { status: 201 }));
+    render(<RepositoryForm initialValues={initialValues} />);
 
-      fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
+    fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
 
-      const feedback = await screen.findByRole("status");
-      expect(feedback).toHaveClass("feedback", kind);
-      expect(feedback.textContent).toBe(importMessage + claimMessage);
-      if (kind === "warning") {
-        expect(container.querySelector(".feedback.success")).toBeNull();
-        expect(feedback).not.toHaveAttribute("aria-live");
-      }
-    });
+    const lines = await screen.findAllByRole("status");
+    expect(lines.map((line) => line.textContent)).toEqual(messages);
+    expect(lines[0]).toHaveClass("feedback", "success");
+    if (messages.length === 2) {
+      expect(lines[1]).toHaveClass("feedback", "pending");
+      expect(within(lines[1]!).getByRole("link", { name: "claim action" })).toHaveAttribute("href", "https://github.com/Nitjsefnie-Actions/claim");
+    }
   });
 
   it.each([403, 429, 502])("shows an HTTP %s API response's error message verbatim", async (status) => {
@@ -388,27 +381,27 @@ describe("repository registration form", () => {
     stubFormApi(() => Response.json({ repository: { ownerName: "co-op/harbour" } }, { status: 201 }));
     render(<RepositoryForm initialValues={initialValues} />);
 
-    expect(screen.getByLabelText("Opening catalog display name")).toHaveValue("Promise band");
-    expect(screen.getByLabelText("Actual catalog display name")).toHaveValue("Landing measure");
+    expect(screen.getByLabelText("Name of the opening labels")).toHaveValue("Promise band");
+    expect(screen.getByLabelText("Name of the result labels")).toHaveValue("Landing measure");
     const openingLabel = await selectLoadedOption("Opening label 1", "moonlit ridge");
-    await selectLoadedOption("Actual label for 1 point", "rill");
+    await selectLoadedOption("Result label for 1 point", "rill");
     // A preseeded initialValues label survives the mount; only a reference
     // change after the mount clears selections.
-    expect(screen.getByLabelText("Actual label for 10 points")).toHaveValue("ocean");
+    expect(screen.getByLabelText("Result label for 10 points")).toHaveValue("ocean");
     for (const points of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
       expect(screen.getByText(`${points} point${points === 1 ? "" : "s"}`)).toBeVisible();
     }
     expect(screen.queryByText("1 points")).toBeNull();
 
-    await selectLoadedOption("Actual label for 7 points", "shelf");
-    expect(screen.getByLabelText("Actual label for 7 points")).toHaveValue("shelf");
+    await selectLoadedOption("Result label for 7 points", "shelf");
+    expect(screen.getByLabelText("Result label for 7 points")).toHaveValue("shelf");
     expect(openingLabel).toHaveValue("moonlit ridge");
   });
 
   it.each(["registration", "catalog-change"] as const)("describes each fieldset of the %s form by the help paragraph inside it", (variant) => {
     render(<RepositoryForm variant={variant} initialValues={initialValues} catalogs={[initialValues]} />);
 
-    for (const name of ["Opening catalog", "Actual catalog"]) expectDescribedByOwnHelp(screen.getByRole("group", { name }));
+    for (const name of ["Opening labels", "Result labels"]) expectDescribedByOwnHelp(screen.getByRole("group", { name }));
   });
 
   it("gives every catalog fieldset its own description id when two forms share a page", () => {
@@ -419,7 +412,7 @@ describe("repository registration form", () => {
       </>,
     );
 
-    const ids = [...screen.getAllByRole("group", { name: "Opening catalog" }), ...screen.getAllByRole("group", { name: "Actual catalog" })]
+    const ids = [...screen.getAllByRole("group", { name: "Opening labels" }), ...screen.getAllByRole("group", { name: "Result labels" })]
       .map((fieldset) => fieldset.getAttribute("aria-describedby"));
     expect(ids).toHaveLength(4);
     expect(ids.every((id) => id !== null && id !== "")).toBe(true);
@@ -470,7 +463,7 @@ describe("repository registration form", () => {
 
     await waitFor(() => expect(submitCalls).toHaveLength(1));
     expect(JSON.parse(String(submitCalls[0]!.init.body))).toEqual(initialValues);
-    expect((await screen.findByRole("status")).textContent).toBe("co-op/harbour is registered.");
+    expect((await screen.findByRole("status")).textContent).toBe("co-op/harbour is registered. Next: put one of your opening labels on an issue.");
   });
 });
 
@@ -495,8 +488,8 @@ describe("repository catalog change form", () => {
     await waitFor(() => expect(screen.getByLabelText("Opening label 1")).toBeEnabled());
     expect(screen.getByLabelText("Opening label 1")).toHaveValue("shelf");
     expect(screen.getByLabelText("Opening label 2")).toHaveValue("");
-    expect(screen.getByLabelText("Actual label for 10 points")).toHaveValue("ocean");
-    expect(screen.getByLabelText("Opening catalog display name")).toHaveValue("Quay band");
+    expect(screen.getByLabelText("Result label for 10 points")).toHaveValue("ocean");
+    expect(screen.getByLabelText("Name of the opening labels")).toHaveValue("Quay band");
 
     await selectLoadedOption("Opening label 2", "moonlit ridge");
     fireEvent.submit(screen.getByRole("form", { name: "Change a repository's difficulty catalog" }));
@@ -605,7 +598,7 @@ describe("repository form catalog label selectboxes", () => {
 
     const opening = screen.getByLabelText("Opening label 1");
     await waitFor(() => expect(opening).toBeEnabled());
-    const actual = screen.getByLabelText("Actual label for 1 point");
+    const actual = screen.getByLabelText("Result label for 1 point");
     expect(opening).toHaveValue("");
     expect(actual).toHaveValue("");
     for (const label of repositoryLabels) {
@@ -624,7 +617,7 @@ describe("repository form catalog label selectboxes", () => {
     expect(within(picked).getByRole("option", { name: "moonlit ridge" })).toBeInTheDocument();
     expect(within(siblingRow).queryByRole("option", { name: "moonlit ridge" })).toBeNull();
 
-    expect(within(screen.getByLabelText("Actual label for 1 point")).queryByRole("option", { name: "moonlit ridge" })).toBeNull();
+    expect(within(screen.getByLabelText("Result label for 1 point")).queryByRole("option", { name: "moonlit ridge" })).toBeNull();
   });
 
   it("names a label that stands in both catalogs and sends nothing", async () => {
@@ -642,7 +635,7 @@ describe("repository form catalog label selectboxes", () => {
     render(<RepositoryForm initialValues={{ ...initialValues, repositoryUrl: "not a repository" }} />);
 
     expect(screen.getByLabelText("Opening label 1")).toBeDisabled();
-    expect(screen.getByLabelText("Actual label for 5 points")).toBeDisabled();
+    expect(screen.getByLabelText("Result label for 5 points")).toBeDisabled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -655,12 +648,12 @@ describe("repository form catalog label selectboxes", () => {
     render(<RepositoryForm initialValues={{ ...initialValues, repositoryUrl: "co-op/harbour" }} />);
 
     await selectLoadedOption("Opening label 1", "harbour label");
-    await selectLoadedOption("Actual label for 2 points", "harbour label");
+    await selectLoadedOption("Result label for 2 points", "harbour label");
 
     fireEvent.change(screen.getByLabelText("GitHub repository"), { target: { value: "octo/other" } });
 
     await waitFor(() => expect(screen.getByLabelText("Opening label 1")).toHaveValue(""));
-    await waitFor(() => expect(screen.getByLabelText("Actual label for 2 points")).toHaveValue(""));
+    await waitFor(() => expect(screen.getByLabelText("Result label for 2 points")).toHaveValue(""));
     await waitFor(() => expect(screen.getByLabelText("Opening label 1")).toBeEnabled());
     const opening = screen.getByLabelText("Opening label 1");
     expect(within(opening).getByRole("option", { name: "pier" })).toBeInTheDocument();
@@ -706,7 +699,7 @@ describe("repository form catalog label selectboxes", () => {
     expect(opening).toHaveValue("pier");
     expect(within(opening).getByRole("option", { name: "pier" })).toBeInTheDocument();
     expect(within(opening).queryByRole("option", { name: "harbour label" })).toBeNull();
-    const actual = screen.getByLabelText("Actual label for 1 point");
+    const actual = screen.getByLabelText("Result label for 1 point");
     expect(within(actual).getByRole("option", { name: "mast" })).toBeInTheDocument();
     expect(within(actual).queryByRole("option", { name: "harbour label" })).toBeNull();
     expect(container.querySelector(".labels-fetch-error")).toBeNull();
@@ -779,7 +772,7 @@ describe("repository form catalog label selectboxes", () => {
 
     fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
 
-    expect(screen.getAllByRole("alert").at(-1)?.textContent).toBe("Give every catalog entry a label and a points mapping.");
+    expect(screen.getAllByRole("alert").at(-1)?.textContent).toBe("Choose a label and points for every entry.");
     expect(submitCalls).toHaveLength(0);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -787,7 +780,7 @@ describe("repository form catalog label selectboxes", () => {
 
 describe("repository form forge selection", () => {
   async function chooseGitLabInstance(): Promise<void> {
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    fireEvent.change(screen.getByLabelText("GitHub or GitLab"), { target: { value: "gitlab" } });
     await within(screen.getByLabelText("Instance")).findByRole("option", { name: "https://gitlab.example (gl-user)" });
     fireEvent.change(screen.getByLabelText("Instance"), { target: { value: "https://gitlab.example" } });
   }
@@ -811,7 +804,7 @@ describe("repository form forge selection", () => {
     await selectLoadedOption("Opening label 3", "shelf");
     for (const points of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
       await selectLoadedOption(
-        `Actual label for ${points} point${points === 1 ? "" : "s"}`,
+        `Result label for ${points} point${points === 1 ? "" : "s"}`,
         repositoryLabels[points - 1]!,
       );
     }
@@ -825,7 +818,7 @@ describe("repository form forge selection", () => {
     const { fetchMock } = stubFormApi(() => Response.json({ repository: { ownerName: "co-op/harbour" } }, { status: 201 }));
     render(<RepositoryForm />);
 
-    const forge = screen.getByLabelText("Forge");
+    const forge = screen.getByLabelText("GitHub or GitLab");
     expect(forge).toHaveValue("github");
     expect(within(forge).getByRole("option", { name: "GitHub" })).toBeInTheDocument();
     expect(within(forge).getByRole("option", { name: "GitLab" })).toBeInTheDocument();
@@ -841,7 +834,7 @@ describe("repository form forge selection", () => {
     render(<RepositoryForm variant="catalog-change" />);
 
     expect(screen.queryByRole("combobox", { name: "GitHub registration method" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Forge")).toBeNull();
+    expect(screen.queryByLabelText("GitHub or GitLab")).toBeNull();
     expect(screen.getByLabelText("GitHub repository")).toBeInTheDocument();
   });
 
@@ -849,7 +842,7 @@ describe("repository form forge selection", () => {
     stubFormApi(() => Response.json({ repository: { ownerName: "co-op/harbour" } }, { status: 201 }));
     render(<RepositoryForm />);
 
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    fireEvent.change(screen.getByLabelText("GitHub or GitLab"), { target: { value: "gitlab" } });
     expect(screen.queryByLabelText("GitHub repository")).toBeNull();
     expect(screen.getByLabelText("Instance")).toBeInTheDocument();
     expect(screen.getByLabelText("Project")).toBeInTheDocument();
@@ -863,7 +856,7 @@ describe("repository form forge selection", () => {
     );
     render(<RepositoryForm />);
 
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    fireEvent.change(screen.getByLabelText("GitHub or GitLab"), { target: { value: "gitlab" } });
     const instance = screen.getByLabelText("Instance");
     await waitFor(() =>
       expect(within(instance).getByRole("option", { name: "https://gitlab.example (gl-user)" })).toBeInTheDocument(),
@@ -876,7 +869,7 @@ describe("repository form forge selection", () => {
     const { fetchMock, submitCalls } = stubFormApi(() => Response.json({ repository: { ownerName: "co-op/harbour" } }, { status: 201 }));
     render(<RepositoryForm />);
 
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    fireEvent.change(screen.getByLabelText("GitHub or GitLab"), { target: { value: "gitlab" } });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     await flushMicrotasks();
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "group/proj" } });
@@ -894,7 +887,7 @@ describe("repository form forge selection", () => {
     );
     render(<RepositoryForm />);
 
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    fireEvent.change(screen.getByLabelText("GitHub or GitLab"), { target: { value: "gitlab" } });
     await flushMicrotasks();
     fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
 
@@ -913,7 +906,7 @@ describe("repository form forge selection", () => {
     );
     render(<RepositoryForm />);
 
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    fireEvent.change(screen.getByLabelText("GitHub or GitLab"), { target: { value: "gitlab" } });
     fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
 
     const alertText = screen.getByRole("alert").textContent;
@@ -938,7 +931,7 @@ describe("repository form forge selection", () => {
     );
     render(<RepositoryForm />);
 
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    fireEvent.change(screen.getByLabelText("GitHub or GitLab"), { target: { value: "gitlab" } });
     await flushMicrotasks();
     fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
 
@@ -961,12 +954,12 @@ describe("repository form forge selection", () => {
     await chooseGitLabInstance();
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "group/proj" } });
     await selectLoadedOption("Opening label 1", "pier");
-    await selectLoadedOption("Actual label for 2 points", "pier");
+    await selectLoadedOption("Result label for 2 points", "pier");
 
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "other/proj" } });
 
     await waitFor(() => expect(screen.getByLabelText("Opening label 1")).toHaveValue(""));
-    await waitFor(() => expect(screen.getByLabelText("Actual label for 2 points")).toHaveValue(""));
+    await waitFor(() => expect(screen.getByLabelText("Result label for 2 points")).toHaveValue(""));
     await waitFor(() => expect(screen.getByLabelText("Opening label 1")).toBeEnabled());
     const opening = screen.getByLabelText("Opening label 1");
     expect(within(opening).getByRole("option", { name: "keel" })).toBeInTheDocument();
@@ -1000,7 +993,7 @@ describe("repository form forge selection", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Opening label 1")).toBeEnabled());
     expect(within(screen.getByLabelText("Opening label 1")).getByRole("option", { name: "rill" })).toBeInTheDocument();
-    expect(within(screen.getByLabelText("Actual label for 10 points")).getByRole("option", { name: "ocean" })).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Result label for 10 points")).getByRole("option", { name: "ocean" })).toBeInTheDocument();
   });
 
   it("shows the project shape guidance and fetches nothing for a project that is neither numeric nor a path", async () => {
@@ -1012,7 +1005,7 @@ describe("repository form forge selection", () => {
     );
     render(<RepositoryForm />);
 
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    fireEvent.change(screen.getByLabelText("GitHub or GitLab"), { target: { value: "gitlab" } });
     await flushMicrotasks();
     fireEvent.change(screen.getByLabelText("Instance"), { target: { value: "https://gitlab.example" } });
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "justaproject" } });
@@ -1039,8 +1032,8 @@ describe("repository form forge selection", () => {
       instanceUrl: "https://gitlab.example",
       project: "group/proj",
       repositoryUrl: "group/proj",
-      openingName: "Opening catalog",
-      actualName: "Result catalog",
+      openingName: "Opening labels",
+      actualName: "Result labels",
       openingLabels: [
         { label: "sea", comparisonPoints: 3, reservePoints: 3 },
         { label: "ocean", comparisonPoints: 6, reservePoints: 6 },
@@ -1059,12 +1052,11 @@ describe("repository form forge selection", () => {
       }, { status: 201 }),
     );
 
-    const feedback = await screen.findByRole("status");
-    expect(feedback).toHaveClass("feedback", "warning");
-    expect(feedback.textContent).toBe(
-      "group/proj is registered, but its initial import could not be scheduled. It will be picked up by the next repair sweep; an issue is listed once you, its sponsor, apply one of the opening labels (sea, ocean, shelf) to it, no later than 15 minutes after its first assignment."
-        + " Overflow does not check GitLab repositories for comment-based claiming: GitLab CI has no issue-comment trigger. On GitLab, a contributor claims an issue by being assigned to it by a project member who can assign issues.",
-    );
+    expect((await screen.findAllByRole("status")).map((line) => line.textContent)).toEqual([
+      "group/proj is registered. Next: put one of your opening labels on an issue. Its existing issues could not be queued for import; the next repair sweep picks them up.",
+      "On GitLab nobody can take an issue by comment: assign contributors yourself.",
+    ]);
+    expect(screen.queryByRole("link", { name: "claim action" })).toBeNull();
   });
 });
 
@@ -1088,14 +1080,14 @@ describe("an incomplete catalog", () => {
   it("marks the entries that are missing and moves the focus to the first", async () => {
     stubFormApi(() => Response.json({}));
     render(<RepositoryForm initialValues={{ ...initialValues, actualLabels: initialValues.actualLabels.map((entry) => entry.points >= 7 && entry.points <= 8 ? { ...entry, label: "" } : entry) }} />);
-    const missing = screen.getByLabelText("Actual label for 7 points");
+    const missing = screen.getByLabelText("Result label for 7 points");
     await waitFor(() => expect(missing).toBeEnabled());
     expect(document.querySelector("[aria-invalid]")).toBeNull();
 
     fireEvent.submit(screen.getByRole("form", { name: "Register one repository" }));
 
     expect(screen.getByRole("alert")).toBeVisible();
-    expect([...document.querySelectorAll('[aria-invalid="true"]')]).toEqual([missing, screen.getByLabelText("Actual label for 8 points")]);
+    expect([...document.querySelectorAll('[aria-invalid="true"]')]).toEqual([missing, screen.getByLabelText("Result label for 8 points")]);
     expect(missing).toHaveFocus();
   });
 });
