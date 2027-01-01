@@ -8,11 +8,11 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 const { createTransport, startSweep, startWorker, queries, databaseSql } = vi.hoisted(() => {
   const queries: string[] = [];
   // The store's queries: the clock answers, every list is empty.
-  const databaseSql = (strings: TemplateStringsArray) => {
+  const databaseSql = Object.assign((strings: TemplateStringsArray) => {
     const text = strings.join("?");
     queries.push(text);
     return Promise.resolve(text.includes("now() as now") ? [{ now: new Date() }] : []);
-  };
+  }, { array: (values: string[]) => values });
   return { createTransport: vi.fn(), startSweep: vi.fn(), startWorker: vi.fn(), queries, databaseSql };
 });
 
