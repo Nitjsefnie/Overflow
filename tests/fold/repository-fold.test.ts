@@ -295,7 +295,7 @@ describe("foldRepository", () => {
       repositoryNameWithOwner: "other/fork",
       mergedAt: "2026-09-01T11:45:00.000Z",
       mergeCommitOid: "89abcdef0123456789abcdef0123456789abcdef",
-      rawDiff: "foreign diff",
+      rawDiff: "foreign diff", proofSha256: undefined,
     });
 
     const result = foldRepository(snapshot);
@@ -662,7 +662,7 @@ it("FINAL-P1 closed contributor PR reaches the filing store through the fold, bo
   landing.rawDiff = diffAt(9);
   snapshot.issues[0]!.closingPullRequests.unshift({ ...landing,
     id: 202, number: 12, state: "CLOSED", mergedAt: null, mergeCommitOid: null,
-    url: "https://github.com/octo/example/pull/12", rawDiff: diffAt(8),
+    url: "https://github.com/octo/example/pull/12", rawDiff: diffAt(8), proofSha256: undefined,
   });
   const result = foldRepository(snapshot);
   expect(result.pullRequests.map((pr) => pr.githubPullRequestId),

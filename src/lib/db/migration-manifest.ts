@@ -137,6 +137,7 @@ export const bundledMigrationNames: readonly string[] = [
   "106_owner_name_per_forge_instance.sql",
   "107_settlement_claimed_at.sql",
   "108_review_global_key_drops.sql",
+  "109_stored_diff_columns.sql",
 ];
 
 /**

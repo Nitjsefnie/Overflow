@@ -1,4 +1,5 @@
 import type { JSONValue } from "postgres";
+import { proofOf } from "@/lib/fold/diff-fingerprint";
 import type { SqlClient, TransactionClient } from "@/lib/db/types";
 import {
   narrowCachedIssueBodies,
@@ -162,7 +163,7 @@ export function mergeEvidenceFacts(
  */
 export function diffEvidenceFactKeys(
   existing: ReadonlyArray<{ kind: string; subject_key: string }>,
-  kept: ReadonlyArray<ReconciliationFact>,
+  kept: ReadonlyArray<ReconciliationFactKey>,
 ): ReconciliationFactKey[] {
   const keptKeys = new Set(kept.map(({ kind, subjectKey }) => `${kind}\u0000${subjectKey}`));
   return existing
@@ -201,11 +202,14 @@ export function chunkEvidenceFactWrites(
   return batches;
 }
 
-/** One stored fact row, as the facts table spells the columns. */
-type FactStorageRow = { kind: ReconciliationFactKind; subject_key: string; payload: JSONValue };
+/** One stored fact row, as the facts table spells the columns. Absent diff columns keep what is stored. */
+type FactStorageRow = { kind: ReconciliationFactKind; subject_key: string; payload: JSONValue; raw_diff?: string; proof_sha256?: string };
 
 function factStorageRow({ kind, subjectKey, payload }: ReconciliationFact): FactStorageRow {
-  return { kind, subject_key: subjectKey, payload: payload as JSONValue };
+  if (!("reviews" in payload)) return { kind, subject_key: subjectKey, payload: payload as JSONValue };
+  const { id, reviews, rawDiff } = payload;
+  return { kind, subject_key: subjectKey, payload: { id, reviews } as unknown as JSONValue,
+    ...(rawDiff !== undefined && { raw_diff: rawDiff, proof_sha256: proofOf(payload) }) };
 }
 
 /**
@@ -218,7 +222,8 @@ function factStorageRow({ kind, subjectKey, payload }: ReconciliationFact): Fact
  * upserts of only the facts whose payload changed, deletes strictly targeted
  * at keys the new document no longer carries — so a pass whose document came
  * back unchanged writes, locks or moves no fact row at all, and no fact ever
- * written can approach jsonb's size ceiling.
+ * written can approach jsonb's size ceiling. A fact the pass folded from the
+ * cache is not sent: the fence proves no other pass has written its row since.
  */
 export async function synchronizeReconciliationEvidence(
   transaction: TransactionClient,
@@ -240,9 +245,10 @@ export async function synchronizeReconciliationEvidence(
   // cache — never attempted — so one enormous subject lands as an
   // operator-visible, non-retried state instead of a permanently failing
   // write the sweep revives forever.
+  const { unchanged } = synchronization;
   const { facts, oversized } = splitEvidenceFacts({
-    issues: narrowCachedIssueBodies(synchronization.issues),
-    pullRequests: synchronization.pullRequests,
+    issues: narrowCachedIssueBodies(synchronization.issues.filter(({ id }) => unchanged?.issues.has(id) !== true)),
+    pullRequests: synchronization.pullRequests.filter(({ id }) => unchanged?.pullRequests.has(id) !== true),
   }, { factByteLimit });
   if (oversized.length > 0) {
     console.error(
@@ -268,14 +274,15 @@ export async function synchronizeReconciliationEvidence(
   // reaching the conflict would lock its row (a WAL record) even when the guard skips the update.
   for (const batch of chunkEvidenceFactWrites(facts, factByteLimit)) {
     await transaction`
-      insert into repository_reconciliation_evidence_facts (repository_id, kind, subject_key, payload)
-      select ${repositoryId}, each->>'kind', each->>'subject_key', each->'payload'
+      insert into repository_reconciliation_evidence_facts as stored (repository_id, kind, subject_key, payload, raw_diff, proof_sha256)
+      select ${repositoryId}, each->>'kind', each->>'subject_key', each->'payload', each->>'raw_diff', each->>'proof_sha256'
       from jsonb_array_elements(${transaction.json(batch.map(factStorageRow) as unknown as JSONValue)}) as each
       where not exists (select 1 from repository_reconciliation_evidence_facts stored
         where stored.repository_id = ${repositoryId} and stored.kind = each->>'kind'
-          and stored.subject_key = each->>'subject_key' and stored.payload = each->'payload')
-      on conflict (repository_id, kind, subject_key) do update set payload = excluded.payload
-      where repository_reconciliation_evidence_facts.payload is distinct from excluded.payload
+          and stored.subject_key = each->>'subject_key' and stored.payload = each->'payload'
+          and (not each ? 'raw_diff' or stored.raw_diff = each->>'raw_diff'))
+      on conflict (repository_id, kind, subject_key) do update set payload = excluded.payload,
+        raw_diff = coalesce(excluded.raw_diff, stored.raw_diff), proof_sha256 = coalesce(excluded.proof_sha256, stored.proof_sha256)
     `;
   }
 
@@ -285,7 +292,10 @@ export async function synchronizeReconciliationEvidence(
   const storedKeys = await transaction<{ kind: string; subject_key: string }[]>`
     select kind, subject_key from repository_reconciliation_evidence_facts where repository_id = ${repositoryId}
   `;
-  for (const { kind, subjectKey } of diffEvidenceFactKeys(storedKeys, facts)) {
+  const kept: ReconciliationFactKey[] = [...facts,
+    ...[...unchanged?.issues ?? []].map((id) => ({ kind: "issue" as const, subjectKey: String(id) })),
+    ...[...unchanged?.pullRequests ?? []].map((id) => ({ kind: "pull_request" as const, subjectKey: String(id) }))];
+  for (const { kind, subjectKey } of diffEvidenceFactKeys(storedKeys, kept)) {
     await transaction`delete from repository_reconciliation_evidence_facts
       where repository_id = ${repositoryId} and kind = ${kind} and subject_key = ${subjectKey}`;
   }
@@ -323,7 +333,7 @@ export async function acknowledgeDirtySubjects(
  * write deliberately admits documents whose facts total more than that; only
  * the per-fact limit bounds a fact). Each row detoasts its own payload, so the
  * read is bounded by the per-fact limit no matter how many facts a repository
- * carries.
+ * carries. A pull request comes with its diff's fingerprint: the fold needs no more.
  */
 export async function readReconciliationEvidence(
   sql: SqlClient,
@@ -332,10 +342,10 @@ export async function readReconciliationEvidence(
   const rows = await sql<{
     version: number; format_version: number; checkpoint: Date; last_full_pass_at: Date; last_open_listing_at: Date | null;
     omitted_oversized_facts: number; closure_recheck_cursor: string | null;
-    kind: ReconciliationFactKind | null; subject_key: string | null; payload: unknown;
+    kind: ReconciliationFactKind | null; subject_key: string | null; payload: object; proof_sha256: string | null;
   }[]>`
     select e.version, e.format_version, e.checkpoint, e.last_full_pass_at, e.last_open_listing_at, e.omitted_oversized_facts,
-      e.closure_recheck_cursor, f.kind, f.subject_key, f.payload
+      e.closure_recheck_cursor, f.kind, f.subject_key, f.payload, f.proof_sha256
     from repository_reconciliation_evidence e
     left join repository_reconciliation_evidence_facts f on f.repository_id = e.repository_id
     where e.repository_id = ${repositoryId}
@@ -350,7 +360,8 @@ export async function readReconciliationEvidence(
   const factRows: Array<{ kind: string; subject_key: string; payload: unknown }> = [];
   for (const row of rows) {
     if (row.kind !== null) {
-      factRows.push({ kind: row.kind, subject_key: row.subject_key!, payload: row.payload });
+      factRows.push({ kind: row.kind, subject_key: row.subject_key!,
+        payload: row.proof_sha256 === null ? row.payload : { ...row.payload, proofSha256: row.proof_sha256 } });
     }
   }
   return {

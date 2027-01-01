@@ -4,6 +4,7 @@ import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { exportAccount } from "@/lib/accounts/export";
 import { closeSql, getSql } from "@/lib/db/client";
+import { diffFingerprint } from "@/lib/fold/diff-fingerprint";
 import { PostgresFoldStore } from "@/lib/fold/postgres-store";
 import { reconcileRepository } from "@/lib/fold/reconcile";
 import type { GitHubIssue, GitHubPullRequest } from "@/lib/github/types";
@@ -79,7 +80,7 @@ it.each([false, true])("reconciles closed evidence through materialization, fili
   const exported = await exportAccount(sql, ids[1]);
   expect(exported?.authoredPullRequests).toEqual([expect.objectContaining({ id: source.id, url: closed.url, state: "CLOSED" })]);
   const cached = await foldStore.getReconciliationEvidence(repo.id);
-  expect(cached?.pullRequests.find((pr) => pr.id === closed.id)).toMatchObject({ rawDiff: "diff for PR 12", reviews: [{ id: 123 }] });
+  expect(cached?.pullRequests.find((pr) => pr.id === closed.id)).toMatchObject({ proofSha256: diffFingerprint("diff for PR 12"), reviews: [{ id: 123 }] });
   expect(await sql`select id from settlements where pull_request_id = ${source.id}`).toEqual([]);
   const service = new ClosedPrDisputeService(new PostgresClosedPrDisputeStore(sql));
   const request = await service.fileDispute({ id: users[1] }, { pullRequestId: source.id, reason: "Original work landed.",

@@ -1,5 +1,5 @@
 import { retainDisputePullRequests } from "@/lib/fold/dispute-pull-requests";
-import { diffFingerprint } from "@/lib/fold/diff-fingerprint";
+import { proofOf, type DiffEvidence } from "@/lib/fold/diff-fingerprint";
 import type { EnforcementState, IssueState, PullRequestState } from "@/lib/db/types";
 import { isParticipationEligibleAt } from "@/lib/fold/moderation-history";
 import { isSelfWorkAt, type FoldTeamMembership } from "@/lib/fold/team-membership";
@@ -135,8 +135,7 @@ export type RepositoryFoldPullRequest = {
   /** The same repository's current `owner/name`, for what a person reads. */
   repositoryNameWithOwner: string;
   reviews: GitHubPullRequestReview[];
-  rawDiff: string;
-};
+} & DiffEvidence;
 
 export type FoldIssue = {
   githubIssueId: number;
@@ -505,7 +504,7 @@ export function foldRepository(snapshot: RepositoryFoldSnapshot): FoldResult {
 
     const author = authorOf(pullRequest);
     const reviewRounds = countReviewRounds(pullRequest.reviews, pullRequest.mergedAt);
-    const proofSha256 = diffFingerprint(pullRequest.rawDiff);
+    const proofSha256 = proofOf(pullRequest);
     const foldedPullRequest = rememberPullRequest(
       pullRequestsByGitHubId, pullRequest, issue.id, author?.id ?? null, proofSha256, reviewRounds,
     );

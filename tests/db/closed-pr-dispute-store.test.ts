@@ -1173,10 +1173,11 @@ function review(id: number, state: GitHubPullRequestReview["state"] = "CHANGES_R
 }
 async function setReviews(fixture: { repositoryId: string; pullRequestId: string }, reviews: GitHubPullRequestReview[]) { await setReviewPayload(fixture, { reviews }); }
 async function setReviewPayload(fixture: { repositoryId: string; pullRequestId: string }, payload: unknown) {
-  await sql`insert into repository_reconciliation_evidence_facts (repository_id, kind, subject_key, payload)
-    select ${fixture.repositoryId}, 'pull_request', github_pull_request_id::text, ${sql.json(payload as never)}
+  const { rawDiff = null, ...stored } = typeof payload === "string" ? { stored: payload } : payload as { rawDiff?: string };
+  await sql`insert into repository_reconciliation_evidence_facts (repository_id, kind, subject_key, payload, raw_diff)
+    select ${fixture.repositoryId}, 'pull_request', github_pull_request_id::text, ${sql.json(("stored" in stored ? stored.stored : stored) as never)}, ${rawDiff}
     from pull_requests where id = ${fixture.pullRequestId}
-    on conflict (repository_id, kind, subject_key) do update set payload = excluded.payload`;
+    on conflict (repository_id, kind, subject_key) do update set payload = excluded.payload, raw_diff = excluded.raw_diff`;
 }
 async function insertLandingSettlement(
   fixture: Awaited<ReturnType<typeof decisionFixture>>, creditorId: string, debtorId = fixture.sponsorId, credits = 7,

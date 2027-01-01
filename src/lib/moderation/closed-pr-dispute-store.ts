@@ -243,7 +243,7 @@ export class PostgresClosedPrDisputeStore implements ClosedPrDisputeStore {
       let awardedPoints: number | null = null;
       if (decision === "GRANTED") {
         const [evidence] = await transaction<{ payload: unknown }[]>`
-          select payload from repository_reconciliation_evidence_facts
+          select payload || jsonb_strip_nulls(jsonb_build_object('rawDiff', raw_diff)) as payload from repository_reconciliation_evidence_facts
           where repository_id = ${related.repository_id} and kind = 'pull_request'
             and subject_key = ${related.github_pull_request_id}
         `;

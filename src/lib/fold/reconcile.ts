@@ -31,6 +31,7 @@ import {
   type ReconciliationEvidence,
   type ReconciliationSynchronization,
 } from "@/lib/fold/reconciliation-evidence";
+import type { DiffEvidence } from "@/lib/fold/diff-fingerprint";
 import { attachDoneWhen } from "@/lib/fold/done-when";
 import { attachDonationMarks } from "@/lib/fold/donation-mark";
 import { foldRepository, type FoldForgeIdentity, type FoldResult, type FoldUser, type RepositoryFoldSnapshot } from "@/lib/fold/repository-fold";
@@ -42,6 +43,8 @@ import type {
   GitHubRepository,
   GitHubRepositoryReference,
 } from "@/lib/github/types";
+
+type PullRequestEvidence = { reviews: GitHubPullRequestReview[] } & DiffEvidence;
 
 // Cap this reconciliation at four HTTP requests: each PR worker paginates
 // reviews, then dismissals, then fetches its diff, one request at a time.
@@ -385,7 +388,7 @@ async function reconcileRepositoryAfterRepositoryRead(
           visibility: verified.visibility,
         });
         const reference: GitHubRepositoryReference = { owner: verified.owner, name: verified.name };
-        const { githubIssues, pullRequestEvidence } = await withGraphqlRequestBudget(
+        const { githubIssues, pullRequestEvidence, unchanged } = await withGraphqlRequestBudget(
           () => reconciliationBudgetHoldUntil(dependencies, repository.sponsor.id, now),
           async () => {
             if (pass !== undefined) {
@@ -406,7 +409,7 @@ async function reconcileRepositoryAfterRepositoryRead(
                   return pr;
                 }),
               })),
-                pullRequestEvidence: new Map(walked.pullRequests.map(({ id, reviews, rawDiff }) => [id, { reviews, rawDiff }])) };
+                pullRequestEvidence: new Map<number, PullRequestEvidence>(walked.pullRequests.map(({ id, ...evidence }) => [id, evidence])) };
             }
             const changed = new Map((await dependencies.github.listIssues(reference, {
               ...(full ? {} : { since: new Date(cached!.checkpoint.getTime() - reconciliationOverlapMs).toISOString() }),
@@ -470,8 +473,8 @@ async function reconcileRepositoryAfterRepositoryRead(
               retained.set(issue.id, issue);
             }
             const githubIssues = [...retained.values()];
-            const pullRequestEvidence = new Map((full ? [] : cached!.pullRequests)
-              .map(({ id, reviews, rawDiff }) => [id, { reviews, rawDiff }]));
+            const cachedEvidence = new Map<number, PullRequestEvidence>((full ? [] : cached!.pullRequests).map(({ id, ...evidence }) => [id, evidence]));
+            const pullRequestEvidence = new Map(cachedEvidence);
             // Closing references must meet the fold's repository and state checks.
             const referencedPullRequests = githubIssues.flatMap(({ closingPullRequests }) => closingPullRequests)
               .filter(pr => (pr.state === "CLOSED" || (pr.state === "MERGED" && pr.mergedAt !== null))
@@ -496,13 +499,15 @@ async function reconcileRepositoryAfterRepositoryRead(
             for (const [id, evidence] of refreshedEvidence.evidence) pullRequestEvidence.set(id, evidence);
             // A refused diff never reads: cached empty, as it folds, until a full pass, changed issue or dirty row.
             for (const [id, reviews] of refreshedEvidence.diffRefusedPrReviews) {
-              const cachedEvidence = pullRequestEvidence.get(id);
-              pullRequestEvidence.set(id, { reviews: reviews ?? cachedEvidence?.reviews ?? [], rawDiff: cachedEvidence?.rawDiff ?? "" });
+              const held = cachedEvidence.get(id) ?? { reviews: [], rawDiff: "" };
+              pullRequestEvidence.set(id, { ...held, reviews: reviews ?? held.reviews });
             }
             const retainedPrIds = new Set([...referencedPullRequests, ...disputePullRequests]
               .filter(pr => !refreshedEvidence.missingDisputePrIds.has(pr.id)).map(({ id }) => id));
             for (const id of pullRequestEvidence.keys()) if (!retainedPrIds.has(id)) pullRequestEvidence.delete(id);
-            return { githubIssues, pullRequestEvidence };
+            return { githubIssues, pullRequestEvidence, unchanged: {
+              issues: new Set((full ? [] : cached!.issues).filter((issue) => retained.get(issue.id) === issue).map(({ id }) => id)),
+              pullRequests: new Set([...cachedEvidence].filter(([id, evidence]) => pullRequestEvidence.get(id) === evidence).map(([id]) => id)) } };
           },
         );
         // The same boundary the evidence fetch draws: an author is looked up
@@ -543,8 +548,7 @@ async function reconcileRepositoryAfterRepositoryRead(
             claimAssigneeGitHubUserId: issue.claimAssigneeGitHubUserId,
             closingPullRequests: issue.closingPullRequests.map((pullRequest) => ({
               ...pullRequest,
-              reviews: pullRequestEvidence.get(pullRequest.id)?.reviews ?? [],
-              rawDiff: pullRequestEvidence.get(pullRequest.id)?.rawDiff ?? "",
+              ...(pullRequestEvidence.get(pullRequest.id) ?? { reviews: [], rawDiff: "" }),
             })),
           })),
         };
@@ -556,7 +560,7 @@ async function reconcileRepositoryAfterRepositoryRead(
         const deltas = await dependencies.store.materialize({ repositoryId, runId, fold, cost, synchronization: {
           expectedVersion, scanStartedAt, full, openListed, closureRecheckCursor: recheck?.cursor, issues: githubIssues,
           keptIssueGitHubIds: githubIssues.filter((issue) => issue.openingEvidenceUnreadable === true).map((issue) => issue.id),
-          pullRequests: [...pullRequestEvidence].map(([id, evidence]) => ({ id, ...evidence })), dirtySubjects,
+          pullRequests: [...pullRequestEvidence].map(([id, evidence]) => ({ id, ...evidence })), unchanged, dirtySubjects,
         } });
 
         await discardSweepPass(pass);

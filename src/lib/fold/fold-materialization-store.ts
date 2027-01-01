@@ -386,6 +386,15 @@ const PULL_REQUEST_ASSIGNED_COLUMNS = [
   "state", "merged_at", "merge_commit_oid", "final_commit_at", "proof_sha256",
 ] as const;
 
+/** One statement holds at most this many rows, so no repository's size reaches jsonb's ceiling. */
+const ROWS_PER_STATEMENT = 5_000;
+
+async function inBatches<Row, Result>(rows: readonly Row[], run: (batch: Row[]) => Promise<readonly Result[]>): Promise<Result[]> {
+  const results: Result[] = [];
+  for (let at = 0; at < rows.length; at += ROWS_PER_STATEMENT) results.push(...await run(rows.slice(at, at + ROWS_PER_STATEMENT)));
+  return results;
+}
+
 /** A plain identifier list: postgres.js expands `sql(names)` by the SQL keyword preceding it. */
 function identifierList(sql: TransactionClient, names: readonly string[]) {
   return sql`${sql([...names])}`;
@@ -397,7 +406,6 @@ async function upsertIssues(
   fold: FoldResult,
   registered: boolean,
 ): Promise<Map<number, string>> {
-  const ids = new Map<number, string>();
   const returned = sql`
     id, github_issue_id, opening_label, opening_comparison_points, opening_reserve_points,
     owner_github_login, opening_source_event_id, opening_source_actor_login, opening_source_at,
@@ -405,91 +413,85 @@ async function upsertIssues(
     settled_label_applied_at, settled_rationale_comment_id, settled_rationale_actor_login,
     settled_rationale_commented_at
   `;
-  for (const issue of fold.issues) {
-    // Each column as `incoming` would set it over the stored row `issues`, for the update (`excluded`) and for
-    // the guard keeping an unchanged issue from ON CONFLICT, which locks the row even when nothing changes.
-    const assigned = (incoming: ParameterOrFragment<never>) => {
-      // Raw fields share GitHub's clock with webhooks. A cached or in-flight fold
-      // may be older; its derived evidence must still be materialized below.
-      const acceptsRawView = sql`issues.github_updated_at is null or ${incoming}.github_updated_at >= issues.github_updated_at`;
-      // Absent means this pass held the issue from cache, with no comment bodies to read it from.
-      const doneWhen = !registered ? sql`null` : issue.doneWhen === undefined
-        ? sql`issues.done_when`
-        : sql`case when ${acceptsRawView} then ${incoming}.done_when else issues.done_when end`;
-      return sql`
-        ${incoming}.issue_number as issue_number, ${incoming}.forge_created_at as forge_created_at,
-        case when ${acceptsRawView} then ${incoming}.title else issues.title end as title,
-        case when ${acceptsRawView} then ${incoming}.url else issues.url end as url,
-        case when ${acceptsRawView} then ${incoming}.state else issues.state end as state,
-        case when ${acceptsRawView} then ${incoming}.github_updated_at else issues.github_updated_at end as github_updated_at,
-        case when ${acceptsRawView} then ${incoming}.asks_outside_repository else issues.asks_outside_repository end
-          as asks_outside_repository,
-        ${doneWhen} as done_when,
-        case
-          when issues.opening_source_event_id is null then ${incoming}.opening_label
-          else issues.opening_label
-        end as opening_label,
-        case
-          when issues.opening_source_event_id is null then ${incoming}.opening_comparison_points
-          else issues.opening_comparison_points
-        end as opening_comparison_points,
-        case
-          when issues.opening_source_event_id is null then ${incoming}.opening_reserve_points
-          else issues.opening_reserve_points
-        end as opening_reserve_points,
-        ${incoming}.owner_github_login as owner_github_login,
-        coalesce(issues.opening_source_event_id, ${incoming}.opening_source_event_id) as opening_source_event_id,
-        ${incoming}.opening_source_actor_login as opening_source_actor_login,
-        coalesce(issues.opening_source_at, ${incoming}.opening_source_at) as opening_source_at,
-        ${incoming}.settled_label as settled_label,
-        ${incoming}.settled_points as settled_points,
-        ${incoming}.settled_label_event_id as settled_label_event_id,
-        ${incoming}.settled_label_actor_login as settled_label_actor_login,
-        ${incoming}.settled_label_applied_at as settled_label_applied_at,
-        ${incoming}.settled_rationale_comment_id as settled_rationale_comment_id,
-        ${incoming}.settled_rationale_actor_login as settled_rationale_actor_login,
-        ${incoming}.settled_rationale_commented_at as settled_rationale_commented_at,
-        ${incoming}.claim_assignee_github_login as claim_assignee_github_login,
-        ${incoming}.claim_assignee_github_user_id as claim_assignee_github_user_id
-      `;
-    };
-    const incoming = {
-      github_issue_id: issue.githubIssueId, repository_id: repositoryId, issue_number: issue.number, title: issue.title,
-      url: issue.url, state: issue.state, forge_created_at: issue.createdAt, github_updated_at: issue.updatedAt, owner_github_login: issue.ownerGitHubLogin,
-      opening_label: issue.openingLabel, opening_comparison_points: issue.openingComparisonPoints,
-      opening_reserve_points: issue.openingReservePoints, opening_source_event_id: issue.openingSourceEventId,
-      opening_source_actor_login: issue.openingSourceActorLogin, opening_source_at: issue.openingSourceAt,
-      settled_label: issue.settledLabel, settled_points: issue.settledPoints, settled_label_event_id: issue.settledLabelEventId,
-      settled_label_actor_login: issue.settledLabelActorLogin, settled_label_applied_at: issue.settledLabelAppliedAt,
-      settled_rationale_comment_id: issue.settledRationaleCommentId,
-      settled_rationale_actor_login: issue.settledRationaleActorLogin,
-      settled_rationale_commented_at: issue.settledRationaleCommentedAt,
-      claim_assignee_github_login: issue.claimAssigneeGitHubLogin,
-      claim_assignee_github_user_id: issue.claimAssigneeGitHubUserId,
-      asks_outside_repository: issue.asksOutsideRepository, done_when: registered ? issue.doneWhen?.text ?? null : null,
-    };
-    // An unwritten issue returns its stored row, so the opening check below covers every issue.
-    const [row] = await sql<IssueRow[]>`
-      with incoming as (select * from jsonb_populate_record(null::issues, ${sql.json(incoming)})),
-      written as (
-        insert into issues (${identifierList(sql, Object.keys(incoming))})
-        select ${identifierList(sql, Object.keys(incoming))} from incoming
-        where not exists (
-          select from issues, lateral (select ${assigned(sql`incoming`)}) as next
-          where issues.repository_id = incoming.repository_id and issues.github_issue_id = incoming.github_issue_id and to_jsonb(next) <@ to_jsonb(issues)
-        )
-        on conflict (repository_id, github_issue_id) do update
-        set (${identifierList(sql, ISSUE_ASSIGNED_COLUMNS)}, updated_at) = (
-          select ${identifierList(sql, ISSUE_ASSIGNED_COLUMNS.map((column) => `next.${column}`))}, now()
-          from (select ${assigned(sql`excluded`)}) as next
-        )
-        returning ${returned}
-      )
-      select ${returned} from written
-      union all
-      select ${returned} from issues
-      where repository_id = ${repositoryId} and github_issue_id = ${issue.githubIssueId} and not exists (select from written)
+  // Absent means this pass held the issue from cache, with no comment bodies to read the statement from.
+  const readAnew = fold.issues.filter((issue) => issue.doneWhen !== undefined).map((issue) => issue.githubIssueId);
+  // Each column as `incoming` would set it over the stored row `issues`, for the update (`excluded`) and for
+  // the guard keeping an unchanged issue from ON CONFLICT, which locks the row even when nothing changes.
+  const assigned = (incoming: ParameterOrFragment<never>) => {
+    // Raw fields share GitHub's clock with webhooks. A cached or in-flight fold
+    // may be older; its derived evidence must still be materialized below.
+    const acceptsRawView = sql`issues.github_updated_at is null or ${incoming}.github_updated_at >= issues.github_updated_at`;
+    const doneWhen = !registered ? sql`null` : sql`case when (${acceptsRawView}) and ${incoming}.github_issue_id = any(${readAnew}::bigint[])
+      then ${incoming}.done_when else issues.done_when end`;
+    return sql`
+      ${incoming}.issue_number as issue_number, ${incoming}.forge_created_at as forge_created_at,
+      case when ${acceptsRawView} then ${incoming}.title else issues.title end as title,
+      case when ${acceptsRawView} then ${incoming}.url else issues.url end as url,
+      case when ${acceptsRawView} then ${incoming}.state else issues.state end as state,
+      case when ${acceptsRawView} then ${incoming}.github_updated_at else issues.github_updated_at end as github_updated_at,
+      case when ${acceptsRawView} then ${incoming}.asks_outside_repository else issues.asks_outside_repository end
+        as asks_outside_repository,
+      ${doneWhen} as done_when,
+      case when issues.opening_source_event_id is null then ${incoming}.opening_label else issues.opening_label end as opening_label,
+      case when issues.opening_source_event_id is null then ${incoming}.opening_comparison_points
+        else issues.opening_comparison_points end as opening_comparison_points,
+      case when issues.opening_source_event_id is null then ${incoming}.opening_reserve_points
+        else issues.opening_reserve_points end as opening_reserve_points,
+      ${incoming}.owner_github_login as owner_github_login,
+      coalesce(issues.opening_source_event_id, ${incoming}.opening_source_event_id) as opening_source_event_id,
+      ${incoming}.opening_source_actor_login as opening_source_actor_login,
+      coalesce(issues.opening_source_at, ${incoming}.opening_source_at) as opening_source_at,
+      ${incoming}.settled_label as settled_label,
+      ${incoming}.settled_points as settled_points,
+      ${incoming}.settled_label_event_id as settled_label_event_id,
+      ${incoming}.settled_label_actor_login as settled_label_actor_login,
+      ${incoming}.settled_label_applied_at as settled_label_applied_at,
+      ${incoming}.settled_rationale_comment_id as settled_rationale_comment_id,
+      ${incoming}.settled_rationale_actor_login as settled_rationale_actor_login,
+      ${incoming}.settled_rationale_commented_at as settled_rationale_commented_at,
+      ${incoming}.claim_assignee_github_login as claim_assignee_github_login,
+      ${incoming}.claim_assignee_github_user_id as claim_assignee_github_user_id
     `;
+  };
+  const rows = fold.issues.map((issue) => ({
+    github_issue_id: issue.githubIssueId, repository_id: repositoryId, issue_number: issue.number, title: issue.title,
+    url: issue.url, state: issue.state, forge_created_at: issue.createdAt, github_updated_at: issue.updatedAt, owner_github_login: issue.ownerGitHubLogin,
+    opening_label: issue.openingLabel, opening_comparison_points: issue.openingComparisonPoints,
+    opening_reserve_points: issue.openingReservePoints, opening_source_event_id: issue.openingSourceEventId,
+    opening_source_actor_login: issue.openingSourceActorLogin, opening_source_at: issue.openingSourceAt,
+    settled_label: issue.settledLabel, settled_points: issue.settledPoints, settled_label_event_id: issue.settledLabelEventId,
+    settled_label_actor_login: issue.settledLabelActorLogin, settled_label_applied_at: issue.settledLabelAppliedAt,
+    settled_rationale_comment_id: issue.settledRationaleCommentId, settled_rationale_actor_login: issue.settledRationaleActorLogin,
+    settled_rationale_commented_at: issue.settledRationaleCommentedAt, claim_assignee_github_login: issue.claimAssigneeGitHubLogin,
+    claim_assignee_github_user_id: issue.claimAssigneeGitHubUserId,
+    asks_outside_repository: issue.asksOutsideRepository, done_when: registered ? issue.doneWhen?.text ?? null : null,
+  }));
+  const columns = ["github_issue_id", "repository_id", ...ISSUE_ASSIGNED_COLUMNS];
+  // An unwritten issue returns its stored row, so the opening check below covers every issue.
+  const stored = new Map((await inBatches(rows, (batch) => sql<IssueRow[]>`
+    with incoming as materialized (select * from jsonb_populate_recordset(null::issues, ${sql.json(batch)})),
+    written as (
+      insert into issues (${identifierList(sql, columns)})
+      select ${identifierList(sql, columns)} from incoming
+      where not exists (
+        select from issues, lateral (select ${assigned(sql`incoming`)}) as next
+        where issues.repository_id = incoming.repository_id and issues.github_issue_id = incoming.github_issue_id and to_jsonb(next) <@ to_jsonb(issues)
+      )
+      on conflict (repository_id, github_issue_id) do update
+      set (${identifierList(sql, ISSUE_ASSIGNED_COLUMNS)}, updated_at) = (
+        select ${identifierList(sql, ISSUE_ASSIGNED_COLUMNS.map((column) => `next.${column}`))}, now()
+        from (select ${assigned(sql`excluded`)}) as next
+      )
+      returning ${returned}
+    )
+    select ${returned} from written
+    union all
+    select ${returned} from issues
+    where repository_id = ${repositoryId} and github_issue_id in (select github_issue_id from incoming)
+      and id not in (select id from written)
+  `)).map((row) => [toSafeInteger(row.github_issue_id), row]));
+  return new Map(fold.issues.map((issue) => {
+    const row = stored.get(issue.githubIssueId);
     if (row === undefined) {
       throw new Error("Issue materialization returned no row.");
     }
@@ -502,9 +504,8 @@ async function upsertIssues(
     ) {
       throw new Error("Issue opening evidence did not match immutable GitHub history.");
     }
-    ids.set(issue.githubIssueId, row.id);
-  }
-  return ids;
+    return [issue.githubIssueId, row.id];
+  }));
 }
 
 async function upsertPullRequests(
@@ -513,48 +514,39 @@ async function upsertPullRequests(
   fold: FoldResult,
   issueIds: Map<number, string>,
 ): Promise<Map<number, string>> {
-  const ids = new Map<number, string>();
   const assigned = (incoming: string) => identifierList(sql, PULL_REQUEST_ASSIGNED_COLUMNS.map((column) => `${incoming}.${column}`));
-  for (const pullRequest of fold.pullRequests) {
-    const firstIssueId = issueIds.get(pullRequest.githubIssueIds[0] ?? -1);
-    if (firstIssueId === undefined) {
-      throw new Error("Pull request was missing an authoritative issue.");
-    }
-    const incoming = {
-      github_pull_request_id: pullRequest.githubPullRequestId, repository_id: repositoryId, issue_id: firstIssueId,
-      pull_request_number: pullRequest.number, url: pullRequest.url, title: pullRequest.title,
-      author_id: pullRequest.authorId, author_github_login: pullRequest.authorGitHubLogin,
-      author_github_user_id: pullRequest.authorGitHubUserId, state: pullRequest.state, merged_at: pullRequest.mergedAt,
-      merge_commit_oid: pullRequest.mergeCommitOid, final_commit_at: pullRequest.finalCommitAt,
-      proof_sha256: pullRequest.proofSha256,
-    };
-    // As for issues: an unchanged pull request skips ON CONFLICT and returns its stored id.
-    const [row] = await sql<PullRequestRow[]>`
-      with incoming as (select * from jsonb_populate_record(null::pull_requests, ${sql.json(incoming)})),
-      written as (
-        insert into pull_requests (${identifierList(sql, Object.keys(incoming))})
-        select ${identifierList(sql, Object.keys(incoming))} from incoming
-        where not exists (
-          select from pull_requests, lateral (select ${assigned("incoming")}) as next
-          where pull_requests.repository_id = incoming.repository_id
-            and pull_requests.github_pull_request_id = incoming.github_pull_request_id
-            and to_jsonb(next) <@ to_jsonb(pull_requests)
-        )
-        on conflict (repository_id, github_pull_request_id) do update
-        set (${identifierList(sql, PULL_REQUEST_ASSIGNED_COLUMNS)}, updated_at) = (${assigned("excluded")}, now())
-        returning id, github_pull_request_id
+  const rows = fold.pullRequests.map((pullRequest) => ({
+    github_pull_request_id: pullRequest.githubPullRequestId, repository_id: repositoryId,
+    issue_id: requiredId(issueIds, pullRequest.githubIssueIds[0] ?? -1, "Issue"),
+    pull_request_number: pullRequest.number, url: pullRequest.url, title: pullRequest.title,
+    author_id: pullRequest.authorId, author_github_login: pullRequest.authorGitHubLogin,
+    author_github_user_id: pullRequest.authorGitHubUserId, state: pullRequest.state, merged_at: pullRequest.mergedAt,
+    merge_commit_oid: pullRequest.mergeCommitOid, final_commit_at: pullRequest.finalCommitAt,
+    proof_sha256: pullRequest.proofSha256,
+  }));
+  const columns = ["github_pull_request_id", "repository_id", ...PULL_REQUEST_ASSIGNED_COLUMNS];
+  // As for issues: an unchanged pull request skips ON CONFLICT and returns its stored id.
+  return new Map((await inBatches(rows, (batch) => sql<PullRequestRow[]>`
+    with incoming as materialized (select * from jsonb_populate_recordset(null::pull_requests, ${sql.json(batch)})),
+    written as (
+      insert into pull_requests (${identifierList(sql, columns)})
+      select ${identifierList(sql, columns)} from incoming
+      where not exists (
+        select from pull_requests, lateral (select ${assigned("incoming")}) as next
+        where pull_requests.repository_id = incoming.repository_id
+          and pull_requests.github_pull_request_id = incoming.github_pull_request_id
+          and to_jsonb(next) <@ to_jsonb(pull_requests)
       )
-      select id, github_pull_request_id from written
-      union all
-      select id, github_pull_request_id from pull_requests
-      where repository_id = ${repositoryId} and github_pull_request_id = ${pullRequest.githubPullRequestId} and not exists (select from written)
-    `;
-    if (row === undefined) {
-      throw new Error("Pull request materialization returned no row.");
-    }
-    ids.set(pullRequest.githubPullRequestId, row.id);
-  }
-  return ids;
+      on conflict (repository_id, github_pull_request_id) do update
+      set (${identifierList(sql, PULL_REQUEST_ASSIGNED_COLUMNS)}, updated_at) = (${assigned("excluded")}, now())
+      returning id, github_pull_request_id
+    )
+    select id, github_pull_request_id from written
+    union all
+    select id, github_pull_request_id from pull_requests
+    where repository_id = ${repositoryId} and github_pull_request_id in (select github_pull_request_id from incoming)
+      and id not in (select id from written)
+  `)).map((row) => [toSafeInteger(row.github_pull_request_id), row.id]));
 }
 
 async function materializeReviewRounds(
@@ -562,23 +554,32 @@ async function materializeReviewRounds(
   fold: FoldResult,
   pullRequestIds: Map<number, string>,
 ): Promise<void> {
-  for (const pullRequest of fold.pullRequests) {
-    const pullRequestId = requiredId(pullRequestIds, pullRequest.githubPullRequestId, "Pull request");
+  const rows = fold.pullRequests.map((pullRequest) => ({
+    pull_request_id: requiredId(pullRequestIds, pullRequest.githubPullRequestId, "Pull request"),
+    rounds: pullRequest.reviewRounds.map((review) => ({ github_review_id: review.githubReviewId, submitted_at: review.submittedAt })),
+  }));
+  await inBatches(rows, async (batch) => {
     // Only differing rounds move, so an unchanged one keeps its id and created_at; deleting first frees the
     // review id of a round whose submitted_at changed.
-    const rounds = sql`jsonb_populate_recordset(null::review_rounds, ${sql.json(pullRequest.reviewRounds.map((review) => (
-      { github_review_id: review.githubReviewId, submitted_at: review.submittedAt })))}) as fold`;
-    const same = sql`stored.github_review_id = fold.github_review_id and stored.submitted_at = fold.submitted_at`;
+    const rounds = sql`
+      listed as materialized (select * from jsonb_to_recordset(${sql.json(batch)}) as listed(pull_request_id uuid, rounds jsonb)),
+      folded as materialized (select listed.pull_request_id, round.github_review_id, round.submitted_at
+        from listed, jsonb_populate_recordset(null::review_rounds, listed.rounds) as round)
+    `;
     await sql`
+      with ${rounds}
       delete from review_rounds as stored
-      where stored.pull_request_id = ${pullRequestId} and not exists (select from ${rounds} where ${same})
+      where stored.pull_request_id in (select pull_request_id from listed) and not exists (select from folded
+        where folded.pull_request_id = stored.pull_request_id and folded.github_review_id = stored.github_review_id
+          and folded.submitted_at = stored.submitted_at)
     `;
-    await sql`
+    return sql`
+      with ${rounds}
       insert into review_rounds (pull_request_id, github_review_id, submitted_at)
-      select ${pullRequestId}, fold.github_review_id, fold.submitted_at from ${rounds}
-      where not exists (select from review_rounds as stored where stored.pull_request_id = ${pullRequestId} and ${same})
+      select * from folded except select pull_request_id, github_review_id, submitted_at from review_rounds
+      where pull_request_id in (select pull_request_id from listed)
     `;
-  }
+  });
 }
 
 async function replacePullRequestIssueLinks(
@@ -588,16 +589,15 @@ async function replacePullRequestIssueLinks(
   issueIds: Map<number, string>,
   pullRequestIds: Map<number, string>,
 ): Promise<void> {
-  for (const pullRequest of fold.pullRequests) {
-    const pullRequestId = requiredId(pullRequestIds, pullRequest.githubPullRequestId, "Pull request");
-    for (const githubIssueId of pullRequest.githubIssueIds) {
-      await sql`
-        insert into pull_request_issues (pull_request_id, issue_id, repository_id)
-        values (${pullRequestId}, ${requiredId(issueIds, githubIssueId, "Issue")}, ${repositoryId})
-        on conflict do nothing
-      `;
-    }
-  }
+  const rows = fold.pullRequests.flatMap((pullRequest) => pullRequest.githubIssueIds.map((githubIssueId) => ({
+    pull_request_id: requiredId(pullRequestIds, pullRequest.githubPullRequestId, "Pull request"),
+    issue_id: requiredId(issueIds, githubIssueId, "Issue"), repository_id: repositoryId,
+  })));
+  await inBatches(rows, (batch) => sql`
+    insert into pull_request_issues (pull_request_id, issue_id, repository_id)
+    select pull_request_id, issue_id, repository_id from jsonb_populate_recordset(null::pull_request_issues, ${sql.json(batch)})
+    on conflict do nothing
+  `);
 }
 
 /**

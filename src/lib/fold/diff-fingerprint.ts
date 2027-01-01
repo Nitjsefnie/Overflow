@@ -9,3 +9,10 @@ export function diffFingerprint(rawDiff: string): string {
     `index ${before.slice(0, BLOB_ID_PREFIX_LENGTH)}..${after.slice(0, BLOB_ID_PREFIX_LENGTH)}${mode}`)).join("\n");
   return createHash("sha256").update(canonical, "utf8").digest("hex");
 }
+
+/** A diff this pass read, or a cached one's fingerprint. */
+export type DiffEvidence = { rawDiff: string; proofSha256?: undefined } | { rawDiff?: undefined; proofSha256: string };
+
+export function proofOf(evidence: DiffEvidence): string {
+  return evidence.rawDiff === undefined ? evidence.proofSha256 : diffFingerprint(evidence.rawDiff);
+}
