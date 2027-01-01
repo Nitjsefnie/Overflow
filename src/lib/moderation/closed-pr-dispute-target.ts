@@ -45,7 +45,7 @@ export async function resolveDisputeTarget(
   if ((input.pullRequestUrl === undefined) === (input.pullRequestId === undefined)) return { kind: 'invalid_input' };
   if (input.pullRequestUrl !== undefined) {
     const parsed = parsePullRequestUrl(input.pullRequestUrl);
-    if (parsed === null) return { kind: 'invalid_input' };
+    if (parsed === null) return { kind: 'malformed_pull_request_url' };
     [repository] = await sql<Repository[]>`select id, owner_name, provider, instance_url, sponsor_id,
         coalesce(forge_project_id, github_repository_id) as github_repository_id, unregistered_at
       from registered_repositories where provider = ${parsed.provider}

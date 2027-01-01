@@ -1,4 +1,4 @@
-import type { EligibleIssueProjection } from "@/lib/dashboard/eligible-issues";
+import { UNTRUSTED_INPUT_SECTION, type EligibleIssueProjection } from "@/lib/dashboard/eligible-issues";
 import { formatInstant } from "@/lib/format-instant";
 import { formatSigned } from "@/lib/format-signed";
 import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
@@ -30,7 +30,7 @@ export function IssueCard({ issue }: IssueCardProps) {
             <p>The sponsor has not said what finishes this issue. Ask on the issue if its text leaves it open.</p>
           ) : (
             <>
-              <p>What finishes this issue, in the sponsor&apos;s words. {issue.doneWhen.notice}</p>
+              <p>What finishes this issue, in the sponsor&apos;s words. <LinkedNotice notice={issue.doneWhen.notice} /></p>
               <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{issue.doneWhen.text}</pre>
             </>
           )}
@@ -39,6 +39,7 @@ export function IssueCard({ issue }: IssueCardProps) {
         {issue.claimState !== undefined ? <p>Claim: {claimPhrase(issue.claimState, issue.assigneeGitHubLogin)}</p> : null}
         {issue.availableHeadroom !== undefined ? <p>Sponsor&apos;s balance after open claims: {formatSigned(issue.availableHeadroom)}</p> : null}
         <p className="mono-meta">Opened {formatInstant(issue.createdAt)}</p>
+        <a className="text-link" href={issue.url}>Open the issue on {forgeName(issue.url)}</a>
       </div>
       <dl className="issue-facts">
         <div>
@@ -58,6 +59,17 @@ export function IssueCard({ issue }: IssueCardProps) {
       </dl>
     </article>
   );
+}
+
+function LinkedNotice({ notice }: { notice: string }) {
+  const [before, after] = notice.split(UNTRUSTED_INPUT_SECTION.name);
+  if (after === undefined) return notice;
+  return <>{before}<a href={UNTRUSTED_INPUT_SECTION.url}>{UNTRUSTED_INPUT_SECTION.name}</a>{after}</>;
+}
+
+/** GitHub has one host; every other registered forge is a GitLab instance. */
+function forgeName(url: string): string {
+  return new URL(url).hostname === "github.com" ? "GitHub" : "GitLab";
 }
 
 /**

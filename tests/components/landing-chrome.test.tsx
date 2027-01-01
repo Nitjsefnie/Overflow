@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   signIn: vi.fn(),
   signInAsContributor: vi.fn(),
+  signInForRepositoryRegistration: vi.fn(),
+  cookies: new Map<string, { value: string }>(),
   signOutAction: vi.fn(),
   redirect: vi.fn((target: string) => {
     throw new Error(`the landing route must not redirect, but it redirected to ${target}`);
@@ -19,7 +21,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/auth", () => ({ auth: mocks.auth, signIn: mocks.signIn }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("@/lib/auth/sign-in-actions", () => ({ signInAsContributor: mocks.signInAsContributor, signInForRepositoryRegistration: vi.fn() }));
+vi.mock("@/lib/auth/sign-in-actions", () => ({ signInAsContributor: mocks.signInAsContributor, signInForRepositoryRegistration: mocks.signInForRepositoryRegistration }));
+vi.mock("next/headers", () => ({ cookies: async () => mocks.cookies }));
 vi.mock("@/lib/auth/sign-out-action", () => ({ signOutAction: mocks.signOutAction }));
 
 import { readFileSync } from "node:fs";
@@ -148,12 +151,20 @@ describe("signed-out landing chrome", () => {
     expect(mocks.redirect).toHaveBeenCalledWith("/dashboard");
   });
 
-  it("says an unfinished sign-in did not finish and starts it again", async () => {
+  it.each([["http://localhost:3000/issues?page=2", "/issues?page=2"], [undefined, null]])(
+    "starts a sign-in that did not finish again, to %s", async (kept, next) => {
+    mocks.cookies.clear();
+    if (kept !== undefined) mocks.cookies.set("authjs.callback-url", { value: kept });
+    mocks.signInAsContributor.mockClear();
+    mocks.signInForRepositoryRegistration.mockClear();
     render(await SignInPage());
     const main = screen.getByRole("main");
     expect(within(main).getByRole("heading", { level: 1 })).toHaveTextContent("The sign-in did not finish.");
     fireEvent.click(within(main).getByRole("button", { name: "Sign in with GitHub" }));
     await waitFor(() => expect(mocks.signInAsContributor).toHaveBeenCalledOnce());
+    expect(mocks.signInAsContributor.mock.calls[0]![0].get("next")).toBe(next);
+    fireEvent.click(within(main).getByRole("button", { name: "Sign in to register a repository" }));
+    await waitFor(() => expect(mocks.signInForRepositoryRegistration).toHaveBeenCalledOnce());
   });
 
   it("ends the member shell's footer with its own links", () => {
@@ -174,6 +185,10 @@ describe("signed-out landing chrome", () => {
     // Compared between the rendered shells, never as a literal sentence, so
     // either side can reword as long as both move together.
     expect(memberLinks.slice(-footerLinks().length)).toEqual(footerLinks());
+  });
+
+  it("leaves the skip link out of a printed page", () => {
+    expect(readFileSync("src/app/globals.css", "utf8")).toMatch(/@media print \{\s*\.skip-link \{ display: none; \}/);
   });
 
   it("keeps the composed shell mains from re-insetting inside the shell", () => {

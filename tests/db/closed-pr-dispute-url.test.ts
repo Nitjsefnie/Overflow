@@ -13,7 +13,7 @@ import { GitLabApiError } from "@/lib/gitlab/api-error";
 import { GitLabGateway } from "@/lib/gitlab/client";
 import { PostgresSponsorCredentialStore } from "@/lib/fold/sponsor-credential-store";
 import { PostgresForgeIdentityStore } from "@/lib/forge/postgres-identities-store";
-import { ClosedPrDisputeService } from "@/lib/moderation/closed-pr-dispute-service";
+import { ClosedPrDisputeService, FULL_ADDRESS } from "@/lib/moderation/closed-pr-dispute-service";
 import { PostgresClosedPrDisputeStore } from "@/lib/moderation/closed-pr-dispute-store";
 import { PostgresModerationStore } from "@/lib/moderation/postgres-store";
 import { PostgresSanctionContestStore } from "@/lib/moderation/sanction-contest-store";
@@ -416,6 +416,7 @@ describe("closed PR URL filing", () => {
         values (${other.id}, ${priorPr.id}, ${f.issueId}, ${f.landingId}, 'Prior claim',
           'DECIDED', 'GRANTED', ${other.id}, 'Prior grant', now(), 1, 0)`;
     }],
+    ['an address of another page', 'INVALID_INPUT', FULL_ADDRESS, (f, input) => { input.pullRequestUrl = `https://github.com/${f.ownerName}/issues/41`; }],
     ['both landing URLs', 'INVALID_INPUT', 'Supply only one landing evidence URL.', (f, input) => { input.landedCommitUrl = `https://github.com/${f.ownerName}/commit/${'a'.repeat(40)}`; }],
   ])("names the refusal: %s", async (_cause, code, message, prepare, provider) => {
     const f = await fixture(provider);

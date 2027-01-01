@@ -63,7 +63,10 @@ export const closedPrDisputeDecisionSchema = z.object({
 
 export type ClosedPrDisputeDecisionInput = z.input<typeof closedPrDisputeDecisionSchema>;
 
+export const FULL_ADDRESS = "Enter the full address, like https://github.com/owner/name/pull/12.";
+
 const filingRefusals = {
+  malformed_pull_request_url: ["INVALID_INPUT", FULL_ADDRESS],
   repository_not_registered: ["CONFLICT", "The pull request repository is not registered with Overflow."],
   pull_request_not_found: ["CONFLICT", "The pull request is not recorded with Overflow."],
   unresolved_pull_request: ["CONFLICT", "The pull request URL could not be resolved on the forge."],
