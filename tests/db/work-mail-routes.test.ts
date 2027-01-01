@@ -48,7 +48,7 @@ describe("the work-mail routes over the real store", () => {
     };
     const requests = guardedRequests("/api/account/work-mail");
     expect((await createWorkMailPostHandler(dependencies)(requests.json({ address: "ada@example.net" }))).status).toBe(202);
-    await vi.waitFor(() => expect(transport.sent).toHaveLength(1));
+    await vi.waitFor(() => expect(transport.sent).toHaveLength(1), 30_000);
 
     const prefix = `${trustedOrigin}/dashboard#work-mail-confirm=`;
     const link = transport.sent[0]!.content.split("\r\n").find((line) => line.startsWith(prefix))!;

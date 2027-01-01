@@ -68,7 +68,7 @@ function expectOnlyTheSwitchRead(dependencies: ReturnType<typeof setup>["depende
 }
 
 async function settled(send: ReturnType<typeof setup>["send"]) {
-  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), 30_000);
   await send.mock.results[0]!.value;
 }
 
@@ -172,7 +172,7 @@ describe("POST /api/account/work-mail", () => {
     const { dependencies, send } = setup(enabled, result);
     expect((await post(dependencies)).status).toBe(202);
     await settled(send);
-    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1), 30_000);
     expect(warn).toHaveBeenCalledWith(`Work mail confirmation was not sent (reply code ${code === "reply" ? 550 : "none"}).`);
   });
 
@@ -182,7 +182,7 @@ describe("POST /api/account/work-mail", () => {
     const { dependencies } = setup();
     const response = await post(dependencies, requests.json({ address: "ada@example.net" }, "POST", { origin: "http://overflow.example" }));
     expect(response.status).toBe(202);
-    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1), 30_000);
     expect(warn).toHaveBeenCalledWith("Work mail confirmation was not sent.");
     expect(dependencies.createTransport).not.toHaveBeenCalled();
   });

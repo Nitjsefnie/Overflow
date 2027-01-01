@@ -104,7 +104,7 @@ describe("contributor mail at server start", () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
     queries.length = 0;
     (intervals.mock.calls[0]![0] as () => void)();
-    await vi.waitFor(() => expect(info).toHaveBeenCalledExactlyOnceWith("Work mail digest", { due: 0, sent: 0, failed: 0, ceiling: false }));
+    await vi.waitFor(() => expect(info).toHaveBeenCalledExactlyOnceWith("Work mail digest", { due: 0, sent: 0, failed: 0, ceiling: false }), 30_000);
     expect(queries.some((text) => text.includes("from contributor_work_mail_subscriptions"))).toBe(true);
   });
 

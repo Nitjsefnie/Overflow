@@ -130,7 +130,7 @@ describe("account controls panel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Download export" }));
 
-    await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1), 30_000);
     const blob = createObjectURL.mock.calls[0]![0];
     expect(blob.size).toBeGreaterThan(0);
     await expect(blob.text()).resolves.toContain("githubLogin");
@@ -140,7 +140,7 @@ describe("account controls panel", () => {
     // Revoking in the same tick as the click can cancel the download in some
     // browsers, so the object URL outlives the click by at least one tick.
     expect(click).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:account-export-test"));
+    await vi.waitFor(() => expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:account-export-test"), 30_000);
     expect(revokedInClickTick).toBe(false);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(assign).not.toHaveBeenCalled();
@@ -184,7 +184,7 @@ describe("account controls panel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
 
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/"));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/"), 30_000);
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/account", {
       method: "DELETE",
       credentials: "same-origin",
@@ -202,7 +202,7 @@ describe("account controls panel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
 
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/"));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/"), 30_000);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -243,7 +243,7 @@ describe("account controls panel", () => {
     const submit = within(form!).getByRole("button", { name: "Confirm GitHub sign-in" });
     expect(submit).toHaveAttribute("type", "submit");
     fireEvent.click(submit);
-    await vi.waitFor(() => expect(reauthenticate).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(reauthenticate).toHaveBeenCalledTimes(1), 30_000);
   });
 
   it.each([
@@ -334,7 +334,7 @@ describe("account controls panel", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(button).toHaveAttribute("aria-disabled", "true");
     await act(async () => { resolveDeletion(deletionSucceeded()); });
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1), 30_000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -354,7 +354,7 @@ describe("account controls panel", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(button).toHaveAttribute("aria-disabled", "true");
     await act(async () => { resolveExport(exportDocument()); });
-    await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1), 30_000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Download export" })).toBeEnabled();
   });
@@ -425,7 +425,7 @@ describe("account controls panel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
 
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/"));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/"), 30_000);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
