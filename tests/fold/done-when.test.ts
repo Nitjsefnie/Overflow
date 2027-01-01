@@ -219,9 +219,7 @@ describe("doneWhenText", () => {
   });
 });
 
-function at(offsetSeconds: number): string {
-  return new Date(T + offsetSeconds * 1000).toISOString();
-}
+function at(offsetSeconds: number): string { return new Date(T + offsetSeconds * 1000).toISOString(); }
 
 function comment(n: number, body: string, offsetSeconds: number): GitHubIssueComment {
   return {

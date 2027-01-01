@@ -33,16 +33,12 @@ afterEach(async () => {
   try {
     if (liveFixture) await rm(liveFixture.dir, { recursive: true, force: true });
     liveFixture = undefined;
-  } finally {
-    await fixtureDirectories.disposeAsync();
-  }
+  } finally { await fixtureDirectories.disposeAsync(); }
 });
 
 function run(command: string, args: string[], cwd: string) {
   const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: 20_000 });
-  if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(" ")} failed (${result.status}): ${result.stderr}`);
-  }
+  if (result.status !== 0) { throw new Error(`${command} ${args.join(" ")} failed (${result.status}): ${result.stderr}`); }
   return result.stdout.trim();
 }
 
@@ -204,9 +200,7 @@ async function runFallback(fixture: Fixture) {
 }
 
 async function shimLog(fixture: Fixture): Promise<string[]> {
-  try {
-    return (await readFile(fixture.shimLog, "utf8")).trimEnd().split("\n");
-  } catch (error) {
+  try { return (await readFile(fixture.shimLog, "utf8")).trimEnd().split("\n"); } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw error;
   }
@@ -300,11 +294,7 @@ describe("deploy/README.md manual fallback", () => {
   });
 
   it.each([
-    {
-      kind: "absent",
-      checkRuns: "101\tbuild\tcompleted\tsuccess\n",
-      pending: "deploy-gate (absent)",
-    },
+    { kind: "absent", checkRuns: "101\tbuild\tcompleted\tsuccess\n", pending: "deploy-gate (absent)" },
     {
       kind: "non-completed",
       checkRuns: "101\tbuild\tcompleted\tsuccess\n102\tdeploy-gate\tin_progress\t\n",

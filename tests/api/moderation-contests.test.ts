@@ -7,10 +7,7 @@ import {
   useTrustedOrigin,
 } from "../support/trusted-origin";
 
-const { productionAuth, productionRole } = vi.hoisted(() => ({
-  productionAuth: vi.fn(),
-  productionRole: vi.fn(),
-}));
+const { productionAuth, productionRole } = vi.hoisted(() => ({ productionAuth: vi.fn(), productionRole: vi.fn() }));
 
 vi.mock("@/auth", () => ({ auth: productionAuth }));
 vi.mock("@/lib/moderation/current-role", () => ({ getCurrentUserRole: productionRole }));
@@ -46,9 +43,7 @@ const decided: SanctionContestRequest = {
   decidedAt: "2026-10-02T10:00:00.000Z",
 };
 
-function outcome(effect: SanctionContestDecideEffect, request: SanctionContestRequest = decided) {
-  return { request, effect };
-}
+function outcome(effect: SanctionContestDecideEffect, request: SanctionContestRequest = decided) { return { request, effect }; }
 
 const openContest = {
   requestId,
@@ -65,13 +60,10 @@ useTrustedOrigin();
 
 let consoleInfo: MockInstance<typeof console.info>;
 
-afterEach(() => {
-  consoleInfo?.mockRestore();
-});
+afterEach(() => { consoleInfo?.mockRestore(); });
 
 function privilegedActions(): string[] {
-  return consoleInfo.mock.calls
-    .filter((call) => call[0] === "Privileged action")
+  return consoleInfo.mock.calls.filter((call) => call[0] === "Privileged action")
     .map((call) => (call[1] as { action: string }).action);
 }
 
@@ -98,9 +90,7 @@ describe("POST /api/moderation/contests", () => {
     const response = await createSanctionContestDecisionPostHandler(deps)(jsonRequest(payload()));
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: credentialRequired() } });
     expectNoDependencyCall({ createService: deps.createService });
   });
 
@@ -160,17 +150,11 @@ describe("POST /api/moderation/contests", () => {
   it("records the decision for the signed-in moderator and returns the decided request", async () => {
     consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
     const decideContest = vi.fn().mockResolvedValue(outcome("lifted"));
-    const deps = dependencies({
-      createService: vi.fn().mockResolvedValue({ decideContest }),
-    });
+    const deps = dependencies({ createService: vi.fn().mockResolvedValue({ decideContest }) });
     const response = await createSanctionContestDecisionPostHandler(deps)(jsonRequest(payload()));
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      request: decided,
-      sanctionLifted: true,
-      sanctionAlreadyGone: false,
-    });
+    await expect(response.json()).resolves.toEqual({ request: decided, sanctionLifted: true, sanctionAlreadyGone: false });
     expect(privilegedActions()).toEqual(["sanction.contest.decide"]);
     expect(decideContest).toHaveBeenCalledExactlyOnceWith(
       { id: moderatorId },
@@ -181,18 +165,12 @@ describe("POST /api/moderation/contests", () => {
   it("journals the already-gone line and surfaces it when a grant records without lifting", async () => {
     consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
     const deps = dependencies({
-      createService: vi.fn().mockResolvedValue({
-        decideContest: vi.fn().mockResolvedValue(outcome("already_gone")),
-      }),
+      createService: vi.fn().mockResolvedValue({ decideContest: vi.fn().mockResolvedValue(outcome("already_gone")) }),
     });
     const response = await createSanctionContestDecisionPostHandler(deps)(jsonRequest(payload()));
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      request: decided,
-      sanctionLifted: false,
-      sanctionAlreadyGone: true,
-    });
+    await expect(response.json()).resolves.toEqual({ request: decided, sanctionLifted: false, sanctionAlreadyGone: true });
     expect(privilegedActions()).toEqual(["sanction.contest.decide.already_gone"]);
   });
 
@@ -200,9 +178,7 @@ describe("POST /api/moderation/contests", () => {
     consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
     const denied = { ...decided, decision: "DENIED" as const };
     const deps = dependencies({
-      createService: vi.fn().mockResolvedValue({
-        decideContest: vi.fn().mockResolvedValue(outcome("recorded", denied)),
-      }),
+      createService: vi.fn().mockResolvedValue({ decideContest: vi.fn().mockResolvedValue(outcome("recorded", denied)) }),
     });
     const response = await createSanctionContestDecisionPostHandler(deps)(jsonRequest({
       requestId,
@@ -211,11 +187,7 @@ describe("POST /api/moderation/contests", () => {
     }));
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      request: denied,
-      sanctionLifted: false,
-      sanctionAlreadyGone: false,
-    });
+    await expect(response.json()).resolves.toEqual({ request: denied, sanctionLifted: false, sanctionAlreadyGone: false });
     expect(privilegedActions()).toEqual(["sanction.contest.decide"]);
   });
 
@@ -235,17 +207,13 @@ describe("POST /api/moderation/contests", () => {
       const response = await createSanctionContestDecisionPostHandler(deps)(jsonRequest(payload()));
 
       expect(response.status).toBe(status);
-      await expect(response.json()).resolves.toEqual({
-        error: { code, message: "The message names the rule." },
-      });
+      await expect(response.json()).resolves.toEqual({ error: { code, message: "The message names the rule." } });
     },
   );
 
   it("answers 502 when the service itself fails", async () => {
     const deps = dependencies({
-      createService: vi.fn().mockResolvedValue({
-        decideContest: vi.fn().mockRejectedValue(new Error("db down")),
-      }),
+      createService: vi.fn().mockResolvedValue({ decideContest: vi.fn().mockRejectedValue(new Error("db down")) }),
     });
     const response = await createSanctionContestDecisionPostHandler(deps)(jsonRequest(payload()));
 
@@ -267,25 +235,19 @@ describe("POST /api/moderation/contests", () => {
 describe("GET /api/moderation/contests", () => {
   function getDependencies(overrides: Record<string, ReturnType<typeof vi.fn>> = {}) {
     return dependencies({
-      createService: vi.fn().mockResolvedValue({
-        listOpenContests: vi.fn().mockResolvedValue([openContest]),
-      }),
+      createService: vi.fn().mockResolvedValue({ listOpenContests: vi.fn().mockResolvedValue([openContest]) }),
       ...overrides,
     });
   }
 
-  function getRequest(): Request {
-    return new Request(new URL("/api/moderation/contests", requestHost));
-  }
+  function getRequest(): Request { return new Request(new URL("/api/moderation/contests", requestHost)); }
 
   it("refuses an anonymous request before listing", async () => {
     const deps = getDependencies({ getSession: vi.fn().mockResolvedValue(null) });
     const response = await createSanctionContestQueueGetHandler(deps)(getRequest());
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: credentialRequired() } });
     expectNoDependencyCall({ createService: deps.createService });
   });
 
@@ -299,9 +261,7 @@ describe("GET /api/moderation/contests", () => {
 
   it("returns the open contest queue to a moderator", async () => {
     const listOpenContests = vi.fn().mockResolvedValue([openContest]);
-    const deps = getDependencies({
-      createService: vi.fn().mockResolvedValue({ listOpenContests }),
-    });
+    const deps = getDependencies({ createService: vi.fn().mockResolvedValue({ listOpenContests }) });
     const response = await createSanctionContestQueueGetHandler(deps)(getRequest());
 
     expect(response.status).toBe(200);
@@ -311,9 +271,7 @@ describe("GET /api/moderation/contests", () => {
 
   it("answers 502 when the queue read fails", async () => {
     const deps = getDependencies({
-      createService: vi.fn().mockResolvedValue({
-        listOpenContests: vi.fn().mockRejectedValue(new Error("db down")),
-      }),
+      createService: vi.fn().mockResolvedValue({ listOpenContests: vi.fn().mockRejectedValue(new Error("db down")) }),
     });
     const response = await createSanctionContestQueueGetHandler(deps)(getRequest());
 

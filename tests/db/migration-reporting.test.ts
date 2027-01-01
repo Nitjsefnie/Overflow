@@ -41,10 +41,7 @@ function installTransactionDouble(): void {
     const transaction: {
       migrationName: string;
       state: "pending" | "committed" | "failed";
-    } = {
-      migrationName: "schema_migrations lookup",
-      state: "pending",
-    };
+    } = { migrationName: "schema_migrations lookup", state: "pending" };
     migrationHarness.transactions.push(transaction);
     let pendingMigration: { name: string; checksum: string } | undefined;
 
@@ -52,17 +49,11 @@ function installTransactionDouble(): void {
       async (strings: TemplateStringsArray, ...values: unknown[]) => {
         const statement = strings.join("");
         if (statement.includes("select name, checksum from schema_migrations")) {
-          return [...migrationHarness.persistedMigrations].map(([name, checksum]) => ({
-            name,
-            checksum,
-          }));
+          return [...migrationHarness.persistedMigrations].map(([name, checksum]) => ({ name, checksum }));
         }
 
         if (statement.includes("insert into schema_migrations")) {
-          pendingMigration = {
-            name: String(values[0]),
-            checksum: String(values[1]),
-          };
+          pendingMigration = { name: String(values[0]), checksum: String(values[1]) };
           transaction.migrationName = pendingMigration.name;
         }
 
@@ -70,14 +61,10 @@ function installTransactionDouble(): void {
       },
       {
         unsafe: async (statement: string) => {
-          const migrationName = [...migrationHarness.contents].find(
-            ([, contents]) => contents === statement,
-          )?.[0];
+          const migrationName = [...migrationHarness.contents].find(([, contents]) => contents === statement)?.[0];
           if (migrationName !== undefined) {
             transaction.migrationName = migrationName;
-            if (migrationHarness.failMigration === migrationName) {
-              throw new Error(`Failed migration ${migrationName}`);
-            }
+            if (migrationHarness.failMigration === migrationName) { throw new Error(`Failed migration ${migrationName}`); }
           }
 
           return [];
@@ -88,10 +75,7 @@ function installTransactionDouble(): void {
     try {
       const result = await work(sql);
       if (pendingMigration !== undefined) {
-        migrationHarness.persistedMigrations.set(
-          pendingMigration.name,
-          pendingMigration.checksum,
-        );
+        migrationHarness.persistedMigrations.set(pendingMigration.name, pendingMigration.checksum);
       }
       transaction.state = "committed";
       return result;
@@ -105,10 +89,7 @@ function installTransactionDouble(): void {
 describe("migration reporting", () => {
   beforeEach(() => {
     migrationHarness.entries = ["001_a.sql", "002_b.sql"];
-    migrationHarness.contents = new Map([
-      ["001_a.sql", "select 1;"],
-      ["002_b.sql", "select 2;"],
-    ]);
+    migrationHarness.contents = new Map([["001_a.sql", "select 1;"], ["002_b.sql", "select 2;"]]);
     migrationHarness.persistedMigrations = new Map();
     migrationHarness.transactions = [];
     migrationHarness.failMigration = undefined;
@@ -117,9 +98,7 @@ describe("migration reporting", () => {
   });
 
   afterEach(async () => {
-    try {
-      await migrationHarness.closeSql();
-    } finally {
+    try { await migrationHarness.closeSql(); } finally {
       vi.restoreAllMocks();
       vi.unstubAllEnvs();
       vi.doUnmock("node:fs/promises");
@@ -141,10 +120,7 @@ describe("migration reporting", () => {
       { migrationName: "001_a.sql", state: "committed" },
       { migrationName: "002_b.sql", state: "committed" },
     ]);
-    expect([...migrationHarness.persistedMigrations.keys()]).toEqual([
-      "001_a.sql",
-      "002_b.sql",
-    ]);
+    expect([...migrationHarness.persistedMigrations.keys()]).toEqual(["001_a.sql", "002_b.sql"]);
     expect(stderrWrite).not.toHaveBeenCalled();
     expect(stdoutWrite).not.toHaveBeenCalled();
   });
@@ -173,28 +149,16 @@ describe("migration reporting", () => {
       { migrationName: "schema_migrations lookup", state: "committed" },
       { migrationName: "002_b.sql", state: "committed" },
     ]);
-    expect([...migrationHarness.persistedMigrations.keys()]).toEqual([
-      "001_a.sql",
-      "002_b.sql",
-    ]);
+    expect([...migrationHarness.persistedMigrations.keys()]).toEqual(["001_a.sql", "002_b.sql"]);
   });
 
   it("records a migration name only after its transaction resolves", async () => {
     const migrationModule = await loadMigrationModule();
     const appliedNames: string[] = [];
     let settleTransaction!: () => void;
-    const transaction = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          settleTransaction = resolve;
-        }),
-    );
+    const transaction = vi.fn(() => new Promise<void>((resolve) => { settleTransaction = resolve; }));
 
-    const recording = migrationModule.applyAndRecordMigration(
-      appliedNames,
-      "001_a.sql",
-      transaction,
-    );
+    const recording = migrationModule.applyAndRecordMigration(appliedNames, "001_a.sql", transaction);
 
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(appliedNames).toEqual([]);
@@ -223,19 +187,11 @@ describe("migration reporting", () => {
     vi.stubEnv("OVERFLOW_MIGRATE_DEFAULT_BRANCH_GUARD", "skip");
     process.argv[1] = fileURLToPath(new URL("../../scripts/migrate.ts", import.meta.url));
 
-    try {
-      await loadMigrationModule();
-    } finally {
-      process.argv[1] = originalEntrypoint;
-    }
+    try { await loadMigrationModule(); } finally { process.argv[1] = originalEntrypoint; }
 
     const stderr = stderrWrite.mock.calls.map(([chunk]) => String(chunk)).join("");
     expect(
-      stderr.endsWith(
-        "applied db/migrations/001_a.sql\n" +
-          "applied db/migrations/002_b.sql\n" +
-          "applied 2 migrations\n",
-      ),
+      stderr.endsWith("applied db/migrations/001_a.sql\n" + "applied db/migrations/002_b.sql\n" + "applied 2 migrations\n"),
     ).toBe(true);
     expect(stdoutWrite).not.toHaveBeenCalled();
   });
@@ -249,16 +205,10 @@ describe("migration reporting", () => {
     vi.stubEnv("OVERFLOW_MIGRATE_DEFAULT_BRANCH_GUARD", "skip");
     process.argv[1] = fileURLToPath(new URL("../../scripts/migrate.ts", import.meta.url));
 
-    try {
-      await loadMigrationModule();
-    } finally {
-      process.argv[1] = originalEntrypoint;
-    }
+    try { await loadMigrationModule(); } finally { process.argv[1] = originalEntrypoint; }
 
     const stderr = stderrWrite.mock.calls.map(([chunk]) => String(chunk)).join("");
-    expect(
-      stderr.endsWith("applied db/migrations/001_a.sql\n" + "applied 1 migration\n"),
-    ).toBe(true);
+    expect(stderr.endsWith("applied db/migrations/001_a.sql\n" + "applied 1 migration\n")).toBe(true);
     expect(stdoutWrite).not.toHaveBeenCalled();
   });
 
@@ -273,11 +223,7 @@ describe("migration reporting", () => {
     process.argv[1] = fileURLToPath(new URL("../../scripts/migrate.ts", import.meta.url));
 
     try {
-      try {
-        await loadMigrationModule();
-      } catch {
-        importRejected = true;
-      }
+      try { await loadMigrationModule(); } catch { importRejected = true; }
 
       const stderr = stderrWrite.mock.calls.map(([chunk]) => String(chunk)).join("");
       expect(stderr).toBe(

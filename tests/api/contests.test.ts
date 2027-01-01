@@ -146,25 +146,19 @@ describe("POST /api/contests", () => {
     async (_label, code, status) => {
       const deps = postDependencies({
         createService: vi.fn().mockResolvedValue({
-          fileSanctionContest: vi.fn().mockRejectedValue(
-            new SanctionContestError(code, "The message names the rule."),
-          ),
+          fileSanctionContest: vi.fn().mockRejectedValue(new SanctionContestError(code, "The message names the rule.")),
         }),
       });
       const response = await createSanctionContestPostHandler(deps)(jsonRequest(payload()));
 
       expect(response.status).toBe(status);
-      await expect(response.json()).resolves.toEqual({
-        error: { code, message: "The message names the rule." },
-      });
+      await expect(response.json()).resolves.toEqual({ error: { code, message: "The message names the rule." } });
     },
   );
 
   it("answers 502 when the service itself fails", async () => {
     const deps = postDependencies({
-      createService: vi.fn().mockResolvedValue({
-        fileSanctionContest: vi.fn().mockRejectedValue(new Error("db down")),
-      }),
+      createService: vi.fn().mockResolvedValue({ fileSanctionContest: vi.fn().mockRejectedValue(new Error("db down")) }),
     });
     const response = await createSanctionContestPostHandler(deps)(jsonRequest(payload()));
 
@@ -185,33 +179,25 @@ describe("POST /api/contests", () => {
 describe("GET /api/contests", () => {
   function getDependencies(overrides: Record<string, ReturnType<typeof vi.fn>> = {}) {
     return postDependencies({
-      createService: vi.fn().mockResolvedValue({
-        listContests: vi.fn().mockResolvedValue([recorded]),
-      }),
+      createService: vi.fn().mockResolvedValue({ listContests: vi.fn().mockResolvedValue([recorded]) }),
       ...overrides,
     });
   }
 
-  function getRequest(): Request {
-    return new Request(new URL("/api/contests", requestHost));
-  }
+  function getRequest(): Request { return new Request(new URL("/api/contests", requestHost)); }
 
   it("refuses an anonymous request before listing", async () => {
     const deps = getDependencies({ getSession: vi.fn().mockResolvedValue(null) });
     const response = await createSanctionContestListGetHandler(deps)(getRequest());
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "UNAUTHENTICATED", message: credentialRequired() },
-    });
+    await expect(response.json()).resolves.toEqual({ error: { code: "UNAUTHENTICATED", message: credentialRequired() } });
     expectNoDependencyCall({ createService: deps.createService });
   });
 
   it("returns only the signed-in account's own contests", async () => {
     const listContests = vi.fn().mockResolvedValue([recorded]);
-    const deps = getDependencies({
-      createService: vi.fn().mockResolvedValue({ listContests }),
-    });
+    const deps = getDependencies({ createService: vi.fn().mockResolvedValue({ listContests }) });
     const response = await createSanctionContestListGetHandler(deps)(getRequest());
 
     expect(response.status).toBe(200);
@@ -221,9 +207,7 @@ describe("GET /api/contests", () => {
 
   it("answers 502 when the list read fails", async () => {
     const deps = getDependencies({
-      createService: vi.fn().mockResolvedValue({
-        listContests: vi.fn().mockRejectedValue(new Error("db down")),
-      }),
+      createService: vi.fn().mockResolvedValue({ listContests: vi.fn().mockRejectedValue(new Error("db down")) }),
     });
     const response = await createSanctionContestListGetHandler(deps)(getRequest());
 
