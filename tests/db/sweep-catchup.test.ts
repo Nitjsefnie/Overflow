@@ -132,7 +132,7 @@ async function foldPastLeaseCap(jobs: PostgresFoldStore, result?: { skipped: boo
   const fold = new Promise<void>((resolve) => { finishFold = resolve; });
   const folding = runNextReconciliationJob({ store: jobs, now: () => clock.value, reconcile: async () => { await fold; return result; },
     scheduleLeaseRenewal: (callback) => { renew = callback; return () => {}; } });
-  await vi.waitFor(() => expect(renew).toBeDefined());
+  await vi.waitFor(() => expect(renew).toBeDefined(), 30_000);
   clock.value = new Date(clock.value.getTime() + RECONCILIATION_LEASE_MAX_RENEWAL_MS);
   await sql`update repository_reconciliation_jobs set lease_expires_at = now() - interval '1 second' where state = 'RUNNING'`;
   await renew!();
@@ -521,7 +521,7 @@ describe("reconciliation sweep catch-ups", () => {
         await gate;
       },
     });
-    await vi.waitFor(() => expect(enqueued).toEqual([first]));
+    await vi.waitFor(() => expect(enqueued).toEqual([first]), 30_000);
 
     // The second advance starts while the first's transaction is open. The
     // sponsor's row is the first thing it locks, so the wait it lands in names

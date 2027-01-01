@@ -752,7 +752,7 @@ function lockWaitObserved(finished: () => boolean) {
       from pg_stat_activity a join pg_locks l on l.pid = a.pid and not l.granted
       where a.datname = current_database() and a.wait_event_type = 'Lock' and a.pid <> pg_backend_pid()`;
     expect(finished() || waiting.count > 0).toBe(true);
-  });
+  }, 30_000);
 }
 
 async function stagedCounts(repositoryId: string, passId: string) {

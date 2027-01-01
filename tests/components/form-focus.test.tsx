@@ -92,7 +92,7 @@ it.each<[string, ReactElement, string, string, RegExp]>([
   const { rerender } = render(<DecisionNotice><ol><li>{control}</li></ol></DecisionNotice>);
   await decide(reason, button);
   // The pending line of some controls is a status too.
-  await vi.waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(confirmation));
+  await vi.waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(confirmation), 30_000);
   rerender(<DecisionNotice><p>None are open.</p></DecisionNotice>);
 
   expect(screen.getByRole("status")).toHaveTextContent(confirmation);

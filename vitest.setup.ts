@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { assertNoSharedProvisionSurvivors, resetSharedProvisions } from "./tests/support/postgres-container";
 
@@ -9,6 +9,10 @@ import { assertNoSharedProvisionSurvivors, resetSharedProvisions } from "./tests
 // environment; its later console patches then call exit() on the cached fake.
 // Initialize the native constructor before each file imports any Next modules.
 Reflect.set(globalThis, "AsyncLocalStorage", AsyncLocalStorage);
+
+// waitFor and findBy poll for an event, so their limit only ends a hang. Their
+// default of 1 s is shorter than one pause of a busy machine.
+configure({ asyncUtilTimeout: 30_000 });
 
 // With `isolate: false` the evaluated module graph is shared by
 // every test file a worker runs, and a module's import bindings freeze at its

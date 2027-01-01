@@ -870,7 +870,7 @@ describe("member dashboard", () => {
       fireEvent.click(within(controls).getByRole("button", { name: "Delete account" }));
       fireEvent.click(await within(controls).findByRole("button", { name: "Confirm GitHub sign-in" }));
 
-      await vi.waitFor(() => expect(confirmSignInForAccountDeletion).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(confirmSignInForAccountDeletion).toHaveBeenCalledTimes(1), 30_000);
     } finally {
       vi.unstubAllGlobals();
     }
