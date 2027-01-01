@@ -5683,7 +5683,6 @@
         0.04
       ],
       "tests/dashboard/queries-postgres.test.ts": [
-        4.03,
         2.79,
         2.07,
         1.54,
@@ -5692,7 +5691,8 @@
         1.43,
         4.34,
         5.24,
-        4.79
+        4.79,
+        1.58
       ],
       "tests/dashboard/queries.test.ts": [
         5.4,
@@ -5766,7 +5766,6 @@
         0.02
       ],
       "tests/db/backup-restore.test.ts": [
-        6.16,
         5.73,
         11.13,
         4.2,
@@ -5775,7 +5774,8 @@
         9.25,
         5.63,
         10.26,
-        11.65
+        11.65,
+        4.6
       ],
       "tests/db/board-generic-plan.test.ts": [
         0.44
@@ -5981,7 +5981,6 @@
         0.02
       ],
       "tests/db/privileged-action-credentials-migration.test.ts": [
-        14.87,
         10.47,
         21.15,
         9.41,
@@ -5990,7 +5989,8 @@
         11.3,
         22.27,
         13.08,
-        24.59
+        24.59,
+        11.92
       ],
       "tests/db/prune-noop-reconciliation-changes.test.ts": [
         0.19
@@ -6131,7 +6131,6 @@
         10.39
       ],
       "tests/db/sweep-round-store.test.ts": [
-        4.85,
         4.78,
         7.03,
         1.73,
@@ -6140,7 +6139,8 @@
         1.82,
         5.14,
         2.75,
-        2.53
+        2.53,
+        6.44
       ],
       "tests/db/sweep-walk-schema.test.ts": [
         0.29
@@ -6262,7 +6262,8 @@
         16.95,
         8.2,
         7.94,
-        13.57
+        13.57,
+        7.97
       ],
       "tests/deploy/deploy-revision-startup-sweep.test.ts": [
         38.25,
@@ -6348,7 +6349,8 @@
         71.26,
         138.77,
         141.05,
-        164.16
+        164.16,
+        97.86
       ],
       "tests/deploy/release-check.test.ts": [
         4.56,
@@ -6532,7 +6534,8 @@
       "tests/fold/reconciliation-http-cooldown.test.ts": [
         8.7,
         6.42,
-        9.48
+        9.48,
+        6.29
       ],
       "tests/fold/reconciliation-jobs-store.test.ts": [
         1.7
@@ -6564,7 +6567,8 @@
       "tests/fold/reconciliation-walk-integration.test.ts": [
         0.97,
         2.79,
-        0.77
+        0.77,
+        2.34
       ],
       "tests/fold/reconciliation-walk-selection.test.ts": [
         0.03
@@ -6812,7 +6816,6 @@
         1.3
       ],
       "tests/lib/http-surface-non-envelope.test.ts": [
-        66.06,
         121.87,
         63.82,
         62.5,
@@ -6821,7 +6824,8 @@
         105.9,
         149.54,
         65.89,
-        52.49
+        52.49,
+        87.46
       ],
       "tests/lib/http-surface-record.test.ts": [
         36.99,
@@ -6848,7 +6852,6 @@
         50.91
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
-        55.76,
         112.77,
         56.17,
         97.9,
@@ -6857,10 +6860,10 @@
         99.43,
         55.41,
         111.74,
-        127.58
+        127.58,
+        53.41
       ],
       "tests/lib/http/error-response.test.ts": [
-        5.98,
         5.52,
         3.29,
         2.7,
@@ -6869,7 +6872,8 @@
         2.63,
         5.1,
         2.19,
-        4.56
+        4.56,
+        2.8
       ],
       "tests/lib/journal-levels.test.ts": [
         0.52
@@ -7143,7 +7147,6 @@
         18.96
       ],
       "tests/scripts/ratchets.test.ts": [
-        6.12,
         3.69,
         6.31,
         3.63,
@@ -7152,7 +7155,8 @@
         2.71,
         4.91,
         5.46,
-        3.09
+        3.09,
+        2.86
       ],
       "tests/scripts/resolve-suite-pull-request.test.ts": [
         37.47
@@ -7233,6 +7237,9 @@
       ],
       "tests/security/token-cipher.test.ts": [
         0.01
+      ],
+      "tests/security/token-refusals.test.ts": [
+        0.0
       ],
       "tests/webhooks/credentials.test.ts": [
         0.0
