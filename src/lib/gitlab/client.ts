@@ -88,6 +88,8 @@ type GitLabNoteObject = {
   confidential?: boolean;
 };
 
+type GitLabChange = { old_path: string; new_path: string; a_mode: string; b_mode: string; diff: string };
+
 export type GitLabRestResponse = {
   status: number;
   headers: Headers;
@@ -536,10 +538,17 @@ export class GitLabGateway {
   }
 
   public async getPullRequestDiff(repository: GitHubRepositoryReference, mergeRequestIid: number): Promise<string> {
-    const response = await this.request(
-      `/projects/${segment(`${repository.owner}/${repository.name}`)}/merge_requests/${mergeRequestIid}/raw_diffs`,
-    );
-    return response.body;
+    const path = `/projects/${segment(`${repository.owner}/${repository.name}`)}/merge_requests/${mergeRequestIid}`;
+    try {
+      return (await this.request(`${path}/raw_diffs`)).body;
+    } catch (error) {
+      if (!(error instanceof GitLabApiError) || error.status !== 404) throw error;
+      // GitLab has `raw_diffs` since 17.9. A merge request that is gone answers 404 here too.
+      const response = await this.request(`${path}/changes?access_raw_diffs=true`);
+      const { changes } = await responseJson<{ changes: GitLabChange[] }>(response, `${path}/changes`);
+      if (!Array.isArray(changes)) throw new GitLabApiError(0, `GitLab returned no changes from ${path}/changes.`);
+      return changes.map(toUnifiedDiff).join("");
+    }
   }
 
   public async createWebhook(
@@ -733,6 +742,13 @@ function nextLink(header: string | null): string | null {
     }
   }
   return next;
+}
+
+/** git's own form without the blob ids, which GitLab does not name here. */
+function toUnifiedDiff(change: GitLabChange): string {
+  const modes = change.a_mode === change.b_mode ? "" : `old mode ${change.a_mode}\nnew mode ${change.b_mode}\n`;
+  const names = change.diff === "" ? "" : `--- a/${change.old_path}\n+++ b/${change.new_path}\n`;
+  return `diff --git a/${change.old_path} b/${change.new_path}\n${modes}${names}${change.diff}`;
 }
 
 function toGitHubRepository(project: GitLabProject): GitHubRepository {
