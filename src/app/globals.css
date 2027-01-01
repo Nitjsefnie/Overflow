@@ -445,6 +445,10 @@ dd {
   max-width: none;
 }
 
+.empty-state form + form {
+  margin-top: 1rem;
+}
+
 .repository-form {
   max-width: 62rem;
 }
