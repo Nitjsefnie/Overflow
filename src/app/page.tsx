@@ -67,7 +67,7 @@ export function LandingPage({ registrationAppConfigured = false, registrationApp
       <section aria-labelledby="landing-examples-title">
         <h2 id="landing-examples-title">Examples of issue sizes</h2>
         <p>These examples use Overflow&apos;s own opening catalog; each repository chooses its own.</p>
-        <p>While an issue is assigned to an outside contributor, as many credits as its listed points are held from the sponsor&apos;s balance. On merge, the contributor earns one credit per settled point, minus one per distinct changes-requested review round, with a minimum of zero.</p>
+        <p>While an issue is assigned to an outside contributor, as many credits as its listed points are held from the balance of the sponsor, the member who registered the repository. On merge, the contributor earns one credit per settled point, minus one per distinct changes-requested review round, with a minimum of zero.</p>
         <div className="landing-principles landing-examples">
           {OVERFLOW_OPENING_CATALOG.map((entry) => (
             <article key={entry.label}>

@@ -16,9 +16,9 @@ export function ClosedPrDisputesContent({ memberName, isModerator, requests }: {
       <section className="page-heading" aria-labelledby="closed-pr-disputes-title">
         <p className="eyebrow">Recourse</p>
         <h1 id="closed-pr-disputes-title">Dispute a closed PR whose change landed elsewhere.</h1>
-        <p>The stored author of a closed, unmerged PR can request credit when the change lands elsewhere. One open dispute per PR is allowed.</p>
-        <p>A moderator decides. A sponsor, contributor or landing author cannot decide while another moderator exists; a sole-moderator decision is recorded.</p>
-        <p>A grant uses a figure from 1 to 10, minus stored review rounds, floored at zero. Stored review evidence is required to grant it.</p>
+        <p>If your pull request was closed and its change was merged another way, you can ask for the credits. One open dispute per pull request is allowed.</p>
+        <p>A moderator decides. One who is the sponsor, the contributor or the author of the merged change cannot decide while there is another moderator; a decision by the only moderator says so.</p>
+        <p>To grant it, the moderator sets the points, from 1 to 10. Each round of requested changes takes one point off, with a minimum of 0.</p>
       </section>
       <section className="surface" aria-labelledby="closed-pr-dispute-form-heading">
         <h2 id="closed-pr-dispute-form-heading">Request a closed PR dispute</h2>

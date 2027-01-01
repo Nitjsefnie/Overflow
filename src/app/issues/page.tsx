@@ -49,8 +49,8 @@ export function IssuesBoardContent({
         <p className="eyebrow">External cooperative work</p>
         <h1 id="eligible-issues-title">Eligible issues</h1>
         <p>
-          Issues of the sponsor with the highest settled balance appear first, then higher configured reserves, then
-          the oldest issue.
+          Each issue has a sponsor, the member who registered the repository. Issues of the sponsor with the highest
+          settled balance appear first, then higher configured reserves, then the oldest issue.
         </p>
       </section>
       {enforcementState === null || isParticipationEligible(enforcementState) ? null : (
@@ -78,6 +78,10 @@ export function IssuesBoardContent({
         </label>
         <button className="action-button" type="submit">Apply filters</button>
       </form>
+      <p>
+        To take an issue, open it and comment /claim. If nothing assigns you, ask there to be assigned. It is yours once
+        you are assigned. Then send a pull request that says &quot;Fixes #N&quot;.
+      </p>
       <p className="field-help">
         The offered points are an estimate. The sponsor sets the final points when your pull request merges, and each
         round of requested changes takes one off.

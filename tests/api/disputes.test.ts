@@ -20,6 +20,7 @@ import {
 } from "@/app/api/disputes/route";
 import {
   ClosedPrDisputeError,
+  FULL_ADDRESS,
   type ClosedPrDisputeErrorCode,
   type ClosedPrDisputeRequest,
 } from "@/lib/moderation/closed-pr-dispute-service";
@@ -117,13 +118,15 @@ describe("POST /api/disputes", () => {
     ["missing the reason", { pullRequestId: eventId }],
     ["blank reason", { pullRequestId: eventId, reason: "   " }],
     ["a non-uuid pull request id", { pullRequestId: "nope", reason: "Why." }],
-  ])("answers 422 for %s", async (_label, body) => {
+    ["an address without its scheme", { pullRequestUrl: "github.com/owner/repo/pull/43", reason: "Why." }, FULL_ADDRESS],
+    ["a landed address without its scheme", { pullRequestId: eventId, reason: "Why.", landedPullRequestUrl: "github.com/owner/repo/pull/44" }, FULL_ADDRESS],
+  ])("answers 422 for %s", async (_label, body, message = "Invalid closed PR dispute request.") => {
     const deps = postDependencies();
     const response = await createClosedPrDisputePostHandler(deps)(jsonRequest(body));
 
     expect(response.status).toBe(422);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "INVALID_REQUEST", message: "Invalid closed PR dispute request." },
+      error: { code: "INVALID_REQUEST", message },
     });
     expectNoDependencyCall({ createService: deps.createService });
   });

@@ -10,3 +10,11 @@ export function readSignInDestination(next: unknown): string | null {
   const { origin, pathname, search, hash } = new URL(next, site);
   return origin === site && !pathname.startsWith("//") ? `${pathname}${search}${hash}` : null;
 }
+
+/** Auth.js's error redirect drops the page; its cookie keeps it. */
+export function readAbandonedDestination(jar: { get(name: string): { value: string } | undefined }): string | null {
+  const url = (jar.get("__Secure-authjs.callback-url") ?? jar.get("authjs.callback-url"))?.value;
+  if (url === undefined || !URL.canParse(url)) return null;
+  const { pathname, search, hash } = new URL(url);
+  return pathname === "/" ? null : readSignInDestination(`${pathname}${search}${hash}`);
+}

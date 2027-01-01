@@ -5,6 +5,7 @@ import { getCurrentUserRole } from "@/lib/moderation/current-role";
 import { closedPrDisputeErrorResponse } from "@/lib/moderation/closed-pr-dispute-route";
 import {
   ClosedPrDisputeService,
+  FULL_ADDRESS,
   type ClosedPrDisputeFilingInput,
 } from "@/lib/moderation/closed-pr-dispute-service";
 import { PostgresClosedPrDisputeStore } from "@/lib/moderation/closed-pr-dispute-store";
@@ -56,8 +57,8 @@ export function createClosedPrDisputePostHandler(dependencies: ClosedPrDisputeRo
     if (input === "tooLarge") {
       return errorResponse(413, "PAYLOAD_TOO_LARGE", "The request body is too large.");
     }
-    if (input === null) {
-      return errorResponse(422, "INVALID_REQUEST", "Invalid closed PR dispute request.");
+    if ("refusal" in input) {
+      return errorResponse(422, "INVALID_REQUEST", input.refusal);
     }
 
     try {
@@ -88,7 +89,8 @@ export function createClosedPrDisputeListGetHandler(dependencies: ClosedPrDisput
 
 async function parseDisputeRequest(
   request: Request,
-): Promise<ClosedPrDisputeFilingInput | "tooLarge" | null> {
+): Promise<ClosedPrDisputeFilingInput | "tooLarge" | { refusal: string }> {
+  const refusal = "Invalid closed PR dispute request.";
   try {
     const raw = await readBodyWithinLimit(request, DISPUTES_BODY_LIMIT_BYTES);
     if (raw === null) {
@@ -96,11 +98,12 @@ async function parseDisputeRequest(
     }
     const parsed = closedPrDisputeSchema.safeParse(JSON.parse(raw.toString("utf8")));
     if (!parsed.success) {
-      return null;
+      const field = parsed.error.issues[0]?.path[0];
+      return { refusal: field === "pullRequestUrl" || field === "landedPullRequestUrl" ? FULL_ADDRESS : refusal };
     }
     return parsed.data;
   } catch {
-    return null;
+    return { refusal };
   }
 }
 

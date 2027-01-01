@@ -12,7 +12,7 @@ export function ClosedPrDisputeList({ requests, moderation = false }: {
     <ol className="override-history" aria-label={moderation ? "Closed PR dispute queue and history" : "Your closed PR disputes"}>
       {requests.map((request) => (
         <li key={request.id}>
-          <p className="override-state">{request.state === "OPEN" ? "Open — still with a moderator" : `Decided — ${request.decision}`}</p>
+          <p className="override-state">{request.state === "OPEN" ? "Open — still with a moderator" : request.decision === "GRANTED" ? "Granted" : "Denied"}</p>
           <p>
             Closed PR: <a href={request.pullRequestUrl}>{request.repositoryName} #{request.pullRequestNumber}</a> · issue:{" "}
             <a href={request.issueUrl}>#{request.issueNumber}</a>

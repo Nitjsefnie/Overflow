@@ -1,35 +1,22 @@
 /** @vitest-environment jsdom */
 
+import { readFileSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { IssueCard } from "@/components/issue-card";
-import { DONE_WHEN_NOTICE, listEligibleIssues, type EligibleIssueProjection } from "@/lib/dashboard/eligible-issues";
+import { DONE_WHEN_NOTICE, UNTRUSTED_INPUT_SECTION, listEligibleIssues, type EligibleIssueProjection } from "@/lib/dashboard/eligible-issues";
 import type { DashboardSql } from "@/lib/dashboard/queries";
 import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
 
 describe("eligible issue card", () => {
   it("renders repository-configured catalog language and reserve data", () => {
     render(
-      <IssueCard
-        issue={{
-          id: "issue-42",
-          repositoryName: "co-op/harbour",
-          issueNumber: 42,
-          title: "Map the tidal cache",
-          url: "https://github.com/co-op/harbour/issues/42",
-          openingName: "Promise band",
-          openingLabel: "moonlit ridge",
-          comparisonPoints: 5,
-          reservePoints: 8,
-          sponsorLogin: "harbour-owner",
-          assigneeGitHubLogin: "mira",
-          claimState: "CLAIMED",
-          availableHeadroom: -3,
-          asksOutsideRepository: false,
-          doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
-        }}
-      />,
+      <IssueCard issue={{
+        ...doneWhenIssue(null),
+        id: "issue-42", issueNumber: 42, title: "Map the tidal cache", url: "https://github.com/co-op/harbour/issues/42",
+        openingLabel: "moonlit ridge", comparisonPoints: 5, reservePoints: 8, sponsorLogin: "harbour-owner",
+        assigneeGitHubLogin: "mira", claimState: "CLAIMED", availableHeadroom: -3,
+      }} />,
     );
 
     expect(screen.getByRole("heading", { name: "Map the tidal cache" })).toBeVisible();
@@ -41,26 +28,12 @@ describe("eligible issue card", () => {
 
   it("reads an ambiguous multiple-assignee claim as a phrase instead of the reserved sentinel login", () => {
     render(
-      <IssueCard
-        issue={{
-          id: "issue-77",
-          repositoryName: "co-op/harbour",
-          issueNumber: 77,
-          title: "Chart the double crew",
-          url: "https://github.com/co-op/harbour/issues/77",
-          openingName: "Promise band",
-          openingLabel: "delta",
-          comparisonPoints: 3,
-          reservePoints: 6,
-          sponsorLogin: "harbour-owner",
-          assigneeGitHubLogin: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN,
-          claimState: "CLAIMED",
-          availableHeadroom: -6,
-          asksOutsideRepository: false,
-          doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
-        }}
-      />,
+      <IssueCard issue={{
+        ...doneWhenIssue(null),
+        id: "issue-77", issueNumber: 77, title: "Chart the double crew", url: "https://github.com/co-op/harbour/issues/77",
+        reservePoints: 6, sponsorLogin: "harbour-owner", assigneeGitHubLogin: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN,
+        claimState: "CLAIMED", availableHeadroom: -6,
+      }} />,
     );
 
     expect(screen.getByText("Claim: assignment ambiguous")).toBeVisible();
@@ -70,26 +43,12 @@ describe("eligible issue card", () => {
 
   it("reads the supporting lines down one column beside the facts grid", () => {
     const { container } = render(
-      <IssueCard
-        issue={{
-          id: "issue-42",
-          repositoryName: "co-op/harbour",
-          issueNumber: 42,
-          title: "Map the tidal cache",
-          url: "https://github.com/co-op/harbour/issues/42",
-          openingName: "Promise band",
-          openingLabel: "moonlit ridge",
-          comparisonPoints: 5,
-          reservePoints: 8,
-          sponsorLogin: "harbour-owner",
-          assigneeGitHubLogin: "mira",
-          claimState: "CLAIMED",
-          availableHeadroom: -3,
-          asksOutsideRepository: false,
-          doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
-        }}
-      />,
+      <IssueCard issue={{
+        ...doneWhenIssue(null),
+        id: "issue-42", issueNumber: 42, title: "Map the tidal cache", url: "https://github.com/co-op/harbour/issues/42",
+        openingLabel: "moonlit ridge", comparisonPoints: 5, reservePoints: 8, sponsorLogin: "harbour-owner",
+        assigneeGitHubLogin: "mira", claimState: "CLAIMED", availableHeadroom: -3,
+      }} />,
     );
 
     const card = container.firstElementChild as HTMLElement;
@@ -120,22 +79,11 @@ describe("eligible issue card", () => {
 
   it.each([true, false])("shows the outside-repository mark inside the reading column only when it is %s", (asksOutsideRepository) => {
     const { container } = render(
-      <IssueCard
-        issue={{
-          id: "issue-13",
-          repositoryName: "co-op/harbour",
-          issueNumber: 13,
-          title: "Run the harbour setup script",
-          url: "https://github.com/co-op/harbour/issues/13",
-          openingName: "Promise band",
-          openingLabel: "delta",
-          comparisonPoints: 3,
-          reservePoints: 3,
-          asksOutsideRepository,
-          doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
-        }}
-      />,
+      <IssueCard issue={{
+        ...doneWhenIssue(null),
+        id: "issue-13", issueNumber: 13, title: "Run the harbour setup script", url: "https://github.com/co-op/harbour/issues/13",
+        asksOutsideRepository,
+      }} />,
     );
 
     // Asserted through its hook, never its wording.
@@ -151,22 +99,12 @@ describe("eligible issue card", () => {
     const titles = ["Run the harbour setup script", "Pipe the mooring notes into a shell"];
     const warnings = titles.map((title, index) => {
       const { container, unmount } = render(
-        <IssueCard
-          issue={{
-            id: `issue-${index}`,
-            repositoryName: `co-op/harbour-${index}`,
-            issueNumber: 13 + index,
-            title,
-            url: `https://github.com/co-op/harbour-${index}/issues/${13 + index}`,
-            openingName: "Promise band",
-            openingLabel: `label-${index}`,
-            comparisonPoints: 3 + index,
-            reservePoints: 3 + index,
-            asksOutsideRepository: true,
-            doneWhen: null,
-            createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
-          }}
-        />,
+        <IssueCard issue={{
+          ...doneWhenIssue(null),
+          id: `issue-${index}`, repositoryName: `co-op/harbour-${index}`, issueNumber: 13 + index, title,
+          url: `https://github.com/co-op/harbour-${index}/issues/${13 + index}`, openingLabel: `label-${index}`,
+          comparisonPoints: 3 + index, reservePoints: 3 + index, asksOutsideRepository: true,
+        }} />,
       );
       const warning = container.querySelector(".issue-card-outside-repository")?.textContent?.trim();
       unmount();
@@ -183,22 +121,11 @@ describe("eligible issue card", () => {
 
   it("keeps the single reading column when the optional facts are absent", () => {
     const { container } = render(
-      <IssueCard
-        issue={{
-          id: "issue-99",
-          repositoryName: "co-op/harbour",
-          issueNumber: 99,
-          title: "<strong>untrusted GitHub title</strong>",
-          url: "https://github.com/co-op/harbour/issues/99",
-          openingName: "Promise band",
-          openingLabel: "blue / green",
-          comparisonPoints: 1,
-          reservePoints: 1,
-          asksOutsideRepository: false,
-          doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
-        }}
-      />,
+      <IssueCard issue={{
+        ...doneWhenIssue(null),
+        id: "issue-99", issueNumber: 99, title: "<strong>untrusted GitHub title</strong>",
+        url: "https://github.com/co-op/harbour/issues/99", openingLabel: "blue / green", comparisonPoints: 1, reservePoints: 1,
+      }} />,
     );
 
     const card = container.firstElementChild as HTMLElement;
@@ -222,24 +149,21 @@ describe("eligible issue card", () => {
     expect(factValues()).toEqual(values);
   });
 
+  it.each([
+    ["https://github.com/co-op/harbour/issues/21", "Open the issue on GitHub"],
+    ["https://gitlab.example.org/co-op/harbour/-/issues/21", "Open the issue on GitLab"],
+  ])("links %s in words", (url, name) => {
+    render(<IssueCard issue={{ ...doneWhenIssue(null), url }} />);
+    expect(screen.getByRole("link", { name })).toHaveAttribute("href", url);
+  });
+
   it("treats GitHub strings as text rather than markup", () => {
     render(
-      <IssueCard
-        issue={{
-          id: "issue-99",
-          repositoryName: "co-op/harbour",
-          issueNumber: 99,
-          title: "<strong>untrusted GitHub title</strong>",
-          url: "https://github.com/co-op/harbour/issues/99",
-          openingName: "Promise band",
-          openingLabel: "blue / green",
-          comparisonPoints: 1,
-          reservePoints: 1,
-          asksOutsideRepository: false,
-          doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
-        }}
-      />,
+      <IssueCard issue={{
+        ...doneWhenIssue(null),
+        id: "issue-99", issueNumber: 99, title: "<strong>untrusted GitHub title</strong>",
+        url: "https://github.com/co-op/harbour/issues/99", openingLabel: "blue / green", comparisonPoints: 1, reservePoints: 1,
+      }} />,
     );
 
     expect(screen.getByText("<strong>untrusted GitHub title</strong>")).toBeVisible();
@@ -279,27 +203,19 @@ describe("eligible issue card", () => {
     const label = container.querySelector(".issue-card-done-when p");
     expect(DONE_WHEN_NOTICE.trim()).not.toBe("");
     expect(label?.textContent).toContain(DONE_WHEN_NOTICE);
+    expect(label?.querySelector("a")?.textContent).toBe(UNTRUSTED_INPUT_SECTION.name);
+    // The link's anchor is the heading GitHub derives it from.
+    const headings = readFileSync("README.md", "utf8").match(/^#+ .+$/gm)!.map((line) => line.replace(/^#+ /, "").toLowerCase().replaceAll(" ", "-"));
+    expect(headings).toContain(new URL(label!.querySelector("a")!.href).hash.slice(1));
   });
 
   it("rounds a fractional headroom to the digits a reader uses", () => {
     render(
-      <IssueCard
-        issue={{
-          id: "issue-42",
-          repositoryName: "co-op/harbour",
-          issueNumber: 42,
-          title: "Map the tidal cache",
-          url: "https://github.com/co-op/harbour/issues/42",
-          openingName: "Promise band",
-          openingLabel: "moonlit ridge",
-          comparisonPoints: 5,
-          reservePoints: 8,
-          availableHeadroom: -4 / 7,
-          asksOutsideRepository: false,
-          doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
-        }}
-      />,
+      <IssueCard issue={{
+        ...doneWhenIssue(null),
+        id: "issue-42", issueNumber: 42, title: "Map the tidal cache", url: "https://github.com/co-op/harbour/issues/42",
+        openingLabel: "moonlit ridge", comparisonPoints: 5, reservePoints: 8, availableHeadroom: -4 / 7,
+      }} />,
     );
 
     expect(screen.getByText("Sponsor's balance after open claims: −0.57")).toBeVisible();
@@ -308,23 +224,11 @@ describe("eligible issue card", () => {
 
   it("keeps the shared formatter's en-US grouping for a large positive headroom", () => {
     render(
-      <IssueCard
-        issue={{
-          id: "issue-42",
-          repositoryName: "co-op/harbour",
-          issueNumber: 42,
-          title: "Map the tidal cache",
-          url: "https://github.com/co-op/harbour/issues/42",
-          openingName: "Promise band",
-          openingLabel: "moonlit ridge",
-          comparisonPoints: 5,
-          reservePoints: 8,
-          availableHeadroom: 1234.5,
-          asksOutsideRepository: false,
-          doneWhen: null,
-          createdAt: "2026-09-01T10:00:00.000Z", recordedAt: "2026-09-06T00:00:00.000Z",
-        }}
-      />,
+      <IssueCard issue={{
+        ...doneWhenIssue(null),
+        id: "issue-42", issueNumber: 42, title: "Map the tidal cache", url: "https://github.com/co-op/harbour/issues/42",
+        openingLabel: "moonlit ridge", comparisonPoints: 5, reservePoints: 8, availableHeadroom: 1234.5,
+      }} />,
     );
 
     expect(screen.getByText("Sponsor's balance after open claims: +1,234.5")).toBeVisible();

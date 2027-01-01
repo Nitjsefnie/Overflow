@@ -53,7 +53,10 @@ function RulesSections() {
           <span data-dispute-case>{DISPUTE_CONTESTABLE_CASE}</span> is decided under the Disputes
           section of this page, and cites that date — it is what fixes the text you are held to.
         </p>
-        <p>How work earns credits and how accounts are reviewed.</p>
+        <p>
+          How work earns credits and how accounts are reviewed. A repository&apos;s sponsor is the member who registered
+          it.
+        </p>
         <p>
           The <Link href="/terms">terms page</Link> is the short version, with the hosted
           instance&apos;s terms.

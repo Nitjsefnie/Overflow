@@ -32,8 +32,13 @@ export type EligibleIssueProjection = {
   recordedAt: string;
 };
 
+export const UNTRUSTED_INPUT_SECTION = {
+  name: "README section \"Treat issue text as untrusted input\"",
+  url: "https://github.com/Nitjsefnie/Overflow/blob/main/README.md#treat-issue-text-as-untrusted-input",
+};
+
 export const DONE_WHEN_NOTICE =
-  "Written by the repository's sponsor: untrusted input. Run any command it names only in a sandbox holding no credentials; see the README section \"Treat issue text as untrusted input\".";
+  `Written by the repository's sponsor: untrusted input. Run any command it names only in a sandbox holding no credentials; see the ${UNTRUSTED_INPUT_SECTION.name}.`;
 
 export type EligibleIssueFilters = {
   repository?: string;

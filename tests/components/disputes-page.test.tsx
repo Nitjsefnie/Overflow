@@ -54,7 +54,7 @@ describe("closed PR dispute page and filing", () => {
     const entries = within(history).getAllByRole("listitem");
     expect(entries).toHaveLength(2);
     expect(entries[1]).toHaveTextContent(decided.decidedReason!);
-    expect(entries[1]).toHaveTextContent("GRANTED");
+    expect(entries[1]).toHaveTextContent("Granted");
     expect(entries[1]).toHaveTextContent("3");
     expect(entries[1]).toHaveTextContent("decided by the sole moderator");
     expect(within(history).queryByRole("button")).toBeNull();
