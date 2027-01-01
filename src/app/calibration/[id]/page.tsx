@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { SettlementCorrections } from "@/components/settlement-corrections";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
+import { settleableUntil } from "@/lib/dashboard/unsettled-status";
 import { formatInstant } from "@/lib/format-instant";
 import type { SettlementOverrideRequest } from "@/lib/overrides/service";
 import { UNLABELLED_POINTS } from "@/lib/overrides/unlabelled-points";
@@ -44,6 +45,7 @@ export default async function CalibrationProofPage({ params }: CalibrationProofP
       );
     }
     const corrections = await listCorrections(session.user.id, calibration.id);
+    const until = settleableUntil(calibration.mergedAt);
     return (
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <article className="proof-card surface shadow-offset" aria-labelledby="calibration-proof-heading">
@@ -74,7 +76,7 @@ export default async function CalibrationProofPage({ params }: CalibrationProofP
               <dt>{calibration.actualName ?? "Actual difficulty"}</dt>
               <dd>
                 {calibration.actualPoints === null
-                  ? "Never recorded"
+                  ? until === null ? "Never recorded" : "Not recorded yet"
                   : `${stripNamePrefix(calibration.actualLabel ?? UNLABELLED_POINTS, calibration.actualName)} · ${calibration.actualPoints}`}
               </dd>
             </div>
@@ -93,8 +95,9 @@ export default async function CalibrationProofPage({ params }: CalibrationProofP
           </p>
           {calibration.actualPoints === null ? (
             <p className="proof-fingerprint">
-              The settled evidence for this closure was rejected, so no actual figure was ever recorded and this
-              closure is missing from your comparison. A moderator can record one on a correction request.
+              {until === null
+                ? "The settled evidence for this closure was rejected, so no actual figure was ever recorded and this closure is missing from your comparison. A moderator can record one on a correction request."
+                : `You can settle this closure until ${until}. Without the settled label and its rationale comment by then it gets no actual figure and stays missing from your comparison.`}
             </p>
           ) : null}
           <p className="proof-fingerprint">

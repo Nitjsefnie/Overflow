@@ -6,6 +6,7 @@ import type {
   RepositoryCalibrationEntry,
 } from "@/lib/calibration/statistics";
 import { SELF_WORK_CALIBRATION_HISTORY_LIMIT, type SelfWorkCalibrationProjection } from "@/lib/dashboard/settlement-calibration";
+import { settleableUntil } from "@/lib/dashboard/unsettled-status";
 import { formatUnsigned } from "@/lib/format-signed";
 import { formatInstant } from "@/lib/format-instant";
 import { plural } from "@/lib/plural";
@@ -186,7 +187,9 @@ export function SelfWorkCalibrationList({ calibrations, page = 1 }: SelfWorkCali
       <p>Closures with no actual figure come first, then the newest merge.</p>
       {calibrations.length === 0 ? <p className="mono-meta">There are no further closures.</p> : null}
       <ol className="settlement-history-list" aria-label="Self-work calibrations">
-        {calibrations.map((calibration) => (
+        {calibrations.map((calibration) => {
+          const until = settleableUntil(calibration.mergedAt);
+          return (
           <li key={calibration.id}>
             <article className="settlement-history-row">
               <p className="settlement-history-status">
@@ -199,12 +202,13 @@ export function SelfWorkCalibrationList({ calibrations, page = 1 }: SelfWorkCali
               </p>
               <p className="mono-meta">
                 Opening comparison {calibration.openingComparisonPoints} · actual{" "}
-                {calibration.actualPoints ?? "never recorded"}
+                {calibration.actualPoints ?? (until === null ? "never recorded" : "not recorded yet")}
               </p>
               {calibration.actualPoints === null ? (
                 <p className="settlement-history-note">
-                  The settled evidence for this closure was rejected, so no actual figure was recorded. Open the
-                  proof to request a correction.
+                  {until === null
+                    ? "The settled evidence for this closure was rejected, so no actual figure was recorded. Open the proof to request a correction."
+                    : `You can settle this closure until ${until}. Without the settled label and its rationale comment by then it gets no actual figure.`}
                 </p>
               ) : null}
               <Link className="text-link" href={`/calibration/${calibration.id}`}>
@@ -212,7 +216,8 @@ export function SelfWorkCalibrationList({ calibrations, page = 1 }: SelfWorkCali
               </Link>
             </article>
           </li>
-        ))}
+          );
+        })}
       </ol>
       <Pager
         label="Self-work calibration pages"
