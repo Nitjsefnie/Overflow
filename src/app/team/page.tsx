@@ -37,6 +37,7 @@ export function TeamContent({ memberName, isModerator, viewerId, team, invitatio
         <p>
           A team’s lead invites accounts, and an invited account is a member once it joins. Credit for work a member
           merges lands on the team’s balance, and only the lead moves whole credits from it to members’ own balances.
+          Credit for work merged before a member joined stays on that member’s own balance.
         </p>
       </section>
       {team !== undefined ? null : (

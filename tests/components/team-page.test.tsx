@@ -48,6 +48,7 @@ describe("team page", () => {
     renderPage(leadId, null);
 
     expect(screen.queryByRole("region", { name: "Members" })).toBeNull();
+    expect(screen.getByText(/Credit for work merged before a member joined stays on that member’s own balance\./)).toBeVisible();
     const create = screen.getByRole("button", { name: "Create the team" });
     expect(create).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Team name"), { target: { value: " Quay " } });
