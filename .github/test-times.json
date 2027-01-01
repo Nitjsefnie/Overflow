@@ -5367,7 +5367,8 @@
         37.67,
         20.72,
         22.15,
-        34.04
+        34.04,
+        21.24
       ],
       "tests/ci/base-freshness.test.ts": [
         0.58
@@ -5441,7 +5442,6 @@
         0.0
       ],
       "tests/ci/verify-pr-tree.test.ts": [
-        8.71,
         2.91,
         3.85,
         6.58,
@@ -5450,7 +5450,8 @@
         7.93,
         5.04,
         4.33,
-        2.87
+        2.87,
+        2.55
       ],
       "tests/ci/verify-step-reachability.test.ts": [
         0.03
@@ -5671,7 +5672,6 @@
         1.43
       ],
       "tests/dashboard/queries.test.ts": [
-        8.68,
         10.29,
         5.47,
         9.18,
@@ -5680,7 +5680,8 @@
         5.44,
         10.41,
         5.21,
-        5.15
+        5.15,
+        4.49
       ],
       "tests/dashboard/redirect-loop.test.ts": [
         0.12
@@ -5847,6 +5848,9 @@
       "tests/db/forge-identities.test.ts": [
         0.34
       ],
+      "tests/db/gitlab-registration-lifecycle.test.ts": [
+        0.29
+      ],
       "tests/db/gitlab-webhook-retry.test.ts": [
         0.15
       ],
@@ -5919,7 +5923,8 @@
         72.82,
         132.62,
         73.56,
-        110.74
+        110.74,
+        52.16
       ],
       "tests/db/pickup.test.ts": [
         0.05
@@ -6032,7 +6037,8 @@
         13.06,
         7.47,
         12.2,
-        8.27
+        8.27,
+        5.98
       ],
       "tests/db/second-registration-import.test.ts": [
         0.18
@@ -6050,7 +6056,6 @@
         0.82
       ],
       "tests/db/sweep-catchup.test.ts": [
-        2.99,
         4.97,
         5.51,
         7.13,
@@ -6059,7 +6064,8 @@
         7.46,
         2.91,
         2.68,
-        2.49
+        2.49,
+        5.42
       ],
       "tests/db/sweep-pass-store.test.ts": [
         3.03,
@@ -6076,7 +6082,8 @@
         6.19,
         9.42,
         4.35,
-        3.94
+        3.94,
+        9.26
       ],
       "tests/db/sweep-round-store.test.ts": [
         2.59,
@@ -6104,7 +6111,8 @@
         3.98,
         3.08,
         5.64,
-        3.5
+        3.5,
+        2.6
       ],
       "tests/db/team-store.test.ts": [
         0.36,
@@ -6173,7 +6181,8 @@
         127.84,
         76.33,
         188.81,
-        89.4
+        89.4,
+        78.99
       ],
       "tests/deploy/csp-dynamic-pages.test.ts": [
         0.0
@@ -6188,7 +6197,8 @@
         6.02,
         5.05,
         1.22,
-        1.28
+        1.28,
+        1.3
       ],
       "tests/deploy/deploy-revision-ledger.test.ts": [
         10.03,
@@ -6309,7 +6319,8 @@
         7.38,
         7.62,
         12.58,
-        7.07
+        7.07,
+        6.6
       ],
       "tests/deploy/tsconfig.test.ts": [
         0.0
@@ -6737,10 +6748,10 @@
         121.87,
         63.82,
         62.5,
-        113.47
+        113.47,
+        65.49
       ],
       "tests/lib/http-surface-record.test.ts": [
-        64.34,
         71.91,
         31.33,
         75.55,
@@ -6749,7 +6760,8 @@
         37.08,
         28.84,
         29.79,
-        26.61
+        26.61,
+        53.93
       ],
       "tests/lib/http-surface-snapshot.test.ts": [
         43.7,
@@ -6764,7 +6776,6 @@
         30.08
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
-        51.22,
         116.59,
         54.51,
         120.56,
@@ -6773,10 +6784,10 @@
         56.17,
         97.9,
         51.38,
-        79.53
+        79.53,
+        99.43
       ],
       "tests/lib/http/error-response.test.ts": [
-        3.78,
         6.0,
         2.51,
         5.84,
@@ -6785,7 +6796,8 @@
         5.52,
         3.29,
         2.7,
-        5.68
+        5.68,
+        2.5
       ],
       "tests/lib/journal-levels.test.ts": [
         0.52
@@ -6863,7 +6875,6 @@
         0.12
       ],
       "tests/moderation/credit-adjustment-store.test.ts": [
-        5.86,
         3.18,
         5.32,
         8.74,
@@ -6872,7 +6883,8 @@
         3.28,
         2.8,
         5.94,
-        3.2
+        3.2,
+        6.09
       ],
       "tests/moderation/current-role.test.ts": [
         0.06
@@ -6881,7 +6893,6 @@
         0.01
       ],
       "tests/moderation/postgres-store.test.ts": [
-        12.93,
         8.39,
         14.07,
         15.87,
@@ -6890,7 +6901,8 @@
         8.9,
         15.45,
         8.76,
-        7.89
+        7.89,
+        17.44
       ],
       "tests/moderation/service.test.ts": [
         0.05
@@ -7040,7 +7052,6 @@
         0.01
       ],
       "tests/scripts/perf-workloads.test.ts": [
-        22.66,
         10.15,
         23.04,
         12.58,
@@ -7049,7 +7060,8 @@
         28.68,
         33.24,
         11.29,
-        12.27
+        12.27,
+        24.68
       ],
       "tests/scripts/ratchets.test.ts": [
         5.25,
