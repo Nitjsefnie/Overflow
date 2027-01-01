@@ -142,6 +142,16 @@ export class PostgresForgeIdentityStore implements ForgeIdentityStore {
     if (row === undefined) {
       return null;
     }
+    // The token may be what those runs failed for, so none waits out its retry or the next sweep.
+    await this.sql`
+      update repository_reconciliation_jobs as jobs
+      set state = 'PENDING', attempt_count = 0, run_after = now()
+      from registered_repositories as repositories
+      where repositories.id = jobs.repository_id and repositories.active
+        and repositories.sponsor_id = ${input.userId} and repositories.provider = ${input.provider}
+        and repositories.instance_url = ${input.instanceUrl}
+        and jobs.state <> 'RUNNING' and jobs.last_failure_at is not null
+    `;
     return {
       id: row.id,
       provider: row.provider,
