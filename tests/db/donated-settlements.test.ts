@@ -10,9 +10,9 @@ import { closeSql, getSql } from "@/lib/db/client";
 import { listEligibleIssues } from "@/lib/dashboard/eligible-issues";
 import { listCreditIssued } from "@/lib/dashboard/ledger-panels";
 import { getDashboard, type DashboardSql } from "@/lib/dashboard/queries";
+import { listAuditCandidates } from "@/lib/dashboard/audit-candidates";
 import {
   getSettlementProof,
-  listAuditCandidates,
   listSettlementHistory,
   loadCalibrationCohorts,
 } from "@/lib/dashboard/settlement-calibration";

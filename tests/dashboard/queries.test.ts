@@ -10,12 +10,12 @@ import {
   type DashboardBegin,
   type DashboardSql,
 } from "@/lib/dashboard/queries";
+import { listAuditCandidates } from "@/lib/dashboard/audit-candidates";
 import {
   getCalibrationComparison,
   getCalibrationComparisonByRepository,
   getSelfWorkCalibrationProof,
   getSettlementProof,
-  listAuditCandidates,
   listOpenAudits,
   listSelfWorkCalibrations,
   listSettlementHistory,

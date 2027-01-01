@@ -6,7 +6,7 @@ import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
 import { MINIMUM_CALIBRATION_SAMPLE_SIZE, type CalibrationSummary } from "@/lib/calibration/statistics";
 import type { ModerationRepositoryProjection } from "@/lib/dashboard/queries";
-import type { AuditCandidateProjection } from "@/lib/dashboard/settlement-calibration";
+import type { AuditCandidateProjection } from "@/lib/dashboard/audit-candidates";
 import { formatSigned } from "@/lib/format-signed";
 import { parseDateTimeLocalAsUtc } from "@/lib/format-instant";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
