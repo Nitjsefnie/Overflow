@@ -200,6 +200,12 @@ export function DashboardContent({
                     <dt>Catalog</dt>
                     <dd>{catalogPhrase(claim)}</dd>
                   </div>
+                  {claim.alreadySettled ? (
+                    <div>
+                      <dt>Credits</dt>
+                      <dd>None: the issue is already settled, so further work on it earns no credits.</dd>
+                    </div>
+                  ) : null}
                 </dl>
               </li>
             ))}

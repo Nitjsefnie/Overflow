@@ -1,4 +1,4 @@
-import { outsideGitlabClaims } from "@/lib/dashboard/gitlab-sponsor-claims";
+import { NOT_PRICED, outsideGitlabClaims } from "@/lib/dashboard/gitlab-sponsor-claims";
 import { readNumber, readText } from "@/lib/dashboard/queries";
 
 /** An open issue in another member's active repository that the forge assigns to this member. */
@@ -10,6 +10,8 @@ export type ClaimedIssueProjection = {
   url: string;
   openingName: string;
   openingLabel: string;
+  /** Reopened after earlier work on it was settled, so further work earns nothing. */
+  alreadySettled: boolean;
 };
 
 /** An open issue of this sponsor that stays off the board because its opening label was refused. */
@@ -35,6 +37,7 @@ export type ClaimedIssueRow = {
   url: string;
   opening_name: string;
   opening_label: string;
+  already_settled: boolean;
   repository_url: string | null;
   identity_urls: string[] | null;
 };
@@ -53,7 +56,7 @@ export type RefusedOpeningLabelRow = {
 // A GitLab id names a member only on the instance the link names; `toClaimedIssues` compares the two addresses.
 export const CLAIMED_ISSUES = `
   select issues.id, repositories.owner_name as repository_name, issues.issue_number, issues.title, issues.url,
-    repositories.difficulty_scheme ->> 'openingName' as opening_name, issues.opening_label, issues.created_at,
+    repositories.difficulty_scheme ->> 'openingName' as opening_name, issues.opening_label, not (${NOT_PRICED}) as already_settled, issues.created_at,
     repositories.instance_url as repository_url, links.identity_urls
   from issues
   join registered_repositories as repositories on repositories.id = issues.repository_id
@@ -92,6 +95,7 @@ export function toClaimedIssues(rows: ClaimedIssueRow[] | null | undefined): Cla
       url: readText(row.url, "Claimed issue URL"),
       openingName: readText(row.opening_name, "Claimed issue opening catalog name"),
       openingLabel: readText(row.opening_label, "Claimed issue opening label"),
+      alreadySettled: row.already_settled,
     }));
 }
 
