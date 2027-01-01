@@ -164,6 +164,8 @@ jobs:
       OVERFLOW_APP_URL: https://overflow.invalid
       OVERFLOW_GITHUB_WEBHOOK_URL: https://overflow.invalid/api/github/webhooks
       OVERFLOW_MODERATOR_GITHUB_USER_IDS: "1"
+      # The API may change in any commit of a push; a dispatch has no `before`.
+      OVERFLOW_HTTP_SNAPSHOT_BASE_COMMIT: ${{ github.event.before || 'HEAD^1' }}
       # At job scope so every `pnpm` step inherits both pins.
       COREPACK_ENABLE_PROJECT_SPEC: "0"
       pnpm_config_registry: "https://registry.npmjs.org/"
