@@ -512,8 +512,8 @@
     8454
   ],
   "src/app/api/repositories/labels/route.ts": [
-    7184,
-    16186
+    6937,
+    16000
   ],
   "src/app/api/repositories/route.ts": [
     6108,
@@ -1472,8 +1472,8 @@
     3843
   ],
   "tests/repositories/error-catalog.test.ts": [
-    8591,
-    44934
+    8523,
+    45692
   ],
   "tests/scripts/check-page-geometry-board.test.ts": [
     944,
