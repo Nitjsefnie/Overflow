@@ -406,10 +406,12 @@ describe("member dashboard", () => {
         { ...registered("repo-2", "co-op/lighthouse"), unavailableReason: "NOT_PUBLIC" },
         { ...registered("repo-3", "co-op/breakwater"), unavailableReason: "IDENTITY_MISMATCH" },
         registered("repo-4", "co-op/seawall"),
+        { ...registered("repo-5", "co-op/quay"), instanceUrl: "https://gitlab.com", unavailableReason: "NOT_PUBLIC" },
       ],
     });
 
     const repos = "registered-repositories-heading";
+    expect(cellValue(repos, "co-op/quay on gitlab.com", "Status")).toMatch(/^This project is not public, or only its members may see its issues/);
     expect(cellValue(repos, "co-op/harbour", "Status")).toBe(OUT_OF_REACH);
     expect(cellValue(repos, "co-op/lighthouse", "Status")).toBe(OUT_OF_REACH);
     expect(cellValue(repos, "co-op/breakwater", "Status")).toMatch(/^Another repository now has this name\./);
@@ -635,6 +637,7 @@ describe("member dashboard", () => {
     renderDashboard({
       registeredRepositories: [
         registered("repo-1", "co-op/harbour"),
+        { ...registered("repo-4", "co-op/harbour"), instanceUrl: "https://gitlab.com" },
         { ...registered("repo-2", "co-op/lighthouse"), active: false },
         { ...registered("repo-3", "co-op/breakwater"), active: false, unregisteredAt: "2026-12-31T18:04:00.000Z" },
       ],
@@ -648,7 +651,7 @@ describe("member dashboard", () => {
       expect(cellValue(repos, ownerName, "Catalog")).toBe("Offer band / Delivered band");
     }
     expect(screen.getAllByRole("button", { name: /^Unregister / }).map((button) => button.getAttribute("aria-label")))
-      .toEqual(["Unregister co-op/harbour", "Unregister co-op/lighthouse"]);
+      .toEqual(["Unregister co-op/harbour", "Unregister co-op/harbour on gitlab.com", "Unregister co-op/lighthouse"]);
   });
 
   it("shows repository visibility as display text, never the stored form", () => {

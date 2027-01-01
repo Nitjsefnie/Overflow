@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { UnregisterRepositoryControl } from "@/components/unregister-repository-control";
-import { visibilityLabel } from "@/lib/dashboard/labels";
+import { repositoryPlace, visibilityLabel } from "@/lib/dashboard/labels";
 import type { RegisteredRepositoryProjection } from "@/lib/dashboard/registered-repositories";
 import { listingRule } from "@/lib/domain/listing-rule";
 import { formatInstant } from "@/lib/format-instant";
@@ -20,7 +20,7 @@ export function RegisteredRepositories({ repositories }: { repositories: Registe
                 <dl className="issue-facts">
                   <div>
                     <dt>Repository</dt>
-                    <dd>{repository.ownerName}</dd>
+                    <dd>{repositoryPlace(repository.ownerName, repository.instanceUrl)}</dd>
                   </div>
                   <div>
                     <dt>Visibility</dt>

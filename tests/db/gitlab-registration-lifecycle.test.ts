@@ -96,7 +96,7 @@ describe("unregistering a GitLab project", () => {
       url === "/api/repositories" ? route(deleteRequest(String(init?.body))) : Response.json({ identities: [], subscription: null }));
 
     render(createElement(DashboardContent, { memberName: "Sponsor", isModerator: false, dashboard: await getDashboard(sponsorId) }));
-    fireEvent.click(screen.getByRole("button", { name: `Unregister ${ownerName}` }));
+    fireEvent.click(screen.getByRole("button", { name: `Unregister ${ownerName} on gitlab.example.com` }));
     fireEvent.click(screen.getByRole("button", { name: "Unregister it" }));
 
     await waitFor(async () => {
