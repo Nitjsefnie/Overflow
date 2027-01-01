@@ -1093,7 +1093,7 @@ describe("a repository with too few labels", () => {
   it("shows a glab --name command with the chosen GitLab instance and path", async () => {
     stubFormApi(() => Response.json({}), () => Response.json({ labels: defaultLabels }), () => Response.json({ identities: [gitlabIdentity] }));
     const { container, unmount } = render(<RepositoryForm />);
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    fireEvent.change(screen.getByLabelText("GitHub or GitLab"), { target: { value: "gitlab" } });
     fireEvent.change(await screen.findByLabelText("Instance"), { target: { value: "https://gitlab.example" } });
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "group/proj" } });
     await waitFor(() => expect(screen.getByLabelText("Opening label 1")).toBeEnabled());

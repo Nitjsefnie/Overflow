@@ -529,7 +529,7 @@ export function RepositoryForm({
           ) : null}
           {labelsStatus === "ready" && catalogLabels.length < values.openingLabels.length + values.actualLabels.length ? (
             <p className="field-help labels-shortfall">
-              This repository has {catalogLabels.length} {plural(catalogLabels.length, "label")}, and the two catalogs
+              This repository has {catalogLabels.length} {plural(catalogLabels.length, "label")}, and the two lists
               need {values.openingLabels.length + values.actualLabels.length} different labels (
               {values.openingLabels.length + values.actualLabels.length - catalogLabels.length} more; at least 11 with
               one opening label). Create the missing labels on {provider === "gitlab" ? "GitLab" : "GitHub"} (for
