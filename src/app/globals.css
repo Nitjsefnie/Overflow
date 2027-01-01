@@ -76,11 +76,6 @@ a {
   font-weight: 800;
 }
 
-/* On paper the shifted link lands on the sheet before. */
-@media print {
-  .skip-link { display: none; }
-}
-
 .skip-link:focus {
   transform: translateY(0);
 }
@@ -894,6 +889,11 @@ button:is(:disabled, [aria-disabled="true"]) {
   .shadow-offset {
     box-shadow: 4px 4px 0 var(--line);
   }
+}
+
+/* On paper the shifted link lands on the sheet before. */
+@media print {
+  .skip-link { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
