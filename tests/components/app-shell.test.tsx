@@ -99,7 +99,7 @@ describe("application shell sign-out", () => {
   const expectedNavigation = (
     isModerator: boolean,
   ): ReadonlyArray<readonly [string, string | null]> => [
-    ["Ledger", "/dashboard"],
+    ["Dashboard", "/dashboard"],
     ["Issues", "/issues"],
     ["Settlements", "/settlements"],
     ["Members", "/members"],

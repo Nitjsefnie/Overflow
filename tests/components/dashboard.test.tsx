@@ -34,9 +34,10 @@ describe("member dashboard", () => {
       givenTotal: 7,
       reservedPoints: 4,
       availableHeadroom: 8,
+      registeredRepositories: [registered("repository-1", "co-op/harbour")],
     });
 
-    expect(screen.getByRole("heading", { name: "Ledger position" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Balance" })).toBeVisible();
     expect(screen.getByText("+12")).toBeVisible();
     expect(ledgerTotalValues()).toEqual(["19", "7", "4", "8"]);
     expect(screen.getByText("settled credits · limit −10")).toBeVisible();
@@ -751,7 +752,7 @@ describe("member dashboard", () => {
 
   it("renders positive, negative, and zero balances without inventing a floor", () => {
     const { rerender } = render(
-      <BalanceCard
+      <BalanceCard sponsoring
         dashboard={{
           ...emptyDashboard(),
           settledBalance: 3,
@@ -765,7 +766,7 @@ describe("member dashboard", () => {
     expect(screen.getByText("+3")).toBeVisible();
 
     rerender(
-      <BalanceCard
+      <BalanceCard sponsoring
         dashboard={{
           ...emptyDashboard(),
           settledBalance: -2,
@@ -780,7 +781,7 @@ describe("member dashboard", () => {
     expect(ledgerTotalValues()).toEqual(["1", "3", "4", "−6"]);
 
     rerender(
-      <BalanceCard
+      <BalanceCard sponsoring
         dashboard={{
           ...emptyDashboard(),
           settledBalance: 0,
@@ -797,7 +798,7 @@ describe("member dashboard", () => {
 
   it("renders a negative balance whose magnitude rounds to zero as a bare 0", () => {
     render(
-      <BalanceCard
+      <BalanceCard sponsoring
         dashboard={{
           ...emptyDashboard(),
           settledBalance: -0.004,
@@ -816,7 +817,7 @@ describe("member dashboard", () => {
 
   it("renders negative headroom whose magnitude rounds to zero as a bare 0", () => {
     render(
-      <BalanceCard
+      <BalanceCard sponsoring
         dashboard={{
           ...emptyDashboard(),
           settledBalance: 0,
@@ -836,7 +837,7 @@ describe("member dashboard", () => {
 
   it("renders each ledger total's value alone under its term", () => {
     render(
-      <BalanceCard
+      <BalanceCard sponsoring
         dashboard={{
           ...emptyDashboard(),
           settledBalance: 12,

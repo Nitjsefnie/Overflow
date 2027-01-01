@@ -82,7 +82,7 @@ export type RefusedOpeningLabelRow = {
 };
 
 // A GitLab id names a member only on the instance the link names; `toClaimedIssues` compares the two addresses.
-export const CLAIMED_ISSUES = `
+const claimedIssues = (repositories: string) => `
   select issues.id, repositories.owner_name as repository_name, issues.issue_number, issues.title, issues.url,
     repositories.difficulty_scheme ->> 'openingName' as opening_name, issues.opening_label, not (${NOT_PRICED}) as already_settled, issues.created_at,
     repositories.instance_url as repository_url, links.identity_urls
@@ -93,10 +93,15 @@ export const CLAIMED_ISSUES = `
     where identities.user_id = $1 and identities.provider = 'gitlab' and identities.forge_user_id = issues.claim_assignee_github_user_id
   ) as links on repositories.provider = 'gitlab'
   where issues.state = 'OPEN' and issues.claim_assignee_github_login is not null
-    and repositories.active and repositories.sponsor_id <> $1
+    and ${repositories} and repositories.sponsor_id <> $1
     and (links.identity_urls is not null or repositories.provider = 'github'
       and issues.claim_assignee_github_user_id = (select github_user_id from users where id = $1))
 `;
+
+export const CLAIMED_ISSUES = claimedIssues("repositories.active");
+
+// Overflow reads an unregistered repository no more, so a claim given up since then would stay listed for good.
+export const UNREGISTERED_CLAIMS = claimedIssues("not repositories.active and repositories.unregistered_at > now() - interval '30 days'");
 
 export const REFUSED_OPENING_LABELS = `
   select repositories.owner_name as repository_name, violations.violation ->> 'githubIssueId' as forge_issue_id,

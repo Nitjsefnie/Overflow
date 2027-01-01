@@ -79,7 +79,7 @@ const MEMBER_NAME = "Nitjsefnie";
 
 /** The member navigation, transcribed from src/components/app-shell.tsx. */
 const MEMBER_LINKS = [
-  ["Ledger", "/dashboard"],
+  ["Dashboard", "/dashboard"],
   ["Issues", "/issues"],
   ["Settlements", "/settlements"],
   ["Members", "/members"],

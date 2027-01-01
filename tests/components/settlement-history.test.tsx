@@ -127,7 +127,7 @@ describe("settlement history page", () => {
     expect(row).toBeDefined();
     expect(within(row as HTMLElement).getByText("Found · scored zero")).toBeVisible();
     expect(within(row as HTMLElement).getByText(/0 credits/)).toBeVisible();
-    expect(within(row as HTMLElement).getByText(/settled label or its rationale comment/i)).toBeVisible();
+    expect(within(row as HTMLElement).getByText(/ask for a correction/)).toBeVisible();
     expect(within(row as HTMLElement).queryByText(/error|failed|broken/i)).not.toBeInTheDocument();
     expect(within(row as HTMLElement).getByRole("link", { name: "View proof for issue #8" })).toHaveAttribute(
       "href",
