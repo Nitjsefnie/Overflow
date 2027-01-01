@@ -4,6 +4,7 @@ import { normalizeInstanceUrl } from "@/lib/forge/identities";
 import { lockBlockingLedTeams, releaseLedTeams, scrubLinkedForgeIdentities, type BlockingTeam } from "@/lib/accounts/deletion";
 import type { AllocationRefusal, TeamRelease, TeamReleaseReport } from "@/lib/accounts/led-teams";
 import { countAllWorkMailData, deleteAllWorkMailData } from "@/lib/accounts/work-mail-store";
+import { countAccountInvitations, deleteAccountInvitations } from "@/lib/teams/store";
 import { repositoryLockNamespace } from "@/lib/fold/postgres-store";
 import { waitForRepositoryLockRetry } from "@/lib/fold/repository-lock-retry";
 import {
@@ -99,6 +100,7 @@ export const forgePersonRemovalDecisions: readonly {
     decision: "removed",
     reason: "a matched account's opt-in work-mail address, its pending confirmation and its confirmation history",
   },
+  { store: "team_invitations", decision: "removed", reason: "the open invitations to a matched account and from a team it leads" },
   {
     store: "registered_repositories",
     decision: "kept",
@@ -443,6 +445,7 @@ export type ForgePersonRemovalPerStore = {
   evidenceFacts: number;
   workMailSubscriptions: number;
   workMailConfirmations: number;
+  teamInvitations: number;
 };
 
 /** One live registration that blocks removal, named by the refusal. */
@@ -709,6 +712,7 @@ export async function removeForgePerson(
       evidenceFacts: 0,
       workMailSubscriptions: workMail.subscriptions,
       workMailConfirmations: workMail.confirmations,
+      teamInvitations: await (options.confirm ? deleteAccountInvitations : countAccountInvitations)(tx, userIds),
     };
     const userIdsParameter = tx.array(userIds);
     for (const operation of storeOperations) {

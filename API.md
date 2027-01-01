@@ -27,6 +27,13 @@ the security reason and the change.
 
 **Version history:**
 
+- 2.12.0: `POST /api/teams/members` invites the account and adds `invited`; the
+  account becomes a member when it accepts. Adds `/api/teams/invitations`, where
+  an account accepts or declines an invitation and a lead withdraws one.
+  `DELETE /api/teams/members` also takes the caller's own id, by which a member
+  who is not the lead leaves. `GET /api/teams` adds `invitations`, the open
+  invitations to the caller, and its `team` adds `invitations`, those the lead
+  sent. `POST /api/account/export` adds `teamInvitations`.
 - 2.11.0: `GET /api/dashboard` adds `unpricedClaims`, the open issues of other
   members assigned to the caller that have no price, and `unpricedIssues`, the
   caller's own. Its `recentSettlements`, `GET /api/settlements` rows, the
@@ -1237,8 +1244,10 @@ shared by both routes:
 
 ## Teams
 
-An account can create a team and becomes its lead; the lead adds and removes
-members, and an account belongs to at most one team. A settlement whose merged
+An account can create a team and becomes its lead; the lead invites accounts
+and removes members. An invited account becomes a member when it accepts, and a
+member who is not the lead can leave. An account belongs to at most one team;
+an open invitation does not count. A settlement whose merged
 closing pull request was authored by a member of a team at the merge time
 credits the team's balance instead of the author's. Only the lead moves whole
 points from the team's balance to members' own balances (the lead included); a
@@ -1249,10 +1258,12 @@ and rejects unknown fields.
 
 | Route | Request | Success |
 | --- | --- | --- |
-| `GET /api/teams` | None. | `200` `{ "team": <team> \| null }`: the account's current team, or `null` when it is in none. |
+| `GET /api/teams` | None. | `200` `{ "team": <team> \| null, "invitations": [{ "teamId", "teamName", "leadLogin", "invitedAt" }] }`: the account's current team, or `null` when it is in none, and the open invitations to the account, oldest first. |
 | `POST /api/teams` | `{ "name": <nonblank string, at most 80 characters, trimmed> }` | `201` `{ "team": { "id", "name", "leadId", "createdAt" } }`. The caller becomes the lead and its first member. Names are unique ignoring case. |
-| `POST /api/teams/members` | `{ "githubLogin": <nonblank string, at most 39 characters> }` | `201` `{ "member": { "userId" } }`. Lead only; the login is matched ignoring case against live accounts. |
-| `DELETE /api/teams/members` | `{ "memberId": <uuid> }` | `200` `{ "removed": true }`. Lead only; the lead cannot be removed. Credit for pull requests merged after the removal lands on the author again. |
+| `POST /api/teams/members` | `{ "githubLogin": <nonblank string, at most 39 characters> }` | `201` `{ "member": { "userId" }, "invited": true }`. Lead only; invites the account, matched by login ignoring case against live accounts. It is no member, and its credit stays its own, until it accepts. Inviting it again changes nothing. |
+| `DELETE /api/teams/members` | `{ "memberId": <uuid> }` | `200` `{ "removed": true }`. The lead removes a member, or a member who is not the lead leaves by naming its own account; the lead cannot be removed. Credit for pull requests merged after that lands on the author again; credit already on the team stays there. |
+| `POST /api/teams/invitations` | `{ "teamId": <uuid> }` | `201` `{ "member": { "userId" } }`. The caller accepts its own open invitation to the team and becomes a member. |
+| `DELETE /api/teams/invitations` | `{ "teamId": <uuid> }` or `{ "memberId": <uuid> }` | `200` `{ "removed": true }`. With `teamId` the caller declines its own invitation; with `memberId` a lead withdraws the one it sent to that account. |
 | `POST /api/teams/distributions` | `{ "memberId": <uuid of a current member>, "points": <integer, at least 1> }` | `201` `{ "distribution": { "id", "teamId", "memberId", "points", "createdAt" } }`. Lead only. |
 
 A team carries:
@@ -1264,6 +1275,7 @@ A team carries:
   "leadId": "uuid",
   "createdAt": "2026-10-01T10:00:00.000Z",
   "members": [{ "userId": "uuid", "githubLogin": "lead", "joinedAt": "2026-10-01T10:00:00.000Z" }],
+  "invitations": [{ "userId": "uuid", "githubLogin": "niko", "invitedAt": "2026-10-02T10:00:00.000Z" }],
   "balance": 7,
   "distributions": [
     { "id": "uuid", "teamId": "uuid", "memberId": "uuid", "memberLogin": "mira", "points": 3,
@@ -1272,7 +1284,8 @@ A team carries:
 }
 ```
 
-`members` are the current members, oldest first; `distributions` are the
+`members` are the current members, oldest first; `invitations` are the open
+invitations the lead sent, oldest first, and empty for any other member; `distributions` are the
 team's whole history, newest first. `balance` is the team's settled balance,
 which a review-round deduction, dispute or moderator correction can take below
 zero.
@@ -1282,12 +1295,13 @@ zero.
 | 401 | `UNAUTHENTICATED` | `Sign in, or send an API token as "Authorization: Bearer <token>". Generate one under "Overflow API token" at <origin>/repositories/new.` or `The supplied API token was not accepted. Tokens expire 90 days after their first use and stop working when a new one is generated. Generate a token under "Overflow API token" at <origin>/repositories/new.` | No signed-in session and no accepted bearer token. |
 | 403 | `FORBIDDEN` | `The request origin is not allowed.` | Session writes: missing or foreign `Origin`. |
 | 403 | `FORBIDDEN` | `A member account is required.` | The credential's account no longer exists. |
-| 403 | `FORBIDDEN` | `Only the team's lead can do that.` | The caller leads no team. |
-| 404 | `NOT_FOUND` | `No active account matches.` | Adding: the login matches no live account, or more than one. Creating: the caller's own account was deleted after the sign-in check. |
-| 404 | `NOT_FOUND` | `That account is not a current member of your team.` | A removal or distribution names an account that is not a current member. |
+| 403 | `FORBIDDEN` | `Only the team's lead can do that.` | The caller leads no team, and the request is for a lead. |
+| 404 | `NOT_FOUND` | `No active account matches.` | Inviting: the login matches no live account, or more than one. Creating: the caller's own account was deleted after the sign-in check. |
+| 404 | `NOT_FOUND` | `That account is not a current member of your team.` | A removal or distribution names an account that is not a current member, or the caller leaves while in no team. |
+| 404 | `NOT_FOUND` | `That invitation is not open.` | It was accepted, declined or withdrawn, or never sent. |
 | 409 | `CONFLICT` | `Another team already has that name.` | Choose another name. |
-| 409 | `CONFLICT` | `An account belongs to at most one team.` | The caller, or the added account, is already in a team. |
-| 409 | `CONFLICT` | `The team's lead cannot be removed.` | Removal names the lead. |
+| 409 | `CONFLICT` | `An account belongs to at most one team.` | The caller, or the account to invite, is already in a team. |
+| 409 | `CONFLICT` | `The team's lead cannot be removed.` | Removal names the lead, or the lead tries to leave. |
 | 409 | `CONFLICT` | `The team's balance cannot cover that distribution.` | Distribute at most the team's balance. |
 | 413 | `PAYLOAD_TOO_LARGE` | `The request body is too large.` | The body exceeds `4 KiB`. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `The request must use the application/json content type.` | A declared non-JSON media type. |

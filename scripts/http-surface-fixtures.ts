@@ -331,6 +331,7 @@ function fixtureAccountExportDocument(): AccountExport {
     disputeCreditAdjustmentLines: [row()],
     teamsLed: [row()],
     teamMemberships: [row()],
+    teamInvitations: [row()],
     teamDistributions: [row()],
   };
 }

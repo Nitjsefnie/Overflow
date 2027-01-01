@@ -1,6 +1,7 @@
 import type { SqlClient, TransactionClient } from "@/lib/db/types";
 import { deleteAllWorkMailData } from "@/lib/accounts/work-mail-store";
 import { releaseLockedTeams, type AllocationRefusal, type TeamRelease, type TeamReleaseReport } from "@/lib/accounts/led-teams";
+import { deleteAccountInvitations } from "@/lib/teams/store";
 
 /**
  * The tombstone login a deleted account carries: display text only, never a
@@ -180,7 +181,8 @@ export async function scrubLinkedForgeIdentities(sql: TransactionClient, userIds
  * - its forge identities keep their (provider, instance_url, forge_user_id)
  *   triple — GitLab authorship resolves through it — but lose the token, and
  *   carry the tombstone login and a failure stamp;
- * - its work-mail address and confirmation history are removed;
+ * - its work-mail address and confirmation history are removed, and so are the
+ *   open team invitations to it and from a team it leads;
  * - settlements, moderation events and every other referencing row are
  *   untouched.
  *
@@ -266,6 +268,7 @@ export async function deleteAccount(
     `;
     const scrubbedForgeIdentities = await scrubLinkedForgeIdentities(tx, [account.id], DELETED_ACCOUNT_LOGIN);
     await deleteAllWorkMailData(tx, [account.id]);
+    await deleteAccountInvitations(tx, [account.id]);
     // One statement clears avatar, token, resets the role and sets the stamp
     // together: the users_deleted_account_scrubbed_check admits no
     // half-scrubbed state. The role resets to MEMBER — moderator authority

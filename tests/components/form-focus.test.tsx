@@ -17,7 +17,7 @@ import { SanctionContestDecisionControl } from "@/components/sanction-contest-de
 import { SanctionContestRequestForm } from "@/components/sanction-contest-request";
 import { SettlementOverrideDecision } from "@/components/settlement-override-decision";
 import { SettlementOverrideRequestForm } from "@/components/settlement-override-request";
-import { AddMemberForm, CreateTeamForm } from "@/components/team-forms";
+import { CreateTeamForm, InviteMemberForm } from "@/components/team-forms";
 import { UnregisterRepositoryControl } from "@/components/unregister-repository-control";
 
 /** A browser takes the focus from a control that becomes disabled; jsdom leaves it there. */
@@ -51,7 +51,7 @@ it.each<[string, ReactElement, Record<string, string>, string[]]>([
   ["sanction contest", <SanctionContestRequestForm key="c" sanctions={[sanction]} />,
     { "Why should this sanction be contested?": "Wrong" }, ["Request the contest"]],
   ["team creation", <CreateTeamForm key="t" />, { "Team name": "Quay" }, ["Create the team"]],
-  ["team member", <AddMemberForm key="m" />, { "GitHub login": "nobody" }, ["Add the member"]],
+  ["team invitation", <InviteMemberForm key="m" invitations={[]} />, { "GitHub login": "nobody" }, ["Invite"]],
   ["API token", <ApiTokenPanel key="a" summary={null} />, {}, ["Generate token"]],
   ["account deletion", <AccountControlsPanel key="x" reauthenticateAction={async () => undefined} />,
     { "Type your GitHub login to confirm": "wrong" }, ["Delete account"]],
@@ -100,10 +100,10 @@ it.each<[string, ReactElement, string, string, RegExp]>([
 });
 
 it("keeps the confirmation of a created team, with the focus, on the team's page", async () => {
-  const page = { memberName: "Ada", isModerator: false, viewerId: "u1" };
+  const page = { memberName: "Ada", isModerator: false, viewerId: "u1", invitations: [] };
   const { rerender } = render(<TeamContent {...page} team={null} />);
   await decide("Team name", "Create the team");
-  rerender(<TeamContent {...page} team={{ id: "t1", name: "Quay", leadId: "u1", createdAt: "2026-09-01T09:00:00.000Z", balance: 0, members: [], distributions: [] }} />);
+  rerender(<TeamContent {...page} team={{ id: "t1", name: "Quay", leadId: "u1", createdAt: "2026-09-01T09:00:00.000Z", balance: 0, members: [], invitations: [], distributions: [] }} />);
 
   expect(screen.queryByLabelText("Team name")).toBeNull();
   expect(screen.getByRole("status")).toHaveTextContent("The team is created.");

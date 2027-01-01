@@ -711,7 +711,7 @@ export function AccountDataNotice() {
         <ul>
           <li>your GitHub login, replaced with the placeholder (deleted account)</li>
           <li>Overflow&apos;s stored access token for your GitHub account</li>
-          <li>your API token, if you have one</li>
+          <li>your API token, if you have one, and open team invitations to you or from a team you lead</li>
           <li>your work-mail address, if you added one, and your work-mail confirmation history</li>
           <li>each linked GitLab identity&apos;s personal access token and GitLab login, which the same placeholder replaces</li>
         </ul>

@@ -7,7 +7,7 @@ import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
 import { formatInstant } from "@/lib/format-instant";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
-import type { TeamMember } from "@/lib/teams/store";
+import type { TeamInvitation, TeamInvitee, TeamMember } from "@/lib/teams/store";
 
 /**
  * One JSON request to a team route: true when it succeeded, with the page refreshed to show the change.
@@ -71,12 +71,57 @@ export function CreateTeamForm() {
   );
 }
 
-export function AddMemberForm() {
+/** The account's own open invitations; an account already in a team can only decline. */
+export function InvitationList({ invitations, canAccept }: { invitations: readonly TeamInvitation[]; canAccept: boolean }) {
+  const { pending, feedback, send } = useTeamRequest();
+  return (
+    <>
+      <ul className="override-history" aria-label="Team invitations">
+        {invitations.map(({ teamId, teamName, leadLogin, invitedAt }) => (
+          <li key={teamId}>
+            <p>{teamName}, led by {leadLogin}</p>
+            <p className="mono-meta">Invited {formatInstant(invitedAt)}</p>
+            {canAccept ? (
+              <PendingButton className="action-button" type="button" pending={pending} aria-label={`Join ${teamName}`}
+                onClick={() => void send("POST", "/api/teams/invitations", { teamId }, `You are now a member of ${teamName}.`,
+                  unknownOutcome("you joined the team", "whether you have a team"))}>
+                Join
+              </PendingButton>
+            ) : null}
+            <PendingButton className="quiet-button" type="button" pending={pending} aria-label={`Decline ${teamName}`}
+              onClick={() => void send("DELETE", "/api/teams/invitations", { teamId }, `The invitation to ${teamName} is declined.`,
+                unknownOutcome("the invitation was declined", "your invitations"))}>
+              Decline
+            </PendingButton>
+          </li>
+        ))}
+      </ul>
+      <FeedbackLine feedback={feedback} />
+    </>
+  );
+}
+
+export function LeaveTeamButton({ memberId, teamName }: { memberId: string; teamName: string }) {
+  const { pending, feedback, send } = useTeamRequest();
+  return (
+    <>
+      <PendingButton className="quiet-button" type="button" pending={pending}
+        onClick={() => void send("DELETE", "/api/teams/members", { memberId }, `You have left ${teamName}.`,
+          unknownOutcome("you left the team", "whether you have a team"))}>
+        Leave the team
+      </PendingButton>
+      <FeedbackLine feedback={feedback} />
+    </>
+  );
+}
+
+export function InviteMemberForm({ invitations }: { invitations: readonly TeamInvitee[] }) {
   const { pending, feedback, send } = useTeamRequest();
   const [login, setLogin] = useState("");
-  async function add() {
-    if (await send("POST", "/api/teams/members", { githubLogin: login.trim() }, "The member is added.",
-      unknownOutcome("the member was added", "the member list"))) setLogin("");
+  async function invite() {
+    const invited = login.trim();
+    if (await send("POST", "/api/teams/members", { githubLogin: invited }, `${invited} is invited and can join on their own team page.`,
+      unknownOutcome("the invitation was sent", "the open invitations"))) setLogin("");
   }
   return (
     <div className="override-request">
@@ -85,9 +130,24 @@ export function AddMemberForm() {
         <input id="team-member-login" className="field-input" type="text" value={login} maxLength={39} required
           onChange={(event) => setLogin(event.target.value)} />
       </label>
-      <PendingButton className="action-button" type="button" pending={pending} disabled={login.trim() === ""} onClick={() => void add()}>
-        Add the member
+      <PendingButton className="action-button" type="button" pending={pending} disabled={login.trim() === ""} onClick={() => void invite()}>
+        Invite
       </PendingButton>
+      {invitations.length === 0 ? null : (
+        <ul className="override-history" aria-label="Open invitations">
+          {invitations.map(({ userId, githubLogin, invitedAt }) => (
+            <li key={userId}>
+              <p>{githubLogin}</p>
+              <p className="mono-meta">Invited {formatInstant(invitedAt)}</p>
+              <PendingButton className="quiet-button" type="button" pending={pending} aria-label={`Withdraw the invitation to ${githubLogin}`}
+                onClick={() => void send("DELETE", "/api/teams/invitations", { memberId: userId }, `The invitation to ${githubLogin} is withdrawn.`,
+                  unknownOutcome("the invitation was withdrawn", "the open invitations"))}>
+                Withdraw
+              </PendingButton>
+            </li>
+          ))}
+        </ul>
+      )}
       <FeedbackLine feedback={feedback} />
     </div>
   );

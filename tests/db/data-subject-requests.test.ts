@@ -399,6 +399,7 @@ describe("data-subject removal", () => {
       evidenceFacts: 1,
       workMailSubscriptions: 0,
       workMailConfirmations: 0,
+      teamInvitations: 0,
     });
 
     // issues: the person-authored row loses its legacy body and its owner
@@ -560,7 +561,7 @@ describe("data-subject removal", () => {
     if (outcome.kind !== "REMOVED") return;
     expect(outcome.perStore).toEqual({
       users: 0, apiTokens: 0, forgeIdentities: 0, issues: 0, pullRequests: 0,
-      settlements: 0, evidenceFacts: 0, workMailSubscriptions: 0, workMailConfirmations: 0,
+      settlements: 0, evidenceFacts: 0, workMailSubscriptions: 0, workMailConfirmations: 0, teamInvitations: 0,
     });
     const [suppression] = await sql<{ login: string | null }[]>`
       select login from data_subject_suppressions where provider = 'github' and forge_id = ${forgeId}
