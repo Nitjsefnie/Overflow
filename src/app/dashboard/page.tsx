@@ -431,7 +431,7 @@ export default async function DashboardPage() {
     return (
       <AppShell memberName={session.user.name} isModerator={isModeratorSession(session)}>
         <section className="empty-state" aria-labelledby="dashboard-error-title">
-                    <h1 id="dashboard-error-title">Your dashboard could not be loaded.</h1>
+          <h1 id="dashboard-error-title">Your dashboard could not be loaded.</h1>
           <p>{READ_FAILURE}</p>
           <Link className="text-link" href="/dashboard">
             Try again
