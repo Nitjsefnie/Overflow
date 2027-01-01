@@ -1,10 +1,12 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { SettlementCorrections } from "@/components/settlement-corrections";
 import type { SettlementOverrideRequest } from "@/lib/overrides/service";
 
+vi.hoisted(() => { vi.resetModules(); });
+afterAll(() => { vi.resetModules(); });
 const { redirect, refresh } = vi.hoisted(() => ({ redirect: vi.fn(), refresh: vi.fn() }));
 
 vi.mock("next/navigation", () => ({ redirect, useRouter: () => ({ refresh }) }));
@@ -56,16 +58,11 @@ describe("settlement corrections section", () => {
     expect(screen.getByRole("status")).toHaveFocus();
   });
 
-  it("offers the report form when nothing is open", () => {
+  it("offers the report form when nothing is open, and says that credits are recomputed from the corrected figure", () => {
     render(<SettlementCorrections target={settlementTarget} requests={[]} />);
 
     expect(screen.getByRole("button", { name: "Report this settlement as incorrect" })).toBeVisible();
     expect(screen.getByText("No correction has been requested for this settlement.")).toBeVisible();
-  });
-
-  it("keeps saying that a settlement's credits are recomputed from the corrected figure", () => {
-    render(<SettlementCorrections target={settlementTarget} requests={[]} />);
-
     expect(screen.getByRole("heading", { name: "Is this settlement wrong?" })).toBeVisible();
     expect(screen.getByText(/credits are recomputed from it and the review rounds already counted/)).toBeVisible();
   });

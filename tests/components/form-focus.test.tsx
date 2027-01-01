@@ -2,7 +2,7 @@
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 
@@ -37,6 +37,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => { blurDisabled.disconnect(); vi.unstubAllGlobals(); });
+afterAll(() => { vi.resetModules(); });
 
 const sanction = { id: "s1", newState: "BANNED" as const, reason: "Pattern.", occurredAt: "2026-09-01T09:00:00.000Z" };
 
