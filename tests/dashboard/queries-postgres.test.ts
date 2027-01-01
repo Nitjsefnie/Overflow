@@ -231,11 +231,14 @@ describe("audit targeting against PostgreSQL", () => {
     await claim(7, "group/elsewhere", sponsorId, "4242", { instance: "https://other.example" });
     await claim(8, "group/same-number", sponsorId, contributor, { instance: "https://gitlab.example" });
     await claim(9, "example/same-number", sponsorId, "4242");
+    const reopened = await insertRepository({ ownerName: "example/reopened", sponsorId, active: true });
+    await insertSettlement({ repositoryId: reopened, debtorId: sponsorId, creditorId: contributorId, status: "SETTLED" });
+    await sql`update issues set state = 'OPEN', issue_number = 10, opening_label = 'size/M', claim_assignee_github_login = 'joan', claim_assignee_github_user_id = ${contributor} where repository_id = ${reopened}`;
 
     const { claimedIssues } = await getDashboard(contributorId);
-    expect(claimedIssues.map(({ issueNumber }) => issueNumber)).toEqual([1, 6]);
+    expect(claimedIssues.map(({ issueNumber, alreadySettled }) => [issueNumber, alreadySettled])).toEqual([[1, false], [6, false], [10, true]]);
     expect(claimedIssues[0]).toEqual({ id: expect.any(String), repositoryName: "example/quay", issueNumber: 1, title: "Mend the net",
-      url: "https://forge.example/1", openingName: "Scope", openingLabel: "size/M" });
+      url: "https://forge.example/1", openingName: "Scope", openingLabel: "size/M", alreadySettled: false });
     expect((await getDashboard(sponsorId)).claimedIssues).toEqual([]);
   });
 

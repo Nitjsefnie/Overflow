@@ -379,6 +379,7 @@ async function deriveGetDashboard(): Promise<DerivedAnswer> {
           url: "https://github.com/Nitjsefnie/Overflow/issues/913",
           openingName: "Opening",
           openingLabel: "opening:medium",
+          alreadySettled: false,
         },
       ],
       refusedOpeningLabels: [

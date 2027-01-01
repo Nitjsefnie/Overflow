@@ -698,7 +698,9 @@ describe("member dashboard", () => {
   it("lists the issues the member claimed and the opening labels that do not count", () => {
     renderDashboard({
       claimedIssues: [{ id: "issue-5", repositoryName: "co-op/quay", issueNumber: 5, title: "Mend the net",
-        url: "https://github.com/co-op/quay/issues/5", openingName: "Offer band", openingLabel: "shoal" }],
+        url: "https://github.com/co-op/quay/issues/5", openingName: "Offer band", openingLabel: "shoal", alreadySettled: false },
+        { id: "issue-6", repositoryName: "co-op/quay", issueNumber: 6, title: "Mend it again",
+          url: "https://github.com/co-op/quay/issues/6", openingName: "Offer band", openingLabel: "shoal", alreadySettled: true }],
       refusedOpeningLabels: [
         { repositoryName: "co-op/harbour", forgeIssueId: 71, issueNumber: 7, issueTitle: "Chart the reef", issueUrl: "https://github.com/co-op/harbour/issues/7",
           openingLabel: "deep", openingLabelActorLogin: null, reason: "Applied too late." },
@@ -708,6 +710,8 @@ describe("member dashboard", () => {
     });
 
     expect(cellValue("claimed-issues-heading", "Mend the net", "Catalog")).toBe("Offer band: shoal");
+    expect(cellValue("claimed-issues-heading", "Mend it again", "Credits")).toMatch(/^None: the issue is already settled/);
+    expect(screen.getAllByText(/the issue is already settled/)).toHaveLength(1);
     expect(cellValue("refused-opening-labels-heading", "Chart the reef", "Reason")).toBe("Applied too late.");
     expect(cellValue("refused-opening-labels-heading", "co-op/unread", "Reason")).toBe("Applied by `helper`.");
     expect(screen.getByRole("link", { name: "co-op/harbour #7: Chart the reef" })).toHaveAttribute("href", "https://github.com/co-op/harbour/issues/7");

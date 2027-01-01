@@ -318,6 +318,7 @@
         "reason": "string"
       },
       "claimedIssues": {
+        "alreadySettled": "boolean",
         "id": "string",
         "issueNumber": "number",
         "openingLabel": "string",
