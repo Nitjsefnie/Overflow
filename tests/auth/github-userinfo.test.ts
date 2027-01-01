@@ -122,7 +122,7 @@ describe("requestGitHubPublicIdentity", () => {
 
   it("rejects a 403 JSON body with a typed status error and logs the upstream reason code, never the rate-limit object as a profile", async () => {
     const rateLimitBody = {
-      message: "API rate limit exceeded for 169.58.58.201.",
+      message: "API rate limit exceeded for 203.0.113.10.",
       documentation_url: "https://docs.github.com/rest/overview/resources-in-the-rest-api#rate-limiting",
     };
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -145,7 +145,7 @@ describe("requestGitHubPublicIdentity", () => {
     expect(error).toMatchObject({
       name: "GitHubUserinfoStatusError",
       status: 403,
-      message: expect.stringContaining("API rate limit exceeded for 169.58.58.201."),
+      message: expect.stringContaining("API rate limit exceeded for 203.0.113.10."),
     });
     expect(error).not.toBeInstanceOf(SyntaxError);
     expect(String((error as Error).message)).not.toContain("documentation_url");
@@ -154,7 +154,7 @@ describe("requestGitHubPublicIdentity", () => {
     const logged = errorSpy.mock.calls.flat().map(String).join("\n");
     expect(logged).toContain("SIGNIN_UPSTREAM_UNAVAILABLE");
     expect(logged).toContain("403");
-    expect(logged).toContain("API rate limit exceeded for 169.58.58.201.");
+    expect(logged).toContain("API rate limit exceeded for 203.0.113.10.");
     expect(logged).not.toContain("documentation_url");
   });
 
