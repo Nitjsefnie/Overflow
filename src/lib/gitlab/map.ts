@@ -43,6 +43,8 @@ export type GitLabIssueObject = {
   assignees?: Array<GitLabAssignee>;
   assignee?: GitLabAssignee | null;
   confidential?: boolean;
+  moved_to_id?: number | null;
+  _links?: { closed_as_duplicate_of?: string | null };
 };
 
 export function isPublic(object: Pick<GitLabIssueObject, "confidential">): boolean {
@@ -102,6 +104,13 @@ function claimAssignee(object: GitLabIssueObject): {
   return { login, gitHubUserId: only.id };
 }
 
+/** GitLab has no reason field: a moved or duplicate issue names its other issue, and any other closure stays without. */
+function closeReason(object: GitLabIssueObject): "NOT_PLANNED" | "DUPLICATE" | null {
+  if (object.state === "opened") return null;
+  if (object._links?.closed_as_duplicate_of != null) return "DUPLICATE";
+  return object.moved_to_id != null ? "NOT_PLANNED" : null;
+}
+
 export function toGitHubIssue(
   object: GitLabIssueObject,
   history: GitHubIssueHistoryEvent[],
@@ -115,10 +124,9 @@ export function toGitHubIssue(
     title: object.title,
     body: object.description ?? "",
     url: object.web_url,
-    // GitLab's two states map onto the ledger's two; item 16: no state_reason,
-    // so an absent reason is exempt from neither NOT_PLANNED nor DUPLICATE.
+    // GitLab's two states map onto the ledger's two.
     state: object.state === "opened" ? "OPEN" : "CLOSED",
-    stateReason: null,
+    stateReason: closeReason(object),
     createdAt: normalizeTimestamp(object.created_at),
     updatedAt: normalizeTimestamp(object.updated_at),
     closedAt: object.closed_at === null ? null : normalizeTimestamp(object.closed_at),

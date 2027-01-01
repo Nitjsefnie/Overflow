@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { selectClosingPullRequest } from "@/lib/fold/closing-settlement";
 import { MAX_WALK_ITEMS, MAX_WALK_PAGES } from "@/lib/gitlab/collection-walk-bound";
 import { GitLabGateway, GitLabApiError, gitlabCollectionTotal } from "@/lib/gitlab/client";
+import { toGitHubIssue } from "@/lib/gitlab/map";
 import { logField } from "@/lib/webhooks/log-field";
 import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
 
@@ -976,7 +977,12 @@ describe("GitLabGateway", () => {
     expect(one).toMatchObject({ status: 0 });
     expect((one as GitLabApiError).body).toContain("/projects/gitlab-org%2Fgitlab/issues/12");
   });
-  it("maps a single issue by iid and nulls the absent state_reason", async () => {
+  it("maps a single issue by iid, with a reason only for a moved or duplicate one", async () => {
+    for (const [marks, reason] of [[{ moved_to_id: 777, _links: { closed_as_duplicate_of: null } }, "NOT_PLANNED"],
+      [{ moved_to_id: null, _links: { closed_as_duplicate_of: "https://gitlab.com/api/v4/projects/58/issues/3" } }, "DUPLICATE"],
+      [{ moved_to_id: null, _links: { closed_as_duplicate_of: null } }, null]] as const) {
+      expect(toGitHubIssue({ ...issue, state: "closed", ...marks }, [], [], []).stateReason).toBe(reason);
+    }
     const client = gateway(jsonRouter([
       ["/resource_label_events", [addedLabelEvent, removedLabelEvent, deletedLabelEvent]],
       ["/notes", [systemNote, note, editedNote]],
