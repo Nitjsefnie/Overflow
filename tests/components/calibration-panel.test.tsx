@@ -529,6 +529,15 @@ describe("self-work calibration proof page", () => {
     expect(proofValue("Actual difficulty")).toBe("Actual difficulty: 4 · 4");
   });
 
+  it("calls the evidence rejected only once the label can no longer be set", async () => {
+    respondWith({ calibration: [{ ...calibrationRow, merged_at: new Date().toISOString(), actual_label: null, actual_points: null }] });
+    render(await CalibrationProofPage(calibrationParams));
+
+    expect(proofValue("Delivered band")).toBe("Not recorded yet");
+    expect(screen.getByText(/^You can settle this closure until /)).toBeVisible();
+    expect(screen.queryByText(/was rejected/)).toBeNull();
+  });
+
   it("names the missing actual figure as the thing a correction repairs", async () => {
     respondWith({
       calibration: [{ ...calibrationRow, actual_label: null, actual_points: null, proof_sha256: null }],
