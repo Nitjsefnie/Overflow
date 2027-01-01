@@ -612,7 +612,7 @@ async function registerGitLabRepository(
   if (repository.visibility !== "PUBLIC") {
     throw new RepositoryRegistrationError(
       "FORBIDDEN",
-      "Only public GitLab projects can be registered.", undefined, "NOT_PUBLIC",
+      "Only public GitLab projects whose issues and merge requests everyone can see can be registered.", undefined, "NOT_PUBLIC",
     );
   }
 
@@ -1497,7 +1497,7 @@ async function changeGitLabRepositoryCatalog(
   if (repository.visibility !== "PUBLIC") {
     throw new RepositoryRegistrationError(
       "FORBIDDEN",
-      "Only public GitLab projects can keep a registered difficulty catalog.",
+      "Only public GitLab projects whose issues and merge requests everyone can see can keep a registered difficulty catalog.",
     );
   }
 

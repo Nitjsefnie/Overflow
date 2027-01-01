@@ -356,7 +356,7 @@ angle-bracketed text is substituted at runtime:
 | 400 | `INVALID_INPUT` | `Submit the GitLab project as a positive numeric id or a path with namespace.` | `project` is neither digits nor a path containing `/`. |
 | 400 | `INVALID_INPUT` | `The GitLab project does not carry these labels: <labels>. Create them, then register again.` | `<labels>` is the comma-separated list of catalog labels the project lacks. Create them on the project, then register again. |
 | 403 | `FORBIDDEN` | `A verified GitLab identity linked to this instance is required to register a GitLab repository.` | Link a GitLab identity for exactly this instance, then retry. |
-| 403 | `FORBIDDEN` | `Only public GitLab projects can be registered.` | Choose a public project. |
+| 403 | `FORBIDDEN` | `Only public GitLab projects whose issues and merge requests everyone can see can be registered.` | Choose a public project, and set its Issues and Merge requests to "Everyone With Access". |
 | 403 | `FORBIDDEN` | `GitLab maintainer permission is required for the submitted project.` | Use an account with Maintainer permission for that project — held directly on the project or inherited through its group. |
 | 404 | `NOT_FOUND` | `No GitLab project with that id is visible through the linked identity.` | A numeric `project` the instance answered 404 for. Check the id and the token's access. |
 | 409 | `CONFLICT` | `This GitLab project is already registered.` | Use the existing registration. |
