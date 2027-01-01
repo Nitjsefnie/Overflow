@@ -1417,6 +1417,11 @@ index 0123456..789abcd 100644
     });
     expect(await client.getPullRequestDiff({ owner: "gitlab-org", name: "gitlab" }, 17))
       .toBe(rawDiff);
+    // A server older than 17.9 has only `changes`.
+    const change = { old_path: "a", new_path: "a", a_mode: "100644", b_mode: "100644", diff: "@@ -1 +1 @@\n-old\n+new\n" };
+    const older = gateway(jsonRouter([["/merge_requests/17/changes?access_raw_diffs=true", { changes: [change, { ...change, b_mode: "100755", diff: "" }] }]]));
+    expect(await older.getPullRequestDiff({ owner: "gitlab-org", name: "gitlab" }, 17)).toBe(
+      "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/a b/a\nold mode 100644\nnew mode 100755\n");
   });
 
   it("creates and deletes hooks with the project-scoped shapes, and ensures the event flags", async () => {

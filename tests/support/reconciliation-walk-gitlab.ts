@@ -27,7 +27,7 @@ export function disappearingGitLabFixture(
     if (["/issues/1/resource_label_events", "/issues/1/notes", "/issues/1/closed_by"].includes(path)) return Response.json([]);
     if (path === "/merge_requests") return Response.json(++listings === 1 ? [pr] : []);
     if (path === "/merge_requests/7/closes_issues") return phase === "closing" ? unavailable() : Response.json([]);
-    if (path === "/merge_requests/7/raw_diffs") return unavailable();
+    if (path === "/merge_requests/7/raw_diffs" || path === "/merge_requests/7/changes") return unavailable();
     if (path === "/merge_requests/7") return options.reachable ? Response.json(pr) : new Response("Gone", { status: 404 });
     if (path === "/merge_requests/7/commits") return new Response("Commits unavailable", { status: 404 });
     throw new Error(`Unexpected GitLab request ${path}`);
