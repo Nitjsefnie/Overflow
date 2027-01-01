@@ -77,13 +77,19 @@ const gitlabProjectSchema = z.object({
   visibility_level: z.int().optional(),
 });
 
+// Before 19.0 GitLab writes `2026-12-31 15:23:28 UTC`, or `+0100` under another configured time zone.
+const gitlabTimestampSchema = z.string()
+  .transform((value) => value.replace(/^(\S{10}) (\S{8}) (?:UTC|([+-]\d\d)(\d\d))$/,
+    (_value, date: string, time: string, hours?: string, minutes?: string) => `${date}T${time}${hours ? `${hours}:${minutes}` : "Z"}`))
+  .pipe(z.iso.datetime({ offset: true }));
+
 const gitlabIssueAttributesSchema = z.object({
   id: z.number().int().positive(),
   iid: z.number().int().positive(),
   title: z.string(),
   description: z.string().nullable(),
   state: z.enum(["opened", "closed"]),
-  updated_at: z.iso.datetime({ offset: true }),
+  updated_at: gitlabTimestampSchema,
   url: z.url({ protocol: /^https?$/ }),
   action: z.string().trim().min(1),
   confidential: z.boolean().optional(),
