@@ -285,6 +285,23 @@ export function postgresWaitStrategy(): WaitStrategy {
   return Wait.forLogMessage(/database system is ready to accept connections/, 2);
 }
 
+// A registry that refuses or drops a pull answers so before any container exists; a pull cut off midway leaves no image.
+const IMAGE_PULL_FAILURE = /failed to (?:resolve reference|authorize|do request|fetch|copy)|no such image|toomanyrequests/i;
+
+/** Starts the container, and again after a wait while its image, or the library's own helper image, cannot be pulled. */
+async function startAfterPull(container: GenericContainer): Promise<StartedTestContainer> {
+  for (const wait of [2_000, 8_000]) {
+    try {
+      return await container.start();
+    } catch (error) {
+      if (!(error instanceof Error && IMAGE_PULL_FAILURE.test(error.message))) throw error;
+      process.stderr.write(`image pull failed, next try in ${wait / 1000} s: ${error.message}\n`);
+      await new Promise((resolve) => { setTimeout(resolve, wait); });
+    }
+  }
+  return container.start();
+}
+
 /** Starts the container; a failure carries the timings and the container's log, which the library's cleanup deletes. */
 export async function startWithFailureReport(container: GenericContainer): Promise<StartedTestContainer> {
   const startedAt = performance.now();
@@ -304,7 +321,7 @@ export async function startWithFailureReport(container: GenericContainer): Promi
     stream.on("error", () => {});
   });
   try {
-    return await container.start();
+    return await startAfterPull(container);
   } catch (error) {
     const failedAt = performance.now();
     const reason = error instanceof Error ? error.message : String(error);
