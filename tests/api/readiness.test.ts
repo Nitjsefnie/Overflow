@@ -56,91 +56,23 @@ describe("readiness endpoint", () => {
     expect(errorSpy).not.toHaveBeenCalled();
   });
 
-  it("answers status-only 503 when the probe rejects, journaling the cause once", async () => {
+  const behind = "database: schema is behind the build; missing migrations: 058_api_token_delivery_window.sql";
+  it.each<[string, () => Promise<ReadinessProbeOutcome>, string]>([
+    ["the probe rejects", async () => { throw new Error("database unreachable"); }, "database: Error: database unreachable"],
+    ["the probe throws synchronously", () => { throw new Error("probe exploded before returning a promise"); }, "database: Error: probe exploded before returning a promise"],
+    // Only the hard cap can resolve this one; without it the case runs into vitest's timeout.
+    ["the probe never settles", () => new Promise<ReadinessProbeOutcome>(() => {}), hardCapReason],
+    ["the outcome carries a behind-schema reason", async () => ({ status: "unavailable", reason: behind }), behind],
+    ["the outcome carries no reason", async () => ({ status: "unavailable" }), "database: an unavailable probe outcome arrived without a reason"],
+  ])("answers status-only 503 and journals the cause once when %s", async (_case, probe, reason) => {
     const errorSpy = spyOnProbeJournal();
-    const handler = createReadinessGetHandler({
-      probe: async () => {
-        throw new Error("database unreachable");
-      },
-      now: () => 0,
-    });
 
-    const response = await handler();
+    const response = await createReadinessGetHandler({ probe, now: () => 0 })();
 
-    const reason = "database: Error: database unreachable";
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toEqual({ status: "unavailable" });
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(errorSpy).toHaveBeenCalledTimes(1);
-    expect(errorSpy.mock.calls[0][0]).toBe(`Readiness probe failed: ${reason}`);
-  });
-
-  it("answers status-only 503 when the probe throws synchronously, journaling the cause once", async () => {
-    const errorSpy = spyOnProbeJournal();
-    const handler = createReadinessGetHandler({
-      probe: () => {
-        throw new Error("probe exploded before returning a promise");
-      },
-      now: () => 0,
-    });
-
-    const response = await handler();
-
-    const reason = "database: Error: probe exploded before returning a promise";
-    expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toEqual({ status: "unavailable" });
-    expect(errorSpy).toHaveBeenCalledTimes(1);
-    expect(errorSpy.mock.calls[0][0]).toBe(`Readiness probe failed: ${reason}`);
-  });
-
-  it("answers status-only 503 and journals the hard-cap reason when the probe never settles", async () => {
-    const errorSpy = spyOnProbeJournal();
-    const handler = createReadinessGetHandler({
-      probe: () => new Promise<ReadinessProbeOutcome>(() => {}),
-      now: () => 0,
-    });
-
-    // The vitest timeout is the failure mode if the hard cap is missing: this
-    // await must resolve through the cap, never through the stalled probe.
-    const response = await handler();
-
-    expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toEqual({ status: "unavailable" });
-    expect(errorSpy).toHaveBeenCalledTimes(1);
-    expect(errorSpy.mock.calls[0][0]).toBe(`Readiness probe failed: ${hardCapReason}`);
-  });
-
-  it("answers status-only 503 and journals the behind-schema reason a fixture outcome carries", async () => {
-    const errorSpy = spyOnProbeJournal();
-    const reason =
-      "database: schema is behind the build; missing migrations: 058_api_token_delivery_window.sql";
-    const handler = createReadinessGetHandler({
-      probe: async () => ({ status: "unavailable", reason }),
-      now: () => 0,
-    });
-
-    const response = await handler();
-
-    expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toEqual({ status: "unavailable" });
-    expect(errorSpy).toHaveBeenCalledTimes(1);
-    expect(errorSpy.mock.calls[0][0]).toBe(`Readiness probe failed: ${reason}`);
-  });
-
-  it("answers status-only 503 and journals the fallback for an outcome without a reason", async () => {
-    const errorSpy = spyOnProbeJournal();
-    const handler = createReadinessGetHandler({
-      probe: async () => ({ status: "unavailable" }),
-      now: () => 0,
-    });
-
-    const response = await handler();
-
-    expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toEqual({ status: "unavailable" });
-    expect(errorSpy.mock.calls).toEqual([[
-      "Readiness probe failed: database: an unavailable probe outcome arrived without a reason",
-    ]]);
+    expect(errorSpy.mock.calls).toEqual([[`Readiness probe failed: ${reason}`]]);
   });
 
   it("serves twenty concurrent requests from a single in-flight probe", async () => {
