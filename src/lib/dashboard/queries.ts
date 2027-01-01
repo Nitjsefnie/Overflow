@@ -1,9 +1,12 @@
 import { BALANCE_ADJUSTMENTS, toBalanceAdjustment, type BalanceAdjustmentProjection, type BalanceAdjustmentRow } from "@/lib/dashboard/balance-adjustments";
 import { NOT_PRICED, outsideGitlabClaims, reservationGroups, reservingClaims, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
 import {
-  CLAIMED_ISSUES, REFUSED_OPENING_LABELS, toClaimedIssues, toRefusedOpeningLabel,
+  CLAIMED_ISSUES, REFUSED_OPENING_LABELS, toClaimedIssues, toRefusedOpeningLabel, toUnpricedClaims, toUnpricedIssues,
+  UNPRICED_CLAIMS, UNPRICED_ISSUES,
   type ClaimedIssueProjection, type ClaimedIssueRow, type RefusedOpeningLabelProjection, type RefusedOpeningLabelRow,
+  type UnpricedIssueProjection, type UnpricedIssueRow, type UnpricedIssuesProjection,
 } from "@/lib/dashboard/member-issues";
+import { neverClaimed, type NeverClaimed } from "@/lib/dashboard/never-claimed";
 import { listRegisteredRepositories, type RegisteredRepositoryProjection } from "@/lib/dashboard/registered-repositories";
 import { getSql } from "@/lib/db/client";
 import { STARTING_CREDIT_LIMIT } from "@/lib/domain/credit-limit";
@@ -30,6 +33,9 @@ export type DashboardProjection = {
   enforcementState?: string;
   openClaims: OpenClaimProjection[];
   claimedIssues: ClaimedIssueProjection[];
+  /** Open issues of other members assigned to this member that have no counted opening label. */
+  unpricedClaims: UnpricedIssueProjection[];
+  unpricedIssues: UnpricedIssuesProjection;
   refusedOpeningLabels: RefusedOpeningLabelProjection[];
   registeredRepositories: RegisteredRepositoryProjection[];
   enforcementNotices: EnforcementNoticeProjection[];
@@ -71,6 +77,8 @@ export type MemberOpenAuditProjection = {
 export type RecentSettlementProjection = {
   id: string;
   status: SettlementStatus;
+  /** Why the credits never leave the balance, where nobody can sign in for the work. */
+  neverClaimed: NeverClaimed | null;
   repositoryName: string;
   issueNumber: number;
   issueTitle: string;
@@ -160,6 +168,8 @@ type DashboardRow = {
   balance_adjustments?: BalanceAdjustmentRow[] | null;
   claimed_issues?: ClaimedIssueRow[] | null;
   refused_opening_labels?: RefusedOpeningLabelRow[] | null;
+  unpriced_claims?: UnpricedIssueRow[] | null;
+  unpriced_issues?: UnpricedIssueRow[] | null;
 };
 
 type OpenClaimRow = {
@@ -192,6 +202,8 @@ type MemberOpenAuditRow = {
 type RecentSettlementRow = {
   id: string;
   status: string;
+  creditor_github_login?: string | null;
+  creditor_github_user_id?: number | string | null;
   repository_name: string;
   issue_number: number | string;
   issue_title: string;
@@ -281,8 +293,8 @@ async function readDashboardProjection(
         where balances.account_id = $1
       ), 0)::integer as settled_balance,
       (select credit_limit from account_credit_limits where account_id = $1) as credit_limit,
-      (select sum(credits) from settlements where debtor_id = $1 and status = 'UNCLAIMED') as waiting_credits,
-      (select count(*) from settlements where debtor_id = $1 and status = 'UNCLAIMED') as waiting_settlements,
+      (select sum(credits) from settlements where debtor_id = $1 and status = 'UNCLAIMED' and creditor_github_user_id is not null) as waiting_credits,
+      (select count(*) from settlements where debtor_id = $1 and status = 'UNCLAIMED' and creditor_github_user_id is not null) as waiting_settlements,
       coalesce((
         select sum(ledger_entries.amount)
         from ledger_entries
@@ -301,13 +313,15 @@ async function readDashboardProjection(
         from (${BALANCE_ADJUSTMENTS}) as adjustments) as balance_adjustments,
       (select jsonb_agg(claimed order by claimed.created_at, claimed.id) from (${CLAIMED_ISSUES}) as claimed) as claimed_issues,
       (select jsonb_agg(refused order by refused.repository_name, refused.forge_issue_id::bigint)
-        from (${REFUSED_OPENING_LABELS}) as refused) as refused_opening_labels
+        from (${REFUSED_OPENING_LABELS}) as refused) as refused_opening_labels,
+      (select jsonb_agg(unpriced order by unpriced.forge_issue_id) from (${UNPRICED_CLAIMS}) as unpriced) as unpriced_claims,
+      (select jsonb_agg(unpriced order by unpriced.forge_issue_id desc) from (${UNPRICED_ISSUES}) as unpriced) as unpriced_issues
     from (${reservationGroups("member")}) as claim_groups
   `, [accountId]);
   const recentSettlementRows = await sql<RecentSettlementRow[]>`
     select
       settlements.id,
-      settlements.status::text as status,
+      settlements.status::text as status, settlements.creditor_github_login, settlements.creditor_github_user_id,
       repositories.owner_name as repository_name,
       issues.issue_number,
       issues.title as issue_title,
@@ -399,6 +413,8 @@ async function readDashboardProjection(
       reservePoints: claimReserve(claim),
     })),
     claimedIssues: toClaimedIssues(row?.claimed_issues),
+    unpricedClaims: toUnpricedClaims(row?.unpriced_claims),
+    unpricedIssues: toUnpricedIssues(row?.unpriced_issues),
     refusedOpeningLabels: (row?.refused_opening_labels ?? []).map(toRefusedOpeningLabel),
     registeredRepositories,
     enforcementNotices: enforcementNoticeRows.map((notice) => ({
@@ -629,6 +645,7 @@ function toRecentSettlementProjection(row: RecentSettlementRow): RecentSettlemen
   return {
     id: readText(row.id, "Settlement identifier"),
     status: readSettlementStatus(row.status),
+    neverClaimed: neverClaimed(row),
     repositoryName: readText(row.repository_name, "Repository name"),
     issueNumber: readNumber(row.issue_number, "Issue number"),
     issueTitle: readText(row.issue_title, "Issue title"),

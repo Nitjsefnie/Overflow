@@ -1,4 +1,5 @@
 import { formatInstant } from "@/lib/format-instant";
+import type { NeverClaimed } from "@/lib/dashboard/never-claimed";
 import type { SettlementStatus } from "@/lib/dashboard/queries";
 import { unsettledStatus } from "@/lib/dashboard/unsettled-status";
 import { plural } from "@/lib/plural";
@@ -17,12 +18,30 @@ export function repositoryPlace(ownerName: string, instanceUrl: string | null | 
 /** The state of priced work whose contributor has no account, or has not linked the one that did it. */
 export const WAITING_FOR_SIGN_IN = "Waiting for the contributor to sign in";
 
-export function settlementStatusLabel({ status, settledAt }: { status: SettlementStatus; settledAt: string }): string {
+/** Waiting work whose credits never move, because nobody can sign in for it. */
+const NEVER_CLAIMED: Record<NeverClaimed, { label: string; explanation: string }> = {
+  BOT: {
+    label: "Done by a bot",
+    explanation: "A bot did this work. Nobody can sign in to Overflow as a bot, so no credits move.",
+  },
+  REMOVED: {
+    label: "Contributor's data removed",
+    explanation: "The contributor's data was removed from Overflow. Nobody can sign in for this work, so no credits move.",
+  },
+};
+
+export function waitingLabel(reason: NeverClaimed | null): string {
+  return reason === null ? WAITING_FOR_SIGN_IN : NEVER_CLAIMED[reason].label;
+}
+
+export function settlementStatusLabel({ status, settledAt, neverClaimed }: {
+  status: SettlementStatus; settledAt: string; neverClaimed: NeverClaimed | null;
+}): string {
   switch (status) {
     case "SETTLED":
       return "Settled";
     case "UNCLAIMED":
-      return WAITING_FOR_SIGN_IN;
+      return waitingLabel(neverClaimed);
     case "DONATED":
       return "Donated";
     case "UNSETTLED":
@@ -30,10 +49,27 @@ export function settlementStatusLabel({ status, settledAt }: { status: Settlemen
   }
 }
 
-export function waitingExplanation(credits: number): string {
+/** What the credits figure of a settlement counts. */
+export function creditsTerm({ status, neverClaimed }: { status: SettlementStatus; neverClaimed: NeverClaimed | null }): string {
+  if (status === "UNCLAIMED") {
+    return neverClaimed === null ? "Credits waiting for the contributor to sign in" : "Credits that do not move";
+  }
+  return status === "DONATED" ? "Credits donated" : "Credits moved";
+}
+
+export function waitingExplanation({ credits, neverClaimed }: { credits: number; neverClaimed: NeverClaimed | null }): string {
+  if (neverClaimed !== null) return NEVER_CLAIMED[neverClaimed].explanation;
   return credits === 0
     ? "Priced at 0 credits, so nothing leaves your balance when the contributor signs in."
     : `Priced at ${credits} ${plural(credits, "credit")}. ${credits === 1 ? "It leaves" : "They leave"} your balance when the contributor signs in to Overflow with, or links, the account that did the work.`;
+}
+
+/** Whose balance a team member's work went to; null where no team stands behind it. */
+export function teamExplanation({ status, credits, teamName }: { status: SettlementStatus; credits: number; teamName: string | null }): string | null {
+  if (teamName === null) return null;
+  return status === "SETTLED" && credits > 0
+    ? `${credits} ${plural(credits, "credit")} went to the balance of the team ${teamName}, not to a member's own.`
+    : `Work of the team ${teamName}.`;
 }
 
 /** When waiting credits moved, in the reader's own terms; null where nothing waited or the reader's balance did not move. */

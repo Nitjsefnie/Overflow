@@ -1,4 +1,5 @@
 import { SettlementOverrideDecision } from "@/components/settlement-override-decision";
+import { creditsTerm, waitingLabel } from "@/lib/dashboard/labels";
 import { formatInstant } from "@/lib/format-instant";
 import type {
   OpenSettlementOverrideRequest,
@@ -65,7 +66,7 @@ function SettlementEvidence({ settlement }: { settlement: SettlementOverrideEvid
       <dl className="override-evidence">
         <div>
           <dt>Status</dt>
-          <dd>{settlement.status}</dd>
+          <dd>{settlement.neverClaimed === null ? settlement.status : waitingLabel(settlement.neverClaimed)}</dd>
         </div>
         <div>
           <dt>Opening comparison</dt>
@@ -84,7 +85,7 @@ function SettlementEvidence({ settlement }: { settlement: SettlementOverrideEvid
           <dd>{settlement.reviewRounds}</dd>
         </div>
         <div>
-          <dt>{settlement.status === "UNCLAIMED" ? "Credits waiting for the contributor to sign in" : settlement.status === "DONATED" ? "Credits donated" : "Credits moved"}</dt>
+          <dt>{creditsTerm(settlement)}</dt>
           <dd>{settlement.credits}</dd>
         </div>
       </dl>

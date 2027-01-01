@@ -331,6 +331,7 @@ async function derivePostTokens(): Promise<DerivedAnswer> {
 const recentSettlement = {
   id: "00000000-0000-4000-8000-000000000002",
   status: "SETTLED" as const,
+  neverClaimed: null,
   repositoryName: "octo/overflow",
   issueNumber: 912,
   issueTitle: "HTTP response-shape snapshot",
@@ -382,6 +383,26 @@ async function deriveGetDashboard(): Promise<DerivedAnswer> {
           alreadySettled: false,
         },
       ],
+      unpricedClaims: [
+        {
+          repositoryName: "octo/overflow",
+          issueNumber: 915,
+          title: "A claimed issue without a price",
+          url: "https://github.com/Nitjsefnie/Overflow/issues/915",
+        },
+      ],
+      unpricedIssues: {
+        total: 12,
+        newest: [
+          {
+            repositoryName: "octo/overflow",
+            issueNumber: 916,
+            title: "An issue without a price",
+            url: "https://github.com/Nitjsefnie/Overflow/issues/916",
+            assigneeGitHubLogin: null,
+          },
+        ],
+      },
       refusedOpeningLabels: [
         {
           repositoryName: "octo/overflow",
@@ -475,6 +496,8 @@ async function deriveGetSettlements(): Promise<DerivedAnswer> {
       {
         id: recentSettlement.id,
         status: "SETTLED" as const,
+        neverClaimed: null,
+        teamName: "crew",
         repositoryName: recentSettlement.repositoryName,
         issueNumber: recentSettlement.issueNumber,
         issueTitle: recentSettlement.issueTitle,
@@ -496,6 +519,8 @@ async function deriveGetSettlementProof(): Promise<DerivedAnswer> {
     getSettlementProof: async () => ({
       id: recentSettlement.id,
       status: "SETTLED" as const,
+      neverClaimed: null,
+      teamName: "crew",
       repositoryName: recentSettlement.repositoryName,
       issueNumber: recentSettlement.issueNumber,
       issueTitle: recentSettlement.issueTitle,
@@ -523,6 +548,8 @@ async function deriveGetSettlementProof(): Promise<DerivedAnswer> {
       mergedAt: "2026-01-15T11:30:00.000Z",
       claimedAt: null,
       balanceEffect: 3,
+      reversed: false,
+      viewerCanRequestCorrection: true,
     }),
     createCorrectionsService: async () => ({
       listRequestsForSettlement: async () => [

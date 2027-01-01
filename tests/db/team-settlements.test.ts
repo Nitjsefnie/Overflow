@@ -179,7 +179,7 @@ describe("a reconciled settlement of a team member's merged closing pull request
     expect(await balancesOf(sql, teamId, member.id)).toEqual([-2, 2]);
   });
 
-  it("shows the author no balance effect for a team settlement, and the credits for any other", async () => {
+  it("shows a team settlement to its author and the team's lead with the team's name, and no other row to the lead", async () => {
     const [sponsor, lead, member, outsider] = await Promise.all(Array.from({ length: 4 }, account));
     const teamId = await team(lead, [member, "2026-08-01T00:00:00Z"]);
     const repo = await repository(sponsor);
@@ -189,9 +189,15 @@ describe("a reconciled settlement of a team member's merged closing pull request
     expect(await balancesOf(sql, teamId, member.id, outsider.id)).toEqual([6, 0, 6]);
     for (const [author, pr, effect] of [[member, prs[0]!, 0], [outsider, prs[1]!, 6]] as const) {
       const settlement = (await settlementOf(pr))!;
-      expect((await listSettlementHistory(author.id)).map((row) => row.balanceEffect)).toEqual([effect]);
-      expect(await getSettlementProof(author.id, settlement.id)).toMatchObject({ balanceEffect: effect });
+      const shown = { balanceEffect: effect, teamName: effect === 0 ? expect.stringMatching(/^team /) : null };
+      expect(await listSettlementHistory(author.id)).toEqual([expect.objectContaining(shown)]);
+      expect(await getSettlementProof(author.id, settlement.id)).toMatchObject({ ...shown, viewerCanRequestCorrection: true });
+      expect(await getSettlementProof(sponsor.id, settlement.id)).toMatchObject({ balanceEffect: -6, teamName: null, viewerCanRequestCorrection: true });
     }
+    const [own, other] = [(await settlementOf(prs[0]!))!, (await settlementOf(prs[1]!))!];
+    expect(await listSettlementHistory(lead.id)).toEqual([expect.objectContaining({ id: own.id, balanceEffect: 0, teamName: expect.stringMatching(/^team /) })]);
+    expect(await getSettlementProof(lead.id, own.id)).toMatchObject({ teamName: expect.stringMatching(/^team /), viewerCanRequestCorrection: false });
+    expect(await getSettlementProof(lead.id, other.id)).toBeNull();
   });
 
   it("settles as self-work in a teammate's repository, and to the team in any other sponsor's", async () => {

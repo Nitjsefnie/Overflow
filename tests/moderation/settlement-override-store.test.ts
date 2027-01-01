@@ -335,6 +335,9 @@ describe("PostgreSQL settlement override requests", () => {
         pullRequestNumber: settlement.pullRequestNumber,
       },
     });
+    await sql`update settlements set status = 'UNCLAIMED', creditor_id = null, creditor_github_login = 'helper-bot', settled_points = 4, credits = 2
+      where id = ${settlement.settlementId}`;
+    expect((await store.listOpenRequests()).find((request) => request.id === opened.value.id)?.settlement?.neverClaimed).toBe("BOT");
 
     const moderator = await insertUser("queue-moderator");
     await store.decideRequest({

@@ -16,6 +16,8 @@ const projection: DashboardProjection = {
   recentSettlements: [],
   openClaims: [],
   claimedIssues: [],
+  unpricedClaims: [],
+  unpricedIssues: { total: 0, newest: [] },
   refusedOpeningLabels: [],
   registeredRepositories: [
     {

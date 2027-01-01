@@ -16,7 +16,7 @@ afterEach(() => { vi.useRealTimers(); });
 const closing = { repositoryName: "co-op/harbour", issueNumber: 8, issueTitle: "Chart the shoal" };
 const settlement: SettlementHistoryProjection = {
   ...closing, id: "settlement-8", status: "UNSETTLED", issueUrl: "https://github.com/co-op/harbour/issues/8",
-  credits: 0, reviewRounds: 0, balanceEffect: 0, reversed: false, claimedAt: null, settledAt: mergedAt,
+  credits: 0, reviewRounds: 0, balanceEffect: 0, reversed: false, claimedAt: null, neverClaimed: null, teamName: null, settledAt: mergedAt,
 };
 
 it.each<[string, () => ReactElement]>([

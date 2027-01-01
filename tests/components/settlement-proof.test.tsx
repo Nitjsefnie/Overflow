@@ -127,6 +127,28 @@ describe("settlement proof page", () => {
     expect(proof.getByText(explanation)).toBeVisible();
   });
 
+  it("tells a team's lead whose balance holds the credits, and offers no correction", async () => {
+    sql.mockImplementation(async (strings: TemplateStringsArray) => {
+      if (strings.join("?").includes("from settlement_override_requests")) throw new Error("a lead has no correction history");
+      return [{ ...settlementRow, balance_effect: 0, team_name: "Harbour crew", viewer_can_request_correction: false }];
+    });
+    render(await SettlementProofPage(settlementParams));
+
+    expect(screen.getByText(/^3 credits went to the balance of the team Harbour crew/)).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Is this settlement wrong?" })).toBeNull();
+  });
+
+  it.each([["dependabot", /^A bot did this work/], ["(data subject removal)", /^The contributor's data was removed/]])(
+    "says that the credits for the work of %s never move", async (login, explanation) => {
+      sql.mockImplementation(async (strings: TemplateStringsArray) => strings.join("?").includes("from settlement_override_requests")
+        ? [] : [{ ...settlementRow, status: "UNCLAIMED", balance_effect: 0, creditor_github_login: login, creditor_github_user_id: null }]);
+      render(await SettlementProofPage(settlementParams));
+
+      expect(screen.getByText(explanation)).toBeVisible();
+      expect(screen.getByText("Credits that do not move").nextElementSibling).toHaveTextContent("3");
+      expect(screen.queryByText(/signs in/)).toBeNull();
+    });
+
   // A granted correction prices the work and leaves the issue's label null.
   it("reads a settled figure that no GitHub label backs as unlabelled, not as awaiting settlement", async () => {
     sql.mockImplementation(async (strings: TemplateStringsArray) =>

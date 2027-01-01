@@ -27,6 +27,13 @@ the security reason and the change.
 
 **Version history:**
 
+- 2.11.0: `GET /api/dashboard` adds `unpricedClaims`, the open issues of other
+  members assigned to the caller that have no price, and `unpricedIssues`, the
+  caller's own. Its `recentSettlements`, `GET /api/settlements` rows, the
+  settlement proof and the settlement of an open correction request add
+  `neverClaimed`; `waitingCredits` leaves such work out. Settlement rows and the
+  proof add `teamName`, the proof adds `viewerCanRequestCorrection`, and both
+  answer the lead of the team that did the work.
 - 2.10.0: `POST /api/work-mail/unsubscribe` adds `deleted`, whether the link was
   for the address stored now.
 - 2.9.0: `GET /api/dashboard` adds `creditLimit` and `waitingCredits`, and each
@@ -793,13 +800,13 @@ request body.
 
 Every response is scoped to the authenticated account: each endpoint queries
 with the credential's account id, and the settlement proof is answered only to
-a caller who is a party to that settlement.
+a caller who is a party to that settlement or leads the team that did the work.
 
 ### The endpoints
 
 | Endpoint | Parameters | Success body (HTTP `200`) |
 | --- | --- | --- |
-| `GET /api/dashboard` | None. | The dashboard projection the *Ledger* page renders. `creditLimit` is how far below zero the balance may fall before all but one of the caller's unclaimed issues leave the board, and `waitingCredits` counts the `credits` and `settlements` that leave the balance once their contributors sign in. Each entry of `registeredRepositories` carries `reconciliationLastFailureAt` as an ISO 8601 string, or `null` when there is no recorded failure, `instanceUrl` as the GitLab instance that holds the project, or `null` for a GitHub repository, `unregisteredAt`, when its sponsor unregistered it, or `null`, `openUnclaimedIssues`, its open issues that nobody has claimed, and `issuesOnBoard`, how many of those the board lists. Each entry of `openClaims` carries in `reservePoints` what it adds to `reservedPoints`: `0` where the sponsor claimed the issue themselves. `claimedIssues` lists the open issues assigned to the caller in other members' active repositories: `id`, `repositoryName`, `issueNumber`, `title`, `url`, `openingName`, `openingLabel` and `alreadySettled`, `true` where earlier work on a reopened issue has its price, so further work earns nothing. `refusedOpeningLabels` lists the open issues of the caller's active repositories that stay off the board because of their opening label: `repositoryName`, `forgeIssueId`, `issueNumber`, `issueTitle` and `issueUrl` (all three `null` when Overflow stores no read of the issue), `openingLabel`, `openingLabelActorLogin` (the account that applied it, or `null` where the account is not the reason) and `reason`. `balanceAdjustments` lists, newest first, every change of the balance that a moderator's decision made outside a settlement: `id`, `kind` (`DISPUTE` or `MODERATION`), the signed `points`, the moderator's `reason` (`null` on a credit adjustment of another account), `pullRequest` (`repositoryName`, `number` and `url` of the disputed pull request, `null` for `MODERATION`) and `createdAt`. |
+| `GET /api/dashboard` | None. | The dashboard projection the *Ledger* page renders. `creditLimit` is how far below zero the balance may fall before all but one of the caller's unclaimed issues leave the board, and `waitingCredits` counts the `credits` and `settlements` that leave the balance once their contributors sign in, without work whose `neverClaimed` is set. Each entry of `registeredRepositories` carries `reconciliationLastFailureAt` as an ISO 8601 string, or `null` when there is no recorded failure, `instanceUrl` as the GitLab instance that holds the project, or `null` for a GitHub repository, `unregisteredAt`, when its sponsor unregistered it, or `null`, `openUnclaimedIssues`, its open issues that nobody has claimed, and `issuesOnBoard`, how many of those the board lists. Each entry of `openClaims` carries in `reservePoints` what it adds to `reservedPoints`: `0` where the sponsor claimed the issue themselves. `claimedIssues` lists the open issues assigned to the caller in other members' active repositories: `id`, `repositoryName`, `issueNumber`, `title`, `url`, `openingName`, `openingLabel` and `alreadySettled`, `true` where earlier work on a reopened issue has its price, so further work earns nothing. `unpricedClaims` lists those that have no opening label that counts, so work on them earns nothing: `repositoryName`, `issueNumber`, `title` and `url`. `unpricedIssues` is the same for the open issues of the caller's own active repositories that carry no opening label: `total`, and in `newest` the ten newest, each with `assigneeGitHubLogin`, the account it is assigned to, or `null`. `refusedOpeningLabels` lists the open issues of the caller's active repositories that stay off the board because of their opening label: `repositoryName`, `forgeIssueId`, `issueNumber`, `issueTitle` and `issueUrl` (all three `null` when Overflow stores no read of the issue), `openingLabel`, `openingLabelActorLogin` (the account that applied it, or `null` where the account is not the reason) and `reason`. `balanceAdjustments` lists, newest first, every change of the balance that a moderator's decision made outside a settlement: `id`, `kind` (`DISPUTE` or `MODERATION`), the signed `points`, the moderator's `reason` (`null` on a credit adjustment of another account), `pullRequest` (`repositoryName`, `number` and `url` of the disputed pull request, `null` for `MODERATION`) and `createdAt`. |
 | `GET /api/issues` | Query parameters `repository`, `openingLabel`, `claimState`, `page`, `pageSize`, all optional. | An array of the issue projections the board renders, one page of them. The caller's own issues are never among them, and neither is a reopened issue that already has a priced settlement. |
 | `GET /api/settlements` | None. | An array of the settlement-history rows the page renders, newest first by `settledAt`, the time the pull request merged. `claimedAt` is when the contributor's sign-in moved credits that had waited for it, or `null`. |
 | `GET /api/settlements/<id>` | Path parameter `id`. | `{ "settlement": <settlement proof projection>, "corrections": <correction requests raised against the settlement, or null> }`. |
@@ -839,7 +846,13 @@ A settlement's `status` is one of `SETTLED` (credits moved), `UNCLAIMED`
 move), `UNSETTLED` (merged without valid settled evidence, scored zero) or
 `DONATED` (priced and given away with `/donate`; no credits moved). Only
 `SETTLED` can give a nonzero `balanceEffect`, and not where `reversed` is `true`:
-a granted closed PR dispute then took the credits back. Once the evidence window has
+a granted closed PR dispute then took the credits back. `neverClaimed` is `null`,
+except for `UNCLAIMED` work nobody can sign in for, whose credits never move:
+`BOT` where a bot did it, `REMOVED` where the contributor's data was removed.
+`teamName` names the team whose member did the work, to that member and to the
+team's lead, and is `null` otherwise: the credits are then on the team's balance,
+and `balanceEffect` is `0`. `viewerCanRequestCorrection` is `false` for a lead
+who is not a party to the settlement. Once the evidence window has
 closed, fifteen minutes after the merge, a priced settlement stands: reopening
 or deleting the issue, unlinking the pull request, or editing or deleting the
 comments behind it does not change or remove it. Only a correction granted by a
@@ -1198,8 +1211,7 @@ settlement by the landed pull request: the ledger and credit limits mirror that
 settlement's credit legs, negated and dated at the decision, for as long as the
 settlement pays its author (`SETTLED` with credits, its creditor not its
 debtor), whether it paid at the grant or starts paying later, as when an
-`UNCLAIMED` author links their account or a donated landing's `/donate` comment
-is deleted. A commit landing, a landing without a settlement, or one that pays
+`UNCLAIMED` author links their account. A commit landing, a landing without a settlement, or one that pays
 nobody gets no reversal. The reversal is derived, never stored: the account
 export's dispute lines carry the award, and a reversal line only from a grant an
 earlier release decided, which the ledger does not count. Existing settlement and calibration creditors are preserved.

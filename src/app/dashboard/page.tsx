@@ -4,14 +4,14 @@ import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { BalanceCard } from "@/components/balance-card";
 import { findLiveModeratorStanding, isLastLiveModeratorStanding } from "@/lib/accounts/deletion";
-import { enforcementStateLabel, WAITING_FOR_SIGN_IN } from "@/lib/dashboard/labels";
+import { enforcementStateLabel, waitingLabel } from "@/lib/dashboard/labels";
 import type { DashboardProjection } from "@/lib/dashboard/queries";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { getSql } from "@/lib/db/client";
 import { formatInstant } from "@/lib/format-instant";
 import { formatSigned } from "@/lib/format-signed";
 import { plural } from "@/lib/plural";
-import { OPENING_LABEL_RULE } from "@/lib/domain/listing-rule";
+import { NO_PRICE_RULE, OPENING_LABEL_RULE } from "@/lib/domain/listing-rule";
 import { AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN } from "@/lib/github/types";
 import { normalizeModeratorGitHubUserIds } from "@/lib/moderation/roles";
 import { RegisteredRepositories } from "@/components/registered-repositories";
@@ -126,7 +126,7 @@ export function DashboardContent({
                     </p>
                     <p className="mono-meta">
                       {settlement.status === "UNCLAIMED"
-                        ? `${WAITING_FOR_SIGN_IN} · ${settlement.credits} ${plural(settlement.credits, "credit")} · review deduction ${settlement.reviewRounds}`
+                        ? `${waitingLabel(settlement.neverClaimed)} · ${settlement.credits} ${plural(settlement.credits, "credit")} · review deduction ${settlement.reviewRounds}`
                         : `${settlement.status === "DONATED" ? "Donated · " : ""}${settlement.credits} ${plural(settlement.credits, "credit")} · review deduction ${settlement.reviewRounds}`}
                     </p>
                     <Link className="text-link" href={`/settlements/${settlement.id}`}>
@@ -185,7 +185,7 @@ export function DashboardContent({
       )}
       <section className="surface" aria-labelledby="claimed-issues-heading">
         <h2 id="claimed-issues-heading">Issues you claimed</h2>
-        {dashboard.claimedIssues.length === 0 ? <p>No open issue of another member is assigned to you.</p> : (
+        {dashboard.claimedIssues.length + dashboard.unpricedClaims.length === 0 ? <p>No open issue of another member is assigned to you.</p> : (
           <ul className="facts-list">
             {dashboard.claimedIssues.map((claim) => (
               <li key={claim.id}>
@@ -206,6 +206,22 @@ export function DashboardContent({
                       <dd>None: the issue is already settled, so further work on it earns no credits.</dd>
                     </div>
                   ) : null}
+                </dl>
+              </li>
+            ))}
+            {dashboard.unpricedClaims.map((claim) => (
+              <li key={claim.url}>
+                <dl className="issue-facts">
+                  <div>
+                    <dt>Issue</dt>
+                    <dd>
+                      <a href={claim.url}>{claim.repositoryName} #{claim.issueNumber}: {claim.title}</a>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Credits</dt>
+                    <dd>None: the issue has no opening label that counts, so work on it earns no credits.</dd>
+                  </div>
                 </dl>
               </li>
             ))}
@@ -266,6 +282,36 @@ export function DashboardContent({
                     <dt>Reason</dt>
                     <dd>{refused.reason}</dd>
                   </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {dashboard.unpricedIssues.total === 0 ? null : (
+        <section className="surface" aria-labelledby="unpriced-issues-heading">
+          <h2 id="unpriced-issues-heading">Issues without a price</h2>
+          <p>
+            {dashboard.unpricedIssues.total} of your open {plural(dashboard.unpricedIssues.total, "issue")}{" "}
+            {dashboard.unpricedIssues.total === 1 ? "has" : "have"} no opening label. {NO_PRICE_RULE} {OPENING_LABEL_RULE}
+            {dashboard.unpricedIssues.total > dashboard.unpricedIssues.newest.length ? ` The ${dashboard.unpricedIssues.newest.length} newest:` : null}
+          </p>
+          <ul className="facts-list">
+            {dashboard.unpricedIssues.newest.map((issue) => (
+              <li key={issue.url}>
+                <dl className="issue-facts">
+                  <div>
+                    <dt>Issue</dt>
+                    <dd>
+                      <a href={issue.url}>{issue.repositoryName} #{issue.issueNumber}: {issue.title}</a>
+                    </dd>
+                  </div>
+                  {issue.assigneeGitHubLogin === null ? null : (
+                    <div>
+                      <dt>Assignee</dt>
+                      <dd>{claimAssigneePhrase(issue.assigneeGitHubLogin)}</dd>
+                    </div>
+                  )}
                 </dl>
               </li>
             ))}

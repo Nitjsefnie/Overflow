@@ -1,6 +1,6 @@
 {
   "snapshotFormat": 2,
-  "httpServerVersion": "2.10.0",
+  "httpServerVersion": "2.11.0",
   "errorEnvelope": {
     "error": {
       "code": "string",
@@ -361,6 +361,7 @@
         "issueNumber": "number",
         "issueTitle": "string",
         "issueUrl": "string",
+        "neverClaimed": "null",
         "proofSha256": "string",
         "pullRequestNumber": "number",
         "pullRequestTitle": "string",
@@ -398,6 +399,22 @@
       },
       "reservedPoints": "number",
       "settledBalance": "number",
+      "unpricedClaims": {
+        "issueNumber": "number",
+        "repositoryName": "string",
+        "title": "string",
+        "url": "string"
+      },
+      "unpricedIssues": {
+        "newest": {
+          "assigneeGitHubLogin": "null",
+          "issueNumber": "number",
+          "repositoryName": "string",
+          "title": "string",
+          "url": "string"
+        },
+        "total": "number"
+      },
       "waitingCredits": {
         "credits": "number",
         "settlements": "number"
@@ -434,11 +451,13 @@
       "issueNumber": "number",
       "issueTitle": "string",
       "issueUrl": "string",
+      "neverClaimed": "null",
       "repositoryName": "string",
       "reversed": "boolean",
       "reviewRounds": "number",
       "settledAt": "string",
-      "status": "string"
+      "status": "string",
+      "teamName": "string"
     },
     "GET /api/settlements/<id>": {
       "corrections": {
@@ -464,6 +483,7 @@
         "issueUrl": "string",
         "mergeCommitOid": "string",
         "mergedAt": "string",
+        "neverClaimed": "null",
         "openingComparisonPoints": "number",
         "openingLabel": "string",
         "openingName": "string",
@@ -472,6 +492,7 @@
         "pullRequestTitle": "string",
         "pullRequestUrl": "string",
         "repositoryName": "string",
+        "reversed": "boolean",
         "reviewRounds": "number",
         "settledAt": "string",
         "settledLabel": "string",
@@ -482,7 +503,9 @@
         "settledRationaleActorLogin": "string",
         "settledRationaleCommentedAt": "string",
         "settledRationaleCommentId": "string",
-        "status": "string"
+        "status": "string",
+        "teamName": "string",
+        "viewerCanRequestCorrection": "boolean"
       }
     },
     "GET /api/calibration": {
@@ -889,6 +912,7 @@
       "requesterLogin": "string",
       "settlement": {
         "credits": "number",
+        "neverClaimed": "null",
         "openingComparisonPoints": "number",
         "pullRequestNumber": "number",
         "pullRequestTitle": "string",

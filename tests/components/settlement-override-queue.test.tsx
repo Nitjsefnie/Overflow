@@ -21,7 +21,7 @@ function queued(overrides: Partial<OpenSettlementOverrideRequest> = {}): OpenSet
     issueUrl: "https://github.com/co-op/harbour/issues/44",
     settlement: {
       settlementId: "00000000-0000-4000-8000-000000000002",
-      status: "UNSETTLED",
+      status: "UNSETTLED", neverClaimed: null,
       openingComparisonPoints: 5,
       settledLabel: null,
       settledPoints: null,
@@ -123,6 +123,16 @@ describe("moderator settlement correction queue", () => {
     const entry = screen.getByRole("listitem");
     expect(evidenceValue(entry, "Status")).toBe("SETTLED");
     expect(evidenceValue(entry, "Settled points")).toBe("delivered/2 · 2");
+  });
+
+  it("names a bot's work, whose credits never move", () => {
+    render(<SettlementOverrideQueue requests={[queued({
+      settlement: { ...queued().settlement!, status: "UNCLAIMED", neverClaimed: "BOT", settledLabel: "delivered/2", settledPoints: 2, credits: 2 },
+    })]} />);
+
+    const entry = screen.getByRole("listitem");
+    expect(evidenceValue(entry, "Status")).toBe("Done by a bot");
+    expect(evidenceValue(entry, "Credits that do not move")).toBe("2");
   });
 
   // A granted correction writes the settled points while the issue's label

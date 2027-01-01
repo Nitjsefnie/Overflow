@@ -755,6 +755,8 @@ describe("dashboard projections", () => {
       recentSettlements: [],
       openClaims: [],
       claimedIssues: [],
+      unpricedClaims: [],
+      unpricedIssues: { total: 0, newest: [] },
       refusedOpeningLabels: [],
       registeredRepositories: [],
       enforcementNotices: [],
@@ -850,7 +852,7 @@ describe("dashboard projections", () => {
     expect(dashboard.recentSettlements).toEqual([
       {
         id: "settlement-9",
-        status: "SETTLED",
+        status: "SETTLED", neverClaimed: null,
         repositoryName: "co-op/harbour",
         issueNumber: 9,
         issueTitle: "Close the lock",
@@ -1163,7 +1165,7 @@ describe("dashboard projections", () => {
       settledPoints: 7,
       reviewRounds: 3,
       credits: 4,
-      settledAt: "2026-09-03T00:00:00.000Z", claimedAt: null,
+      settledAt: "2026-09-03T00:00:00.000Z", claimedAt: null, neverClaimed: null, teamName: null,
     });
   });
 
@@ -1769,6 +1771,7 @@ describe("ambiguous claim sentinel against PostgreSQL", () => {
         id text primary key,
         issue_id text,
         pull_request_id text,
+        creditor_github_login text, creditor_github_user_id bigint,
         creditor_id text,
         debtor_id text,
         status text,
@@ -2022,7 +2025,7 @@ describe("settlement history", () => {
         issueUrl: "https://github.com/co-op/harbour/issues/9",
         credits: 4,
         reviewRounds: 3,
-        balanceEffect: 4, reversed: false, claimedAt: null,
+        balanceEffect: 4, reversed: false, claimedAt: null, neverClaimed: null, teamName: null,
         settledAt: "2026-09-03T00:00:00.000Z",
       },
       {
@@ -2034,7 +2037,7 @@ describe("settlement history", () => {
         issueUrl: "https://github.com/co-op/harbour/issues/8",
         credits: 0,
         reviewRounds: 1,
-        balanceEffect: 0, reversed: false, claimedAt: null,
+        balanceEffect: 0, reversed: false, claimedAt: null, neverClaimed: null, teamName: null,
         settledAt: "2026-09-02T00:00:00.000Z",
       },
       {
@@ -2046,7 +2049,7 @@ describe("settlement history", () => {
         issueUrl: "https://github.com/co-op/harbour/issues/7",
         credits: 6,
         reviewRounds: 0,
-        balanceEffect: -6, reversed: false, claimedAt: null,
+        balanceEffect: -6, reversed: false, claimedAt: null, neverClaimed: null, teamName: null,
         settledAt: "2026-09-01T00:00:00.000Z",
       },
     ]);

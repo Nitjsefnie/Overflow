@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AppShell, PublicAppShell } from "@/components/app-shell";
 import { DISPUTE_CONTESTABLE_CASE, DISPUTE_RULES, SANCTION_CONTEST_RULES } from "@/lib/disputes";
 import { STARTING_CREDIT_LIMIT } from "@/lib/domain/credit-limit";
-import { DONE_WHEN_RULE, OPENING_LABEL_RULE } from "@/lib/domain/listing-rule";
+import { DONE_WHEN_RULE, NO_PRICE_RULE, OPENING_LABEL_RULE } from "@/lib/domain/listing-rule";
 import { RULES_REVISION } from "@/lib/legal-revisions";
 import { SANCTION_EFFECT_RULES } from "@/lib/sanctions";
 
@@ -99,6 +99,7 @@ function RulesSections() {
         <h2 id="rules-credits-heading">Credits</h2>
         <p className="rules-formula">Credits = final difficulty points − distinct review rounds, with a minimum of 0.</p>
         <ul className="rules-list">
+          <li>{NO_PRICE_RULE}</li>
           <li>Review rounds are changes-requested reviews, counted as they stood at merge.</li>
           <li>Work in a repository you sponsor does not change balances.</li>
           <li>Open issues assigned to outside contributors hold credits from your balance.</li>
@@ -115,6 +116,11 @@ function RulesSections() {
             them; on GitLab, credits earned before you link the GitLab identity that earned them wait until you link it
             from your dashboard.
           </li>
+          <li>
+            The credits for a team member&apos;s work go to the balance of the team the member was in at the merge, not
+            to the member&apos;s own.
+          </li>
+          <li>Nobody can sign in as a bot, so a bot&apos;s work moves no credits.</li>
         </ul>
         <h3>Donating work</h3>
         <ul className="rules-list">
@@ -125,8 +131,9 @@ function RulesSections() {
           </li>
           <li>An edited /donate comment does not count.</li>
           <li>
-            Deleting the /donate comment after the merge, by anyone with write access to the repository, turns the
-            settlement back into a paid one.
+            Deleting the /donate comment, by anyone with write access to the repository, takes the donation back only
+            until fifteen minutes after the merge. After that the donation stands, and a deletion that
+            Overflow first sees later does not count.
           </li>
           <li>
             A donated settlement that is removed and restored, or drops to unsettled and settles again, while its
