@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { addressDigestInput } from "@/lib/accounts/work-mail-config";
+import { unsubscribeTokenSubject, verifyUnsubscribeToken } from "@/lib/accounts/work-mail-unsubscribe";
 import { getSql } from "@/lib/db/client";
 import { participationEligibleEnforcementStates, type SqlClient, type TransactionClient } from "@/lib/db/types";
 import { readEnv } from "@/lib/env";
@@ -12,7 +13,7 @@ const ADDRESS_DIGEST_LABEL = "overflow:work-mail-address-digest";
 export const CONFIRMATION_CAP_WINDOW_HOURS = 24;
 
 export type ConfirmationOutcome =
-  | { kind: "send"; token: string }
+  | { kind: "send"; token: string; confirmationId: string }
   | { kind: "suppressed" }
   | { kind: "account-limited"; retryAfterSeconds: number }
   | { kind: "ceiling" };
@@ -122,9 +123,12 @@ export class PostgresWorkMailStore {
         return { kind: "account-limited", retryAfterSeconds: row!.seconds };
       }
       const sends = counts!.by_address < CONFIRMATIONS_PER_ADDRESS;
+      let confirmationId = "";
       if (sends) {
         if (!(await reserveDailySend(tx, limits.dailyLimit))) return { kind: "ceiling" };
-        await tx`insert into contributor_work_mail_confirmations (user_id, address_digest) values (${userId}, ${digest})`;
+        const [confirmation] = await tx<{ id: string }[]>`
+          insert into contributor_work_mail_confirmations (user_id, address_digest) values (${userId}, ${digest}) returning id`;
+        confirmationId = confirmation!.id;
       } else if (await dailyCeilingSpent(tx, limits.dailyLimit)) {
         // Every refusal of success looks alike, or a spent day would tell a capped address from a fresh one.
         return { kind: "ceiling" };
@@ -138,8 +142,19 @@ export class PostgresWorkMailStore {
             confirm_expires_at = excluded.confirm_expires_at, confirmed_at = null, last_notified_at = null,
             updated_at = now()
       `;
-      return sends ? { kind: "send", token } : { kind: "suppressed" };
+      return sends ? { kind: "send", token, confirmationId } : { kind: "suppressed" };
     });
+  }
+
+  /** Gives a request whose mail never left back to the caps and the daily ceiling, and ends its link, which nobody holds. */
+  public async releaseConfirmation(confirmationId: string, token: string): Promise<void> {
+    await this.sql`
+      with released as (delete from contributor_work_mail_confirmations where id = ${confirmationId} returning sent_at),
+        day as (update contributor_work_mail_daily set sent = sent - 1 from released
+          where utc_day = (released.sent_at at time zone 'UTC')::date and sent > 0 returning 1)
+      update contributor_work_mail_subscriptions set confirm_expires_at = now(), updated_at = now()
+      where confirm_token_hash = ${hashToken(token)}
+    `;
   }
 
   public async confirm(userId: string, token: string): Promise<boolean> {
@@ -170,8 +185,14 @@ export class PostgresWorkMailStore {
     return rows.length === 1;
   }
 
-  public async deleteSubscriptionById(id: string): Promise<boolean> {
-    const rows = await this.sql`delete from contributor_work_mail_subscriptions where id = ${id} returning id`;
+  /** The mailed opt-out: false when the token is not for the address stored now. */
+  public async unsubscribe(token: string): Promise<boolean> {
+    const id = unsubscribeTokenSubject(token);
+    if (id === null) return false;
+    const [row] = await this.sql<{ address: string }[]>`select address from contributor_work_mail_subscriptions where id = ${id}`;
+    if (row === undefined || !verifyUnsubscribeToken(token, row.address, this.tokenEncryptionKey, this.previousTokenEncryptionKey)) return false;
+    const rows = await this.sql`
+      delete from contributor_work_mail_subscriptions where id = ${id} and address = ${row.address} returning id`;
     return rows.length === 1;
   }
 

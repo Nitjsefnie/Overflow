@@ -20,7 +20,7 @@ export type DigestCycleDependencies = {
   dailyLimit: number;
   listIssues?: (accountId: string, filters: EligibleIssueFilters) => Promise<Pick<EligibleIssueProjection, "recordedAt">[]>;
   readOrigin?: () => string | null;
-  mintToken?: (subscriptionId: string) => string;
+  mintToken?: (subscriptionId: string, address: string) => string;
 };
 export type DigestCycleSummary = { due: number; sent: number; failed: number; ceiling: boolean };
 
@@ -59,7 +59,7 @@ export async function runWorkMailDigestCycle(dependencies: DigestCycleDependenci
   const origin = (dependencies.readOrigin ?? readTrustedOrigin)() ?? "";
   const mintToken = dependencies.mintToken ?? mintUnsubscribeToken;
   const digest = (to: string, count: number, subscriptionId: string) =>
-    buildDigestMessage({ from: dependencies.from, to, origin, count, unsubscribeToken: mintToken(subscriptionId) });
+    buildDigestMessage({ from: dependencies.from, to, origin, count, unsubscribeToken: mintToken(subscriptionId, to) });
   try {
     // The origin and the token key fail every row alike: refuse before any claim spends a slot or a ceiling unit.
     digest(dependencies.from, 1, due[0]!.id);

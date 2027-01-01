@@ -326,6 +326,7 @@ describe("HTTP error envelope", () => {
         className: "export",
         limiter: createRateLimiter({ nowMs: () => 0 }),
         limits: { capacity: 1, refillPerMinute: 2 },
+        nowMs: () => 0,
       });
       expect(gate("sample-member")).toBeNull();
       const response = gate("sample-member")!;
@@ -333,7 +334,7 @@ describe("HTTP error envelope", () => {
       expect([...response.headers]).toEqual([
         ["content-type", "text/plain;charset=UTF-8"], ["retry-after", "30"],
       ]);
-      expect(await response.text()).toBe('{"error":{"code":"RATE_LIMITED","message":"Too many requests of this kind. Retry after the number of seconds the Retry-After header names."}}');
+      expect(await response.text()).toBe('{"error":{"code":"RATE_LIMITED","message":"Too many requests of this kind. Try again after 1970-01-01 00:01 UTC."}}');
     } finally {
       warning.mockRestore();
     }

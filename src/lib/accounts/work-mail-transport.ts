@@ -5,7 +5,8 @@ import { parseContributorAddress, type SmtpSettings } from "@/lib/accounts/work-
 import { plural } from "@/lib/plural";
 
 export type WorkMailMessage = { from: string; to: string; content: string };
-export type SendResult = { ok: true } | { ok: false; code: number | null };
+/** `spent` marks a failure that may have reached the recipient, or that the server answered about the recipient for good. */
+export type SendResult = { ok: true } | { ok: false; code: number | null; spent?: true };
 export interface WorkMailTransport {
   send(message: WorkMailMessage): Promise<SendResult>;
 }
@@ -172,7 +173,11 @@ export function createSmtpsTransport(
         for (const [command, expected] of exchange) {
           if (command !== null) socket.write(`${command}\r\n`);
           const code = await nextReply();
-          if (code !== expected) return { ok: false, code };
+          if (code !== expected) {
+            const refused = code !== null && code >= 500;
+            const spent = command === payload ? refused || code === null : refused && command?.startsWith("RCPT TO:");
+            return { ok: false, code, ...(spent ? { spent: true } : {}) };
+          }
         }
         // The message is accepted at this point; QUIT's answer cannot undo that.
         socket.write("QUIT\r\n");

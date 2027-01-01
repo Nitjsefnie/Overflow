@@ -12,7 +12,7 @@ import { formatInstant } from "@/lib/format-instant";
 vi.hoisted(() => { vi.resetModules(); });
 afterAll(() => { vi.resetModules(); });
 
-type Subscription = { address: string; confirmed: boolean } | null;
+type Subscription = { address: string; confirmed: boolean; ended?: boolean } | null;
 
 const fetchMock = vi.fn();
 /** The URL hash at the moment each request was made, in request order. */
@@ -30,7 +30,7 @@ function state(enabled: boolean, subscription: Subscription) {
     ...subscription,
     confirmedAt: subscription.confirmed ? STORED_TIMES.confirmedAt : null,
     lastNotifiedAt: subscription.confirmed ? STORED_TIMES.lastNotifiedAt : null,
-    confirmExpiresAt: subscription.confirmed ? null : STORED_TIMES.confirmExpiresAt,
+    confirmExpiresAt: subscription.confirmed || subscription.ended ? null : STORED_TIMES.confirmExpiresAt,
   } });
 }
 
@@ -149,6 +149,28 @@ describe("work mail panel", () => {
     ]));
   });
 
+  it("says that the mail could not be sent once the server has ended its link", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let ended = false;
+      fetchMock.mockImplementation((_url: string, init?: RequestInit) => Promise.resolve(init?.method === "POST"
+        ? Response.json({ requested: true }, { status: 202 }) : state(true, { address: "typed@mail.example.org", confirmed: false, ended })));
+      render(<WorkMailPanel />);
+      await stateNode();
+      fireEvent.change(within(panel()).getByLabelText("Email address"), { target: { value: "typed@mail.example.org" } });
+      fireEvent.click(within(panel()).getByRole("button", { name: "Send confirmation link" }));
+      await expectState("pending");
+      expect(within(panel()).getByRole("status")).toBeVisible();
+
+      ended = true;
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+      expect(within(panel()).getByRole("alert")).toHaveTextContent("The confirmation mail could not be sent");
+      expect(within(panel()).queryByRole("status")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the route's refusal in an alert and reloads nothing", async () => {
     const message = `route-message-${randomBytes(4).toString("hex")}`;
     fetchMock
@@ -168,35 +190,21 @@ describe("work mail panel", () => {
     expect(requests()).toEqual([["/api/account/work-mail", "GET"], ["/api/account/work-mail", "POST"]]);
   });
 
-  it("deletes the address and shows the none state", async () => {
+  it.each([
+    ["deletes the address and shows the none state", () => Response.json({ deleted: true }), "none", "status", "Address removed. No more work mail is sent."],
+    ["keeps the address when the delete is refused", () => Response.json({ error: { message: "x" } }, { status: 502 }), "confirmed", "alert", "x"],
+  ])("%s", async (_case, answer, expected, role, text) => {
     fetchMock
-      .mockImplementationOnce(() => Promise.resolve(state(true, { address: "gone@mail.example.org", confirmed: true })))
-      .mockImplementationOnce(() => Promise.resolve(Response.json({ deleted: true })));
+      .mockImplementationOnce(() => Promise.resolve(state(true, { address: "stored@mail.example.org", confirmed: true })))
+      .mockImplementationOnce(() => Promise.resolve(answer()));
     render(<WorkMailPanel />);
     await stateNode();
 
-    await act(async () => {
-      fireEvent.click(within(panel()).getByRole("button", { name: "Remove address" }));
-    });
+    fireEvent.click(within(panel()).getByRole("button", { name: "Remove address" }));
 
-    await expectState("none");
-    expect(await within(panel()).findByRole("status")).toBeVisible();
+    expect(await within(panel()).findByRole(role)).toHaveTextContent(text);
+    await expectState(expected);
     expect(fetchMock.mock.calls[1]).toEqual(["/api/account/work-mail", { method: "DELETE", credentials: "same-origin" }]);
-  });
-
-  it("keeps the address when the delete is refused", async () => {
-    fetchMock
-      .mockImplementationOnce(() => Promise.resolve(state(true, { address: "kept@mail.example.org", confirmed: true })))
-      .mockImplementationOnce(() => Promise.resolve(Response.json({ error: { message: "x" } }, { status: 502 })));
-    render(<WorkMailPanel />);
-    await stateNode();
-
-    await act(async () => {
-      fireEvent.click(within(panel()).getByRole("button", { name: "Remove address" }));
-    });
-
-    expect((await within(panel()).findByRole("alert")).textContent).toBe("x");
-    expect(await stateNode()).toHaveAttribute("data-work-mail-state", "confirmed");
   });
 
   describe.each([

@@ -3,9 +3,8 @@ import net from "node:net";
 import tls from "node:tls";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SmtpSettings } from "@/lib/accounts/work-mail-config";
-import { buildConfirmationMessage, createSmtpsTransport, type SmtpConnect, type WorkMailMessage } from "@/lib/accounts/work-mail-transport";
+import { buildConfirmationMessage, createSmtpsTransport, type SendResult, type SmtpConnect, type WorkMailMessage } from "@/lib/accounts/work-mail-transport";
 import { expectNoConsoleOutput, spyOnConsoleOutput } from "../support/console-guard";
-import { recordingTransport } from "../support/work-mail-recording-transport";
 
 type Step = "greeting" | "EHLO" | "AUTH" | "MAIL" | "RCPT" | "DATA" | "END" | "QUIT";
 /** A reply to write, null to stay silent, or "close" to drop the connection. */
@@ -151,8 +150,17 @@ describe("createSmtpsTransport", () => {
 
     const result = await createSmtpsTransport(smtp, { connect: loopback(fake) }).send(message());
 
-    expect(result).toEqual({ ok: false, code });
+    expect(result).toEqual({ ok: false, code, ...(step === "RCPT" || step === "END" ? { spent: true } : {}) });
     expect(verbs(fake)).toEqual(sentVerbs);
+  });
+
+  it.each<[string, Partial<Record<Step, Reply>>, SendResult]>([
+    ["leaves a request unspent when the server defers the recipient", { RCPT: "450 later" }, { ok: false, code: 450 }],
+    ["leaves a request unspent when the server defers the message", { END: "451 later" }, { ok: false, code: 451 }],
+    ["spends a request whose message may have been taken", { END: "close" }, { ok: false, code: null, spent: true }],
+  ])("%s", async (_name, replies, expected) => {
+    const fake = await fakeSmtp(replies);
+    expect(await createSmtpsTransport(smtp, { connect: loopback(fake) }).send(message())).toEqual(expected);
   });
 
   it.each<[string, Partial<Record<Step, Reply>>]>([
@@ -203,9 +211,10 @@ describe("createSmtpsTransport", () => {
     ["a greeting with a four-digit code", { greeting: "2200 hi" }],
     ["a greeting line over 64 KiB", { greeting: `220 ${"x".repeat(70_000)}` }],
     ["a dropped connection", { MAIL: "close" }],
+    ["a silent server at the configured timeout", { greeting: null }],
   ])("fails without a code on %s", async (_name, replies) => {
     const fake = await fakeSmtp(replies);
-    expect(await createSmtpsTransport(smtp, { connect: loopback(fake) }).send(message())).toEqual({ ok: false, code: null });
+    expect(await createSmtpsTransport(smtp, { connect: loopback(fake), timeoutMs: 2_000 }).send(message())).toEqual({ ok: false, code: null });
   });
 
   it("fails without a code when the connection is refused", async () => {
@@ -214,11 +223,6 @@ describe("createSmtpsTransport", () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
 
     expect(await createSmtpsTransport(smtp, { connect: loopback(fake) }).send(message())).toEqual({ ok: false, code: null });
-  });
-
-  it("gives up on a silent server at the configured timeout", async () => {
-    const fake = await fakeSmtp({ greeting: null });
-    expect(await createSmtpsTransport(smtp, { connect: loopback(fake), timeoutMs: 50 }).send(message())).toEqual({ ok: false, code: null });
   });
 
   it("gives up on a silent server after 30 seconds by default", async () => {
@@ -246,16 +250,5 @@ describe("createSmtpsTransport", () => {
 
     expect(dial).toHaveBeenCalledTimes(1);
     expect(dial.mock.calls[0]).toStrictEqual([{ host, port: 2465, ...sni, rejectUnauthorized: true }]);
-  });
-});
-
-describe("recordingTransport", () => {
-  it("records each message and answers with the configured result", async () => {
-    const transport = recordingTransport({ ok: false, code: 451 });
-    const sent = message();
-
-    expect(await transport.send(sent)).toEqual({ ok: false, code: 451 });
-    expect(transport.sent).toEqual([sent]);
-    expect(await recordingTransport().send(sent)).toEqual({ ok: true });
   });
 });

@@ -16,6 +16,7 @@
 
 import { readEnv } from "@/lib/env";
 import { errorResponse } from "@/lib/http/error-response";
+import { retryMessage } from "@/lib/http/retry-message";
 import { logField } from "@/lib/webhooks/log-field";
 import type { RateLimiter } from "@/lib/webhooks/rate-limit";
 import type { RouteCredentialReference } from "@/lib/security/route-credential";
@@ -96,10 +97,6 @@ export interface RouteRateGateOptions {
   nowMs?: () => number;
 }
 
-/** The fixed 429 envelope text. No request detail rides it. */
-const RATE_LIMITED_MESSAGE =
-  "Too many requests of this kind. Retry after the number of seconds the Retry-After header names.";
-
 /**
  * Builds the gate. Over the bound the answer is 429 with `Retry-After` set to
  * the limiter's integer seconds, and a decline is logged once per burst —
@@ -122,7 +119,7 @@ export function createRouteRateGate(options: RouteRateGateOptions): RouteRateGat
     if (outcome.firstDecline) {
       console.warn(`Rate limit: the ${className} bound is spent for ${logField(identityKey)}; declining until the next token refills.`);
     }
-    return errorResponse(429, "RATE_LIMITED", RATE_LIMITED_MESSAGE, {
+    return errorResponse(429, "RATE_LIMITED", retryMessage("Too many requests of this kind.", outcome.retryAfterSeconds, nowMs?.()), {
       headers: {
         "content-type": "text/plain;charset=UTF-8",
         "retry-after": String(outcome.retryAfterSeconds),

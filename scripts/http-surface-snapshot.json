@@ -1,6 +1,6 @@
 {
   "snapshotFormat": 2,
-  "httpServerVersion": "2.9.0",
+  "httpServerVersion": "2.10.0",
   "errorEnvelope": {
     "error": {
       "code": "string",
@@ -301,6 +301,7 @@
       "confirmed": "boolean"
     },
     "POST /api/work-mail/unsubscribe": {
+      "deleted": "boolean",
       "received": "boolean"
     },
     "GET /api/dashboard": {

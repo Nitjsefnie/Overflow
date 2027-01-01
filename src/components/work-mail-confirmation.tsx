@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 
 const KEY = "work-mail-confirm";
 
@@ -26,15 +27,20 @@ export function takeConfirmToken(): string | null {
 }
 
 export function KeepWorkMailConfirmation() {
+  const [waiting, setWaiting] = useState(false);
   useEffect(() => {
     const token = hashToken();
-    if (token === null) return;
+    let kept = token;
     try {
-      window.sessionStorage.setItem(KEY, token);
-      clearHash();
+      if (token !== null) {
+        window.sessionStorage.setItem(KEY, token);
+        clearHash();
+      }
+      kept = window.sessionStorage.getItem(KEY);
     } catch {
       // Without storage the link still works once signed in.
     }
+    setWaiting(kept !== null);
   }, []);
-  return null;
+  return waiting ? <p className="feedback" role="status"><Link href="/">Sign in</Link> to confirm your address.</p> : null;
 }

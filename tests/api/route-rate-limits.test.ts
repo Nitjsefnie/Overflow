@@ -90,7 +90,7 @@ const requests = guardedRequests("/api/account/export");
 const RATE_LIMITED_BODY = {
   error: {
     code: "RATE_LIMITED",
-    message: "Too many requests of this kind. Retry after the number of seconds the Retry-After header names.",
+    message: expect.stringMatching(/^Too many requests of this kind\. Try again after \d{4}-\d\d-\d\d \d\d:\d\d UTC\.$/),
   },
 };
 

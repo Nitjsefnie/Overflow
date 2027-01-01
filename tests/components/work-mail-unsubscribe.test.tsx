@@ -58,7 +58,7 @@ function liveRegion(): HTMLElement {
 
 beforeEach(() => {
   spyOnConsoleOutput();
-  fetchMock.mockReset().mockResolvedValue(Response.json({ received: true }));
+  fetchMock.mockReset().mockResolvedValue(Response.json({ received: true, deleted: true }));
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -92,7 +92,10 @@ describe("work mail unsubscribe page", () => {
     expect(mocks.getSql).not.toHaveBeenCalled();
   });
 
-  it("posts the mailed token once on the click and announces the result without navigating", async () => {
+  it.each([
+    [true, ".feedback.success", "The address is deleted."],
+    [false, ".feedback.error", "This link is out of date"],
+  ])("posts the mailed token once on the click and announces the result without navigating (deleted: %s)", async (deleted, selector, text) => {
     const { path, token } = mailedToken();
     window.history.replaceState(null, "", path);
     const jsdomErrors = recordJsdomErrors();
@@ -105,10 +108,10 @@ describe("work mail unsubscribe page", () => {
     expect(button).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(button);
     await act(async () => {
-      answer(Response.json({ received: true }));
+      answer(Response.json({ received: true, deleted }));
     });
 
-    await waitFor(() => expect(liveRegion().querySelector(".feedback.success")).not.toBeNull());
+    await waitFor(() => expect(liveRegion().querySelector(selector)?.textContent).toContain(text));
     expect(fetchMock.mock.calls).toEqual([[`/api/work-mail/unsubscribe?token=${encodeURIComponent(token)}`, { method: "POST" }]]);
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(jsdomErrors).toEqual([]);

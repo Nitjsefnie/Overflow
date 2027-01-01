@@ -59,10 +59,10 @@ describe("the work-mail routes over the real store", () => {
 
     const [row] = await sql<{ id: string }[]>`select id from contributor_work_mail_subscriptions where user_id = ${user!.id}`;
     const digest = buildDigestMessage({ from: "work@mail.example.org", to: "ada@example.net", origin: trustedOrigin, count: 1,
-      unsubscribeToken: mintUnsubscribeToken(row!.id) });
+      unsubscribeToken: mintUnsubscribeToken(row!.id, "ada@example.net") });
     const target = /^List-Unsubscribe: <(.+)>$/m.exec(digest.content.replaceAll("\r\n", "\n"))![1]!;
     const unsubscribe = createWorkMailUnsubscribePostHandler({
-      deleteSubscriptionById: (id) => new PostgresWorkMailStore(sql, tokenKey, "").deleteSubscriptionById(id),
+      unsubscribe: (token) => new PostgresWorkMailStore(sql, tokenKey, "").unsubscribe(token),
     });
     expect((await unsubscribe(new Request(target, { method: "POST", body: "List-Unsubscribe=One-Click",
       headers: { "content-type": "application/x-www-form-urlencoded" } }))).status).toBe(200);

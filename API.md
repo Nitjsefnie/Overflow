@@ -27,6 +27,8 @@ the security reason and the change.
 
 **Version history:**
 
+- 2.10.0: `POST /api/work-mail/unsubscribe` adds `deleted`, whether the link was
+  for the address stored now.
 - 2.9.0: `GET /api/dashboard` adds `creditLimit` and `waitingCredits`, and each
   of its `registeredRepositories` entries adds `unregisteredAt`,
   `openUnclaimedIssues` and `issuesOnBoard`, and each `claimedIssues` entry
@@ -190,7 +192,7 @@ Failures use `{ "error": { "code": "...", "message": "..." } }`:
 | 403 | `FORBIDDEN` | `The request origin is not allowed.` | The request carried no `Origin` header or one that is not the origin of `OVERFLOW_APP_URL`. Mint the token from the Overflow page in the browser. |
 | 403 | `REAUTHENTICATION_REQUIRED` | `Confirm your GitHub sign-in to issue an API token.` | The session's last GitHub sign-in was more than 10 minutes ago, or the session predates this check. Sign in with GitHub again from the panel, then generate the token. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `The request must use the application/json content type.` | The request declared a `Content-Type` that is not `application/json`. Send no `Content-Type` at all, or send `application/json`. |
-| 429 | `RATE_LIMITED` | `Too many requests of this kind. Retry after the number of seconds the Retry-After header names.` | The account's hourly minting bound (`OVERFLOW_RATE_LIMIT_TOKENS_PER_HOUR`, default 5) is spent. Wait out the response's `Retry-After` interval, then retry. |
+| 429 | `RATE_LIMITED` | `Too many requests of this kind. Try again after <time>.` | The account's hourly minting bound (`OVERFLOW_RATE_LIMIT_TOKENS_PER_HOUR`, default 5) is spent. Wait out the response's `Retry-After` interval, then retry. |
 | 500 | `MISCONFIGURED` | `The server is not configured to accept this request.` | The deployment's `OVERFLOW_APP_URL` is missing or malformed, so it cannot recognize its own origin. Fix the server configuration; nothing about the request will help. |
 | 502 | `UPSTREAM_FAILURE` | `Unable to issue an API token.` | Session lookup or token storage failed; retry when the service recovers. |
 
@@ -507,7 +509,7 @@ App credential and operator instead.
 | 409 | `CONFLICT` | `The GitHub webhook created for the submitted repository collided with one a different registration already records. The submitted repository is not registered. Registering again requests a new webhook from GitHub, so retry once before treating this as stored state that has to be resolved.` | The submitted repository has never been registered. The collision is on the webhook id GitHub returned for the hook this attempt created, and registering again requests another webhook, so retry once first. Only a collision that repeats points at stored state that has to be resolved. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `The request must use the application/json content type.` | The request declared a `Content-Type` that is not `application/json`. This applies to bearer-token requests too, and is answered before the token is looked up. |
 | 429 | `GITHUB_RATE_LIMITED` | `GitHub rate-limited the request to <step> (HTTP <status>). Please retry registration later.` | GitHub limited a setup step. `<status>` is 429, or 403 carrying rate-limit evidence; GitHub may append a `Retry after <N> seconds.` sentence when it supplies a delay, and the message ends with the retry instruction either way. Wait out the delay if given, then retry. `<step>` is `read its granted permissions` when the limit hit the granted-scope check that precedes OAuth-hook GitHub registration, otherwise the lookup, label-read, or webhook-create step. |
-| 429 | `RATE_LIMITED` | `Too many requests of this kind. Retry after the number of seconds the Retry-After header names.` | The credential's hourly bound of repository changes (`OVERFLOW_RATE_LIMIT_REPOSITORIES_PER_HOUR`, default 10) is spent; registration, catalog change and unregistration draw on it together, keyed by the credential that acts. Wait out the response's `Retry-After` interval, then retry. |
+| 429 | `RATE_LIMITED` | `Too many requests of this kind. Try again after <time>.` | The credential's hourly bound of repository changes (`OVERFLOW_RATE_LIMIT_REPOSITORIES_PER_HOUR`, default 10) is spent; registration, catalog change and unregistration draw on it together, keyed by the credential that acts. Wait out the response's `Retry-After` interval, then retry. |
 | 500 | `MISCONFIGURED` | `The server is not configured to accept this request.` | The deployment's `OVERFLOW_APP_URL` is missing or malformed. Only a browser request reaches this; a bearer-token request does not read `OVERFLOW_APP_URL`. |
 | 500 | `INTERNAL_ERROR` | `Unable to initialize repository registration.` | Credential/session or live-role lookup failed, or registration wiring could not be built. Check service configuration and account access; the cause is logged on the server. |
 | 502 | `UPSTREAM_FAILURE` | `Unable to initialize repository registration.` | An unclassified flow failure interrupted registration, including forge reads, the GitHub granted-scope probe, or store/provider lookups. Check service health, forge availability and account access before retrying; the error is logged on the server. |
@@ -683,7 +685,7 @@ All three methods answer failures through `{ "error": { "code": "...", "message"
 | 404 | `NOT_FOUND` | `No such forge identity is linked to this account.` (DELETE): the id is absent or belongs to another account. |
 | 413 | `PAYLOAD_TOO_LARGE` | `The request body is too large.` (writes): the body exceeds `4 KiB`. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `The request must use the application/json content type.` (writes): a declared non-JSON media type. |
-| 429 | `RATE_LIMITED` | `Too many requests of this kind. Retry after the number of seconds the Retry-After header names.` (writes): the account's hourly bound of link and unlink operations (`OVERFLOW_RATE_LIMIT_FORGE_IDENTITIES_PER_HOUR`, default 5) is spent. Wait out the response's `Retry-After` interval, then retry. |
+| 429 | `RATE_LIMITED` | `Too many requests of this kind. Try again after <time>.` (writes): the account's hourly bound of link and unlink operations (`OVERFLOW_RATE_LIMIT_FORGE_IDENTITIES_PER_HOUR`, default 5) is spent. Wait out the response's `Retry-After` interval, then retry. |
 | 500 | `MISCONFIGURED` | `The server is not configured to accept this request.` (writes): `OVERFLOW_APP_URL` is absent or malformed. |
 | 502 | `UPSTREAM_FAILURE` | (All methods) Session lookup or store construction failed; (GET) the identity list read failed; (POST/DELETE) the live account-role lookup failed, the link/unlink service returned this code, or another error was thrown during linking/unlinking. Session, store, list, live-role, and unexpected link/unlink failures use `The forge identity operation could not complete.`; a service `UPSTREAM_FAILURE` uses the service's message. |
 | 503 | `CONFIGURATION` | `Token encryption is not configured.` (POST): set `OVERFLOW_TOKEN_ENCRYPTION_KEY` on the server. |
@@ -731,7 +733,7 @@ describes what the deletion retains and scrubs.
 | 409 | `TEAM_LEAD_BLOCKED` | `Remove your team's other members and distribute its balance before deleting your account.` | DELETE: the account leads the team `error.team` names (`id`, `name`), which still has another current member or a positive balance; on `/team`, remove the members and distribute the balance (the lead may take it). Checked after `SPONSOR_BLOCKED`. |
 | 413 | `PAYLOAD_TOO_LARGE` | `The request body is too large.` | DELETE: body exceeds `4 KiB`. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `The request must use the application/json content type.` | Both: a declared non-JSON media type. |
-| 429 | `RATE_LIMITED` | `Too many requests of this kind. Retry after the number of seconds the Retry-After header names.` | POST: the account's hourly export bound (`OVERFLOW_RATE_LIMIT_EXPORT_PER_HOUR`, default 3) is spent. Wait out the response's `Retry-After` interval, then retry. |
+| 429 | `RATE_LIMITED` | `Too many requests of this kind. Try again after <time>.` | POST: the account's hourly export bound (`OVERFLOW_RATE_LIMIT_EXPORT_PER_HOUR`, default 3) is spent. Wait out the response's `Retry-After` interval, then retry. |
 | 500 | `MISCONFIGURED` | `The server is not configured to accept this request.` | Both: `OVERFLOW_APP_URL` is absent or malformed. |
 | 502 | `UPSTREAM_FAILURE` | `Unable to export account data.` or `Unable to delete account.` | The corresponding session, database, or operation failed. |
 
@@ -753,11 +755,11 @@ only an absent `Content-Type` or `application/json`; each reads at most
 
 | Method | Request | Success |
 | --- | --- | --- |
-| `GET /api/account/work-mail` | No body. | `200` `{ "enabled": <boolean>, "subscription": { "address", "confirmed", "confirmedAt", "lastNotifiedAt", "confirmExpiresAt" } }`, or `"subscription": null` when no address is stored. Times are ISO strings or `null`; `confirmExpiresAt` is set while a confirmation is pending. |
-| `POST /api/account/work-mail` | `{ "address": <string> }`. | `202` `{ "requested": true }`. The address replaces any stored one and waits for confirmation; the confirmation link expires after 24 hours. The answer is the same whether or not a mail was sent, and a mail that fails to send still answers `202`. |
+| `GET /api/account/work-mail` | No body. | `200` `{ "enabled": <boolean>, "subscription": { "address", "confirmed", "confirmedAt", "lastNotifiedAt", "confirmExpiresAt" } }`, or `"subscription": null` when no address is stored. Times are ISO strings or `null`; `confirmExpiresAt` is set while a confirmation link works, and `null` once it has expired or its mail could not be sent. |
+| `POST /api/account/work-mail` | `{ "address": <string> }`. | `202` `{ "requested": true }`. The address replaces any stored one and waits for confirmation; the confirmation link expires after 24 hours. The answer is the same whether or not a mail was sent, and a mail that fails to send still answers `202`: its link ends at once, which `GET` shows, and the request does not count toward the limit of 3 unless the mail server refused the recipient or may have taken the mail. |
 | `DELETE /api/account/work-mail` | No body. | `200` `{ "deleted": true }`, whether or not an address was stored. |
 | `POST /api/account/work-mail/confirm` | `{ "token": <string> }`, the token from the mailed link. | `200` `{ "confirmed": true }`. |
-| `POST /api/work-mail/unsubscribe?token=<token>` | The one-click opt-out every digest names in `List-Unsubscribe` (RFC 8058). No session, `Origin` or JSON body is needed: any body is ignored. | `200` `{ "received": true }`, the same answer whether or not the token was valid and whether or not an address was stored. A valid token deletes the address. `GET` on the same URL answers a page with one button that sends this `POST`; the `GET` itself changes nothing. |
+| `POST /api/work-mail/unsubscribe?token=<token>` | The one-click opt-out every digest names in `List-Unsubscribe` (RFC 8058). No session, `Origin` or JSON body is needed: any body is ignored. | `200` `{ "received": true, "deleted": <boolean> }`. `deleted` is `true` when the token was for the address stored now, which is then deleted, and `false` for a token that is invalid, used or out of date. `GET` on the same URL answers a page with one button that sends this `POST`; the `GET` itself changes nothing. A `POST` whose `Accept` names `text/html`, as that button's does, is answered with a page that says the same. |
 
 | HTTP | Code | Exact message | Applies to / meaning |
 | --- | --- | --- | --- |
@@ -769,7 +771,7 @@ only an absent `Content-Type` or `application/json`; each reads at most
 | 404 | `NOT_FOUND` | `Work mail is not enabled on this instance.` | POST and confirm: no contributor mail transport is configured. |
 | 413 | `PAYLOAD_TOO_LARGE` | `The request body is too large.` | POST: body exceeds `4 KiB`. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `The request must use the application/json content type.` | Session writes: a declared non-JSON media type. |
-| 429 | `RATE_LIMITED` | `Too many confirmation emails for this account. Retry after the number of seconds the Retry-After header names.` | POST: the account asked for 3 confirmation mails in the last 24 hours. Wait out the response's `Retry-After` interval, then retry. |
+| 429 | `RATE_LIMITED` | `Too many confirmation emails for this account. Try again after <time>.` | POST: the account asked for 3 confirmation mails in the last 24 hours. Wait out the response's `Retry-After` interval, then retry. |
 | 500 | `MISCONFIGURED` | `The server is not configured to accept this request.` | Session writes: `OVERFLOW_APP_URL` is absent or malformed. |
 | 502 | `UPSTREAM_FAILURE` | `The work mail operation could not complete.` or `Unable to unsubscribe.` | The session, database or store operation failed. |
 | 503 | `DAILY_LIMIT_REACHED` | `Overflow has sent all the email it may send today. Try again tomorrow.` | POST: the instance's daily contributor-mail ceiling is spent. |
@@ -1054,7 +1056,7 @@ error envelope:
 | 409 | `CONFLICT` | `This correction request has already been decided.` | (PATCH) Another moderator decided it first. |
 | 422 | `INVALID_REQUEST` | `Invalid settlement correction request.` or `Invalid settlement correction decision.` | The body has another shape: a blank reason, a missing identifier, or settled points outside 1 through 10. |
 | 422 | `INVALID_INPUT` | The message names the rule. | The service refused a value the body check let through. |
-| 429 | `RATE_LIMITED` | `Too many requests of this kind. Retry after the number of seconds the Retry-After header names.` | (POST) The account's hourly bound of correction requests (`OVERFLOW_RATE_LIMIT_OVERRIDES_PER_HOUR`, default 5) is spent, the same bound the MCP `correction_open` tool draws on. Wait out the response's `Retry-After` interval, then retry. |
+| 429 | `RATE_LIMITED` | `Too many requests of this kind. Try again after <time>.` | (POST) The account's hourly bound of correction requests (`OVERFLOW_RATE_LIMIT_OVERRIDES_PER_HOUR`, default 5) is spent, the same bound the MCP `correction_open` tool draws on. Wait out the response's `Retry-After` interval, then retry. |
 | 502 | `UPSTREAM_FAILURE` | `Unable to complete the settlement correction request.` | The service behind the route failed; retry when it recovers. |
 
 ## Sanction contests
