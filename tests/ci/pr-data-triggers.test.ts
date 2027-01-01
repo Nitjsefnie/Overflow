@@ -455,7 +455,7 @@ describe("the detector's own reading scope", () => {
 });
 
 describe("the ledger relay's producer filter", () => {
-  // The filter matches producer names, so every pinned path must be listed.
+  // The filter matches producer names, so every pinned path it can post must be listed.
   // The aggregate declaration also checks the directory ships that name.
   const FORWARD_WIRED: Record<string, string> = {
     "pr gates": "The privileged aggregate produces actionlint, ratchet-guard, secret-scan and dependency-audit for every pull request.",
@@ -468,7 +468,7 @@ describe("the ledger relay's producer filter", () => {
     return relay.on.workflow_run.workflows;
   };
 
-  /** Every workflow the pin map names, by the `name:` field the relay matches on. */
+  /** The `name:` of every pinned workflow; the relay refuses a `pull_request` producer. */
   const pinnedNames = async (): Promise<Set<string>> => {
     const pins = JSON.parse(await readFile(resolve(".github/required-checks.json"), "utf8")) as unknown;
     const paths = Object.values(pins as Record<string, unknown>)
@@ -476,7 +476,7 @@ describe("the ledger relay's producer filter", () => {
       .filter((value): value is string => typeof value === "string");
     const names = new Set<string>();
     for (const file of files) {
-      if (!paths.some((path) => path === `.github/workflows/${file}`)) continue;
+      if (!paths.includes(`.github/workflows/${file}`) || triggerKeys(workflows.get(file)?.on).includes("pull_request")) continue;
       const name = workflows.get(file)?.name;
       expect(name, `${file} is pinned as a required-check producer and must carry a readable name`).toBeTruthy();
       names.add(name!);
@@ -504,9 +504,8 @@ describe("the ledger relay's producer filter", () => {
   it("names every PINNED and every FORWARD-WIRED producer's workflow name", async () => {
     const producerNames = new Set(await pinnedNames());
     for (const name of Object.keys(FORWARD_WIRED)) producerNames.add(name);
-    // The anti-vacuity control over the union: a pin map that resolved to
-    // nothing, plus an empty forward-wired list, would satisfy the containment
-    // assertion below without having checked a name.
+    // An empty pin map and an empty forward-wired list would satisfy the
+    // containment assertion below without having checked a name.
     expect(
       [...producerNames].sort(),
       "no producer this suite derived is non-empty, so the relay filter sweep below is checking " +
