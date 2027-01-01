@@ -1,0 +1,7 @@
+@media (max-device-width: 600px) and (min-width: 900px) {
+  :root {
+    --vw: calc(1vw / 2.4);
+    --vh: calc(1vh / 2.4);
+    zoom: 2.4; /* 980px shrunk to a 412px screen */
+  }
+}

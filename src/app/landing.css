@@ -24,7 +24,7 @@
 
 /* Narrow screens: a smaller points line, set tight to the sign-in form, keeps
    the button above a 390x600 fold. */
-@media (max-width: 520px) {
+@media (max-width: 520px), (max-device-width: 600px) and (min-width: 900px) {
   .landing-trade {
     margin-bottom: 0;
     font-size: 0.875rem;
