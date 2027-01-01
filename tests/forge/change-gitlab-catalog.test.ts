@@ -300,22 +300,12 @@ describe("changing a registered GitLab project's catalog (PATCH)", () => {
     expect(f.calls.some((call) => call.op === "appendDifficultySchemeVersion")).toBe(false);
   });
 
-  it("refuses a private project as FORBIDDEN before anything is appended", async () => {
-    const f = fixture({ projectOverrides: { visibility: "private" } });
+  it.each(["private", "internal"])("refuses a project of %s visibility before anything is appended", async (visibility) => {
+    const f = fixture({ projectOverrides: { visibility } });
     await expect(changeRepositoryCatalog(f.dependencies, input())).rejects.toMatchObject({
       name: "RepositoryRegistrationError",
       code: "FORBIDDEN",
-      message: "Only public GitLab projects can keep a registered difficulty catalog.",
-    });
-    expect(f.calls.some((call) => call.op === "appendDifficultySchemeVersion")).toBe(false);
-  });
-
-  it("refuses an internal project with the same refusal — the gateway maps internal to PRIVATE", async () => {
-    const f = fixture({ projectOverrides: { visibility: "internal" } });
-    await expect(changeRepositoryCatalog(f.dependencies, input())).rejects.toMatchObject({
-      name: "RepositoryRegistrationError",
-      code: "FORBIDDEN",
-      message: "Only public GitLab projects can keep a registered difficulty catalog.",
+      message: "Only public GitLab projects whose issues and merge requests everyone can see can keep a registered difficulty catalog.",
     });
     expect(f.calls.some((call) => call.op === "appendDifficultySchemeVersion")).toBe(false);
   });

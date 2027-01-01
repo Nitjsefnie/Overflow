@@ -53,6 +53,8 @@ type GitLabProject = {
   path: string;
   path_with_namespace: string;
   visibility: string;
+  issues_access_level?: string;
+  merge_requests_access_level?: string;
   web_url: string;
   namespace: { name: string; path: string; kind: string };
   permissions?: {
@@ -748,7 +750,9 @@ function toGitHubRepository(project: GitLabProject): GitHubRepository {
     name: pathParts[pathParts.length - 1],
     ownerType: project.namespace?.kind === "group" ? "ORGANIZATION" : "USER",
     fullName: project.path_with_namespace,
-    visibility: project.visibility === "public" ? "PUBLIC" : "PRIVATE",
+    // Overflow shows the titles of both, and "private" here is GitLab's "Only Project Members".
+    visibility: project.visibility === "public" && project.issues_access_level !== "private"
+      && project.merge_requests_access_level !== "private" ? "PUBLIC" : "PRIVATE",
     url: project.web_url,
     canAdminister: effectiveAccessLevel >= 40,
   };

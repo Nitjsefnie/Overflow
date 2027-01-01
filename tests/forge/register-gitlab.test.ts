@@ -37,6 +37,8 @@ const labelsFixture = [
   ...scheme.actualLabels.map((entry) => entry.label),
 ];
 
+const NOT_PUBLIC = "Only public GitLab projects whose issues and merge requests everyone can see can be registered.";
+
 function input(overrides: Partial<RepositoryRegistrationInput> = {}): RepositoryRegistrationInput {
   return {
     repositoryUrl: "https://gitlab.com/gitlab-org/gitlab",
@@ -312,53 +314,23 @@ describe("GitLab repository registration", () => {
     expect(f.calls.some((call) => call.op === "createRepository")).toBe(false);
   });
 
-  it("refuses a private project as FORBIDDEN before anything is stored", async () => {
-    const f = fixture({ projectOverrides: { visibility: "private" } });
-    await expect(registerRepository(f.dependencies, input())).rejects.toMatchObject({
-      name: "RepositoryRegistrationError",
-      code: "FORBIDDEN",
-      message: "Only public GitLab projects can be registered.",
-    });
-    expect(f.calls.some((call) => call.op === "createRepository")).toBe(false);
-    expect(f.hookRequests).toEqual([]);
-  });
+  it.each([{ visibility: "private" }, { visibility: "internal" }, { issues_access_level: "private" }, { merge_requests_access_level: "private" }])(
+    "refuses a project that is not public in %j before anything is stored", async (projectOverrides) => {
+      const f = fixture({ projectOverrides });
+      await expect(registerRepository(f.dependencies, input())).rejects.toMatchObject({
+        name: "RepositoryRegistrationError", code: "FORBIDDEN", message: NOT_PUBLIC,
+      });
+      expect(f.calls.some((call) => call.op === "createRepository")).toBe(false);
+      expect(f.hookRequests).toEqual([]);
+    },
+  );
 
-  it("refuses an internal project with the same refusal — the gateway maps internal to PRIVATE", async () => {
-    const f = fixture({ projectOverrides: { visibility: "internal" } });
-    await expect(registerRepository(f.dependencies, input())).rejects.toMatchObject({
-      name: "RepositoryRegistrationError",
-      code: "FORBIDDEN",
-      message: "Only public GitLab projects can be registered.",
-    });
-    expect(f.calls.some((call) => call.op === "createRepository")).toBe(false);
-  });
-
-  it("refuses a project the linked identity cannot maintain (direct access below Maintainer)", async () => {
-    const f = fixture({ projectOverrides: { permissions: { project_access: { access_level: 30 } } } });
-    await expect(registerRepository(f.dependencies, input())).rejects.toMatchObject({
-      name: "RepositoryRegistrationError",
-      code: "FORBIDDEN",
-      message: "GitLab maintainer permission is required for the submitted project.",
-    });
-    expect(f.calls.some((call) => call.op === "createRepository")).toBe(false);
-  });
-
-  it("refuses a member below Maintainer on both the project and its group", async () => {
-    const f = fixture({
-      projectOverrides: {
-        permissions: { project_access: { access_level: 30 }, group_access: { access_level: 30 } },
-      },
-    });
-    await expect(registerRepository(f.dependencies, input())).rejects.toMatchObject({
-      name: "RepositoryRegistrationError",
-      code: "FORBIDDEN",
-      message: "GitLab maintainer permission is required for the submitted project.",
-    });
-    expect(f.calls.some((call) => call.op === "createRepository")).toBe(false);
-  });
-
-  it("refuses a project reporting no access at all", async () => {
-    const f = fixture({ projectOverrides: { permissions: { project_access: null, group_access: null } } });
+  it.each([
+    ["direct access below Maintainer", { project_access: { access_level: 30 } }],
+    ["access below Maintainer on both the project and its group", { project_access: { access_level: 30 }, group_access: { access_level: 30 } }],
+    ["no access at all", { project_access: null, group_access: null }],
+  ])("refuses a project the linked identity cannot maintain: %s", async (_access, permissions) => {
+    const f = fixture({ projectOverrides: { permissions } });
     await expect(registerRepository(f.dependencies, input())).rejects.toMatchObject({
       name: "RepositoryRegistrationError",
       code: "FORBIDDEN",
@@ -375,7 +347,7 @@ describe("GitLab repository registration", () => {
     await expect(registerRepository(f.dependencies, input())).rejects.toMatchObject({
       name: "RepositoryRegistrationError",
       code: "FORBIDDEN",
-      message: "Only public GitLab projects can be registered.",
+      message: NOT_PUBLIC,
     });
     expect(f.calls.some((call) => call.op === "createRepository")).toBe(false);
   });

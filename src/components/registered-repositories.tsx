@@ -88,14 +88,18 @@ function RepositoryStatus({ repository }: { repository: RegisteredRepositoryProj
   if (!repository.active) {
     return <>Switched off by the sanction on your account. <Link href="/contests">Contest the sanction</Link></>;
   }
-  return <>{repository.unavailableReason === null ? "Active" : outOfReachPhrase(repository.unavailableReason)}</>;
+  return <>{repository.unavailableReason === null ? "Active" : outOfReachPhrase(repository)}</>;
 }
 
 // The constraint registered_repositories_unavailable_reason_check lists the reasons.
-function outOfReachPhrase(reason: string): string {
-  return reason === "IDENTITY_MISMATCH"
-    ? "Another repository now has this name. The issues of the one you registered are off the board. They return by themselves once it has its name back; otherwise unregister it."
-    : "Overflow cannot find this repository: it was deleted, renamed or made private. Its issues are off the board. They return by themselves once it is public again; otherwise unregister it.";
+function outOfReachPhrase({ unavailableReason, instanceUrl }: RegisteredRepositoryProjection): string {
+  if (unavailableReason === "IDENTITY_MISMATCH") {
+    return "Another repository now has this name. The issues of the one you registered are off the board. They return by themselves once it has its name back; otherwise unregister it.";
+  }
+  const cause = instanceUrl === null || unavailableReason !== "NOT_PUBLIC"
+    ? "Overflow cannot find this repository: it was deleted, renamed or made private."
+    : "This project is not public, or only its members may see its issues or its merge requests.";
+  return `${cause} Its issues are off the board. They return by themselves once it is public again; otherwise unregister it.`;
 }
 
 /**

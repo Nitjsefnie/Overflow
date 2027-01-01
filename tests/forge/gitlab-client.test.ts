@@ -820,63 +820,25 @@ describe("GitLabGateway", () => {
     expect(repository.ownerType).toBe("ORGANIZATION");
   });
 
-  it("computes canAdminister from the higher of direct project and inherited group access", async () => {
-    const serving = async (projectPayload: unknown) => {
-      const client = gateway(async () =>
-        new Response(JSON.stringify(projectPayload), { status: 200, headers: { "content-type": "application/json" } }));
-      const repository = await client.getRepositoryById(278964);
-      expect(repository).not.toBeNull();
-      return repository!;
-    };
-
-    // GitLab reports the effective access level as the higher of the direct
-    // project access and the access inherited through the namespace group:
-    // a group Maintainer carries project_access === null and group_access at
-    // Maintainer, so project_access alone would falsely refuse them.
-    const groupMaintainer = await serving({
-      ...project,
-      permissions: { project_access: null, group_access: { access_level: 40 } },
-    });
-    expect(groupMaintainer.canAdminister).toBe(true);
-
-    const groupOwnerOverDirectDeveloper = await serving({
-      ...project,
-      permissions: { project_access: { access_level: 30 }, group_access: { access_level: 50 } },
-    });
-    expect(groupOwnerOverDirectDeveloper.canAdminister).toBe(true);
-
-    const directMaintainerOverGroupDeveloper = await serving({
-      ...project,
-      permissions: { project_access: { access_level: 40 }, group_access: { access_level: 30 } },
-    });
-    expect(directMaintainerOverGroupDeveloper.canAdminister).toBe(true);
-
-    const belowMaintainerOnBoth = await serving({
-      ...project,
-      permissions: { project_access: { access_level: 30 }, group_access: { access_level: 30 } },
-    });
-    expect(belowMaintainerOnBoth.canAdminister).toBe(false);
-
-    const noAccessAtAll = await serving({
-      ...project,
-      permissions: { project_access: null, group_access: null },
-    });
-    expect(noAccessAtAll.canAdminister).toBe(false);
-
-    // An absent permissions field reports no access either — nothing inferred.
-    const absentPermissions = await serving({ ...project, permissions: undefined });
-    expect(absentPermissions.canAdminister).toBe(false);
+  // A group Maintainer carries project_access null and group_access at Maintainer, so project_access alone would falsely refuse them.
+  it.each([
+    ["an inherited Maintainer", { project_access: null, group_access: { access_level: 40 } }, true],
+    ["an inherited Owner over a direct Developer", { project_access: { access_level: 30 }, group_access: { access_level: 50 } }, true],
+    ["a direct Maintainer over an inherited Developer", { project_access: { access_level: 40 }, group_access: { access_level: 30 } }, true],
+    ["a Developer on both", { project_access: { access_level: 30 }, group_access: { access_level: 30 } }, false],
+    ["no access at all", { project_access: null, group_access: null }, false],
+    ["no permissions field", undefined, false],
+  ])("computes canAdminister for %s from the higher of both accesses", async (_name, permissions, canAdminister) => {
+    const client = gateway(async () => Response.json({ ...project, permissions }));
+    expect((await client.getRepositoryById(278964))!.canAdminister).toBe(canAdminister);
   });
 
-  it("maps GitLab-internal visibility to PRIVATE so a non-public project cannot register", async () => {
-    const client = gateway(async () =>
-      new Response(JSON.stringify({ ...project, visibility: "internal" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }));
-    const repository = await client.getRepositoryById(278964);
-    expect(repository).not.toBeNull();
-    expect(repository!.visibility).toBe("PRIVATE");
+  it.each([
+    [{ visibility: "internal" }, "PRIVATE"], [{ issues_access_level: "private" }, "PRIVATE"], [{ merge_requests_access_level: "private" }, "PRIVATE"],
+    [{ issues_access_level: "enabled", merge_requests_access_level: "disabled" }, "PUBLIC"],
+  ])("maps the access %j to %s, so a project that hides its titles cannot register", async (access, visibility) => {
+    const client = gateway(async () => Response.json({ ...project, ...access }));
+    expect((await client.getRepositoryById(278964))!.visibility).toBe(visibility);
   });
 
   it("captures the merge evidence and all three SHAs from the MR object", async () => {
