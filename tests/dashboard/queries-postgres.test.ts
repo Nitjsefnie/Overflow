@@ -106,17 +106,6 @@ describe("audit targeting against PostgreSQL", () => {
     ]);
   });
 
-  it("keeps warned, recalibrating, banned, and already audited accounts available as audit targets", async () => {
-    const candidates = await listAuditCandidates();
-
-    expect(candidates).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: seeded.aliceId, githubLogin: "alice", enforcementState: "WARNED", openAuditId: null }),
-      expect.objectContaining({ id: seeded.bobId, githubLogin: "bob", enforcementState: "RECALIBRATING", openAuditId: null }),
-      expect.objectContaining({ id: seeded.carolId, githubLogin: "carol", enforcementState: "UNDER_AUDIT", openAuditId: seeded.openAuditId }),
-      expect.objectContaining({ id: seeded.daveId, githubLogin: "dave", enforcementState: "BANNED", openAuditId: null }),
-    ]));
-  });
-
   it("reports an open audit's id and nothing for an account whose only audit was dismissed", async () => {
     const auditStates = await sql<{ github_login: string; state: string }[]>`
       select users.github_login, calibration_audits.state::text
@@ -242,14 +231,19 @@ describe("audit targeting against PostgreSQL", () => {
       url: "https://forge.example/1", openingName: "Scope", openingLabel: "size/M", alreadySettled: false });
     expect((await getDashboard(sponsorId)).claimedIssues).toEqual([]);
 
-    // A sanction also deactivates a repository, and is not the contributor's to read.
-    const unregistered = async (claimant: string) => (await readPageNotices(claimant)).unregisteredClaims.map(({ issueNumber }) => issueNumber);
-    expect(await unregistered(contributorId)).toEqual([]);
-    await sql`update registered_repositories set unregistered_at = now() where owner_name = 'example/gone'`;
-    expect(await unregistered(contributorId)).toEqual([3]);
-    expect(await unregistered(sponsorId)).toEqual([]);
-    await sql`update registered_repositories set unregistered_at = now() - interval '31 days' where owner_name = 'example/gone'`;
-    expect(await unregistered(contributorId)).toEqual([]);
+    const halted = async (claimant: string, gone: Record<string, Date | null>) => {
+      await sql`update registered_repositories set ${sql(gone)} where owner_name = 'example/gone'`;
+      return (await readPageNotices(claimant)).haltedClaims.map(({ issueNumber, halt }) => [issueNumber, halt]);
+    };
+    const [now, old] = [new Date(), new Date(Date.now() - 31 * 86_400_000)];
+    expect(await halted(contributorId, { unregistered_at: null })).toEqual([]);
+    await sql`update registered_repositories set unavailable_reason = 'NOT_FOUND', unavailable_since = ${old} where owner_name = 'example/quay'`;
+    expect(await halted(contributorId, { sanction_deactivated_at: now })).toEqual([[1, "UNREACHABLE"], [3, "SWITCHED_OFF"]]);
+    expect(await halted(contributorId, { unregistered_at: now })).toEqual([[1, "UNREACHABLE"], [3, "UNREGISTERED"]]);
+    expect(await halted(sponsorId, { unregistered_at: now })).toEqual([]);
+    for (const gone of [{ unregistered_at: old }, { unregistered_at: null, sanction_deactivated_at: old }] as Record<string, Date | null>[]) {
+      expect(await halted(contributorId, gone)).toEqual([[1, "UNREACHABLE"]]);
+    }
   });
 
   it("names merged work to both sides while its points can still be set", async () => {

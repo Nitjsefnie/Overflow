@@ -38,7 +38,7 @@ vi.mock("@/lib/dashboard/session", () => ({
   requireMemberPageSession,
   isModeratorSession: (session: { user: { role: string } }) => session.user.role === "MODERATOR",
 }));
-vi.mock("@/lib/dashboard/page-notices", () => ({ readPageNotices: async () => ({ awaitingPoints: [], unregisteredClaims: [] }) }));
+vi.mock("@/lib/dashboard/page-notices", () => ({ readPageNotices: async () => ({ awaitingPoints: [], haltedClaims: [] }) }));
 vi.mock("@/lib/dashboard/queries", () => ({ getDashboard }));
 vi.mock("@/lib/db/client", () => ({ getSql }));
 
