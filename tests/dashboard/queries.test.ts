@@ -1742,7 +1742,7 @@ describe("ambiguous claim sentinel against PostgreSQL", () => {
         forge_project_id bigint,
         owner_name text,
         sponsor_id text,
-        active boolean, unregistered_at timestamptz,
+        active boolean, unregistered_at timestamptz, sanction_deactivated_at timestamptz,
         visibility text,
         unavailable_reason text,
         difficulty_scheme jsonb

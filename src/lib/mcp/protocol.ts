@@ -7,7 +7,7 @@
 
 export const MCP_PROTOCOL_VERSION = "2025-06-18";
 export const MCP_SERVER_NAME = "overflow";
-export const MCP_SERVER_VERSION = "2.12.0";
+export const MCP_SERVER_VERSION = "2.13.0";
 
 export interface ToolCallResult {
   content: { type: "text"; text: string }[];

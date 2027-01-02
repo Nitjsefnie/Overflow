@@ -228,19 +228,20 @@ describe("audit targeting against PostgreSQL", () => {
     const { claimedIssues } = await getDashboard(contributorId);
     expect(claimedIssues.map(({ issueNumber, alreadySettled }) => [issueNumber, alreadySettled])).toEqual([[1, false], [6, false], [10, true]]);
     expect(claimedIssues[0]).toEqual({ id: expect.any(String), repositoryName: "example/quay", issueNumber: 1, title: "Mend the net",
-      url: "https://forge.example/1", openingName: "Scope", openingLabel: "size/M", alreadySettled: false });
+      url: "https://forge.example/1", openingName: "Scope", openingLabel: "size/M", alreadySettled: false, halt: null });
     expect((await getDashboard(sponsorId)).claimedIssues).toEqual([]);
 
     const halted = async (claimant: string, gone: Record<string, Date | null>) => {
       await sql`update registered_repositories set ${sql(gone)} where owner_name = 'example/gone'`;
-      return (await readPageNotices(claimant)).haltedClaims.map(({ issueNumber, halt }) => [issueNumber, halt]);
+      const { claimedIssues, openClaims } = await getDashboard(claimant);
+      return [...claimedIssues, ...openClaims].flatMap(({ issueNumber, halt }) => halt === null ? [] : [[issueNumber, halt]]);
     };
     const [now, old] = [new Date(), new Date(Date.now() - 31 * 86_400_000)];
     expect(await halted(contributorId, { unregistered_at: null })).toEqual([]);
     await sql`update registered_repositories set unavailable_reason = 'NOT_FOUND', unavailable_since = ${old} where owner_name = 'example/quay'`;
     expect(await halted(contributorId, { sanction_deactivated_at: now })).toEqual([[1, "UNREACHABLE"], [3, "SWITCHED_OFF"]]);
     expect(await halted(contributorId, { unregistered_at: now })).toEqual([[1, "UNREACHABLE"], [3, "UNREGISTERED"]]);
-    expect(await halted(sponsorId, { unregistered_at: now })).toEqual([]);
+    expect(await halted(sponsorId, { unregistered_at: now })).toEqual([[1, "UNREACHABLE"], [3, "UNREGISTERED"]]);
     for (const gone of [{ unregistered_at: old }, { unregistered_at: null, sanction_deactivated_at: old }] as Record<string, Date | null>[]) {
       expect(await halted(contributorId, gone)).toEqual([[1, "UNREACHABLE"]]);
     }

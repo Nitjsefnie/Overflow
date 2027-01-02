@@ -1,9 +1,9 @@
 import { BALANCE_ADJUSTMENTS, toBalanceAdjustment, type BalanceAdjustmentProjection, type BalanceAdjustmentRow } from "@/lib/dashboard/balance-adjustments";
 import { NOT_PRICED, outsideGitlabClaims, reservationGroups, reservingClaims, RESERVATION_TOTALS, type GitlabClaimGroup } from "@/lib/dashboard/gitlab-sponsor-claims";
 import {
-  CLAIMED_ISSUES, REFUSED_OPENING_LABELS, toClaimedIssues, toRefusedOpeningLabel, toUnpricedClaims, toUnpricedIssues,
+  CLAIM_HALT, CLAIMED_ISSUES, REFUSED_OPENING_LABELS, toClaimedIssues, toRefusedOpeningLabel, toUnpricedClaims, toUnpricedIssues,
   UNPRICED_CLAIMS, UNPRICED_ISSUES,
-  type ClaimedIssueProjection, type ClaimedIssueRow, type RefusedOpeningLabelProjection, type RefusedOpeningLabelRow,
+  type ClaimedIssueProjection, type ClaimHalt, type ClaimedIssueRow, type RefusedOpeningLabelProjection, type RefusedOpeningLabelRow,
   type UnpricedIssueProjection, type UnpricedIssueRow, type UnpricedIssuesProjection,
 } from "@/lib/dashboard/member-issues";
 import { neverClaimed, type NeverClaimed } from "@/lib/dashboard/never-claimed";
@@ -53,6 +53,7 @@ export type OpenClaimProjection = {
   openingName: string;
   openingLabel: string;
   reservePoints: number;
+  halt: ClaimHalt | null;
 };
 
 export type EnforcementNoticeProjection = {
@@ -182,6 +183,7 @@ type OpenClaimRow = {
   opening_name: string;
   opening_label: string;
   reserve_points: number | string | null;
+  halt: ClaimHalt | null;
   repository_url?: string | null;
   identity_urls?: string[] | null;
 };
@@ -352,7 +354,8 @@ async function readDashboardProjection(
       issues.claim_assignee_github_login as assignee_github_login,
       repositories.difficulty_scheme ->> 'openingName' as opening_name,
       issues.opening_label,
-      reserving.opening_reserve_points as reserve_points, reserving.repository_url, reserving.identity_urls
+      reserving.opening_reserve_points as reserve_points, reserving.repository_url, reserving.identity_urls,
+      ${CLAIM_HALT}
     from issues
     join registered_repositories as repositories on repositories.id = issues.repository_id
     left join (${reservingClaims("member")}) as reserving on reserving.id = issues.id
@@ -411,6 +414,7 @@ async function readDashboardProjection(
       openingName: readText(claim.opening_name, "Claim opening catalog name"),
       openingLabel: readText(claim.opening_label, "Claim opening label"),
       reservePoints: claimReserve(claim),
+      halt: claim.halt,
     })),
     claimedIssues: toClaimedIssues(row?.claimed_issues),
     unpricedClaims: toUnpricedClaims(row?.unpriced_claims),
