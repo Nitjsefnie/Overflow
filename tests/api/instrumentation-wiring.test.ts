@@ -103,6 +103,9 @@ beforeEach(() => {
   // register() must import this file's worker/sweep doubles, never a cached
   // consumer that captured another file's mocks or real background schedulers.
   vi.resetModules();
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  vi.stubEnv("NEXT_PHASE", "");
+  vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "");
   enqueued.length = 0;
   jobs.length = 0;
   startSweep.mockReset();
@@ -137,9 +140,6 @@ describe("server instrumentation", () => {
   it("retains routine counts through a rejected drain and emits recovery before its summary", async () => {
     let now = 1_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
-    vi.stubEnv("NEXT_RUNTIME", "nodejs");
-    vi.stubEnv("NEXT_PHASE", "");
-    vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "");
     const events: { sink: "info" | "error"; args: unknown[] }[] = [];
     vi.spyOn(console, "info").mockImplementation((...args: unknown[]) => { events.push({ sink: "info", args }); });
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { events.push({ sink: "error", args }); });
@@ -186,9 +186,6 @@ describe("server instrumentation", () => {
 
   it("carries routine drain counts into the next state change on the info sink", async () => {
     vi.spyOn(Date, "now").mockReturnValue(1_000);
-    vi.stubEnv("NEXT_RUNTIME", "nodejs");
-    vi.stubEnv("NEXT_PHASE", "");
-    vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "");
     const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { register } = await import("@/instrumentation");
@@ -205,9 +202,6 @@ describe("server instrumentation", () => {
 
   it("routes a drain failure to error and its recovery to info", async () => {
     vi.spyOn(Date, "now").mockReturnValue(1_000);
-    vi.stubEnv("NEXT_RUNTIME", "nodejs");
-    vi.stubEnv("NEXT_PHASE", "");
-    vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "");
     const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { register } = await import("@/instrumentation");
@@ -224,7 +218,6 @@ describe("server instrumentation", () => {
   });
 
   it("installs journal levels on nodejs even when background work is disabled", async () => {
-    vi.stubEnv("NEXT_RUNTIME", "nodejs");
     const { dev, ino } = fstatSync(2, { bigint: true });
     vi.stubEnv("JOURNAL_STREAM", `${dev}:${ino}`);
     vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "1");
@@ -249,9 +242,6 @@ describe("server instrumentation", () => {
   });
 
   it("finalizes on startup even when startup enqueue is skipped, and keeps background work on failure", async () => {
-    vi.stubEnv("NEXT_RUNTIME", "nodejs");
-    vi.stubEnv("NEXT_PHASE", "");
-    vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "");
     vi.stubEnv("OVERFLOW_SKIP_STARTUP_RECONCILIATION", "1");
     const failure = new Error("finalizer unavailable");
     finalizeRuns.mockRejectedValue(failure);
@@ -271,9 +261,6 @@ describe("server instrumentation", () => {
   });
 
   it("starts the worker and the sweep, and enqueues each slot under the reason the sweep names", async () => {
-    vi.stubEnv("NEXT_RUNTIME", "nodejs");
-    vi.stubEnv("NEXT_PHASE", "");
-    vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "");
     const { register } = await import("@/instrumentation");
 
     await register();
@@ -335,9 +322,6 @@ describe("server instrumentation", () => {
   });
 
   it("wires the sweep's gone check as the real by-id lookup, with one memory held across ticks", async () => {
-    vi.stubEnv("NEXT_RUNTIME", "nodejs");
-    vi.stubEnv("NEXT_PHASE", "");
-    vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "");
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     const { register } = await import("@/instrumentation");
     await register();
@@ -369,9 +353,6 @@ describe("server instrumentation", () => {
   });
 
   it("marks the supplying identity with its sponsor when the worker's GitLab read returns 401", async () => {
-    vi.stubEnv("NEXT_RUNTIME", "nodejs");
-    vi.stubEnv("NEXT_PHASE", "");
-    vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "");
     const requests: Request[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       requests.push(new Request(input, init));
@@ -401,9 +382,6 @@ describe("server instrumentation log encoding (issue 1042)", () => {
 
   it("renders the drain's per-repository failure as one encoded single-line token", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.stubEnv("NEXT_RUNTIME", "nodejs");
-    vi.stubEnv("NEXT_PHASE", "");
-    vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "");
     const { register } = await import("@/instrumentation");
     await register();
 
@@ -427,9 +405,6 @@ describe("server instrumentation log encoding (issue 1042)", () => {
 
   it("renders the sweep's enqueue failure as one encoded single-line token", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.stubEnv("NEXT_RUNTIME", "nodejs");
-    vi.stubEnv("NEXT_PHASE", "");
-    vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "");
     const { register } = await import("@/instrumentation");
     await register();
 
