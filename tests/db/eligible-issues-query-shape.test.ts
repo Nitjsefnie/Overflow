@@ -78,16 +78,16 @@ describe("eligible issues query shape against PostgreSQL", () => {
       ["cascade outsider ten one", -10],
       ["cascade outsider ten two", -10],
       ["cascade open one", -10],
-      // Aurora: no balances row at all (coalesce to 0); 3 + 6 reserved (the
-      // self-claimed four-pointer does NOT reserve; the archived six-pointer
-      // in the INACTIVE repository does) → -9. Borealis: nothing reserved,
+      // Aurora: no balances row at all (coalesce to 0); 3 reserved (neither the
+      // self-claimed four-pointer nor the archived six-pointer in the inactive
+      // repository reserves) → -3. Borealis: nothing reserved,
       // no balances row → 0; the closed claimed five-pointer neither shows
       // nor reserves.
-      ["aurora second eight", -9],
+      ["aurora second eight", -3],
       ["borealis open seven", 0],
-      ["aurora open five", -9],
-      ["aurora self claimed four", -9],
-      ["aurora claimed three", -9],
+      ["aurora open five", -3],
+      ["aurora self claimed four", -3],
+      ["aurora claimed three", -3],
       ["borealis open two", 0],
     ]);
 
@@ -241,7 +241,8 @@ select
       select sum(reserved.opening_reserve_points)
       from issues as reserved
       where reserved.repository_id in (
-        select sponsored.id from registered_repositories as sponsored where sponsored.sponsor_id = sponsors.id
+        select sponsored.id from registered_repositories as sponsored
+        where sponsored.sponsor_id = sponsors.id and sponsored.active and sponsored.unavailable_reason is null
       )
         and reserved.state = 'OPEN'
         and reserved.claim_assignee_github_login is not null
@@ -393,9 +394,8 @@ async function seedShapeWorld(): Promise<void> {
   `;
 
   // Aurora: two active repositories plus an inactive archive. The archive's
-  // outsider-claimed six-pointer still draws headroom (the reservation set is
-  // every repository the sponsor registered, active or not), while none of
-  // its rows reach the board.
+  // outsider-claimed six-pointer cannot be settled, so it draws no headroom,
+  // and none of its rows reach the board.
   const auroraOne = await insertRepository("aurora/one", auroraId);
   const auroraTwo = await insertRepository("aurora/two", auroraId);
   const auroraArchive = await insertRepository("aurora/arch", auroraId, false);

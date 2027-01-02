@@ -7,7 +7,7 @@ import { SanctionWarning } from "@/components/sanction-warning";
 import { findLiveModeratorStanding, isLastLiveModeratorStanding } from "@/lib/accounts/deletion";
 import { enforcementStateLabel, waitingLabel } from "@/lib/dashboard/labels";
 import type { HaltedClaimProjection } from "@/lib/dashboard/member-issues";
-import type { readPageNotices } from "@/lib/dashboard/page-notices";
+import type { PageNotices } from "@/lib/dashboard/page-notices";
 import type { DashboardProjection } from "@/lib/dashboard/queries";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import { getSql } from "@/lib/db/client";
@@ -54,7 +54,7 @@ type DashboardContentProps = {
   moderatorFloorConfigured?: boolean;
   workMailPanel?: boolean;
   apiToken?: { expiresAt: Date; expired: boolean } | null;
-  notices?: Awaited<ReturnType<typeof readPageNotices>>;
+  notices?: Partial<PageNotices>;
 };
 
 export function DashboardContent({
@@ -65,7 +65,7 @@ export function DashboardContent({
   moderatorFloorConfigured = false,
   workMailPanel = false,
   apiToken = null,
-  notices: { awaitingPoints, haltedClaims } = { awaitingPoints: [], haltedClaims: [] },
+  notices: { awaitingPoints = [], haltedClaims = [], haltedOpenClaims = {}, scoredZero = false } = {},
 }: DashboardContentProps) {
   const sponsoring = dashboard.registeredRepositories.some((repository) => repository.active);
   const atLimit = sponsoring && dashboard.settledBalance <= -dashboard.creditLimit;
@@ -124,6 +124,7 @@ export function DashboardContent({
         {dashboard.recentSettlements.length === 0 ? (
           <p className="empty-copy">
             {awaitingPoints.length > 0 ? "The first settlement appears here when its points are set."
+              : scoredZero ? <>Merged work has scored zero so far, because no points for it counted in time. <Link href="/settlements">See the history</Link> to ask for a correction.</>
               : "No settlement yet. One appears here when your pull request closes another member's issue, or theirs closes yours."}
           </p>
         ) : (
@@ -275,6 +276,12 @@ export function DashboardContent({
                     <dt>Reserve</dt>
                     <dd>{claim.reservePoints}</dd>
                   </div>
+                  {haltedOpenClaims[claim.id] === undefined ? null : (
+                    <div>
+                      <dt>Credits</dt>
+                      <dd>None while {HALTS[haltedOpenClaims[claim.id]!]}.</dd>
+                    </div>
+                  )}
                 </dl>
               </li>
             ))}

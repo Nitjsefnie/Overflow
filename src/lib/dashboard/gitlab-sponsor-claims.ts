@@ -6,6 +6,9 @@ export const NOT_PRICED = `not exists (
     select from settlements where settlements.issue_id = issues.id and settlements.status <> 'UNSETTLED'
   )`;
 
+// Work in any other repository cannot be settled, so a claim there earns and reserves nothing.
+export const SETTLES = "repositories.active and repositories.unavailable_reason is null";
+
 // One link set per sponsor and immutable actor id: multiple spellings of an
 // origin, or links on different instances, must never multiply an issue's price.
 export function reservingClaims(scope: "member" | "all"): string {
@@ -25,7 +28,7 @@ export function reservingClaims(scope: "member" | "all"): string {
     and links.forge_user_id = issues.claim_assignee_github_user_id
   where issues.state = 'OPEN' and issues.claim_assignee_github_login is not null
     and (repositories.provider = 'gitlab' or issues.claim_assignee_github_user_id is distinct from sponsors.github_user_id)
-    and ${NOT_PRICED}
+    and ${SETTLES} and ${NOT_PRICED}
   ${scope === "member" ? "and repositories.sponsor_id = $1" : ""}
   `;
 }
