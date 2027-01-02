@@ -138,15 +138,16 @@ describe("consuming sweep authorization", () => {
     if (mode === "failed") await sql`update repository_reconciliation_jobs set attempt_count = 4 where repository_id = ${f.repositoryId}`;
     f.state.onVerify = async () => {
       await f.enqueue("WEBHOOK");
-      if (mode === "held") throw new SweepBudgetSpent(new Date("2030-01-01T06:00:00Z"));
-      throw new Error("synthetic upstream failure");
+      throw mode === "held" ? new SweepBudgetSpent(new Date("2030-01-01T06:00:00Z")) : new Error("synthetic upstream failure");
     };
     expect(await f.run()).toBe(mode === "held" ? "BUDGET_HELD" : "FAILED");
-    expect((await sql`select reason from repository_reconciliation_jobs where repository_id = ${f.repositoryId}`)[0]!.reason).toBe("SWEEP");
+    expect(await sql`select reason, sweep_held_until is not null as owed from repository_reconciliation_jobs where repository_id = ${f.repositoryId}`, "a held pass stays owed behind the webhook").toEqual([mode === "held" ? { reason: "WEBHOOK", owed: true } : { reason: "SWEEP", owed: false }]);
     await f.enqueue("WEBHOOK");
-    await sql`update repository_reconciliation_jobs set run_after = now() where repository_id = ${f.repositoryId}`;
     f.state.onVerify = async () => {};
-    expect(await f.run()).toBe("RECONCILED");
-    expect(f.walks).toEqual([undefined]);
+    for (const walks of mode === "held" ? [[], [undefined]] : [[undefined]]) { // without evidence the webhook has nothing to fold onto
+      expect(await f.run()).toBe("RECONCILED"); expect(f.walks).toEqual(walks);
+      await sql`update repository_reconciliation_jobs set run_after = now(), sweep_held_until = now() where repository_id = ${f.repositoryId} and sweep_held_until is not null`;
+    }
+    expect(await f.run()).toBe("IDLE");
   });
 });
