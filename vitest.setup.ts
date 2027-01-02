@@ -29,6 +29,13 @@ configure({ asyncUtilTimeout: 30_000 });
 // same id and wins for that file, so per-file overrides keep working.
 vi.mock("next/headers", async () => (await import("./tests/support/trusted-origin")).trustedRequestHeaders());
 
+// The webhook routes' own instance queues its read 30 s later, when another file of this worker owns the database.
+vi.mock("@/lib/webhooks/missed-deliveries", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/webhooks/missed-deliveries")>();
+  original.missedDeliveries.record = () => {};
+  return original;
+});
+
 beforeAll(() => {
   // Workers are reused across files (isolate:false), so the provision
   // registry must be cleared once per FILE, not per test: suites provision
