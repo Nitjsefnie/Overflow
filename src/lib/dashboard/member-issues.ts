@@ -14,6 +14,9 @@ export type ClaimedIssueProjection = {
   alreadySettled: boolean;
 };
 
+/** A claim on which work earns nothing for now. SWITCHED_OFF is a sanction on the sponsor, which is not the claimant's to read. */
+export type HaltedClaimProjection = ClaimedIssueProjection & { halt: "UNREGISTERED" | "SWITCHED_OFF" | "UNREACHABLE" };
+
 /** An open issue of an active repository that has no opening label that counts, so work on it earns nothing. */
 export type UnpricedIssueProjection = {
   repositoryName: string;
@@ -82,10 +85,10 @@ export type RefusedOpeningLabelRow = {
 };
 
 // A GitLab id names a member only on the instance the link names; `toClaimedIssues` compares the two addresses.
-const claimedIssues = (repositories: string) => `
+const claimedIssues = (repositories: string, columns = "") => `
   select issues.id, repositories.owner_name as repository_name, issues.issue_number, issues.title, issues.url,
     repositories.difficulty_scheme ->> 'openingName' as opening_name, issues.opening_label, not (${NOT_PRICED}) as already_settled, issues.created_at,
-    repositories.instance_url as repository_url, links.identity_urls
+    repositories.instance_url as repository_url, links.identity_urls${columns}
   from issues
   join registered_repositories as repositories on repositories.id = issues.repository_id
   left join lateral (
@@ -100,8 +103,10 @@ const claimedIssues = (repositories: string) => `
 
 export const CLAIMED_ISSUES = claimedIssues("repositories.active");
 
-// Overflow reads an unregistered repository no more, so a claim given up since then would stay listed for good.
-export const UNREGISTERED_CLAIMS = claimedIssues("not repositories.active and repositories.unregistered_at > now() - interval '30 days'");
+// Overflow reads an inactive repository no more, so a claim given up since then would stay listed for good.
+export const HALTED_CLAIMS = claimedIssues(`case when repositories.active then repositories.unavailable_reason is not null
+    else coalesce(repositories.unregistered_at, repositories.sanction_deactivated_at) > now() - interval '30 days' end`,
+  `, case when repositories.active then 'UNREACHABLE' when repositories.unregistered_at is null then 'SWITCHED_OFF' else 'UNREGISTERED' end as halt`);
 
 export const REFUSED_OPENING_LABELS = `
   select repositories.owner_name as repository_name, violations.violation ->> 'githubIssueId' as forge_issue_id,

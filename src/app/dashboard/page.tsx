@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { BalanceCard } from "@/components/balance-card";
 import { findLiveModeratorStanding, isLastLiveModeratorStanding } from "@/lib/accounts/deletion";
 import { enforcementStateLabel, waitingLabel } from "@/lib/dashboard/labels";
+import type { HaltedClaimProjection } from "@/lib/dashboard/member-issues";
 import type { readPageNotices } from "@/lib/dashboard/page-notices";
 import type { DashboardProjection } from "@/lib/dashboard/queries";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
@@ -26,6 +27,12 @@ import { READ_FAILURE } from "@/lib/read-failure";
 import { PostgresApiTokenStore } from "@/lib/tokens/postgres-store";
 
 export const metadata: Metadata = { title: "Dashboard" };
+
+const HALTS: Record<HaltedClaimProjection["halt"], string> = {
+  UNREGISTERED: "the repository is unregistered",
+  SWITCHED_OFF: "the repository is switched off",
+  UNREACHABLE: "Overflow cannot reach the repository, because it was deleted, renamed or made private",
+};
 
 type DashboardContentProps = {
   memberName: string;
@@ -57,7 +64,7 @@ export function DashboardContent({
   moderatorFloorConfigured = false,
   workMailPanel = false,
   apiToken = null,
-  notices: { awaitingPoints, unregisteredClaims } = { awaitingPoints: [], unregisteredClaims: [] },
+  notices: { awaitingPoints, haltedClaims } = { awaitingPoints: [], haltedClaims: [] },
 }: DashboardContentProps) {
   const sponsoring = dashboard.registeredRepositories.some((repository) => repository.active);
   const atLimit = sponsoring && dashboard.settledBalance <= -dashboard.creditLimit;
@@ -195,9 +202,9 @@ export function DashboardContent({
       )}
       <section className="surface" aria-labelledby="claimed-issues-heading">
         <h2 id="claimed-issues-heading">Issues you claimed</h2>
-        {dashboard.claimedIssues.length + dashboard.unpricedClaims.length + unregisteredClaims.length === 0 ? <p>No open issue of another member is assigned to you.</p> : (
+        {dashboard.claimedIssues.length + dashboard.unpricedClaims.length + haltedClaims.length === 0 ? <p>No open issue of another member is assigned to you.</p> : (
           <ul className="facts-list">
-            {dashboard.claimedIssues.map((claim) => (
+            {dashboard.claimedIssues.filter(({ id }) => !haltedClaims.some((halted) => halted.id === id)).map((claim) => (
               <li key={claim.id}>
                 <dl className="issue-facts">
                   <div>
@@ -219,7 +226,10 @@ export function DashboardContent({
                 </dl>
               </li>
             ))}
-            {[...dashboard.unpricedClaims, ...unregisteredClaims].map((claim) => (
+            {[
+              ...dashboard.unpricedClaims.map((claim) => ({ ...claim, credits: "None: the issue has no opening label that counts, so work on it earns no credits." })),
+              ...haltedClaims.map((claim) => ({ ...claim, credits: `None while ${HALTS[claim.halt]}. Ask the sponsor before you go on.` })),
+            ].map((claim) => (
               <li key={claim.url}>
                 <dl className="issue-facts">
                   <div>
@@ -230,10 +240,7 @@ export function DashboardContent({
                   </div>
                   <div>
                     <dt>Credits</dt>
-                    <dd>
-                      {"id" in claim ? "None while the repository is unregistered. Ask the sponsor before you go on."
-                        : "None: the issue has no opening label that counts, so work on it earns no credits."}
-                    </dd>
+                    <dd>{claim.credits}</dd>
                   </div>
                 </dl>
               </li>
