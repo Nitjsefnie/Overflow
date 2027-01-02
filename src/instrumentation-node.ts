@@ -12,6 +12,7 @@ import {
   shouldStartReconciliationBackground,
   startReconciliationSweep,
   sweepReconciliations,
+  wasStartupRecoverySkipped,
 } from "@/lib/fold/sweep";
 import { FailureLogger } from "@/lib/worker/failure-logger";
 import { DrainSummaryLogger } from "@/lib/logging/drain-summary-logger";
@@ -53,6 +54,7 @@ export async function registerNodejs(): Promise<void> {
   const { getSql, getCoordinationSql } = await import("@/lib/db/client");
   const { PostgresRepositorySizeStore, findRepositoryGone, measureRepositorySize } = await import("@/lib/fold/repository-size");
   const { PostgresReconciliationJobStore } = await import("@/lib/fold/reconciliation-job-store");
+  const { missedDeliveries } = await import("@/lib/webhooks/missed-deliveries");
   const { GitHubGateway } = await import("@/lib/github/client");
   const { GitLabGateway } = await import("@/lib/gitlab/client");
   const store = new PostgresFoldStore();
@@ -191,6 +193,9 @@ export async function registerNodejs(): Promise<void> {
       return summary;
     },
   });
+
+  // The restart may have lost deliveries, and nothing says whose.
+  if (!wasStartupRecoverySkipped()) missedDeliveries.record({ everyRepository: true });
 
   // Unset or partial contributor mail wires nothing: no interval, no transport.
   const mailConfig = readContributorMailConfig();

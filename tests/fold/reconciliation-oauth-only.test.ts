@@ -33,7 +33,7 @@ vi.mock("@/lib/fold/reconciliation-worker", () => ({
 }));
 vi.mock("@/lib/fold/sweep", () => ({
   shouldStartReconciliationBackground: () => true,
-  startReconciliationSweep: vi.fn(),
+  startReconciliationSweep: vi.fn(), wasStartupRecoverySkipped: () => true,
   sweepReconciliations: vi.fn(),
 }));
 vi.mock("@/lib/fold/abandoned-runs", () => ({ finalizeAbandonedRuns: async () => {} }));
