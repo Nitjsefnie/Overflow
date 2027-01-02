@@ -254,6 +254,10 @@ export async function linkForgeIdentity(
   input: { userId: string; instanceUrl: string; token: string },
 ): Promise<ForgeIdentityView> {
   const instanceUrl = normalizeInstanceUrl(input.instanceUrl);
+  // The host's root can belong to another application, which must not receive the token.
+  if (new URL(input.instanceUrl).pathname !== "/") {
+    throw new ForgeIdentityError("INVALID_INPUT", `Enter the address of the GitLab server without a path, such as ${instanceUrl}. A GitLab server installed under a path is not supported.`);
+  }
   const fetchImplementation = dependencies.fetch ?? identityLinkFetch;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), dependencies.timeoutMs ?? defaultTimeoutMs);

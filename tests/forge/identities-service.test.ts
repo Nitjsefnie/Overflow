@@ -301,6 +301,7 @@ describe("linkForgeIdentity", () => {
   });
 
   it.each([
+    ["the token's user", { [USER_URL]: "transport-failure" as const }, [USER_URL]],
     ["the token's scopes", { [USER_URL]: FORGE_USER, [SELF_URL]: "transport-failure" as const }, [USER_URL, SELF_URL]],
     [
       "the fallback probe",
@@ -322,19 +323,13 @@ describe("linkForgeIdentity", () => {
     expect(upserts).toEqual([]);
   });
 
-  it("refuses on a transport timeout, storing no row", async () => {
-    const { store, upserts } = fakeStore();
+  it("refuses an address with a path before the token goes to the host's root", async () => {
+    const { fetchImplementation, requests } = fetchLinkable();
     await expect(linkForgeIdentity(
-      {
-        store,
-        tokenEncryptionKey: TEST_KEY,
-        fetch: async () => {
-          throw new Error("the operation was aborted");
-        },
-      },
-      { userId: "user-1", instanceUrl: "https://gitlab.example.com", token: "glpat-live" },
-    )).rejects.toMatchObject({ name: "ForgeIdentityError", code: "UNVERIFIED" });
-    expect(upserts).toEqual([]);
+      { store: fakeStore().store, tokenEncryptionKey: TEST_KEY, fetch: fetchImplementation },
+      { userId: "user-1", instanceUrl: "https://gitlab.example.com/gitlab", token: "glpat-live" },
+    )).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    expect(requests).toEqual([]);
   });
 
   it("claims past GitLab work with the verified triple after storing the identity", async () => {
