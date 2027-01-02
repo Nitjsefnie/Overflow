@@ -1,7 +1,7 @@
 import { NOT_PRICED, outsideGitlabClaims, SETTLES } from "@/lib/dashboard/gitlab-sponsor-claims";
 import { readNumber, readText } from "@/lib/dashboard/queries";
 
-/** An open issue in another member's active repository that the forge assigns to this member. */
+/** An open issue in another member's repository that the forge assigns to this member. */
 export type ClaimedIssueProjection = {
   id: string;
   repositoryName: string;
@@ -12,10 +12,11 @@ export type ClaimedIssueProjection = {
   openingLabel: string;
   /** Reopened after earlier work on it was settled, so further work earns nothing. */
   alreadySettled: boolean;
+  halt: ClaimHalt | null;
 };
 
-/** A claim on which work earns nothing for now. SWITCHED_OFF is a sanction on the sponsor, which is not the claimant's to read. */
-export type HaltedClaimProjection = ClaimedIssueProjection & { halt: "UNREGISTERED" | "SWITCHED_OFF" | "UNREACHABLE" };
+/** Why work on a claim earns nothing for now. SWITCHED_OFF is a sanction on the sponsor, which is not the claimant's to read. */
+export type ClaimHalt = "UNREGISTERED" | "SWITCHED_OFF" | "UNREACHABLE";
 
 /** An open issue of an active repository that has no opening label that counts, so work on it earns nothing. */
 export type UnpricedIssueProjection = {
@@ -58,6 +59,7 @@ export type ClaimedIssueRow = {
   opening_name: string;
   opening_label: string;
   already_settled: boolean;
+  halt: ClaimHalt | null;
   repository_url: string | null;
   identity_urls: string[] | null;
 };
@@ -84,11 +86,16 @@ export type RefusedOpeningLabelRow = {
   reason: string;
 };
 
+/** Null where work on the claim can be settled. */
+export const CLAIM_HALT = `case when ${SETTLES} then null when repositories.active then 'UNREACHABLE'
+    when repositories.unregistered_at is null then 'SWITCHED_OFF' else 'UNREGISTERED' end as halt`;
+
 // A GitLab id names a member only on the instance the link names; `toClaimedIssues` compares the two addresses.
-const claimedIssues = (repositories: string, columns = "") => `
+// Overflow reads an inactive repository no more, so a claim given up since then would stay listed for good.
+export const CLAIMED_ISSUES = `
   select issues.id, repositories.owner_name as repository_name, issues.issue_number, issues.title, issues.url,
     repositories.difficulty_scheme ->> 'openingName' as opening_name, issues.opening_label, not (${NOT_PRICED}) as already_settled, issues.created_at,
-    repositories.instance_url as repository_url, links.identity_urls${columns}
+    repositories.instance_url as repository_url, links.identity_urls, ${CLAIM_HALT}
   from issues
   join registered_repositories as repositories on repositories.id = issues.repository_id
   left join lateral (
@@ -96,26 +103,10 @@ const claimedIssues = (repositories: string, columns = "") => `
     where identities.user_id = $1 and identities.provider = 'gitlab' and identities.forge_user_id = issues.claim_assignee_github_user_id
   ) as links on repositories.provider = 'gitlab'
   where issues.state = 'OPEN' and issues.claim_assignee_github_login is not null
-    and ${repositories} and repositories.sponsor_id <> $1
+    and (repositories.active or coalesce(repositories.unregistered_at, repositories.sanction_deactivated_at) > now() - interval '30 days')
+    and repositories.sponsor_id <> $1
     and (links.identity_urls is not null or repositories.provider = 'github'
       and issues.claim_assignee_github_user_id = (select github_user_id from users where id = $1))
-`;
-
-export const CLAIMED_ISSUES = claimedIssues("repositories.active");
-
-const HALT = `case when repositories.active then 'UNREACHABLE' when repositories.unregistered_at is null then 'SWITCHED_OFF' else 'UNREGISTERED' end as halt`;
-
-// Overflow reads an inactive repository no more, so a claim given up since then would stay listed for good.
-export const HALTED_CLAIMS = claimedIssues(`case when repositories.active then repositories.unavailable_reason is not null
-    else coalesce(repositories.unregistered_at, repositories.sanction_deactivated_at) > now() - interval '30 days' end`,
-  `, ${HALT}`);
-
-/** Why each claim on this sponsor's issues that cannot be settled is halted. */
-export const HALTED_OPEN_CLAIMS = `
-  select issues.id, ${HALT}
-  from issues
-  join registered_repositories as repositories on repositories.id = issues.repository_id
-  where repositories.sponsor_id = $1 and issues.state = 'OPEN' and issues.claim_assignee_github_login is not null and not (${SETTLES})
 `;
 
 export const REFUSED_OPENING_LABELS = `
@@ -198,6 +189,7 @@ export function toClaimedIssues(rows: ClaimedIssueRow[] | null | undefined): Cla
       openingName: readText(row.opening_name, "Claimed issue opening catalog name"),
       openingLabel: readText(row.opening_label, "Claimed issue opening label"),
       alreadySettled: row.already_settled,
+      halt: row.halt,
     }));
 }
 

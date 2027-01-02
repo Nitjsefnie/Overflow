@@ -1,6 +1,6 @@
 {
   "snapshotFormat": 2,
-  "httpServerVersion": "2.12.0",
+  "httpServerVersion": "2.13.0",
   "errorEnvelope": {
     "error": {
       "code": "string",
@@ -324,6 +324,7 @@
       },
       "claimedIssues": {
         "alreadySettled": "boolean",
+        "halt": "string",
         "id": "string",
         "issueNumber": "number",
         "openingLabel": "string",
@@ -350,6 +351,7 @@
       "openClaims": {
         "assigneeGitHubLogin": "string",
         "assignmentAmbiguous": "boolean",
+        "halt": "string",
         "id": "string",
         "issueNumber": "number",
         "openingLabel": "string",

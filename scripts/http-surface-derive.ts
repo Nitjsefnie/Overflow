@@ -369,6 +369,7 @@ async function deriveGetDashboard(): Promise<DerivedAnswer> {
           openingName: "Opening",
           openingLabel: "opening:medium",
           reservePoints: 4,
+          halt: "UNREACHABLE",
         },
       ],
       claimedIssues: [
@@ -381,6 +382,7 @@ async function deriveGetDashboard(): Promise<DerivedAnswer> {
           openingName: "Opening",
           openingLabel: "opening:medium",
           alreadySettled: false,
+          halt: "UNREACHABLE",
         },
       ],
       unpricedClaims: [

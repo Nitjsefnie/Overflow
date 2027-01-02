@@ -212,7 +212,7 @@ describe("member dashboard", () => {
         assigneeGitHubLogin: "mira",
         openingName: "Offer band",
         openingLabel: "shoal",
-        reservePoints: 7,
+        reservePoints: 7, halt: null,
       }],
       registeredRepositories: [registered("repo-1", "co-op/harbour")],
       enforcementNotices: [{
@@ -333,7 +333,7 @@ describe("member dashboard", () => {
         assigneeGitHubLogin: AMBIGUOUS_CLAIM_ASSIGNEE_LOGIN,
         openingName: "Offer band",
         openingLabel: "shoal",
-        reservePoints: 6,
+        reservePoints: 6, halt: null,
       }],
     });
 
@@ -355,7 +355,7 @@ describe("member dashboard", () => {
           assigneeGitHubLogin: "mira",
           openingName: "perceived difficulty",
           openingLabel: "perceived difficulty: 3",
-          reservePoints: 5,
+          reservePoints: 5, halt: null,
         },
         {
           id: "claim-4",
@@ -366,7 +366,7 @@ describe("member dashboard", () => {
           assigneeGitHubLogin: "mira",
           openingName: "Offer band",
           openingLabel: "3",
-          reservePoints: 4,
+          reservePoints: 4, halt: null,
         },
       ],
     });
@@ -556,7 +556,7 @@ describe("member dashboard", () => {
         assigneeGitHubLogin: "mira",
         openingName: "Offer band",
         openingLabel: "shoal",
-        reservePoints: 7,
+        reservePoints: 7, halt: null,
       }],
       registeredRepositories: [registered("repo-1", "co-op/harbour")],
       enforcementNotices: [{
@@ -663,7 +663,7 @@ describe("member dashboard", () => {
         assigneeGitHubLogin: "mira",
         openingName: "Offer band",
         openingLabel: "shoal",
-        reservePoints: 7,
+        reservePoints: 7, halt: null,
       }],
       registeredRepositories: [registered("repo-1", "co-op/harbour")],
       enforcementNotices: [{
@@ -685,9 +685,9 @@ describe("member dashboard", () => {
   it("lists the issues the member claimed and the opening labels that do not count", () => {
     renderDashboard({
       claimedIssues: [{ id: "issue-5", repositoryName: "co-op/quay", issueNumber: 5, title: "Mend the net",
-        url: "https://github.com/co-op/quay/issues/5", openingName: "Offer band", openingLabel: "shoal", alreadySettled: false },
+        url: "https://github.com/co-op/quay/issues/5", openingName: "Offer band", openingLabel: "shoal", alreadySettled: false, halt: null },
         { id: "issue-6", repositoryName: "co-op/quay", issueNumber: 6, title: "Mend it again",
-          url: "https://github.com/co-op/quay/issues/6", openingName: "Offer band", openingLabel: "shoal", alreadySettled: true }],
+          url: "https://github.com/co-op/quay/issues/6", openingName: "Offer band", openingLabel: "shoal", alreadySettled: true, halt: null }],
       refusedOpeningLabels: [
         { repositoryName: "co-op/harbour", forgeIssueId: 71, issueNumber: 7, issueTitle: "Chart the reef", issueUrl: "https://github.com/co-op/harbour/issues/7",
           openingLabel: "deep", openingLabelActorLogin: null, reason: "Applied too late." },
