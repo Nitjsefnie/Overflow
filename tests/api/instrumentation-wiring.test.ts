@@ -14,9 +14,11 @@ import { validDifficultyScheme } from "../support/difficulty-scheme";
  * reconciliation, and that the sweep enqueues under the reason it names.
  */
 
-const { enqueued, jobs, startSweep, startWorker, sweep, catchups, drain, resolveToken, markRejected, finalizeRuns, pruneRows, workSql, coordinationSql } = vi.hoisted(() => ({
+const { enqueued, jobs, missed, skipped, startSweep, startWorker, sweep, catchups, drain, resolveToken, markRejected, finalizeRuns, pruneRows, workSql, coordinationSql } = vi.hoisted(() => ({
   enqueued: [] as { repositoryId: string; reason: string }[],
   jobs: [] as { repositoryId: string; reason: string; sql: unknown }[],
+  missed: vi.fn(),
+  skipped: vi.fn(),
   startSweep: vi.fn(),
   startWorker: vi.fn(),
   sweep: vi.fn(),
@@ -42,7 +44,9 @@ vi.mock("@/lib/fold/sweep", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/fold/sweep")>()),
   startReconciliationSweep: startSweep,
   sweepReconciliations: sweep,
+  wasStartupRecoverySkipped: skipped,
 }));
+vi.mock("@/lib/webhooks/missed-deliveries", () => ({ missedDeliveries: { record: missed } }));
 vi.mock("@/lib/fold/sweep-catchup", () => ({ sweepReconciliationCatchups: catchups }));
 vi.mock("@/lib/fold/reconciliation-job-store", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/fold/reconciliation-job-store")>()),
@@ -108,6 +112,8 @@ beforeEach(() => {
   vi.stubEnv("OVERFLOW_DISABLE_RECONCILIATION_SWEEP", "");
   enqueued.length = 0;
   jobs.length = 0;
+  missed.mockReset();
+  skipped.mockReset().mockReturnValue(false);
   startSweep.mockReset();
   startWorker.mockReset();
   sweep.mockReset();
@@ -242,7 +248,7 @@ describe("server instrumentation", () => {
   });
 
   it("finalizes on startup even when startup enqueue is skipped, and keeps background work on failure", async () => {
-    vi.stubEnv("OVERFLOW_SKIP_STARTUP_RECONCILIATION", "1");
+    skipped.mockReturnValue(true);
     const failure = new Error("finalizer unavailable");
     finalizeRuns.mockRejectedValue(failure);
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -254,19 +260,21 @@ describe("server instrumentation", () => {
     expect(errors.mock.calls.some((call) => call.includes(failure))).toBe(true);
     expect(startWorker).toHaveBeenCalledTimes(1);
     expect(startSweep).toHaveBeenCalledTimes(1);
+    expect(missed).not.toHaveBeenCalled();
   });
 
   it("restores the startup error logger before the next case", () => {
     expect(vi.isMockFunction(console.error)).toBe(false);
   });
 
-  it("starts the worker and the sweep, and enqueues each slot under the reason the sweep names", async () => {
+  it("starts the worker and the sweep, queues a read of every repository, and enqueues each slot under the reason the sweep names", async () => {
     const { register } = await import("@/instrumentation");
 
     await register();
 
     expect(startWorker).toHaveBeenCalledTimes(1);
     expect(startSweep).toHaveBeenCalledTimes(1);
+    expect(missed).toHaveBeenCalledExactlyOnceWith({ everyRepository: true });
 
     // The reason is only reachable through the dependencies the hook builds, so
     // the sweep it wired is run and its enqueue called the way the sweep calls it.

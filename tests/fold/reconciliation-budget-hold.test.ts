@@ -905,7 +905,7 @@ describe("reconciliation budget holds under the repository lock", () => {
       drainReconciliationJobs: () => drainReconciliationJobs(worker, { maxJobs: 1 }),
     }));
     vi.doMock("@/lib/fold/sweep", () => ({ shouldStartReconciliationBackground: () => true,
-      startReconciliationSweep: vi.fn(), sweepReconciliations: vi.fn() }));
+      startReconciliationSweep: vi.fn(), sweepReconciliations: vi.fn(), wasStartupRecoverySkipped: () => true }));
     vi.doMock("@/lib/fold/postgres-store", () => ({ PostgresFoldStore: class {} }));
     vi.doMock("@/lib/fold/reconcile-as-sponsor", () => ({ reconcileRepositoryAsSponsor: vi.fn() }));
     vi.doMock("@/lib/fold/abandoned-runs", () => ({ finalizeAbandonedRuns: vi.fn().mockResolvedValue({ finalized: 0, skippedLocked: 0 }) }));

@@ -258,6 +258,9 @@ describe("registration App webhook receiver", () => {
     expect(await sql`select repository_id, reason, state from repository_reconciliation_jobs`)
       .toEqual([{ repository_id: app.repositoryId, reason: "WEBHOOK", state: "PENDING" }]);
     expect((await effects(other.repositoryId)).jobs).toHaveLength(0);
+    await queueMissedRepositories([{ everyRepository: true }], sql);
+    for (const { repositoryId } of [hook, other]) expect((await effects(repositoryId)).jobs).toHaveLength(1);
+    expect((await effects(left.repositoryId)).jobs).toHaveLength(0);
   });
 
   it("production POST uses the registration secret, real stores and a persistent receiver bucket", async () => {

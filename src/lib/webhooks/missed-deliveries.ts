@@ -2,7 +2,7 @@ import { getSql } from "@/lib/db/client";
 import type { SqlClient } from "@/lib/db/types";
 import { enqueueReconciliationJob } from "@/lib/fold/reconciliation-job-store";
 
-export type MissedDelivery = { hook: string } | { githubAppRepositoryId: number };
+export type MissedDelivery = { hook: string } | { githubAppRepositoryId: number } | { everyRepository: true };
 
 export const MISSED_DELIVERY_QUEUE_DELAY_MS = 30_000;
 
@@ -48,11 +48,12 @@ export class MissedDeliveries {
 
 export async function queueMissedRepositories(missed: MissedDelivery[], sql: SqlClient = getSql()): Promise<void> {
   const hooks = missed.flatMap((entry) => "hook" in entry ? [entry.hook] : []);
-  const appRepositoryIds = missed.flatMap((entry) => "hook" in entry ? [] : [entry.githubAppRepositoryId]);
+  const appRepositoryIds = missed.flatMap((entry) => "githubAppRepositoryId" in entry ? [entry.githubAppRepositoryId] : []);
+  const everyRepository = missed.some((entry) => "everyRepository" in entry);
   const repositories = await sql<{ id: string }[]>`
     select id from registered_repositories
     where active and unregistered_at is null and unavailable_reason is null
-      and (webhook_credential_id = any(${hooks}::uuid[])
+      and (${everyRepository} or webhook_credential_id = any(${hooks}::uuid[])
         or (registration_method = 'app' and provider = 'github' and github_repository_id = any(${appRepositoryIds}::bigint[])))
   `;
   for (const { id } of repositories) await enqueueReconciliationJob(sql, id, "WEBHOOK");

@@ -124,7 +124,7 @@ async function drainThroughWorkerWiring(store: ReturnType<typeof fixture>["store
     ...await importActual<typeof import("@/lib/fold/reconciliation-worker")>(),
     startReconciliationWorker: startWorker,
   }));
-  vi.doMock("@/lib/fold/sweep", () => ({ shouldStartReconciliationBackground: () => true, startReconciliationSweep: vi.fn() }));
+  vi.doMock("@/lib/fold/sweep", () => ({ shouldStartReconciliationBackground: () => true, startReconciliationSweep: vi.fn(), wasStartupRecoverySkipped: () => true }));
   vi.doMock("@/lib/fold/abandoned-runs", () => ({ finalizeAbandonedRuns: vi.fn().mockResolvedValue({ finalized: 0, skippedLocked: 0 }) }));
   vi.spyOn(console, "info").mockImplementation(() => {});
   // register() checks the runtime literally, before any mocked predicate is
