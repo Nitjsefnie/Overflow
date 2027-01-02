@@ -77,6 +77,7 @@ export async function runWorkMailDigestCycle(dependencies: DigestCycleDependenci
       return summary;
     }
     if (claim === false) continue;
+    let mayHaveLeft = false;
     // Fixed log lines: a send error or reply can carry the address.
     try {
       const result = await transport.send(digest(claim.address, count, row.id));
@@ -84,12 +85,13 @@ export async function runWorkMailDigestCycle(dependencies: DigestCycleDependenci
         summary.sent += 1;
         continue;
       }
+      mayHaveLeft = result.spent === true;
       console.warn(`Work mail digest was not sent (reply code ${result.code ?? "none"}).`);
     } catch {
       console.warn("Work mail digest was not sent.");
     }
     summary.failed += 1;
-    await store.restoreWatermark(row.id, t0, row.lastNotifiedAt);
+    await store.restoreWatermark(row.id, t0, row.lastNotifiedAt, mayHaveLeft);
   }
   return summary;
 }

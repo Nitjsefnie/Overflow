@@ -53,7 +53,7 @@ function fakeWorld(rows: DueSubscription[], boards: Record<string, Date[]>) {
     hasIssueCreatedAfter: vi.fn<(after: Date) => Promise<boolean>>(async () => true),
     claimDigestSlot: vi.fn<(id: string, prev: Date | null, t0: Date, limit: number) => Promise<Claim>>(async (id) =>
       ({ address: rows.find((row) => row.id === id)!.address })),
-    restoreWatermark: vi.fn<(id: string, t0: Date, prev: Date | null) => Promise<void>>(async () => undefined),
+    restoreWatermark: vi.fn<(id: string, t0: Date, prev: Date | null, mayHaveLeft: boolean) => Promise<void>>(async () => undefined),
   };
   return { store, listIssues, calls };
 }
@@ -135,20 +135,10 @@ describe("the digest cycle", () => {
     expect(quiet.store.claimDigestSlot).not.toHaveBeenCalled();
   });
 
-  it("mails nothing for a slot another cycle took, and goes on to the next row", async () => {
-    const taken = due();
-    const free = due();
+  it("mails nothing for a slot another cycle took, and goes on to the next row, at the address its claim returns, not the listed one", async () => {
+    const [taken, free] = [due(), due()];
     const world = fakeWorld([taken, free], { [taken.userId]: [at(-hours(1))], [free.userId]: [at(-hours(1))] });
-    world.store.claimDigestSlot.mockResolvedValueOnce(false);
-    const transport = recordingTransport();
-    await run(world, transport);
-    expect(transport.sent.map((message) => message.to)).toEqual([free.address]);
-  });
-
-  it("mails the address the claim returns, not the listed one", async () => {
-    const row = due();
-    const world = fakeWorld([row], { [row.userId]: [at(-hours(1))] });
-    world.store.claimDigestSlot.mockResolvedValueOnce({ address: "replaced@example.net" });
+    world.store.claimDigestSlot.mockResolvedValueOnce(false).mockResolvedValueOnce({ address: "replaced@example.net" });
     const transport = recordingTransport();
     await run(world, transport);
     expect(transport.sent.map((message) => message.to)).toEqual(["replaced@example.net"]);
@@ -165,11 +155,11 @@ describe("the digest cycle", () => {
     expect(transport.sent).toHaveLength(1);
   });
 
-  it("counts a refused or failed send against its row only, logging no address, and takes only their watermarks back", async () => {
+  it("counts a refused or failed send against its row only, logging no address, and takes only their watermarks back, with the unit of a mail that cannot have left", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const rows = [due(), due(), due()];
     const world = fakeWorld(rows, Object.fromEntries(rows.map((row) => [row.userId, [at(-hours(1))]])));
-    const results: (SendResult | Error)[] = [{ ok: false, code: 550 }, new Error(`socket closed for ${rows[1]!.address}`), { ok: true }];
+    const results: (SendResult | Error)[] = [{ ok: false, code: 550, spent: true }, new Error(`socket closed for ${rows[1]!.address}`), { ok: true }];
     const attempts: WorkMailMessage[] = [];
     const transport = {
       send: vi.fn(async (message: WorkMailMessage) => {
@@ -181,7 +171,7 @@ describe("the digest cycle", () => {
     };
     await expect(run(world, transport)).resolves.toEqual({ due: 3, sent: 1, failed: 2, ceiling: false });
     expect(attempts.map((message) => message.to)).toEqual(rows.map((row) => row.address));
-    expect(world.store.restoreWatermark.mock.calls).toEqual(rows.slice(0, 2).map((row) => [row.id, t0, row.lastNotifiedAt]));
+    expect(world.store.restoreWatermark.mock.calls).toEqual(rows.slice(0, 2).map((row, index) => [row.id, t0, row.lastNotifiedAt, index === 0]));
     expect(warn.mock.calls).toEqual([["Work mail digest was not sent (reply code 550)."], ["Work mail digest was not sent."]]);
   });
 
