@@ -12,14 +12,16 @@ import type { TeamInvitation, TeamInvitee, TeamMember } from "@/lib/teams/store"
 
 /**
  * One JSON request to a team route: true when it succeeded, with the page refreshed to show the change.
- * `unknown` is shown when a failed answer carries no message or no answer arrives.
+ * `unknown` is shown when a failed answer carries no message or no answer arrives; `notFoundAdvice` follows a NOT_FOUND refusal.
  */
 function useTeamRequest() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useDecisionFeedback();
 
-  async function send(method: "POST" | "DELETE", url: string, body: unknown, done: string, unknown: string): Promise<boolean> {
+  async function send(
+    method: "POST" | "DELETE", url: string, body: unknown, done: string, unknown: string, notFoundAdvice = "",
+  ): Promise<boolean> {
     setFeedback(null);
     setPending(true);
     try {
@@ -27,8 +29,10 @@ function useTeamRequest() {
         method, headers: { "content-type": "application/json" }, credentials: "same-origin", body: JSON.stringify(body),
       });
       if (!response.ok) {
-        const refusal = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-        setFeedback({ kind: "error", message: refusalText(refusal?.error, unknown) });
+        const refusal = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
+        const { code, message } = refusal?.error ?? {};
+        const advice = code === "NOT_FOUND" && message !== undefined ? notFoundAdvice : "";
+        setFeedback({ kind: "error", message: <>{refusalText(refusal?.error, unknown)}{advice}</> });
         return false;
       }
       setFeedback({ kind: "success", message: done });
@@ -122,12 +126,13 @@ export function InviteMemberForm({ invitations }: { invitations: readonly TeamIn
   async function invite() {
     const invited = login.trim();
     if (await send("POST", "/api/teams/members", { githubLogin: invited }, `${invited} is invited and can join on their own team page.`,
-      unknownOutcome("the invitation was sent", "the open invitations"))) setLogin("");
+      unknownOutcome("the invitation was sent", "the open invitations"),
+      ` Check the username, or ask ${invited} to sign in at ${window.location.origin} and then invite them again.`)) setLogin("");
   }
   return (
     <div className="override-request">
       <label className="field" htmlFor="team-member-login">
-        <span>GitHub login</span>
+        <span>GitHub username</span>
         <input id="team-member-login" className="field-input" type="text" value={login} maxLength={39} required
           onChange={(event) => setLogin(event.target.value)} />
       </label>

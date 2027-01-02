@@ -51,7 +51,7 @@ it.each<[string, ReactElement, Record<string, string>, string[]]>([
   ["sanction contest", <SanctionContestRequestForm key="c" sanctions={[sanction]} />,
     { "Why should this sanction be contested?": "Wrong" }, ["Request the contest"]],
   ["team creation", <CreateTeamForm key="t" />, { "Team name": "Quay" }, ["Create the team"]],
-  ["team invitation", <InviteMemberForm key="m" invitations={[]} />, { "GitHub login": "nobody" }, ["Invite"]],
+  ["team invitation", <InviteMemberForm key="m" invitations={[]} />, { "GitHub username": "nobody" }, ["Invite"]],
   ["API token", <ApiTokenPanel key="a" summary={null} />, {}, ["Generate token"]],
   ["account deletion", <AccountControlsPanel key="x" reauthenticateAction={async () => undefined} />,
     { "Type your GitHub login to confirm": "wrong" }, ["Delete account"]],

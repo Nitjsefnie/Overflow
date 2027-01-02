@@ -12,7 +12,6 @@ import type { TeamInvitation, TeamView } from "@/lib/teams/store";
 const leadId = "00000000-0000-4000-8000-000000000001";
 const memberId = "00000000-0000-4000-8000-000000000002";
 const teamId = "00000000-0000-4000-8000-000000000003";
-
 const invitedId = "00000000-0000-4000-8000-000000000004";
 
 const invitation: TeamInvitation = { teamId, teamName: "Quay", leadLogin: "lead", invitedAt: "2026-10-04T10:00:00.000Z" };
@@ -39,21 +38,24 @@ function mockResponse(body: unknown, status = 200) {
   return fetchMock;
 }
 
+function expectSent(fetchMock: ReturnType<typeof mockResponse>, url: string, method: string, body: unknown) {
+  expect(fetchMock).toHaveBeenCalledWith(url, expect.objectContaining({ method, body: JSON.stringify(body) }));
+}
+
 describe("team page", () => {
   it("offers a create form to an account in no team", async () => {
     const fetchMock = mockResponse({ team: {} }, 201);
     renderPage(leadId, null);
 
     expect(screen.queryByRole("region", { name: "Members" })).toBeNull();
+    expect(screen.getByText(/Credit for work merged before a member joined stays on that member’s own balance\./)).toBeVisible();
     const create = screen.getByRole("button", { name: "Create the team" });
     expect(create).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Team name"), { target: { value: " Quay " } });
     fireEvent.click(create);
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith("/api/teams", expect.objectContaining({
-      method: "POST", body: JSON.stringify({ name: "Quay" }),
-    }));
+    expectSent(fetchMock, "/api/teams", "POST", { name: "Quay" });
   });
 
   it("names a failed read instead of offering to create a team", () => {
@@ -73,7 +75,8 @@ describe("team page", () => {
     expect(members[0]).toHaveTextContent("lead (lead)");
     expect(within(members[0]!).queryByRole("button")).toBeNull();
     expect(within(members[1]!).getByRole("button", { name: "Remove mira" })).toBeVisible();
-    expect(screen.getByLabelText("GitHub login")).toBeVisible();
+    expect(screen.getByLabelText("GitHub username")).toBeVisible();
+    expect(screen.getByText("Only somebody who has signed in to Overflow can be invited.")).toBeVisible();
     expect(screen.getByLabelText("Member")).toBeVisible();
     expect(screen.getByLabelText("Credits (whole)")).toBeVisible();
     expect(within(screen.getByRole("list", { name: "Team distributions" })).getByRole("listitem")).toHaveTextContent("3 credits to mira");
@@ -84,7 +87,7 @@ describe("team page", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Quay" })).toBeVisible();
     expect(within(screen.getByRole("main")).getAllByRole("button").map((button) => button.textContent)).toEqual(["Leave the team"]);
-    expect(screen.queryByLabelText("GitHub login")).toBeNull();
+    expect(screen.queryByLabelText("GitHub username")).toBeNull();
     expect(screen.queryByLabelText("Credits (whole)")).toBeNull();
   });
 
@@ -99,15 +102,26 @@ describe("team page", () => {
     const fetchMock = mockResponse({ member: { userId: memberId }, invited: true }, 201);
     renderPage(leadId, team);
 
-    fireEvent.change(screen.getByLabelText("GitHub login"), { target: { value: " Niko " } });
+    fireEvent.change(screen.getByLabelText("GitHub username"), { target: { value: " Niko " } });
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Niko is invited"));
-    expect(fetchMock).toHaveBeenCalledWith("/api/teams/members", expect.objectContaining({
-      method: "POST", body: JSON.stringify({ githubLogin: "Niko" }),
-    }));
-    expect(screen.getByLabelText("GitHub login")).toHaveValue("");
+    expectSent(fetchMock, "/api/teams/members", "POST", { githubLogin: "Niko" });
+    expect(screen.getByLabelText("GitHub username")).toHaveValue("");
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it.each([
+    [404, "NOT_FOUND", "No active account matches.", ` Check the username, or ask Niko to sign in at ${window.location.origin} and then invite them again.`],
+    [409, "CONFLICT", "An account belongs to at most one team.", ""],
+  ])("adds how to go on to a refused invitation only when no account matches: %i", async (status, code, message, advice) => {
+    mockResponse({ error: { code, message } }, status);
+    renderPage(leadId, team);
+
+    fireEvent.change(screen.getByLabelText("GitHub username"), { target: { value: " Niko " } });
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(`${message}${advice}`);
   });
 
   it.each([
@@ -122,7 +136,7 @@ describe("team page", () => {
 
     fireEvent.click(screen.getByRole("button", { name: button }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith(url, expect.objectContaining({ method, body: JSON.stringify(body) }));
+    expectSent(fetchMock, url, method, body);
     rerender(<TeamContent memberName="Ada" isModerator={false} viewerId={viewerId} invitations={[]}
       team={viewerId === leadId && view !== null ? { ...view, invitations: [] } : view === null ? team : null} />);
 
@@ -144,39 +158,27 @@ describe("team page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove mira" }));
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith("/api/teams/members", expect.objectContaining({
-      method: "DELETE", body: JSON.stringify({ memberId }),
-    }));
+    expectSent(fetchMock, "/api/teams/members", "DELETE", { memberId });
     await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
   });
 
-  it("distributes whole credits to the chosen member and refuses a fraction before sending", async () => {
+  it("distributes whole credits to the chosen member and refuses a fraction or zero before sending", async () => {
     const fetchMock = mockResponse({ distribution: {} }, 201);
     renderPage(leadId, team);
 
     const distribute = screen.getByRole("button", { name: "Distribute the credits" });
-    fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: "1.5" } });
-    expect(distribute).toBeDisabled();
+    for (const refused of ["1.5", "0"]) {
+      fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: refused } });
+      expect(distribute).toBeDisabled();
+      fireEvent.click(distribute);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Member"), { target: { value: memberId } });
     fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: "4" } });
     fireEvent.click(distribute);
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith("/api/teams/distributions", expect.objectContaining({
-      method: "POST", body: JSON.stringify({ memberId, points: 4 }),
-    }));
-  });
-
-  it("keeps the distribute button disabled for zero credits", () => {
-    const fetchMock = mockResponse({ distribution: {} }, 201);
-    renderPage(leadId, team);
-
-    const distribute = screen.getByRole("button", { name: "Distribute the credits" });
-    fireEvent.change(screen.getByLabelText("Credits (whole)"), { target: { value: "0" } });
-    expect(distribute).toBeDisabled();
-    fireEvent.click(distribute);
-
-    expect(fetchMock).not.toHaveBeenCalled();
+    expectSent(fetchMock, "/api/teams/distributions", "POST", { memberId, points: 4 });
   });
 
   it("distributes to the first remaining member once the selected member leaves the list", async () => {
@@ -189,9 +191,7 @@ describe("team page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Distribute the credits" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith("/api/teams/distributions", expect.objectContaining({
-      body: JSON.stringify({ memberId: leadId, points: 2 }),
-    }));
+    expectSent(fetchMock, "/api/teams/distributions", "POST", { memberId: leadId, points: 2 });
   });
 
   it("announces a removal in a status line that outlives the removed member's row", async () => {
@@ -224,7 +224,7 @@ describe("team page", () => {
   ])("after %s", (_label, answer) => {
     it.each([
       ["Create the team", null, "Team name", "Quay", "the team was created. Reload this page and check whether you have a team"],
-      ["Invite", team, "GitHub login", "Niko", "the invitation was sent. Reload this page and check the open invitations"],
+      ["Invite", team, "GitHub username", "Niko", "the invitation was sent. Reload this page and check the open invitations"],
       ["Remove mira", team, null, "", "the member was removed. Reload this page and check the member list"],
       ["Distribute the credits", team, "Credits (whole)", "4", "the credits were distributed. Reload this page and check the distributions"],
     ])("names the outcome of %j unknown", async (button, view, field, value, unknown) => {
