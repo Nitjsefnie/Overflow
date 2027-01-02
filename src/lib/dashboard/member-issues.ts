@@ -1,4 +1,4 @@
-import { NOT_PRICED, outsideGitlabClaims } from "@/lib/dashboard/gitlab-sponsor-claims";
+import { NOT_PRICED, outsideGitlabClaims, SETTLES } from "@/lib/dashboard/gitlab-sponsor-claims";
 import { readNumber, readText } from "@/lib/dashboard/queries";
 
 /** An open issue in another member's active repository that the forge assigns to this member. */
@@ -103,10 +103,20 @@ const claimedIssues = (repositories: string, columns = "") => `
 
 export const CLAIMED_ISSUES = claimedIssues("repositories.active");
 
+const HALT = `case when repositories.active then 'UNREACHABLE' when repositories.unregistered_at is null then 'SWITCHED_OFF' else 'UNREGISTERED' end as halt`;
+
 // Overflow reads an inactive repository no more, so a claim given up since then would stay listed for good.
 export const HALTED_CLAIMS = claimedIssues(`case when repositories.active then repositories.unavailable_reason is not null
     else coalesce(repositories.unregistered_at, repositories.sanction_deactivated_at) > now() - interval '30 days' end`,
-  `, case when repositories.active then 'UNREACHABLE' when repositories.unregistered_at is null then 'SWITCHED_OFF' else 'UNREGISTERED' end as halt`);
+  `, ${HALT}`);
+
+/** Why each claim on this sponsor's issues that cannot be settled is halted. */
+export const HALTED_OPEN_CLAIMS = `
+  select issues.id, ${HALT}
+  from issues
+  join registered_repositories as repositories on repositories.id = issues.repository_id
+  where repositories.sponsor_id = $1 and issues.state = 'OPEN' and issues.claim_assignee_github_login is not null and not (${SETTLES})
+`;
 
 export const REFUSED_OPENING_LABELS = `
   select repositories.owner_name as repository_name, violations.violation ->> 'githubIssueId' as forge_issue_id,
