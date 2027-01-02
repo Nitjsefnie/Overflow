@@ -324,8 +324,8 @@
     7386
   ],
   "scripts/db-offhost-backup.sh": [
-    6739,
-    12981
+    6722,
+    13572
   ],
   "scripts/db-restore.sh": [
     1066,
