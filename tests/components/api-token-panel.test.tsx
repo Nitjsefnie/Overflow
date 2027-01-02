@@ -382,21 +382,6 @@ describe("API token panel", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it.each([
-    [401, "UNAUTHENTICATED", "Sign in is required."],
-    [502, "UPSTREAM_FAILURE", "Unable to issue an API token."],
-  ])("reports a %s refusal without displaying a token", async (status, code, message) => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
-      Response.json({ error: { code, message } }, { status }),
-    ));
-    render(<ApiTokenPanel summary={null} />);
-    fireEvent.click(screen.getByRole("button", { name: "Generate token" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Generate token" })).toBeEnabled();
-  });
-
   it("offers the supplied re-authentication action as its own form when minting needs a fresh sign-in", async () => {
     const reauthenticate = vi.fn(async () => {});
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reauthenticationRefusal()));
@@ -418,16 +403,18 @@ describe("API token panel", () => {
   });
 
   it.each([
-    [401, "UNAUTHENTICATED", "Sign in is required."],
+    [401, "UNAUTHENTICATED", "Your sign-in has ended."],
     [403, "FORBIDDEN", "The request origin is not allowed."],
     [502, "UPSTREAM_FAILURE", "Unable to issue an API token."],
-  ])("offers no re-authentication form for a %s %s refusal", async (status, code, message) => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: { code, message } }, { status })));
+  ])("shows a %s %s refusal without a token or a re-authentication form", async (status, code, message) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: { code, message: status === 401 ? "Sign in is required." : message } }, { status })));
     render(<ApiTokenPanel summary={null} reauthenticateAction={vi.fn(async () => {})} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Generate token" }));
 
-    await screen.findByRole("alert");
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Generate token" })).toBeEnabled();
     expect(reauthenticateForm()).toBeNull();
   });
 

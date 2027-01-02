@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
+import { refusalText } from "@/components/refusal-text";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 type Moderator = {
@@ -12,7 +13,7 @@ type Moderator = {
   isConfigured: boolean;
 };
 
-type Feedback = { kind: "error" | "success"; message: string } | null;
+type Feedback = { kind: "error" | "success"; message: ReactNode } | null;
 
 type ModeratorRosterProps = {
   moderators: Moderator[];
@@ -45,7 +46,7 @@ export function ModeratorRoster({ moderators, currentAccountId }: ModeratorRoste
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknown,
+          message: refusalText(body?.error, unknown),
         });
         return;
       }

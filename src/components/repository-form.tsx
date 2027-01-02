@@ -8,6 +8,7 @@ import {
   type RepositoryFormState, type RepositoryFormValues,
 } from "@/components/repository-form-state";
 import { PendingButton } from "@/components/pending-button";
+import { refusalText } from "@/components/refusal-text";
 import type { ClaimPathVerdict } from "@/lib/domain/claim-path";
 import { DONE_WHEN_RULE } from "@/lib/domain/listing-rule";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
@@ -15,7 +16,7 @@ import { plural } from "@/lib/plural";
 import { isGitLabProjectShape, parseSingleRepository } from "@/lib/repositories/form-reference";
 import { RegistrationAppHelp, RegistrationAppAlternative, type RegistrationAppDisplayProps } from "@/components/registration-app-guidance";
 
-type Feedback = { kind: "error" | "success"; message: string; code?: string; claimHelp?: ReactNode } | null;
+type Feedback = { kind: "error" | "success"; message: ReactNode; code?: string; claimHelp?: ReactNode } | null;
 
 /** The route's refusal for a stored authorization GitHub reports as unable to administer webhooks. */
 const WEBHOOK_SCOPE_REQUIRED_CODE = "GITHUB_WEBHOOK_SCOPE_REQUIRED";
@@ -129,7 +130,7 @@ export function RepositoryForm({
   const referenceName = reference?.name;
   const [catalogLabels, setCatalogLabels] = useState<string[]>([]);
   const [labelsStatus, setLabelsStatus] = useState<LabelsStatus>("idle");
-  const [labelsRefusal, setLabelsRefusal] = useState<string | null>(null);
+  const [labelsRefusal, setLabelsRefusal] = useState<ReactNode>(null);
   const [marksMissing, setMarksMissing] = useState(false);
   const labelsSequence = useRef(0);
   const lastReferenceKey = useRef<string | null | undefined>(undefined);
@@ -223,7 +224,7 @@ export function RepositoryForm({
         .then(async (response) => {
           const body = (await response.json().catch(() => null)) as { labels?: unknown; error?: { message?: string } } | null;
           if (!response.ok) {
-            if (labelsSequence.current === sequence) setLabelsRefusal(body?.error?.message ?? null);
+            if (labelsSequence.current === sequence) setLabelsRefusal(refusalText(body?.error, null));
             throw new Error(`The labels request failed with HTTP ${response.status}.`);
           }
           if (body === null || !Array.isArray(body.labels) || body.labels.some((label) => typeof label !== "string")) {
@@ -330,7 +331,7 @@ export function RepositoryForm({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: responseBody?.error?.message ?? text.failure,
+          message: refusalText(responseBody?.error, text.failure),
           code: responseBody?.error?.code,
         });
         return;

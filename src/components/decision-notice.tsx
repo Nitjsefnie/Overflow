@@ -3,12 +3,12 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { SuccessLine } from "@/components/success-line";
 
-type Feedback = { kind: "error" | "success"; message: string } | null;
+type Feedback = { kind: "error" | "success"; message: ReactNode } | null;
 
-const Announce = createContext<((message: string | null) => void) | null>(null);
+const Announce = createContext<((message: ReactNode) => void) | null>(null);
 
 export function DecisionNotice({ children }: { children: ReactNode }) {
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<ReactNode>(null);
   return (
     <Announce value={setNotice}>
       {notice === null ? null : <SuccessLine message={notice} />}

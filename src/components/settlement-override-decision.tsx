@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useDecisionFeedback } from "@/components/decision-notice";
 import { PendingButton } from "@/components/pending-button";
+import { refusalText } from "@/components/refusal-text";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
@@ -82,7 +83,7 @@ export function SettlementOverrideDecision({ requestId, issueNumber }: Settlemen
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknown,
+          message: refusalText(body?.error, unknown),
         });
         return;
       }

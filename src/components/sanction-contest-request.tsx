@@ -1,15 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
+import { refusalText } from "@/components/refusal-text";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import type { FileableSanction } from "@/lib/moderation/sanction-contest-service";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 import { formatInstant } from "@/lib/format-instant";
 
-type Feedback = { kind: "error" | "success"; message: string } | null;
+type Feedback = { kind: "error" | "success"; message: ReactNode } | null;
 
 type SanctionContestRequestFormProps = {
   sanctions: readonly FileableSanction[];
@@ -69,7 +70,7 @@ export function SanctionContestRequestForm({ sanctions }: SanctionContestRequest
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknown,
+          message: refusalText(body?.error, unknown),
         });
         return;
       }

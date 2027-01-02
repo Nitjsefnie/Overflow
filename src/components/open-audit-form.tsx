@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
+import { refusalText } from "@/components/refusal-text";
 import { MINIMUM_CALIBRATION_SAMPLE_SIZE, type CalibrationSummary } from "@/lib/calibration/statistics";
 import type { ModerationRepositoryProjection } from "@/lib/dashboard/queries";
 import type { AuditCandidateProjection } from "@/lib/dashboard/audit-candidates";
@@ -13,7 +14,7 @@ import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
-type Feedback = { kind: "error" | "success"; message: string } | null;
+type Feedback = { kind: "error" | "success"; message: ReactNode } | null;
 type PendingRequest = "preview" | "open";
 
 /** The selections a preview was fetched for, as the moderator entered them. */
@@ -111,7 +112,7 @@ export function OpenAuditForm({ candidates, repositories }: OpenAuditFormProps) 
         setPreview(null);
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The cohort preview could not be loaded. Check the sample window and try again.",
+          message: refusalText(body?.error, "The cohort preview could not be loaded. Check the sample window and try again."),
         });
         return;
       }
@@ -312,14 +313,14 @@ export function OpenAuditForm({ candidates, repositories }: OpenAuditFormProps) 
   );
 }
 
-function describeOpenAuditError(error: OpenAuditResponse["error"]): string {
+function describeOpenAuditError(error: OpenAuditResponse["error"]): ReactNode {
   switch (error?.code) {
     case "INSUFFICIENT_SAMPLES":
       return `At least ${MINIMUM_CALIBRATION_SAMPLE_SIZE} self-work and ${MINIMUM_CALIBRATION_SAMPLE_SIZE} outsider-settlement pairs are required. Widen the sample window or choose all repositories, then preview again.`;
     case "INVALID_INPUT":
       return "Check the audit target, repository, sample window bounds, and reason, then try again.";
     default:
-      return error?.message ?? unknownOutcome("the audit was opened", "the open audits");
+      return refusalText(error, unknownOutcome("the audit was opened", "the open audits"));
   }
 }
 
