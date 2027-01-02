@@ -88,12 +88,16 @@ describe("issues board page", () => {
   });
 
   it.each([{ openingLabel: "small" }, { repository: "co-op/harbour" }, { claimState: "CLAIMED" }])(
-    "does not call the board empty when the filter %o hid every row", async (query) => {
+    "does not call the board empty when the filter %o hid every row, and empties the fields with the filters", async (query) => {
       respondWith({ issues: [] });
-      render(await IssuesPage({ searchParams: Promise.resolve(query) }));
+      const { rerender } = render(await IssuesPage({ searchParams: Promise.resolve(query) }));
 
       expect(screen.queryByRole("heading", { name: "No eligible issues are open." })).toBeNull();
       expect(screen.getByRole("link", { name: "Clear the filters" })).toHaveAttribute("href", "/issues");
+      expect(screen.getByRole("form")).toHaveFormValues(query);
+
+      rerender(await IssuesPage());
+      expect(screen.getByRole("form")).toHaveFormValues({ repository: "", openingLabel: "", claimState: "OPEN" });
     },
   );
 

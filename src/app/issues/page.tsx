@@ -3,9 +3,10 @@ import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { IssueCard } from "@/components/issue-card";
 import { Pager } from "@/components/pager";
+import { SanctionWarning } from "@/components/sanction-warning";
 import { isModeratorSession, requireMemberPageSession } from "@/lib/dashboard/session";
 import type { EligibleIssueFilters, EligibleIssueProjection } from "@/lib/dashboard/eligible-issues";
-import { isParticipationEligible, type EnforcementState } from "@/lib/db/types";
+import type { EnforcementState } from "@/lib/db/types";
 import { numericParam, type PageQuery } from "@/lib/page-query";
 import { READ_FAILURE } from "@/lib/read-failure";
 
@@ -53,13 +54,12 @@ export function IssuesBoardContent({
           higher reserves, then the oldest issue.
         </p>
       </section>
-      {enforcementState === null || isParticipationEligible(enforcementState) ? null : (
-        <p className="feedback warning">
-          Your account is {enforcementState === "BANNED" ? "banned" : "recalibrating"}: work that merges while this
-          sanction is in force earns no credits. <Link href="/contests">Contest the sanction</Link>
-        </p>
-      )}
-      <form className="surface" method="get" action="/issues" aria-label="Filter eligible issues">
+      <SanctionWarning state={enforcementState} />
+      {/* The key redraws fields React would leave as they are; without autocomplete the browser restores none on Back. */}
+      <form
+        key={JSON.stringify([repositoryValue(queryState), openingLabelValue(queryState), claimStateValue(queryState)])}
+        className="surface" method="get" action="/issues" autoComplete="off" aria-label="Filter eligible issues"
+      >
         <label className="field">
           <span>Repository</span>
           <input name="repository" defaultValue={repositoryValue(queryState)} placeholder="owner/name" />
