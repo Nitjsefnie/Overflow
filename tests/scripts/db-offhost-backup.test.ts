@@ -25,12 +25,6 @@ const identity = "offhost_bot_7";
 /** The plain SQL the pg_dump stub writes, as one line for easy size math. */
 const defaultDump = "overflow test dump payload\n";
 
-/**
- * The argv the size-guard boundary is computed against: the stubs chain their
- * prefixes, so the installed file is `age|xz|` (7 bytes) plus the dump text.
- */
-const stubOverheadBytes = "age|xz|".length;
-
 const dumpShim = [
   "#!/bin/sh",
   `printf '%s\\n' "$@" > "$OFFHOST_TEST_DUMP_ARGV"`,
@@ -102,6 +96,7 @@ const mbFake = [
   "    exec /bin/sleep 300 ;;",
   "  send)",
   `    if [ "\${OFFHOST_TEST_MB_SEND_RC:-0}" -ne 0 ]; then exit "$OFFHOST_TEST_MB_SEND_RC"; fi`,
+  `    cat "$7" >> "$OFFHOST_TEST_MB_POSTED"`,
   `    printf 'Sent to nobody: %s (msg_id=1111222233334444555 channel_id=9999888877776666555)\\n' "$4"`,
   "    exit 0 ;;",
   "  conversation)",
@@ -139,6 +134,8 @@ interface BackupRun {
   connectorPid: number | null;
   /** The DISCORD_TOKEN the fake last observed in its environment, if any call ran. */
   tokenSeen: string | null;
+  /** The bytes of every posted attachment, in posting order. */
+  posted: string;
 }
 
 /**
@@ -225,6 +222,7 @@ function runBackup(
     const ageArgvPath = join(directory, "age-argv");
     const lnLogPath = join(directory, "ln-log");
     const mbLogPath = join(directory, "mb-log");
+    const postedPath = join(directory, "posted");
     const conversationPath = join(directory, "conversation.json");
     if (options.conversationJson !== undefined) {
       writeFileSync(conversationPath, options.conversationJson);
@@ -256,6 +254,7 @@ function runBackup(
       OFFHOST_TEST_MB_DELETE_RC: String(options.deleteRc ?? 0),
       OFFHOST_TEST_MB_CONNECTOR_MUTE: options.connectorMute ? "1" : "",
       OFFHOST_TEST_MB_TOKEN_SEEN: join(directory, "mb-token-seen"),
+      OFFHOST_TEST_MB_POSTED: postedPath,
       ...(options.token !== undefined ? { OVERFLOW_BACKUP_DISCORD_TOKEN: options.token } : {}),
       ...(options.tokenFile !== undefined ? { OVERFLOW_BACKUP_DISCORD_TOKEN_FILE: options.tokenFile } : {}),
       ...(options.conversationJson !== undefined
@@ -298,6 +297,7 @@ function runBackup(
       backupPath: stdoutLines.at(-1) ?? "",
       connectorPid: connectorPid !== null && Number.isFinite(connectorPid) ? connectorPid : null,
       tokenSeen: existsSync(tokenSeenPath) ? readFileSync(tokenSeenPath, "utf8") : null,
+      posted: existsSync(postedPath) ? readFileSync(postedPath, "utf8") : "",
       backupDirectory,
     };
   }
@@ -318,7 +318,7 @@ function recordedCalls(log: string): string[][] {
   return calls;
 }
 
-/** The recorded `send` invocations, which a safe run has at most one of. */
+/** The recorded `send` invocations: one for the file, or one for each part of it. */
 function sendCalls(run: BackupRun): string[][] {
   return run.mbCalls.filter((argv) => argv[0] === "send");
 }
@@ -488,29 +488,16 @@ describe("db-offhost-backup.sh reduced dump", () => {
   });
 });
 
-describe("db-offhost-backup.sh size guard", () => {
-  /** The installed file's size for a given dump payload, under the stub chain. */
-  const installedSize = (dump: string): number => stubOverheadBytes + Buffer.byteLength(dump);
+describe("db-offhost-backup.sh posting limit", () => {
+  it.each([[18, 1, 0], [17, 2, 0], [6, 4, 0], [5, 5, 1]])("posts a 17-byte file under a limit of %i in %i parts that join to it, exit %i", (maxBytes, parts, status) => {
+    const run = runBackup({ dumpOutput: "0123456789", maxBytes: String(maxBytes) });
 
-  it("posts nothing when the encrypted file is exactly at the limit, keeping the local copy", () => {
-    const dump = "0123456789";
-    const run = runBackup({ dumpOutput: dump, maxBytes: String(installedSize(dump)) });
-
-    expect(run.status, "the guard trips as a failure so OnFailure alerts").not.toBe(0);
-    expect(run.stderr).toContain("posting limit");
-    expect(sendCalls(run), "a file at the limit must not be posted").toEqual([]);
-    // The local encrypted file stays: it is a good local copy.
-    expect(run.backupPath).toBe("");
-    expect(readdirSync(run.backupDirectory)).toEqual([expect.stringMatching(/^overflow-reduced-\d{8}T\d{6}Z\.sql\.xz\.age$/)]);
-  });
-
-  it("posts when the encrypted file is one byte under the limit", () => {
-    const dump = "0123456789";
-    const run = runBackup({ dumpOutput: dump, maxBytes: String(installedSize(dump) + 1) });
-
-    expect(run.status).toBe(0);
-    expect(sendCalls(run), "one byte under the limit posts").toHaveLength(1);
-    expect(run.backupPath).not.toBe("");
+    expect(run.status, "too many parts for the sweep alert, after the copy has left").toBe(status);
+    const [name, ...others] = readdirSync(run.backupDirectory);
+    expect(others, "only the whole local copy stays").toEqual([]);
+    expect(sendCalls(run).map((argv) => [argv[3], argv[4]!.split(", ")[1]])).toEqual(parts === 1 ? [[name, undefined]]
+      : Array.from({ length: parts }, (_, index) => [`${name}.part0${index + 1}`, `part ${index + 1} of ${parts}`]));
+    expect(run.posted).toBe("age|xz|0123456789");
   });
 });
 
@@ -724,7 +711,7 @@ describe("db-offhost-backup.sh discord posting", () => {
     const conversationJson = JSON.stringify([
       { msg_id: stale, from: identity, created: createdDaysAgo(20), ...backupCopy },
       { msg_id: thirteenDays, from: identity, created: createdDaysAgo(13), ...backupCopy },
-      { msg_id: earlierIdentity, from: "overflow", created: createdDaysAgo(30), ...backupCopy },
+      { msg_id: earlierIdentity, from: "overflow", created: createdDaysAgo(30), attachments: [{ filename: `${backupCopy.attachments[0]!.filename}.part02` }] },
       { msg_id: fresh, from: identity, created: createdDaysAgo(0), ...backupCopy },
       { msg_id: "5555555555555555555", from: identity, created: createdDaysAgo(30), attachments: [{ filename: "notes.txt" }] },
       { msg_id: "6666666666666666666", from: "overflow", created: createdDaysAgo(30), attachments: [] },

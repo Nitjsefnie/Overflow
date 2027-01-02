@@ -17,7 +17,7 @@ Requires=postgresql.service
 # When this unit fails, start the alert template with this unit's name as its
 # instance: overflow-alert@overflow-offhost-backup.service mails the tail of
 # the journal to the address in /etc/overflow/alert-recipient (host config,
-# outside the repository). The size guard and every post failure arrive here.
+# outside the repository). A copy of too many parts and every post failure arrive here.
 OnFailure=overflow-alert@%n.service
 
 [Service]

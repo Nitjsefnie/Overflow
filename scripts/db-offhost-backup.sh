@@ -8,9 +8,11 @@
 # 1. pg_dump --format=plain of every table's schema, with data excluded for
 #    exactly 9 bulky or sensitive tables, compressed with xz -9e and encrypted
 #    with age to a public key. Only the public key is on the host.
-# 2. A size guard: an encrypted file at or over OVERFLOW_BACKUP_MAX_BYTES is
-#    never posted and never split; the run fails so the unit's OnFailure
-#    alerts, and the local encrypted file stays as a good local copy.
+# 2. An encrypted file at or over OVERFLOW_BACKUP_MAX_BYTES is posted in
+#    numbered parts below it, <name>.part01 and on; `cat` in the order of their
+#    names joins them. More than 4 parts are posted too, and the run then
+#    fails so the unit's OnFailure alerts: the sweep in 4. reads 100 messages,
+#    too few for the copies it has to see once there are 7 parts a night.
 # 3. Posting as the configured Discord identity to a dedicated backups
 #    channel through the mailbox CLI, with a connector the job brings up for
 #    itself and stops afterwards when none is running.
@@ -39,7 +41,8 @@
 #                                   unencrypted.
 # OVERFLOW_BACKUP_DISCORD_CHANNEL   required numeric id of the dedicated
 #                                   backups channel; never a chat channel.
-# OVERFLOW_BACKUP_MAX_BYTES         posting limit, default 9961472 (9.5 MiB).
+# OVERFLOW_BACKUP_MAX_BYTES         posting limit of one file, at least 2,
+#                                   default 9961472 (9.5 MiB).
 # OVERFLOW_PG_DUMP                  pg_dump override (same convention as
 #                                   db-backup.sh; the container drill uses it).
 # OVERFLOW_OFFHOST_MB               the mailbox CLI, default
@@ -118,6 +121,9 @@ case "$max_bytes" in
         fail "OVERFLOW_BACKUP_MAX_BYTES must be a number of bytes, got: $max_bytes"
         ;;
 esac
+if [ "$max_bytes" -lt 2 ]; then
+    fail "OVERFLOW_BACKUP_MAX_BYTES must be at least 2, got: $max_bytes"
+fi
 
 identity=${OVERFLOW_BACKUP_DISCORD_IDENTITY:-}
 if [ -z "$identity" ]; then
@@ -178,6 +184,7 @@ if [ -n "$leftovers" ]; then
     printf '%s\n' "$leftovers"
     find "$output_dir" -maxdepth 1 -type f -name '.overflow-reduced-*.incomplete' -mtime +0 -delete
 fi
+find "$output_dir" -maxdepth 1 -type d -name '.overflow-reduced-*.parts' -mtime +0 -exec rm -rf {} +
 
 pg_dump_cmd=${OVERFLOW_PG_DUMP:-pg_dump}
 
@@ -189,11 +196,13 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 partial="$output_dir/.overflow-reduced-$$.sql.xz.age.incomplete"
 plain="$output_dir/.overflow-reduced-$$.sql.incomplete"
 deflated="$output_dir/.overflow-reduced-$$.sql.xz.incomplete"
+parts_dir="$output_dir/.overflow-reduced-$$.parts"
 connector_pid=
 started_connector=0
 
 cleanup() {
     rm -f "$partial" "$plain" "$deflated"
+    rm -rf "$parts_dir"
     if [ -n "$connector_pid" ]; then
         kill "$connector_pid" 2>/dev/null || :
     fi
@@ -264,14 +273,6 @@ done
 rm -f "$partial"
 encrypted=$candidate
 
-# The size guard, before anything is posted. At or over the limit the run
-# FAILS (nonzero, so OnFailure alerts through overflow-alert@) and the local
-# encrypted file stays: it is a good local copy, and the file is never split.
-size=$(wc -c < "$encrypted")
-if [ "$size" -ge "$max_bytes" ]; then
-    fail "the encrypted backup is $size bytes, at or over the $max_bytes-byte posting limit; keeping the local copy at $encrypted and posting nothing (never split; delete it once the limit is raised)"
-fi
-
 # Prune only after the new backup is safely in place, and only files matching
 # the reduced-backup name shape: nothing else in the directory is ours to
 # delete. -mtime +13 is "older than 14 days" the same way db-backup.sh's
@@ -322,12 +323,29 @@ fi
 # recipient key value. --wait is what surfaces a failed post as a CLI error,
 # which the nonzero exit turns into an alert.
 filename=${encrypted##*/}
-body="$filename $size bytes $(date -u +%Y-%m-%d)"
-if ! send_output=$("$mb" send "$identity" nobody "$filename" "$body" \
-        --attach "$encrypted" --channel "$OVERFLOW_BACKUP_DISCORD_CHANNEL" --wait); then
-    fail "posting the backup to channel $OVERFLOW_BACKUP_DISCORD_CHANNEL failed"
+size=$(wc -c < "$encrypted")
+today=$(date -u +%Y-%m-%d)
+post() {
+    if ! send_output=$("$mb" send "$identity" nobody "${1##*/}" "$2" \
+            --attach "$1" --channel "$OVERFLOW_BACKUP_DISCORD_CHANNEL" --wait); then
+        fail "posting ${1##*/} to channel $OVERFLOW_BACKUP_DISCORD_CHANNEL failed"
+    fi
+    printf '%s\n' "$send_output"
+}
+parts=1
+if [ "$size" -lt "$max_bytes" ]; then
+    post "$encrypted" "$filename $size bytes $today"
+else
+    mkdir "$parts_dir"
+    split -b "$((max_bytes - 1))" --numeric-suffixes=1 "$encrypted" "$parts_dir/$filename.part"
+    set -- "$parts_dir"/*
+    parts=$#
+    number=0
+    for part in "$@"; do
+        number=$((number + 1))
+        post "$part" "$filename $size bytes $today, part $number of $parts"
+    done
 fi
-printf '%s\n' "$send_output"
 
 # Delete the backup copies older than 14 days in that channel, matching the
 # privacy notice's backup-lifetime promise. One generous page; a message older
@@ -348,7 +366,7 @@ import sys
 from datetime import datetime
 
 cutoff = float(sys.argv[1])
-backup_name = re.compile(r"overflow-reduced-\d{8}T\d{6}Z(-\d+)?\.sql\.xz\.age")
+backup_name = re.compile(r"overflow-reduced-\d{8}T\d{6}Z(-\d+)?\.sql\.xz\.age(\.part\d+)?")
 try:
     messages = json.load(sys.stdin)
 except ValueError:
@@ -378,6 +396,10 @@ done
 if [ "$started_connector" -eq 1 ]; then
     kill "$connector_pid" 2>/dev/null || :
     connector_pid=
+fi
+
+if [ "$parts" -gt 4 ]; then
+    fail "the backup was posted, in $parts parts: from 7 on the 14-day sweep misses the oldest copies; make the copy smaller or the sweep longer"
 fi
 
 printf '%s\n' "$encrypted"
