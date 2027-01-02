@@ -11,7 +11,7 @@ const loaders = vi.hoisted(() => ({
   openContests: vi.fn(async () => []),
   disputes: vi.fn<() => Promise<import("@/lib/moderation/closed-pr-dispute-service").ClosedPrDisputeRequest[]>>(async () => []),
   moderators: vi.fn<() => Promise<{ accountId: string; githubLogin: string; isConfigured: boolean }[]>>(async () => []),
-  candidates: vi.fn(async () => []),
+  candidates: vi.fn<() => Promise<import("@/lib/dashboard/audit-candidates").AuditCandidateProjection[]>>(async () => []),
   repositories: vi.fn(async () => []),
   closures: vi.fn(async () => ({ queue: [], history: [] })),
   corrections: vi.fn(async () => []),
@@ -61,12 +61,13 @@ const storeKey = Symbol.for("overflow.github.graphql-budget");
 let previousStore: PropertyDescriptor | undefined;
 const reading = (remaining: number, limit: number | null, observedAt: string, resetAt: string) =>
   ({ remaining, limit, cost: 1, observedAt: new Date(observedAt), resetAt: new Date(resetAt) });
+const candidate = (id: string, githubLogin: string) => ({ id, githubLogin, githubUserId: 1, enforcementState: "ACTIVE", selfWorkPairCount: 0, outsiderPairCount: 0, openAuditId: null });
 
 beforeEach(async () => {
   previousStore = Object.getOwnPropertyDescriptor(globalThis, storeKey);
   vi.resetModules();
   vi.clearAllMocks();
-  loaders.moderators.mockResolvedValue([]);
+  loaders.candidates.mockResolvedValue([]);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-09-07T14:15:00.000Z"));
   vi.stubEnv("OVERFLOW_GITHUB_GRAPHQL_BUDGET_RESERVE", "600");
@@ -200,19 +201,20 @@ describe("moderation budget integration", () => {
     store.record("sponsor-2", { remaining: 4200, limit: null, cost: 1,
       resetAt: new Date("2026-09-07T16:00:00Z"), observedAt: new Date("2026-09-07T14:16:00Z") });
     store.noteState("sponsor-3", "UNKNOWN");
+    loaders.candidates.mockResolvedValue([candidate("sponsor-1", "octocat"), candidate("sponsor-2", "hubot")]);
     const { default: ModerationPage } = await import("@/app/moderation/page");
     render(await ModerationPage());
     const panels = screen.getAllByTestId("github-budget-panel");
     expect(panels).toHaveLength(3);
-    for (const [index, owner, state, remaining] of [
-      [0, "sponsor-1", "BELOW_RESERVE", "42"],
-      [1, "sponsor-2", "AVAILABLE", "4200"],
-      [2, "sponsor-3", "UNKNOWN", null],
+    for (const [index, owner, name, state, remaining] of [
+      [0, "sponsor-1", "octocat", "BELOW_RESERVE", "42"],
+      [1, "sponsor-2", "hubot", "AVAILABLE", "4200"],
+      [2, "sponsor-3", "a deleted account", "UNKNOWN", null],
     ] as const) {
       const panel = panels[index];
       expect(panel).toHaveAttribute("data-budget-owner", owner);
       expect(panel).toHaveAttribute("data-budget-state", state);
-      expect(within(panel).getByTestId("github-budget-owner")).toHaveTextContent(owner);
+      expect(within(panel).getByTestId("github-budget-owner")).toHaveTextContent(name);
       expect(within(panel).getByTestId("github-budget-owner")).toBeVisible();
       if (remaining === null) expect(within(panel).queryByTestId("github-budget-remaining")).toBeNull();
       else expect(within(panel).getByTestId("github-budget-remaining").textContent).toBe(remaining);
@@ -228,14 +230,12 @@ describe("moderation budget integration", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("uses a login already loaded by the roster while retaining the account identity", async () => {
-    loaders.moderators.mockResolvedValue([{ accountId: "sponsor-1", githubLogin: "octocat", isConfigured: false }]);
+  it("does not show an account's id when the logins cannot be read", async () => {
+    loaders.candidates.mockRejectedValue(new Error("no database"));
     const { default: ModerationPage } = await import("@/app/moderation/page");
     render(await ModerationPage());
-    const panel = screen.getByTestId("github-budget-panel");
-    expect(panel).toHaveAttribute("data-budget-owner", "sponsor-1");
-    expect(within(panel).getByTestId("github-budget-owner")).toHaveTextContent(/^octocat$/);
-    expect(within(panel).getByTestId("github-budget-owner")).toBeVisible();
-    expect(loaders.moderators).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("github-budget-panel")).toHaveAttribute("data-budget-owner", "sponsor-1");
+    expect(screen.getByTestId("github-budget-owner")).not.toHaveTextContent("sponsor-1");
+    expect(screen.getByTestId("github-budget-owner")).toBeVisible();
   });
 });

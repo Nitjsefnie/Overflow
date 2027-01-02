@@ -125,3 +125,10 @@ export function describeLogin(account: AuditCandidateProjection, accounts: reado
   const sharedLogin = accounts.some((other) => other.id !== account.id && other.githubLogin === account.githubLogin);
   return sharedLogin ? `${account.githubLogin} (GitHub id ${account.githubUserId})` : account.githubLogin;
 }
+
+/** `accounts` holds every live account, or null where they could not be read. */
+export function accountName(id: string, accounts: readonly AuditCandidateProjection[] | null): string {
+  if (accounts === null) return "an account whose name could not be loaded";
+  const account = accounts.find((candidate) => candidate.id === id);
+  return account === undefined ? "a deleted account" : describeLogin(account, accounts);
+}
