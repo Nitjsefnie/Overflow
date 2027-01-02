@@ -53,12 +53,11 @@ describe("GitHub OAuth scope", () => {
       profile: { id, login, avatar_url: null } as unknown as Profile,
     })).resolves.toBe(true);
 
-    // Two storage-path round trips: the stored-token continuity
-    // read runs first, then the upsert. The upsert's bindings are pinned on
-    // the second call; the read resolves no row token here, so continuity
-    // keeps nothing and the first sign-in stores the new token. The upsert
-    // takes four bindings.
-    expect(mocks.sql).toHaveBeenCalledTimes(2);
+    // Three round trips: the stored-token continuity read, the upsert, then
+    // the restart of failed jobs for the new token. The upsert's bindings are
+    // pinned on the second call; the read resolves no row token here, so
+    // continuity keeps nothing and the first sign-in stores the new token.
+    expect(mocks.sql).toHaveBeenCalledTimes(3);
     const [, ...bindings] = mocks.sql.mock.calls[1]!;
     expect(bindings).toHaveLength(4);
     expect(bindings.slice(0, 3)).toEqual([id, login, role]);

@@ -211,7 +211,8 @@ attempt. The startup and recurring sweep revives the failed job of every
 active repository when its slot comes round: as a full sweep pass for a
 sponsor under the diff-only backlog threshold; for a sponsor over it the job
 keeps its own reason, so a failed webhook job comes back as an incremental
-fold and a failed catch-up or re-derivation as its full pass. The explicit
+fold and a failed catch-up or re-derivation as its full pass. A sponsor's
+sign-in that replaces a refused GitHub authorization revives it sooner. The explicit
 reconciliation command in [Reconciliation](#reconciliation) re-reads a
 repository's upstream history without reviving its job. An empty result does
 not prove health: this query omits new pending work and running jobs.
