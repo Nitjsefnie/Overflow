@@ -27,7 +27,7 @@ The repository owner or a collaborator with label rights applies the label `over
 1. A repository sponsor puts a price on an issue with an opening label. The label counts only when the sponsor puts it on, no later than fifteen minutes after the issue's first assignment.
 2. An outside contributor claims the issue with a `/claim` comment, or asks to be assigned where the repository does not offer that command, does the work and opens a pull request that closes the issue.
 3. Between the closing PR's final commit and fifteen minutes after its merge, the sponsor puts a result label on the issue, then a comment, to settle the work. The comment must be nonblank, but its wording is not checked; the label and the comment must both be the sponsor's, and the comment must not be edited after the window closes.
-4. The PR merges. The contributor's account is credited and the sponsor's is debited.
+4. The PR merges. The contributor's account is credited and the sponsor's is debited. Credits earned on GitHub before you sign in wait until you sign in at <https://overflow.nitjsefni.eu> with the GitHub account that earned them.
 
 **Credit earned in their tracker can pay for work in yours.** Each repository chooses its labels. Two lists, the opening labels and the result labels, map them to points on the shared 1–10 scale.
 
