@@ -67,8 +67,8 @@ export const TERMS_REVISION: LegalRevision = {
 
 export const ACCOUNT_DATA_REVISION: LegalRevision = {
   document: "account-data",
-  version: "1.28",
-  effectiveDate: "2027-01-01",
+  version: "1.29",
+  effectiveDate: "2027-01-02",
 };
 
 // The rules page is a legal document too, and a stronger one for disputes: the

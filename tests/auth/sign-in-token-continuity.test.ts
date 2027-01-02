@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
+import NextAuth, { type NextAuthConfig, type Profile } from "next-auth";
 import { runMigrations } from "../../scripts/migrate";
 import { closeSql, getSql } from "@/lib/db/client";
 import { shouldKeepStoredGitHubToken, upsertGitHubAccount } from "@/lib/auth/account-store";
@@ -25,6 +26,8 @@ vi.mock("next-auth/providers/github", () => ({
   default: vi.fn(() => ({ id: "github" })),
 }));
 
+// Read at import: each test starts with cleared mocks.
+const { signIn, jwt } = (vi.mocked(NextAuth).mock.calls[0]![0] as NextAuthConfig).callbacks!;
 let sql: Sql;
 let container: StartedTestContainer | undefined;
 const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
@@ -222,13 +225,20 @@ describe("sign-in token continuity in the storage path (issue 1154)", () => {
     expect((await storedTokenRow(githubUserId)).avatarUrl).toBeNull();
   });
 
-  it("stores the narrow token when the account sponsors no registered repository", async () => {
+  it.each([[true, wideToken], [false, narrowToken]])("a contributor sign-in, sponsoring a repository: %s, hints at what the authorization in use allows", async (sponsors, used) => {
     const githubUserId = nextExternalId();
-    await seedAccount(githubUserId, wideToken);
+    const { sponsorId } = await seedAccount(githubUserId, wideToken);
+    if (sponsors) await sponsorRepository(sponsorId);
+    vi.stubGlobal("fetch", capableStoredNarrowNew);
+    const sign = { user: {}, profile: { ...identityFor(githubUserId), id: githubUserId } as unknown as Profile,
+      account: { provider: "github", providerAccountId: `${githubUserId}`, type: "oauth" as const, access_token: narrowToken, scope: "" } };
 
-    await upsertGitHubIdentity(identityFor(githubUserId), narrowToken, contributorSignIn);
+    expect(await signIn!(sign)).toBe(true);
+    const token = await jwt!({ token: {}, ...sign });
 
-    expect((await storedTokenRow(githubUserId)).token).toBe(narrowToken);
+    vi.unstubAllGlobals();
+    expect((await storedTokenRow(githubUserId)).token).toBe(used);
+    expect(token?.canAdministerWebhooks).toBe(sponsors);
   });
 
   it("stores the new token when the sign-in itself carries webhook administration", async () => {

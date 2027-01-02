@@ -481,8 +481,8 @@ export function AccountDataNotice() {
             expires after 30 days, and Overflow keeps no server-side session rows. The cookie records the identity
             the sign-in read from GitHub — your login — together with Overflow&apos;s own
             reference to your account and your role, when you last completed a GitHub sign-in, and whether the
-            permissions GitHub granted at sign-in include webhook administration, which decides whether the
-            registration page shows its form. Signing out clears that cookie and nothing else.
+            GitHub authorization Overflow kept then includes webhook administration, which decides whether the
+            registration page shows its form. Signing out clears that cookie and ends your sessions everywhere.
           </li>
           <li>
             Revoking the authorization on GitHub makes the stored token unusable at its next use. It does not delete
