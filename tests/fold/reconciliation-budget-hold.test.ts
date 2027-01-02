@@ -167,7 +167,7 @@ describe("reconciliation budget holds under the repository lock", () => {
     expect(f.fold.store.holdRun).toHaveBeenCalledExactlyOnceWith("run-1", "Reconciliation held for the sweep request budget.", "SWEEP_REQUEST_BUDGET", null);
     expect(f.fold.store.failRun).not.toHaveBeenCalled();
     expect(materialize).not.toHaveBeenCalled();
-    expect(f.store.deferReconciliationJob).toHaveBeenCalledExactlyOnceWith("job-1", "lease-1", resetAt, 1);
+    expect(f.store.deferReconciliationJob).toHaveBeenCalledExactlyOnceWith("job-1", "lease-1", resetAt, 1, true);
   });
 
   it("records no cost when a budget recheck holds before any GraphQL response", async () => {
@@ -1105,7 +1105,7 @@ describe("the sweep request budget binds only the folds that run under it", () =
     expect(f.fold.store.holdRun).toHaveBeenCalledExactlyOnceWith(
       "run-2", "Reconciliation held for the sweep request budget.", "SWEEP_REQUEST_BUDGET", null,
     );
-    expect(f.store.deferReconciliationJob).toHaveBeenLastCalledWith("job-2", "lease-2", resetAt, 1);
+    expect(f.store.deferReconciliationJob).toHaveBeenLastCalledWith("job-2", "lease-2", resetAt, 1, true);
   });
 
   it("holds only the spent sponsor's sweep fold on the drain path, spending each fold's own sponsor", async () => {
@@ -1156,7 +1156,7 @@ describe("the sweep request budget binds only the folds that run under it", () =
     await expect(drainReconciliationJobs(f.worker, { maxJobs: 3 })).resolves.toEqual(["BUDGET_HELD", "RECONCILED"]);
     expect(spendCalls).toEqual(["sponsor-a", "sponsor-b", "sponsor-b", "sponsor-b"]);
     expect(spent["sponsor-b"]).toBe(3);
-    expect(f.store.deferReconciliationJob).toHaveBeenCalledExactlyOnceWith("job-1", "lease-1", resetAt, 1);
+    expect(f.store.deferReconciliationJob).toHaveBeenCalledExactlyOnceWith("job-1", "lease-1", resetAt, 1, true);
     expect(f.store.completeReconciliationJob).toHaveBeenCalledExactlyOnceWith("job-2", "lease-2", 0, null, 1);
     expect(f.fold.store.holdRun).toHaveBeenCalledExactlyOnceWith(
       "run-1", "Reconciliation held for the sweep request budget.", "SWEEP_REQUEST_BUDGET", null,
@@ -1450,7 +1450,7 @@ describe("a diff-only repository's re-derivation re-derives under the sweep requ
     expect(f.fold.store.holdRun).toHaveBeenCalledExactlyOnceWith(
       "run-1", "Reconciliation held for the sweep request budget.", "SWEEP_REQUEST_BUDGET", null,
     );
-    expect(f.store.deferReconciliationJob).toHaveBeenCalledExactlyOnceWith("job-1", "lease-1", resetAt, 1);
+    expect(f.store.deferReconciliationJob).toHaveBeenCalledExactlyOnceWith("job-1", "lease-1", resetAt, 1, true);
     expect(f.store.retryReconciliationJob).not.toHaveBeenCalled();
     expect(f.store.failReconciliationJob).not.toHaveBeenCalled();
     expect(materialize).not.toHaveBeenCalled();
