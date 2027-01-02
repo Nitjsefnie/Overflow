@@ -1,34 +1,13 @@
 import { createVerify, generateKeyPairSync } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
-import * as actionsEventPolicy from "../../scripts/check-actions-event-policy.ts";
-import { classify } from "../../scripts/check-actions-event-policy.ts";
+import { classify, renderReport, runCheck, runScript } from "../../scripts/check-actions-event-policy.ts";
 
 type ApiResponse = { status: number; body: string; error?: string; headers?: Headers };
 type PolicyTransport = (
   input: string,
   init?: RequestInit,
 ) => Promise<Pick<Response, "status" | "text" | "headers">>;
-type Outcome = "pass" | "fail" | "neutral";
-type RunnerResult = { outcome: Outcome; exitCode: number; message: string };
-type Runner = (token: string | undefined, transport?: PolicyTransport) => Promise<RunnerResult>;
-type ScriptRun = { result: RunnerResult; warnings: string[] };
-type ScriptRunner = (
-  env: Record<string, string | undefined>,
-  transport?: PolicyTransport,
-) => Promise<ScriptRun>;
-type ReportRenderer = (
-  result: RunnerResult,
-  warnings?: string[],
-) => { out: string[]; err: string[]; exitCode: number };
-
-const runCheck = (actionsEventPolicy as typeof actionsEventPolicy & { runCheck?: Runner })
-  .runCheck;
-const runScript = (actionsEventPolicy as typeof actionsEventPolicy & { runScript?: ScriptRunner })
-  .runScript;
-const renderReport = (
-  actionsEventPolicy as typeof actionsEventPolicy & { renderReport?: ReportRenderer }
-).renderReport;
 const POLICY_LIST_URL =
   "https://api.github.com/repos/Nitjsefnie/Overflow/actions/policies";
 const POLICY_LIST_PATH = new URL(POLICY_LIST_URL).pathname;
@@ -361,10 +340,6 @@ describe("Actions event policy runner", () => {
       return new Response("Not Found", { status: 404 });
     };
 
-    if (runCheck === undefined) {
-      expect(runCheck, "the injectable runner must be exported").toBeTypeOf("function");
-      return;
-    }
     const result = await runCheck("offline-token", transport);
 
     expect(result.exitCode).toBe(0);
@@ -390,10 +365,6 @@ describe("Actions event policy runner", () => {
       return new Response("Not Found", { status: 404 });
     };
 
-    if (runCheck === undefined) {
-      expect(runCheck, "the injectable runner must be exported").toBeTypeOf("function");
-      return;
-    }
     const result = await runCheck("offline-token", transport);
 
     expect(result.exitCode).toBe(1);
@@ -409,10 +380,6 @@ describe("Actions event policy runner", () => {
       return new Response("{}", { status: 200 });
     };
 
-    if (runCheck === undefined) {
-      expect(runCheck, "the injectable runner must be exported").toBeTypeOf("function");
-      return;
-    }
     const result = await runCheck(undefined, transport);
 
     expect(result.exitCode).toBe(1);
@@ -424,10 +391,6 @@ describe("Actions event policy runner", () => {
   it("ends neutral on the permission-gap 403, naming the issue and the missing permission", async () => {
     const transport: PolicyTransport = async () => new Response("Forbidden", { status: 403 });
 
-    if (runCheck === undefined) {
-      expect(runCheck, "the injectable runner must be exported").toBeTypeOf("function");
-      return;
-    }
     const result = await runCheck("github-token", transport);
 
     expect(result.outcome).toBe("neutral");
@@ -440,10 +403,6 @@ describe("Actions event policy runner", () => {
     const transport: PolicyTransport = async () =>
       new Response("Forbidden", { status: 403, headers: { "x-ratelimit-remaining": "0" } });
 
-    if (runCheck === undefined) {
-      expect(runCheck, "the injectable runner must be exported").toBeTypeOf("function");
-      return;
-    }
     const result = await runCheck("github-token", transport);
 
     expect(result.outcome).toBe("fail");
@@ -470,10 +429,6 @@ describe("Actions event policy runner", () => {
       return new Response("{}", { status: 200 });
     };
 
-    if (runCheck === undefined) {
-      expect(runCheck, "the injectable runner must be exported").toBeTypeOf("function");
-      return;
-    }
     const result = await runCheck("offline-token", transport);
 
     expect(result.outcome).toBe("neutral");
@@ -507,10 +462,6 @@ describe("Actions event policy runner", () => {
       return new Response("{}", { status: 200 });
     };
 
-    if (runCheck === undefined) {
-      expect(runCheck, "the injectable runner must be exported").toBeTypeOf("function");
-      return;
-    }
     const result = await runCheck("offline-token", transport);
 
     expect(result.outcome).toBe("fail");
@@ -543,10 +494,6 @@ describe("Actions event policy runner", () => {
       return id === 31 ? new Response("{", { status: 200 }) : activePolicyDetail(id);
     };
 
-    if (runCheck === undefined) {
-      expect(runCheck, "the injectable runner must be exported").toBeTypeOf("function");
-      return;
-    }
     const result = await runCheck("offline-token", transport);
 
     expect(result.exitCode).toBe(1);
@@ -571,10 +518,6 @@ describe("Actions event policy runner", () => {
       return activePolicyDetail(Number(url.pathname.split("/").at(-1)));
     };
 
-    if (runCheck === undefined) {
-      expect(runCheck, "the injectable runner must be exported").toBeTypeOf("function");
-      return;
-    }
     const result = await runCheck("offline-token", transport);
 
     expect(result.exitCode).toBe(1);
@@ -603,10 +546,6 @@ describe("Actions event policy runner", () => {
       return activePolicyDetail(id);
     };
 
-    if (runCheck === undefined) {
-      expect(runCheck, "the injectable runner must be exported").toBeTypeOf("function");
-      return;
-    }
     const result = await runCheck("offline-token", transport);
 
     expect(result.exitCode).toBe(1);
@@ -637,10 +576,6 @@ describe("Actions event policy runner", () => {
       return activePolicyDetail(Number(url.pathname.split("/").at(-1)));
     };
 
-    if (runCheck === undefined) {
-      expect(runCheck, "the injectable runner must be exported").toBeTypeOf("function");
-      return;
-    }
     const result = await runCheck("offline-token", transport);
 
     expect(result.exitCode).toBe(1);
@@ -671,10 +606,6 @@ describe("Actions event policy runner", () => {
       return activePolicyDetail(id);
     };
 
-    if (runCheck === undefined) {
-      expect(runCheck, "the injectable runner must be exported").toBeTypeOf("function");
-      return;
-    }
     const result = await runCheck("offline-token", transport);
 
     expect(result.exitCode).toBe(0);
@@ -684,15 +615,8 @@ describe("Actions event policy runner", () => {
 });
 
 describe("Actions event policy report rendering", () => {
-  const mustRender = (): ReportRenderer => {
-    if (renderReport === undefined) {
-      expect(renderReport, "the report renderer must be exported").toBeTypeOf("function");
-    }
-    return renderReport as ReportRenderer;
-  };
-
   it("renders a neutral outcome with the warning annotation and exit 0", () => {
-    const rendered = mustRender()(
+    const rendered = renderReport(
       { outcome: "neutral", exitCode: 0, message: "Cannot verify the event policy (issue 1024).\nSecond line." },
       [],
     );
@@ -707,7 +631,7 @@ describe("Actions event policy report rendering", () => {
   });
 
   it("renders a failure with the error annotation and exit 1", () => {
-    const rendered = mustRender()(
+    const rendered = renderReport(
       { outcome: "fail", exitCode: 1, message: "Actions policy list request failed with HTTP 403." },
       [],
     );
@@ -720,7 +644,7 @@ describe("Actions event policy report rendering", () => {
   });
 
   it("keeps the missing-token failure an error annotation on both streams", () => {
-    const rendered = mustRender()(
+    const rendered = renderReport(
       {
         outcome: "fail",
         exitCode: 1,
@@ -739,7 +663,7 @@ describe("Actions event policy report rendering", () => {
   });
 
   it("renders a pass with no annotation and exit 0", () => {
-    const rendered = mustRender()(
+    const rendered = renderReport(
       { outcome: "pass", exitCode: 0, message: 'policy 6375 ("p") is active, targets all workflows.' },
       [],
     );
@@ -750,7 +674,7 @@ describe("Actions event policy report rendering", () => {
   });
 
   it("renders extra warnings as warning annotations after the outcome line", () => {
-    const rendered = mustRender()(
+    const rendered = renderReport(
       { outcome: "neutral", exitCode: 0, message: "gap message naming 1024" },
       ["the neutral check run could not be posted (HTTP 500)"],
     );
@@ -765,13 +689,6 @@ describe("Actions event policy report rendering", () => {
 });
 
 describe("Actions event policy entry orchestration", () => {
-  function mustRun(): ScriptRunner {
-    if (runScript === undefined) {
-      expect(runScript, "the entry orchestration must be exported").toBeTypeOf("function");
-    }
-    return runScript as ScriptRunner;
-  }
-
   function generatedKeyPair(): { publicKey: string; privateKey: string } {
     return generateKeyPairSync("rsa", {
       modulusLength: 2048,
@@ -849,7 +766,7 @@ describe("Actions event policy entry orchestration", () => {
       list: () => new Response("Forbidden", { status: 403 }),
     });
 
-    const { result, warnings } = await mustRun()(appEnv(privateKey), transport);
+    const { result, warnings } = await runScript(appEnv(privateKey), transport);
 
     expect(result.outcome).toBe("neutral");
     expect(result.exitCode).toBe(0);
@@ -920,7 +837,7 @@ describe("Actions event policy entry orchestration", () => {
       list: () => new Response("Forbidden", { status: 403 }),
     });
 
-    await mustRun()(appEnv(generatedKeyPair().privateKey), transport);
+    await runScript(appEnv(generatedKeyPair().privateKey), transport);
 
     const postCall = checkRunCallOf(calls);
     const body = JSON.parse(String(postCall.init?.body)) as {
@@ -937,7 +854,7 @@ describe("Actions event policy entry orchestration", () => {
       list: () => new Response("Forbidden", { status: 403 }),
     });
 
-    const { result, warnings } = await mustRun()({ GH_TOKEN: "gh-token" }, transport);
+    const { result, warnings } = await runScript({ GH_TOKEN: "gh-token" }, transport);
 
     expect(result.outcome).toBe("neutral");
     expect(result.exitCode).toBe(0);
@@ -955,7 +872,7 @@ describe("Actions event policy entry orchestration", () => {
       list: () => new Response("Forbidden", { status: 403 }),
     });
 
-    const { result, warnings } = await mustRun()(
+    const { result, warnings } = await runScript(
       { ...appEnv(generatedKeyPair().privateKey), GH_TOKEN: "gh-token" },
       transport,
     );
@@ -977,7 +894,7 @@ describe("Actions event policy entry orchestration", () => {
       list: () => new Response("Forbidden", { status: 403 }),
     });
 
-    const { result, warnings } = await mustRun()(
+    const { result, warnings } = await runScript(
       { ...appEnv(generatedKeyPair().privateKey), GH_TOKEN: "gh-token" },
       transport,
     );
@@ -997,7 +914,7 @@ describe("Actions event policy entry orchestration", () => {
       list: () => new Response("Forbidden", { status: 403 }),
     });
 
-    const { result, warnings } = await mustRun()(
+    const { result, warnings } = await runScript(
       { ...appEnv(generatedKeyPair().privateKey), GH_TOKEN: "gh-token" },
       transport,
     );
@@ -1021,7 +938,7 @@ describe("Actions event policy entry orchestration", () => {
       list: () => new Response("Forbidden", { status: 403 }),
     });
 
-    const { result, warnings } = await mustRun()(appEnv(generatedKeyPair().privateKey), transport);
+    const { result, warnings } = await runScript(appEnv(generatedKeyPair().privateKey), transport);
 
     expect(result.outcome).toBe("fail");
     expect(result.exitCode).toBe(1);
@@ -1038,7 +955,7 @@ describe("Actions event policy entry orchestration", () => {
       list: () => new Response("Forbidden", { status: 403 }),
     });
 
-    const { result, warnings } = await mustRun()(
+    const { result, warnings } = await runScript(
       { ...appEnv("not a usable pem key"), GH_TOKEN: "gh-token" },
       transport,
     );
@@ -1058,7 +975,7 @@ describe("Actions event policy entry orchestration", () => {
       list: () => new Response("Forbidden", { status: 403 }),
     });
 
-    const { result } = await mustRun()(appEnv(generatedKeyPair().privateKey), transport);
+    const { result } = await runScript(appEnv(generatedKeyPair().privateKey), transport);
 
     expect(result.outcome).toBe("neutral");
     expect(result.exitCode).toBe(0);
@@ -1074,7 +991,7 @@ describe("Actions event policy entry orchestration", () => {
       list: () => new Response("Forbidden", { status: 403 }),
     });
 
-    const { result } = await mustRun()({ GH_TOKEN: "gh-token" }, transport);
+    const { result } = await runScript({ GH_TOKEN: "gh-token" }, transport);
 
     expect(result.outcome).toBe("neutral");
     expect(result.exitCode).toBe(0);
@@ -1090,14 +1007,10 @@ describe("Actions event policy entry orchestration", () => {
       list: () => new Response("Forbidden", { status: 403 }),
     });
 
-    const { result } = await mustRun()(
+    const { result } = await runScript(
       { ...appEnv(generatedKeyPair().privateKey), GH_TOKEN: "gh-token" },
       transport,
     );
-    if (renderReport === undefined) {
-      expect(renderReport, "the report renderer must be exported").toBeTypeOf("function");
-      return;
-    }
     const rendered = renderReport(result, []);
 
     expect(rendered.exitCode).toBe(1);
@@ -1111,7 +1024,7 @@ describe("Actions event policy entry orchestration", () => {
       list: () => new Response("Forbidden", { status: 403 }),
     });
 
-    const { result, warnings } = await mustRun()(
+    const { result, warnings } = await runScript(
       { ...appEnv("not a usable pem key"), GH_TOKEN: "gh-token" },
       transport,
     );
@@ -1135,7 +1048,7 @@ describe("Actions event policy entry orchestration", () => {
         }),
     });
 
-    const { result, warnings } = await mustRun()(
+    const { result, warnings } = await runScript(
       appEnv(generatedKeyPair().privateKey),
       transport,
     );
@@ -1160,7 +1073,7 @@ describe("Actions event policy entry orchestration", () => {
       detail: () => activePolicyDetail(6375),
     });
 
-    const { result, warnings } = await mustRun()(
+    const { result, warnings } = await runScript(
       appEnv(generatedKeyPair().privateKey),
       transport,
     );
@@ -1178,7 +1091,7 @@ describe("Actions event policy entry orchestration", () => {
       checkRun: () => new Response("nope", { status: 500 }),
     });
 
-    const { result, warnings } = await mustRun()(
+    const { result, warnings } = await runScript(
       appEnv(generatedKeyPair().privateKey),
       transport,
     );
@@ -1196,7 +1109,7 @@ describe("Actions event policy entry orchestration", () => {
     const env = appEnv(generatedKeyPair().privateKey);
     delete env.GITHUB_SHA;
 
-    const { result, warnings } = await mustRun()(env, transport);
+    const { result, warnings } = await runScript(env, transport);
 
     expect(result.outcome).toBe("neutral");
     expect(result.exitCode).toBe(0);

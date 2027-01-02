@@ -16,10 +16,7 @@ vi.mock("next/navigation", () => ({ redirect, useRouter: () => ({ refresh }) }))
 const requestId = "00000000-0000-4000-8000-000000000009";
 
 function okResponse(): Response {
-  return new Response(JSON.stringify({ request: { id: requestId, state: "GRANTED" } }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
+  return Response.json({ request: { id: requestId, state: "GRANTED" } });
 }
 
 afterEach(() => {
@@ -137,10 +134,7 @@ describe("settlement correction decision controls", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: { message: "No settlement, calibration or correction request was found under that identifier." } }), {
-          status: 404,
-          headers: { "content-type": "application/json" },
-        }),
+        Response.json({ error: { message: "No settlement, calibration or correction request was found under that identifier." } }, { status: 404 }),
       ),
     );
     render(<SettlementOverrideDecision requestId={requestId} issueNumber={44} />);
@@ -186,10 +180,7 @@ describe("settlement correction decision controls", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: { message: "No settlement, calibration or correction request was found under that identifier." } }), {
-          status: 404,
-          headers: { "content-type": "application/json" },
-        }),
+        Response.json({ error: { message: "No settlement, calibration or correction request was found under that identifier." } }, { status: 404 }),
       ),
     );
     render(<SettlementOverrideDecision requestId={requestId} issueNumber={44} />);

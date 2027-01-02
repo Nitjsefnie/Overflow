@@ -53,9 +53,6 @@ const DAY_SECONDS = 24 * 60 * 60;
 const now = new Date("2026-09-26T12:00:00.000Z");
 const nowSeconds = now.getTime() / 1000;
 
-const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
-const originalAuthUrl = process.env.AUTH_URL;
-const originalNextAuthUrl = process.env.NEXTAUTH_URL;
 let container: StartedTestContainer | undefined;
 let sql: Sql | undefined;
 let nextGithubUserId = 76_403_000;
@@ -69,7 +66,7 @@ beforeAll(async () => {
     password: "session_revocation",
   });
   container = started.container;
-  process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+  vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
   await runMigrations();
   sql = postgres(started.databaseUrl, { max: 1 });
 
@@ -82,8 +79,8 @@ beforeAll(async () => {
   // A non-matching moderator id keeps every seeded account's MEMBER role
   // deterministic.
   vi.stubEnv("OVERFLOW_MODERATOR_GITHUB_USER_IDS", "1");
-  delete process.env.AUTH_URL;
-  delete process.env.NEXTAUTH_URL;
+  vi.stubEnv("AUTH_URL", undefined);
+  vi.stubEnv("NEXTAUTH_URL", undefined);
 
   // A fresh graph, so @/auth reads this environment when the route first
   // loads it and the route's database client is the one closed below.
@@ -93,28 +90,13 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  vi.unstubAllEnvs();
   // Two module graphs, two pools: the migration ran on this file's static
   // client, the route on the one loaded after the reset.
   await databaseClient?.closeSql();
   await closeSql();
   await sql?.end();
   await container?.stop();
-  if (originalDatabaseUrl === undefined) {
-    delete process.env.OVERFLOW_DATABASE_URL;
-  } else {
-    process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-  }
-  if (originalAuthUrl === undefined) {
-    delete process.env.AUTH_URL;
-  } else {
-    process.env.AUTH_URL = originalAuthUrl;
-  }
-  if (originalNextAuthUrl === undefined) {
-    delete process.env.NEXTAUTH_URL;
-  } else {
-    process.env.NEXTAUTH_URL = originalNextAuthUrl;
-  }
+  vi.unstubAllEnvs();
 });
 
 beforeEach(() => {

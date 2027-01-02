@@ -46,10 +46,7 @@ describe("settlement correction request form", () => {
 
   it("sends the settlement identifier and the trimmed reason", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ request: { id: "request-id", state: "OPEN" } }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
+      Response.json({ request: { id: "request-id", state: "OPEN" } }),
     );
     vi.stubGlobal("fetch", fetchMock);
     render(<SettlementOverrideRequestForm target={settlementTarget} />);
@@ -72,10 +69,7 @@ describe("settlement correction request form", () => {
 
   it("shows the server's refusal rather than claiming success", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ error: { code: "CONFLICT", message: "This issue already has a correction request awaiting a moderator." } }),
-        { status: 409, headers: { "content-type": "application/json" } },
-      ),
+      Response.json({ error: { code: "CONFLICT", message: "This issue already has a correction request awaiting a moderator." } }, { status: 409 }),
     );
     vi.stubGlobal("fetch", fetchMock);
     render(<SettlementOverrideRequestForm target={settlementTarget} />);
@@ -93,10 +87,7 @@ describe("settlement correction request form", () => {
 
   it("refreshes the server projection once after a successful report and keeps the success feedback", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ request: { id: "request-id", state: "OPEN" } }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
+      Response.json({ request: { id: "request-id", state: "OPEN" } }),
     );
     vi.stubGlobal("fetch", fetchMock);
     render(<SettlementOverrideRequestForm target={settlementTarget} />);
@@ -114,10 +105,7 @@ describe("settlement correction request form", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({ error: { code: "CONFLICT", message: "This issue already has a correction request awaiting a moderator." } }),
-          { status: 409, headers: { "content-type": "application/json" } },
-        ),
+        Response.json({ error: { code: "CONFLICT", message: "This issue already has a correction request awaiting a moderator." } }, { status: 409 }),
       ),
     );
     render(<SettlementOverrideRequestForm target={settlementTarget} />);
@@ -147,10 +135,7 @@ describe("self-work calibration correction request form", () => {
 
   it("sends the calibration identifier instead of a settlement identifier", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ request: { id: "request-id", state: "OPEN" } }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
+      Response.json({ request: { id: "request-id", state: "OPEN" } }),
     );
     vi.stubGlobal("fetch", fetchMock);
     render(<SettlementOverrideRequestForm target={calibrationTarget} />);
