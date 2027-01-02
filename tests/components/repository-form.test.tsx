@@ -1090,17 +1090,17 @@ describe("a repository with too few labels", () => {
     expect(added).toContain("gh label create <name> --repo co-op/harbour");
   });
 
-  it("shows a glab --name command with the chosen GitLab instance and path", async () => {
+  it.each([
+    ["group/proj", "group/proj"], ["https://gitlab.example/group/sub/proj.git", "group/sub/proj"], ["4711", "<group>/<project>"],
+  ])("shows a glab --name command with the chosen GitLab instance and path for %s", async (submitted, path) => {
     stubFormApi(() => Response.json({}), () => Response.json({ labels: defaultLabels }), () => Response.json({ identities: [gitlabIdentity] }));
-    const { container, unmount } = render(<RepositoryForm />);
+    render(<RepositoryForm />);
     fireEvent.change(screen.getByLabelText("GitHub or GitLab"), { target: { value: "gitlab" } });
     fireEvent.change(await screen.findByLabelText("Instance"), { target: { value: "https://gitlab.example" } });
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "group/proj" } });
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: submitted } });
     await waitFor(() => expect(screen.getByLabelText("Opening label 1")).toBeEnabled());
-    const text = [...container.querySelectorAll("p")].map((p) => p.textContent ?? "").join(" ");
-    expect(text).toContain("glab label create --name <name> --repo https://gitlab.example/group/proj");
-    expect(text).not.toContain("gh label create");
-    unmount();
+    expect(document.body).toHaveTextContent(`glab label create --name <name> --repo https://gitlab.example/${path})`);
+    expect(document.body).not.toHaveTextContent("gh label create");
   });
 });
 

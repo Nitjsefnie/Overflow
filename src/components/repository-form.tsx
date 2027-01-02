@@ -13,7 +13,7 @@ import type { ClaimPathVerdict } from "@/lib/domain/claim-path";
 import { DONE_WHEN_RULE } from "@/lib/domain/listing-rule";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
-import { isGitLabProjectShape, parseSingleRepository } from "@/lib/repositories/form-reference";
+import { gitLabProjectPath, isGitLabProjectShape, parseSingleRepository } from "@/lib/repositories/form-reference";
 import { RegistrationAppHelp, RegistrationAppAlternative, type RegistrationAppDisplayProps } from "@/components/registration-app-guidance";
 
 type Feedback = { kind: "error" | "success"; message: ReactNode; code?: string; claimHelp?: ReactNode } | null;
@@ -125,6 +125,8 @@ export function RepositoryForm({
   const identitiesSequence = useRef(0);
   const identitiesRequested = useRef(false);
   const reference = parseSingleRepository(values.repositoryUrl);
+  const glabInstance = (instanceUrl || "https://gitlab.com").replace(/\/$/, "");
+  const glabProject = gitLabProjectPath(project, glabInstance);
   const referenceKey = reference === null ? null : `${reference.owner}/${reference.name}`;
   const referenceOwner = reference?.owner;
   const referenceName = reference?.name;
@@ -536,7 +538,7 @@ export function RepositoryForm({
               example,{" "}
               <code>
                 {provider === "gitlab"
-                  ? `glab label create --name <name> --repo ${(instanceUrl || "https://gitlab.com").replace(/\/$/, "")}/${project.trim().includes("/") ? project.trim() : "<group>/<project>"}`
+                  ? `glab label create --name <name> --repo ${glabInstance}/${glabProject?.includes("/") ? glabProject : "<group>/<project>"}`
                   : `gh label create <name> --repo ${reference !== null ? `${reference.owner}/${reference.name}` : "<owner>/<repo>"}`}
               </code>
               ) and edit the repository field to reload them.
