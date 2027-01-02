@@ -48,15 +48,22 @@ export async function enqueueReconciliationJob(sql: SqlClient | TransactionClien
   `;
 }
 
-/** Shared lifecycle policy for ordinary events and explicit re-derivation requests. */
+/**
+ * Shared lifecycle policy for ordinary events and explicit re-derivation requests. A delivery that meets a full pass
+ * held for its request budget is folded now; `sweep_held_until` keeps the pass owed.
+ */
 function reconciliationJobConflictUpdate(sql: SqlClient | TransactionClient) {
+  const foldsBeforeHeldPass = sql`repository_reconciliation_jobs.state = 'PENDING' and repository_reconciliation_jobs.sweep_held_until > now()
+    and repository_reconciliation_jobs.reason in ('SWEEP', 'REDERIVATION') and excluded.reason in ('WEBHOOK', 'OVERRIDE')`;
   return sql`
     sweep_generation = repository_reconciliation_jobs.sweep_generation + case when excluded.reason = 'SWEEP' then 1 else 0 end,
-    reason = case when excluded.reason = 'SWEEP' then excluded.reason else repository_reconciliation_jobs.reason end,
+    reason = case when excluded.reason = 'SWEEP' and repository_reconciliation_jobs.sweep_held_until is null or ${foldsBeforeHeldPass}
+      then excluded.reason else repository_reconciliation_jobs.reason end,
     state = case when repository_reconciliation_jobs.state = 'RUNNING' then 'RUNNING' else 'PENDING' end::repository_reconciliation_job_state,
         follow_up_requested = case when repository_reconciliation_jobs.state = 'RUNNING' then true else repository_reconciliation_jobs.follow_up_requested end,
         attempt_count = case when repository_reconciliation_jobs.state = 'FAILED' then 0 else repository_reconciliation_jobs.attempt_count end,
-        run_after = case when repository_reconciliation_jobs.state = 'FAILED' then now() else repository_reconciliation_jobs.run_after end
+        run_after = case when repository_reconciliation_jobs.state = 'FAILED' or ${foldsBeforeHeldPass}
+          then now() else repository_reconciliation_jobs.run_after end
   `;
 }
 
@@ -147,7 +154,9 @@ export class PostgresReconciliationJobStore {
         for update skip locked
       )
       update repository_reconciliation_jobs
-      set claimed_sweep_generation = case when reason = 'SWEEP' then sweep_generation else null end,
+      set reason = case when sweep_held_until <= now() then 'SWEEP' else reason end,
+          claimed_sweep_generation = case when reason = 'SWEEP' or sweep_held_until <= now() then sweep_generation else null end,
+          sweep_held_until = case when reason in ('SWEEP', 'REDERIVATION') or sweep_held_until <= now() then null else sweep_held_until end,
           state = ${"RUNNING"},
           lease_token = ${leaseToken},
           lease_duration_ms = ${RECONCILIATION_LEASE_MS},
@@ -212,8 +221,8 @@ export class PostgresReconciliationJobStore {
     // Compare request generations under that same lock; timestamps are only
     // informational. Uncaptured work must survive both update and delete paths.
     return this.sql.begin(async (transaction) => {
-      const [row] = await transaction<{ follow_up_requested: boolean; request_matches: boolean }[]>`
-        select follow_up_requested,
+      const [row] = await transaction<{ follow_up_requested: boolean; request_matches: boolean; pass_owed: boolean }[]>`
+        select follow_up_requested, sweep_held_until is not null as pass_owed,
                rederivation_generation = ${rederivationGeneration} as request_matches
         from repository_reconciliation_jobs
         where id = ${jobId}
@@ -225,23 +234,24 @@ export class PostgresReconciliationJobStore {
         // The lease was lost but the fold finished: consume the sweep it captured
         // unless a newer one arrived, so a catch-up can end.
         if (sweepGeneration !== null) {
-          await transaction`update repository_reconciliation_jobs set reason = 'WEBHOOK'
-            where id = ${jobId} and reason = 'SWEEP' and sweep_generation = ${sweepGeneration}`;
+          await transaction`update repository_reconciliation_jobs set reason = 'WEBHOOK', sweep_held_until = null
+            where id = ${jobId} and (reason = 'SWEEP' or sweep_held_until is not null) and sweep_generation = ${sweepGeneration}`;
         }
         await refundLostLeaseAttempt(transaction, jobId, attemptCount);
         return false;
       }
-      if (row.follow_up_requested || !row.request_matches) {
+      const followUp = row.follow_up_requested || !row.request_matches;
+      if (followUp || row.pass_owed) {
         await transaction`
           update repository_reconciliation_jobs
-          set reason = case when reason = 'SWEEP' and claimed_sweep_generation = sweep_generation
-                then 'WEBHOOK' else reason end,
+          set reason = case when not ${followUp} then 'SWEEP'
+                when reason = 'SWEEP' and claimed_sweep_generation = sweep_generation then 'WEBHOOK' else reason end,
               state = ${"PENDING"},
               attempt_count = 0,
-              run_after = now(),
+              run_after = case when ${followUp} then now() else sweep_held_until end,
               last_failure_at = null,
               follow_up_requested = false,
-              rederivation_requested_at = case when ${row.request_matches} then null else rederivation_requested_at end,
+              rederivation_requested_at = case when ${row.request_matches && !row.pass_owed} then null else rederivation_requested_at end,
               claimed_sweep_generation = null,
               lease_token = null,
               lease_duration_ms = null,
@@ -264,7 +274,11 @@ export class PostgresReconciliationJobStore {
     leaseToken: string,
     runAfter: Date,
     attemptCount: number,
+    passHeld = false,
   ): Promise<boolean> {
+    // A pass held for its request budget lets what arrived before or during it be folded first.
+    const foldsFirst = this.sql`${passHeld} and (follow_up_requested or exists (select from repository_reconciliation_dirty_subjects as dirty
+      where dirty.repository_id = repository_reconciliation_jobs.repository_id))`;
     // Nothing failed, so a deferral refunds its attempt; after a lost lease, only if released at its count.
     // This path and the two below clear `follow_up_requested`: each returns the
     // row to a state that will be worked again, so a mid-fold event is already
@@ -273,7 +287,9 @@ export class PostgresReconciliationJobStore {
     const rows = await this.sql<{ id: string }[]>`
       update repository_reconciliation_jobs
       set state = ${"PENDING"},
-          run_after = ${runAfter},
+          reason = case when ${foldsFirst} then 'WEBHOOK' else reason end,
+          run_after = case when ${foldsFirst} then now() else ${runAfter} end,
+          sweep_held_until = case when ${passHeld} then ${runAfter} else sweep_held_until end,
           attempt_count = greatest(attempt_count - 1, 0),
           follow_up_requested = false,
           claimed_sweep_generation = null,

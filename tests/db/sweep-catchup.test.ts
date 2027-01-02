@@ -253,6 +253,23 @@ describe("reconciliation sweep catch-ups", () => {
     expect(await catchupStates(repositoryId)).toEqual([{ state: requeued ? "in_flight" : terminal }]);
   });
 
+  it("takes a re-queued repository off the queue once incremental folds have brought it up to date, and leaves a first pass on it", async () => {
+    const sponsorId = await insertSponsor();
+    const [small, current, unlisted] = [await insertRepository(sponsorId), await insertRepository(sponsorId), await insertRepository(sponsorId)];
+    await storeSize(small, 1); await storeSize(current, 5); await storeSize(unlisted, 9);
+    for (const repositoryId of [small, current]) {
+      await sql`insert into reconciliation_sweep_catchups (repository_id, sponsor_id, state) values (${repositoryId}, ${sponsorId}, 'completed')`;
+      await storeEvidence(repositoryId, RECONCILIATION_EVIDENCE_FORMAT + 1);
+    }
+    const h = harness();
+    await sweepReconciliationCatchups(h.deps);
+    expect(h.offered).toEqual([small]);
+    await storeEvidence(current);
+    await sweepReconciliationCatchups(h.deps);
+    expect(h.offered).toEqual([small, unlisted]);
+    expect(await catchupStates(current)).toEqual([{ state: "completed" }]);
+  });
+
   it("an idle tick over over-threshold sponsors stays within a fixed statement count, never reads facts, and enqueues nothing", async () => {
     for (let sponsor = 0; sponsor < 2; sponsor += 1) {
       const sponsorId = await insertSponsor();
@@ -425,10 +442,14 @@ describe("reconciliation sweep catch-ups", () => {
     await sweepReconciliationCatchups(h.deps);
     expect(h.offered).toEqual([first]);
 
+    // A delivery is folded while the pass is held, which the job still owes: still waiting.
+    await sql`update repository_reconciliation_jobs set reason = 'WEBHOOK', sweep_held_until = now() + interval '1 hour' where repository_id = ${first}`;
+    await sweepReconciliationCatchups(h.deps);
+    expect(h.offered).toEqual([first]);
+
     // The finished SWEEP fold re-queued the job as a follow-up (WEBHOOK): the
     // catch-up is completed and only then does the sponsor's next one start.
-    await sql`update repository_reconciliation_jobs set reason = 'WEBHOOK'
-      where repository_id = ${first}`;
+    await sql`update repository_reconciliation_jobs set sweep_held_until = null where repository_id = ${first}`;
     await sweepReconciliationCatchups(h.deps);
     expect(h.offered).toEqual([first, second]);
     expect(await catchupStates(first)).toEqual([{ state: "completed" }]);

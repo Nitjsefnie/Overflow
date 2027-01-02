@@ -273,8 +273,9 @@ export class PostgresFoldStore implements ReconciliationStore, WebhookDeliverySt
     leaseToken: string,
     runAfter: Date,
     attemptCount: number,
+    passHeld?: boolean,
   ): Promise<boolean> {
-    return this.reconciliationJobs.deferReconciliationJob(jobId, leaseToken, runAfter, attemptCount);
+    return this.reconciliationJobs.deferReconciliationJob(jobId, leaseToken, runAfter, attemptCount, passHeld);
   }
 
   public async retryReconciliationJob(

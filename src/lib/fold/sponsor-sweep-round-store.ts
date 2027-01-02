@@ -51,7 +51,7 @@ export class PostgresSponsorSweepRoundStore {
             on spend.repository_id = sibling.id and spend.window_start = ${round.window_start}
           where sibling.sponsor_id = ${sponsorId} and sibling.active and coalesce(spend.spent, 0) < share.share and exists (
             select from repository_reconciliation_jobs as job where job.repository_id = sibling.id
-              and job.reason in ('SWEEP', 'REDERIVATION') and job.state <> 'FAILED' and job.run_after <= ${now})
+              and (job.reason in ('SWEEP', 'REDERIVATION') or job.sweep_held_until <= ${now}) and job.state <> 'FAILED' and job.run_after <= ${now})
         ), charged as (
           insert into reconciliation_sweep_repository_spend as repository (repository_id, window_start, spent)
           select ${repositoryId}, round.window_start, 1 from reconciliation_sweep_rounds as round, share

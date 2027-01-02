@@ -139,6 +139,7 @@ export const bundledMigrationNames: readonly string[] = [
   "108_review_global_key_drops.sql",
   "109_stored_diff_columns.sql",
   "110_team_invitations.sql",
+  "111_held_pass_and_requeued_catchup.sql",
 ];
 
 /**

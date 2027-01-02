@@ -353,7 +353,7 @@ async function reconcileRepositoryAfterRepositoryRead(
 
         pass = full && (budgetBound || imports) && dependencies.sweep !== undefined
           ? await dependencies.sweep.openPass({ repositoryId,
-            evidenceVersion: JSON.stringify([cached?.version ?? null, cached?.formatVersion ?? null, RECONCILIATION_EVIDENCE_FORMAT, FOLD_REVISION, repository.difficultyScheme]),
+            evidenceVersion: JSON.stringify([cached === null, cached?.formatVersion ?? null, RECONCILIATION_EVIDENCE_FORMAT, FOLD_REVISION, repository.difficultyScheme]),
             scanStartedAt, dirtySubjects }) : undefined;
         if (pass !== undefined) {
           scanStartedAt = pass.scanStartedAt;
