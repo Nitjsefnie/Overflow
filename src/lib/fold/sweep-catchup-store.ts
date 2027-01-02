@@ -19,7 +19,7 @@ export class PostgresSweepCatchupStore {
   }
   private get sql(): SqlClient { return this.connection ?? getSql(); }
 
-  /** Rows that had their pass and whose evidence is missing, in another format, or has stale derived rows: one metadata read, never facts. */
+  /** Rows past their first pass with missing, other-format or stale evidence: one metadata read, never facts. */
   public async requeueRepositoryIds(sponsorId: string, current: { formatVersion: number; foldRevision: number }): Promise<string[]> {
     const rows = await this.sql<{ repository_id: string }[]>`
       select c.repository_id::text as repository_id from reconciliation_sweep_catchups as c
@@ -67,8 +67,7 @@ export class PostgresSweepCatchupStore {
       }
 
       // End detection: absent job row = completed (the claim and the job insert commit
-      // together), FAILED = failed, PENDING non-SWEEP = the completed fold's follow-up,
-      // unless the pass is only held and still owed.
+      // together), FAILED = failed, PENDING non-SWEEP that owes no pass = the completed fold's follow-up.
       const [flight] = await transaction<{ repository_id: string }[]>`
         select repository_id::text as repository_id from reconciliation_sweep_catchups
         where sponsor_id = ${input.sponsorId} and state = 'in_flight'
@@ -94,7 +93,6 @@ export class PostgresSweepCatchupStore {
 
       // The claim: smallest pending catch-up (size asc, ties by id), enqueued and
       // marked in flight in this transaction — the enqueue failing rolls the claim back.
-      // A re-queued repository that an incremental fold has brought up to date needs no pass and ends here.
       const stale = transaction.array([...input.requeueRepositoryIds]);
       const [next] = await transaction<{ repository_id: string }[]>`
         with up_to_date as (

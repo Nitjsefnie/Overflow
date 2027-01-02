@@ -16,7 +16,6 @@ export type ReconciliationWorkerStore = {
   claimNextReconciliationJob(): Promise<ClaimedReconciliationJob | null>;
   renewReconciliationJobLease(jobId: string, leaseToken: string, renewalDeadline: Date): Promise<boolean>;
   completeReconciliationJob(jobId: string, leaseToken: string, rederivationGeneration: number, sweepGeneration: number | null, attemptCount: number): Promise<boolean>;
-  /** `passHeld`: the sweep request budget holds the full pass, which stays owed while deliveries are folded. */
   deferReconciliationJob(jobId: string, leaseToken: string, runAfter: Date, attemptCount: number, passHeld?: boolean): Promise<boolean>;
   retryReconciliationJob(jobId: string, leaseToken: string, runAfter: Date): Promise<boolean>;
   failReconciliationJob(jobId: string, leaseToken: string): Promise<boolean>;
