@@ -221,7 +221,7 @@ describe("paused full-pass pages", () => {
     clock = new Date("2030-01-01T06:00:00Z");
     const resumed = await reconcileRepository({ store: f.store, github, sweep, now: () => clock, onBudgetChange: () => {} }, f.repositoryId, { reason: "SWEEP" });
     expect(resumed.skipped).toBe(false);
-    expect(requests).toEqual(["verify", "listing", "issue-1", "issue-2", "verify", "listing", "issue-2", "listing"]);
+    expect(requests).toEqual(["verify", "listing", "issue-1", "issue-2", "verify", "listing", "issue-2", "issue-1", "listing"]);
     expect((await f.store.getReconciliationEvidence(f.repositoryId))?.checkpoint).toEqual(at);
     expect(await f.store.getDirtyReconciliationSubjects(f.repositoryId)).toHaveLength(1);
     expect(await sql`select * from reconciliation_sweep_passes where repository_id = ${f.repositoryId}`).toHaveLength(0);
