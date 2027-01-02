@@ -1107,10 +1107,6 @@
     2730,
     11050
   ],
-  "tests/auth/sign-in-token-continuity.test.ts": [
-    2411,
-    15502
-  ],
   "tests/auth/trusted-host.test.ts": [
     1364,
     5332
