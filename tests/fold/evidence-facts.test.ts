@@ -118,21 +118,13 @@ describe("splitEvidenceFacts", () => {
 
   // The last occurrence's fate is the only fate: a key seen both under and
   // over the byte limit must not end up stored AND counted as omitted.
-  it("gives a duplicated key seen small-then-oversized exactly one fate: omitted", () => {
+  it.each(["omitted", "kept"])("gives a duplicated key whose last payload is %s exactly that fate", (fate) => {
     const small = issue({ id: 7, title: "short" });
     const large = issue({ id: 7, title: "x".repeat(1000) });
-    const { facts, oversized } = splitEvidenceFacts({ issues: [small, large], pullRequests: [] }, { factByteLimit: 500 });
-    expect(facts).toEqual([]);
-    expect(oversized).toEqual([{ kind: "issue", subjectKey: "7", bytes: expect.any(Number) }]);
-    expect(oversized[0]!.bytes).toBeGreaterThan(500);
-  });
-
-  it("gives a duplicated key seen oversized-then-small exactly one fate: kept with the last payload", () => {
-    const small = issue({ id: 7, title: "short" });
-    const large = issue({ id: 7, title: "x".repeat(1000) });
-    const { facts, oversized } = splitEvidenceFacts({ issues: [large, small], pullRequests: [] }, { factByteLimit: 500 });
-    expect(oversized).toEqual([]);
-    expect(facts).toEqual([{ kind: "issue", subjectKey: "7", payload: small, bytes: expect.any(Number) }]);
+    const { facts, oversized } = splitEvidenceFacts({ issues: fate === "kept" ? [large, small] : [small, large], pullRequests: [] }, { factByteLimit: 500 });
+    expect(facts).toEqual(fate === "kept" ? [{ kind: "issue", subjectKey: "7", payload: small, bytes: expect.any(Number) }] : []);
+    expect(oversized).toEqual(fate === "kept" ? [] : [{ kind: "issue", subjectKey: "7", bytes: expect.any(Number) }]);
+    expect(oversized.every(({ bytes }) => bytes > 500)).toBe(true);
   });
 });
 
@@ -176,27 +168,14 @@ describe("diffEvidenceFactKeys", () => {
     { kind: "pull_request", subjectKey: "201", payload: pullRequestEvidence(201) },
   ];
 
-  it("names existing keys the new document no longer carries", () => {
-    expect(diffEvidenceFactKeys(
-      [
-        { kind: "issue", subject_key: "101" },
-        { kind: "issue", subject_key: "999" },
-        { kind: "pull_request", subject_key: "201" },
-        { kind: "pull_request", subject_key: "888" },
-      ],
-      kept,
-    )).toEqual([{ kind: "issue", subjectKey: "999" }, { kind: "pull_request", subjectKey: "888" }]);
-  });
-
-  it("finds nothing to delete when the stored keys match the new document", () => {
-    expect(diffEvidenceFactKeys(
-      [{ kind: "issue", subject_key: "101" }, { kind: "pull_request", subject_key: "201" }],
-      kept,
-    )).toEqual([]);
-  });
-
-  it("names every stored key when the new document keeps nothing", () => {
-    expect(diffEvidenceFactKeys([{ kind: "issue", subject_key: "101" }], [])).toEqual([{ kind: "issue", subjectKey: "101" }]);
+  const issueKey = { kind: "issue", subject_key: "101" }, prKey = { kind: "pull_request", subject_key: "201" };
+  it.each([
+    ["no longer carries", [issueKey, { kind: "issue", subject_key: "999" }, prKey, { kind: "pull_request", subject_key: "888" }], kept,
+      [{ kind: "issue", subjectKey: "999" }, { kind: "pull_request", subjectKey: "888" }]],
+    ["matches", [issueKey, prKey], kept, []],
+    ["empties", [issueKey], [], [{ kind: "issue", subjectKey: "101" }]],
+  ])("names exactly the stored keys a new document %s", (_case, stored, document, absent) => {
+    expect(diffEvidenceFactKeys(stored, document)).toEqual(absent);
   });
 });
 

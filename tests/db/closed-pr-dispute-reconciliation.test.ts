@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
@@ -88,16 +89,24 @@ it.each([false, true])("reconciles closed evidence through materialization, fili
   expect(request.landedPullRequestId).toBe(prs.find((pr) => pr.pull_request_number === 11)!.id);
   expect(await service.decideDispute(request.id, { id: users[2] }, { decision: "GRANTED", figure: 6, decidedReason: "Same work confirmed." }))
     .toMatchObject({ awardedPoints: 5, decision: "GRANTED" });
-  const listed = (await service.listDisputes()).find((row) => row.id === request.id)!;
-  expect(listed.comparison).toMatchObject({
-    closedPullRequest: { number: 12, title: "Original contribution", url: closed.url, rawDiff: "diff for PR 12", reviews: [{ id: 123 }] },
-    landedPullRequest: { number: 11, title: "Landed implementation", url: landing.url, rawDiff: "diff for PR 11" },
-  });
+  const expectComparison = async (closedDiff: string | null, landedDiff: string | null) =>
+    expect((await service.listDisputes()).find((row) => row.id === request.id)!.comparison).toMatchObject({
+      closedPullRequest: { number: 12, title: "Original contribution", url: closed.url, rawDiff: closedDiff, reviews: [{ id: 123 }] },
+      landedPullRequest: { number: 11, title: "Landed implementation", url: landing.url, rawDiff: landedDiff },
+    });
+  await expectComparison(null, null);
   // A partial pass must keep both the cached closed candidate and its review fact.
   await foldStore.withRepositoryReconciliation(repo.id, () => foldStore.setReconciliationCooldown(repo.id, null));
   expect(await reconcileRepository({ store: foldStore, github: { ...gateway, listIssues: async () => [] } }, repo.id, { reason: "WEBHOOK" }))
     .toMatchObject({ skipped: false });
   expect((await foldStore.getReconciliationEvidence(repo.id))?.pullRequests.map((pr) => pr.id)).toContain(closed.id);
+  await expectComparison("diff for PR 12", "diff for PR 11");
+  for (const [key, diff] of [["1", "nobody reads this"], ["2", ""]]) await sql`insert into repository_reconciliation_evidence_facts
+    (repository_id, kind, subject_key, payload, raw_diff, proof_sha256) values (${repo.id}, 'pull_request', ${key}, '{}', ${diff}, 'kept')`;
+  await sql.unsafe(readFileSync("db/migrations/112_diff_text_only_for_disputes.sql", "utf8"));
+  expect(await sql`delete from repository_reconciliation_evidence_facts where repository_id = ${repo.id} and subject_key in ('1', '2')
+    returning subject_key, raw_diff, proof_sha256`).toEqual([{ subject_key: "1", raw_diff: null, proof_sha256: "kept" }, { subject_key: "2", raw_diff: "", proof_sha256: "kept" }]);
+  await expectComparison("diff for PR 12", "diff for PR 11");
   closed.state = "OPEN";
   await foldStore.withRepositoryReconciliation(repo.id, () => foldStore.setReconciliationCooldown(repo.id, null));
   await expect(reconcileRepository({ store: foldStore, github: gateway }, repo.id, { reason: "SWEEP" }))

@@ -1198,7 +1198,7 @@ A dispute request carries:
 
 The contributor can obtain the stored closed PR UUID from `authoredPullRequests` in their account export (`POST /api/account/export`).
 
-The moderation queue also projects `comparison`: the closed and landed PR numbers, titles, canonical forge URLs, and their stored reviews and raw diffs. Missing or omitted evidence is null; commit landings show a validated forge commit link without fetching content.
+The moderation queue also projects `comparison`: the closed and landed PR numbers, titles, canonical forge URLs, and their stored reviews and raw diffs. A diff is stored from the first reconciliation of the repository after the dispute is filed; missing or omitted evidence is null; commit landings show a validated forge commit link without fetching content.
 
 `landedPullRequestId` is a UUID or null, and `landedPullRequestNumber` and
 `landedPullRequestUrl` are null exactly when it is; `landedCommitUrl` is a string or null.

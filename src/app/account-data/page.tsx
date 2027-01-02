@@ -250,8 +250,8 @@ export function AccountDataNotice() {
             title, author, assignee, and the history of who labelled and assigned it; every comment on it, with
             its author&apos;s login and numeric user id; and the title and author of each pull request that
             closes it. For each of those closing pull requests that was merged in the registered repository, the
-            cache also keeps its diff and its reviews — without the reviewer&apos;s login or text — because
-            settlement proofs are computed from them: the proof is a SHA-256 of the diff with its blob ids shortened
+            cache also keeps its reviews — without the reviewer&apos;s login or text — and a SHA-256 of its diff with
+            the blob ids shortened, the settlement proof; the diff itself only where a closed pull request dispute names it
           </li>
           <li>a change log recording logins and titles as those records change</li>
           <li>moderation notes, which can name the account that applied a label</li>
@@ -312,7 +312,7 @@ export function AccountDataNotice() {
           </li>
           <li>
             Unregistering a repository deletes none of this — the logins, numeric ids, titles, change-log entries,
-            and closing-PR diffs and reviews all stay — and it stops the re-reads. Its free text is the exception:
+            and closing-PR reviews, proofs and disputed diffs all stay — and it stops the re-reads. Its free text is the exception:
             its done-when statements are removed, and so is the stored body and comment text unless a settlement
             from the last few minutes is still being computed.
           </li>

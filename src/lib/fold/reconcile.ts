@@ -489,7 +489,8 @@ async function reconcileRepositoryAfterRepositoryRead(
               reference,
               [
                 ...referencedPullRequests.filter(({ id }) => full || changedPullRequestIds.has(id)
-                  || dirtyPullRequestSubjects.has(id) || !pullRequestEvidence.has(id)),
+                  || dirtyPullRequestSubjects.has(id) || !pullRequestEvidence.has(id)
+                  || pullRequestEvidence.get(id)!.textWanted),
                 ...disputePullRequests,
               ],
               discardUnresolvableSubject,
