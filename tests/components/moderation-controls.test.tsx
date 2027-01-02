@@ -38,7 +38,7 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-const refusal = (message: string) => json({ error: { code: "CONFLICT", message } }, 409);
+const refusal = (message: string, code = "CONFLICT") => json({ error: { code, message } }, 409);
 
 function stubFetch(answer: (url: string) => Response | Promise<Response>) {
   const fetchMock = vi.fn<typeof fetch>(async (input) => answer(String(input)));
@@ -404,11 +404,11 @@ describe("recalibration credit adjustment controls", () => {
     expect(previewCalls).toHaveLength(2);
   });
 
-  it("shows the structured API error when the figure cannot be read", async () => {
-    stubFetch(() => refusal("Unable to process moderation request."));
+  it.each([["CONFLICT", /^Unable to process moderation request\.$/, 1], ["NOT_FOUND", /^No audit of mira compared its prices/, 0]] as const)("tells an unreadable figure from an account without a price comparison (%s)", async (code, text, alerts) => {
+    stubFetch(() => refusal("Unable to process moderation request.", code));
     render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" candidates={candidates} />);
-
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Unable to process moderation request."));
+    expect(await screen.findByText(text)).toBeVisible();
+    expect(screen.queryAllByRole("alert")).toHaveLength(alerts);
     expect(screen.queryByRole("button", { name: "Apply credit adjustment" })).toBeNull();
   });
 

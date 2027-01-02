@@ -312,7 +312,7 @@ type RecalibrationPreviewBody = {
   }[];
 };
 
-type RecalibrationGetResponse = { preview?: RecalibrationPreviewBody; error?: { message?: string } };
+type RecalibrationGetResponse = { preview?: RecalibrationPreviewBody; error?: { code?: string; message?: string } };
 
 type AdjustmentPostResponse = { adjustment?: { totalAmount?: number }; error?: { message?: string } };
 
@@ -371,6 +371,7 @@ export function RecalibrationCreditAdjustmentControl({
   const [preview, setPreview] = useState<RecalibrationPreviewBody | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFeedback, setLoadFeedback] = useState<Feedback>(null);
+  const [withoutSample, setWithoutSample] = useState(false);
   const [applyReason, setApplyReason] = useState("");
   const [applyPending, setApplyPending] = useState(false);
   const [reversePendingId, setReversePendingId] = useState<string | null>(null);
@@ -385,6 +386,11 @@ export function RecalibrationCreditAdjustmentControl({
         credentials: "same-origin",
       });
       const body = (await response.json().catch(() => null)) as RecalibrationGetResponse | null;
+      // Only an audit that compared price samples supports an adjustment; one opened on cited records does not.
+      if (body?.error?.code === "NOT_FOUND") {
+        setWithoutSample(true);
+        return;
+      }
       if (!response.ok || body === null || typeof body.preview !== "object" || body.preview === null) {
         setLoadFeedback({
           kind: "error",
@@ -492,6 +498,14 @@ export function RecalibrationCreditAdjustmentControl({
     return (
       <section className="moderation-controls" aria-label={`Recalibration credit adjustment for ${targetLogin}`}>
         <p className="feedback pending" role="status">Reading the recalibration figure…</p>
+      </section>
+    );
+  }
+
+  if (withoutSample) {
+    return (
+      <section className="moderation-controls" aria-label={`Recalibration credit adjustment for ${targetLogin}`}>
+        <p>No audit of {targetLogin} compared its prices, so there is no credit adjustment to make.</p>
       </section>
     );
   }
