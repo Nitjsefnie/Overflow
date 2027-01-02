@@ -5458,7 +5458,6 @@
         0.0
       ],
       "tests/ci/verify-pr-tree.test.ts": [
-        6.33,
         2.98,
         5.91,
         2.27,
@@ -5467,7 +5466,8 @@
         5.8,
         10.5,
         3.55,
-        2.34
+        2.34,
+        3.44
       ],
       "tests/ci/verify-step-reachability.test.ts": [
         0.03
@@ -5599,7 +5599,8 @@
         0.35
       ],
       "tests/components/repository-form.test.tsx": [
-        9.12
+        9.12,
+        12.94
       ],
       "tests/components/repository-registration-gate.test.tsx": [
         1.3
@@ -5846,7 +5847,6 @@
         14.93
       ],
       "tests/db/closed-pr-disputes-schema.test.ts": [
-        1.1,
         4.66,
         4.72,
         2.07,
@@ -5855,7 +5855,8 @@
         6.56,
         1.59,
         1.41,
-        3.36
+        3.36,
+        5.9
       ],
       "tests/db/closesql-connection-death.test.ts": [
         0.03
@@ -5907,7 +5908,8 @@
       ],
       "tests/db/fold-revision.test.ts": [
         1.72,
-        0.63
+        0.63,
+        3.15
       ],
       "tests/db/forge-identities.test.ts": [
         0.34
@@ -6133,7 +6135,6 @@
         1.89
       ],
       "tests/db/sweep-catchup.test.ts": [
-        3.82,
         3.39,
         5.07,
         5.77,
@@ -6142,7 +6143,8 @@
         6.74,
         6.9,
         7.47,
-        3.88
+        3.88,
+        7.05
       ],
       "tests/db/sweep-pass-store.test.ts": [
         3.76,
@@ -6157,7 +6159,6 @@
         1.74
       ],
       "tests/db/sweep-repository-share.test.ts": [
-        3.85,
         5.14,
         11.12,
         4.74,
@@ -6166,7 +6167,8 @@
         5.42,
         8.46,
         11.62,
-        3.86
+        3.86,
+        6.89
       ],
       "tests/db/sweep-round-store.test.ts": [
         2.53,
@@ -6235,7 +6237,6 @@
         20.35
       ],
       "tests/deploy/account-cli.test.ts": [
-        3.71,
         4.32,
         2.7,
         4.77,
@@ -6244,7 +6245,8 @@
         2.18,
         4.93,
         4.82,
-        5.38
+        5.38,
+        3.33
       ],
       "tests/deploy/alert-units.test.ts": [
         0.05
@@ -6300,7 +6302,6 @@
         2.99
       ],
       "tests/deploy/deploy-revision-ledger.test.ts": [
-        13.87,
         16.95,
         8.2,
         7.94,
@@ -6309,7 +6310,8 @@
         7.48,
         15.0,
         14.38,
-        16.64
+        16.64,
+        9.87
       ],
       "tests/deploy/deploy-revision-startup-sweep.test.ts": [
         22.01,
@@ -6336,7 +6338,6 @@
         48.19
       ],
       "tests/deploy/edge-instrumentation-bundle.test.ts": [
-        109.04,
         59.58,
         72.12,
         124.37,
@@ -6345,7 +6346,8 @@
         62.82,
         120.2,
         115.99,
-        137.68
+        137.68,
+        72.88
       ],
       "tests/deploy/eslint-config.test.ts": [
         0.33
@@ -6411,7 +6413,6 @@
         9.53
       ],
       "tests/deploy/release-prepare.test.ts": [
-        6.18,
         6.08,
         3.57,
         3.11,
@@ -6420,7 +6421,8 @@
         5.79,
         3.4,
         5.53,
-        3.23
+        3.23,
+        5.73
       ],
       "tests/deploy/release-script.test.ts": [
         7.62,
@@ -6903,7 +6905,6 @@
         31.28
       ],
       "tests/lib/http-surface-type-edges.test.ts": [
-        99.43,
         55.41,
         111.74,
         127.58,
@@ -6912,10 +6913,10 @@
         100.88,
         56.91,
         109.52,
-        63.85
+        63.85,
+        109.73
       ],
       "tests/lib/http/error-response.test.ts": [
-        2.19,
         4.56,
         2.8,
         4.5,
@@ -6924,7 +6925,8 @@
         2.36,
         5.07,
         3.05,
-        3.1
+        3.1,
+        4.84
       ],
       "tests/lib/journal-levels.test.ts": [
         0.52
@@ -7234,7 +7236,8 @@
         3.15,
         2.67,
         0.57,
-        0.51
+        0.51,
+        5.8
       ],
       "tests/scripts/third-party-notices-route.test.ts": [
         0.02
@@ -7275,7 +7278,8 @@
       "tests/security/local-database-exposure.test.ts": [
         0.32,
         1.37,
-        2.1
+        2.1,
+        0.23
       ],
       "tests/security/privileged-action-log.test.ts": [
         0.01
