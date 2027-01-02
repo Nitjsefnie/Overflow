@@ -184,11 +184,7 @@ describe("PostgreSQL reconciliation job queue", () => {
   afterAll(async () => {
     await closeSql();
     await container?.stop();
-    if (originalDatabaseUrl === undefined) {
-      delete process.env.OVERFLOW_DATABASE_URL;
-    } else {
-      process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-    }
+    if (originalDatabaseUrl === undefined) delete process.env.OVERFLOW_DATABASE_URL; else process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
   });
 
   beforeEach(async () => {
@@ -202,9 +198,7 @@ describe("PostgreSQL reconciliation job queue", () => {
     await store.enqueueReconciliationJob(repositoryId, "WEBHOOK");
     const claimed = await claimAsOldBuild();
     expect(claimed).toBeDefined();
-    const row = await onlyJobFor(repositoryId);
-    expect(row.state).toBe("RUNNING");
-    expect(row.lease_duration_ms).toBeNull();
+    expect(await onlyJobFor(repositoryId)).toMatchObject({ state: "RUNNING", lease_duration_ms: null });
   });
 
   it("recognizes an old build taking over an expired current lease", async () => {
@@ -231,10 +225,7 @@ describe("PostgreSQL reconciliation job queue", () => {
     await store.enqueueReconciliationJob(repositoryId, "WEBHOOK");
     await store.enqueueReconciliationJob(repositoryId, "WEBHOOK");
 
-    const job = await onlyJobFor(repositoryId);
-    expect(job.state).toBe("PENDING");
-    expect(job.attempt_count).toBe(0);
-
+    expect(await onlyJobFor(repositoryId)).toMatchObject({ state: "PENDING", attempt_count: 0 });
     expect(await claimOrFail()).toMatchObject({ repositoryId });
     expect(await store.claimNextReconciliationJob()).toBeNull();
   });
@@ -248,11 +239,7 @@ describe("PostgreSQL reconciliation job queue", () => {
 
     await store.enqueueReconciliationJob(repositoryId, "WEBHOOK");
 
-    const job = await onlyJobFor(repositoryId);
-    expect(job.state).toBe("PENDING");
-    expect(job.run_after.toISOString()).toBe(backoffUntil.toISOString());
-    expect(job.due_now).toBe(false);
-    expect(job.attempt_count).toBe(1);
+    expect(await onlyJobFor(repositoryId)).toMatchObject({ state: "PENDING", run_after: backoffUntil, due_now: false, attempt_count: 1 });
     expect(await store.claimNextReconciliationJob()).toBeNull();
   });
 
@@ -271,19 +258,13 @@ describe("PostgreSQL reconciliation job queue", () => {
       where repository_id = ${repositoryId}
     `;
     const failed = await onlyJobFor(repositoryId);
-    expect(failed.state).toBe("FAILED");
-    expect(failed.last_failure_at).not.toBeNull();
-    expect(failed.due_now).toBe(false);
+    expect(failed).toMatchObject({ state: "FAILED", last_failure_at: expect.any(Date), due_now: false });
 
     await store.enqueueReconciliationJob(repositoryId, "SWEEP");
 
     const revived = await onlyJobFor(repositoryId);
-    expect(revived.id).toBe(failed.id);
-    expect(revived.state).toBe("PENDING");
-    expect(revived.attempt_count).toBe(0);
-    expect(revived.due_now).toBe(true);
+    expect(revived).toMatchObject({ id: failed.id, state: "PENDING", attempt_count: 0, due_now: true, last_failure_at: failed.last_failure_at });
     expect(revived.run_after.toISOString()).not.toBe(failed.run_after.toISOString());
-    expect(revived.last_failure_at?.toISOString()).toBe(failed.last_failure_at?.toISOString());
   });
 
   it("records an enqueue that arrives mid-fold on the running job, lease intact", async () => {
@@ -294,12 +275,8 @@ describe("PostgreSQL reconciliation job queue", () => {
 
     await store.enqueueReconciliationJob(repositoryId, "WEBHOOK");
 
-    const job = await onlyJobFor(repositoryId);
-    expect(job.state).toBe("RUNNING");
-    expect(job.follow_up_requested).toBe(true);
-    expect(job.lease_token).toBe(claimed.leaseToken);
-    expect(job.lease_expires_at?.toISOString()).toBe(running.lease_expires_at?.toISOString());
-    expect(job.attempt_count).toBe(running.attempt_count);
+    expect(await onlyJobFor(repositoryId)).toMatchObject({ state: "RUNNING", follow_up_requested: true, lease_token: claimed.leaseToken,
+      lease_expires_at: running.lease_expires_at, attempt_count: running.attempt_count });
   });
 
   it("keeps the reason the repository first entered the queue with", async () => {
@@ -337,14 +314,8 @@ describe("PostgreSQL reconciliation job queue", () => {
 
     const claimed = await claimOrFail();
 
-    expect(claimed.repositoryId).toBe(olderRepositoryId);
-    expect(claimed.reason).toBe("REGISTRATION");
-    expect(claimed.attemptCount).toBe(1);
-    const job = await onlyJobFor(olderRepositoryId);
-    expect(job.state).toBe("RUNNING");
-    expect(job.lease_token).toBe(claimed.leaseToken);
-    expect(job.lease_expires_at).not.toBeNull();
-    expect(job.attempt_count).toBe(1);
+    expect(claimed).toMatchObject({ repositoryId: olderRepositoryId, reason: "REGISTRATION", attemptCount: 1 });
+    expect(await onlyJobFor(olderRepositoryId)).toMatchObject({ state: "RUNNING", lease_token: claimed.leaseToken, lease_expires_at: expect.any(Date), attempt_count: 1 });
     expect((await claimOrFail()).repositoryId).toBe(newerRepositoryId);
   });
 
@@ -629,9 +600,7 @@ describe("PostgreSQL reconciliation job queue", () => {
     expect(await store.completeReconciliationJob(second.id, second.leaseToken, second.rederivationGeneration, second.sweepGeneration, second.attemptCount)).toBe(true);
 
     const job = await onlyJobFor(repositoryId);
-    expect(job.state).toBe("PENDING");
-    expect(job.follow_up_requested).toBe(false);
-    expect(job.due_now).toBe(true);
+    expect(job).toMatchObject({ state: "PENDING", follow_up_requested: false, due_now: true });
     expect((await claimOrFail()).id).toBe(job.id);
   });
 
@@ -656,14 +625,8 @@ describe("PostgreSQL reconciliation job queue", () => {
     expect(await store.completeReconciliationJob(reclaimed.id, reclaimed.leaseToken, reclaimed.rederivationGeneration, reclaimed.sweepGeneration, reclaimed.attemptCount)).toBe(true);
 
     const job = await onlyJobFor(repositoryId);
-    expect(job.state).toBe("PENDING");
-    expect(job.attempt_count).toBe(0);
-    expect(job.due_now).toBe(true);
-    expect(job.last_failure_at).toBeNull();
-    expect(job.follow_up_requested).toBe(false);
-    expect(job.lease_token).toBeNull();
-    expect(job.lease_expires_at).toBeNull();
-    expect(job.lease_duration_ms).toBeNull();
+    expect(job).toMatchObject({ state: "PENDING", attempt_count: 0, due_now: true, last_failure_at: null, follow_up_requested: false,
+      lease_token: null, lease_expires_at: null, lease_duration_ms: null });
     expect((await claimOrFail()).id).toBe(job.id);
   });
 
@@ -691,10 +654,7 @@ describe("PostgreSQL reconciliation job queue", () => {
       await expireLease(original.id);
       await expect(drainReconciliationJobs(dependencies, { maxJobs: 1 })).resolves.toEqual(["DEFERRED"]);
       const deferred = await onlyJobFor(repositoryId);
-      expect(deferred.state).toBe("PENDING");
-      expect(deferred.attempt_count).toBe(1);
-      expect(deferred.run_after.toISOString()).toBe("2030-01-02T03:04:10.000Z");
-      expect(deferred.due_now).toBe(false);
+      expect(deferred).toMatchObject({ state: "PENDING", attempt_count: 1, run_after: new Date("2030-01-02T03:04:10.000Z"), due_now: false });
       expect(heartbeats).toBe(1);
       const unrelated = await insertRepository();
       await store.enqueueReconciliationJob(unrelated, "WEBHOOK");
@@ -719,14 +679,47 @@ describe("PostgreSQL reconciliation job queue", () => {
 
     expect(await store.deferReconciliationJob(claimed.id, claimed.leaseToken, runAfter, claimed.attemptCount)).toBe(true);
 
-    const job = await onlyJobFor(repositoryId);
-    expect(job.state).toBe("PENDING");
-    expect(job.run_after.toISOString()).toBe(runAfter.toISOString());
-    expect(job.attempt_count).toBe(0);
-    expect(job.lease_token).toBeNull();
-    expect(job.lease_expires_at).toBeNull();
-    expect(job.lease_duration_ms).toBeNull();
-    expect(job.last_failure_at).toBeNull();
+    expect(await onlyJobFor(repositoryId)).toMatchObject({ state: "PENDING", run_after: runAfter, attempt_count: 0,
+      lease_token: null, lease_expires_at: null, lease_duration_ms: null, last_failure_at: null });
+  });
+
+  // A pass held for its request budget stays owed while the delivery is folded, whenever the delivery arrived.
+  it.each((["SWEEP", "REDERIVATION"] as const).flatMap((reason) => (["before the pass ran", "while the pass ran", "while the pass was held"] as const)
+    .map((arrival) => ({ reason, arrival }))))("folds a delivery that arrived $arrival ($reason) and then resumes the held pass", async ({ reason, arrival }) => {
+    const repositoryId = await insertRepository();
+    const requestedAt = new Date();
+    if (reason === "SWEEP") await store.enqueueReconciliationJob(repositoryId, "SWEEP");
+    else await store.requestRepositoryRederivation(repositoryId, requestedAt);
+    const deliver = () => sql`insert into repository_reconciliation_dirty_subjects (repository_id, kind, github_subject_id, subject_number)
+      values (${repositoryId}, 'ISSUE', 99, 9)`;
+    if (arrival === "before the pass ran") await deliver();
+    const pass = await claimOrFail();
+    if (arrival === "while the pass ran") await store.enqueueReconciliationJob(repositoryId, "WEBHOOK");
+    const resetAt = new Date(Date.now() + 90 * 60_000);
+    expect(await store.deferReconciliationJob(pass.id, pass.leaseToken, resetAt, pass.attemptCount, true)).toBe(true);
+    if (arrival === "while the pass was held") {
+      expect(await store.claimNextReconciliationJob()).toBeNull();
+      await store.enqueueReconciliationJob(repositoryId, "WEBHOOK");
+    }
+    await store.enqueueReconciliationJob(repositoryId, "SWEEP"); // the owed pass answers it; the delivery keeps its turn
+
+    const complete = (job: ClaimedReconciliationJob) =>
+      store.completeReconciliationJob(job.id, job.leaseToken, job.rederivationGeneration, job.sweepGeneration, job.attemptCount);
+    const delivery = await claimOrFail();
+    expect(delivery).toMatchObject({ repositoryId, reason: "WEBHOOK", sweepGeneration: null, attemptCount: 1 });
+    expect(await complete(delivery)).toBe(true);
+    expect(await onlyJobFor(repositoryId)).toMatchObject({ reason: "SWEEP", state: "PENDING", run_after: resetAt, attempt_count: 0,
+      rederivation_requested_at: reason === "SWEEP" ? null : requestedAt });
+    expect(await store.claimNextReconciliationJob()).toBeNull();
+
+    // Deliveries that keep coming do not push the pass past the reset.
+    await store.enqueueReconciliationJob(repositoryId, "WEBHOOK");
+    await sql`update repository_reconciliation_jobs set sweep_held_until = now() where repository_id = ${repositoryId}`;
+    const resumed = await claimOrFail();
+    expect(resumed.reason).toBe("SWEEP");
+    expect(resumed.sweepGeneration).not.toBeNull();
+    expect(await complete(resumed)).toBe(true);
+    expect(await jobsFor(repositoryId)).toEqual([]);
   });
 
   // The stale claim's outcome write matches no row after a reclaim; its refund applies only to the count that claim left.
@@ -846,14 +839,8 @@ describe("PostgreSQL reconciliation job queue", () => {
 
     expect(await store.retryReconciliationJob(claimed.id, claimed.leaseToken, runAfter)).toBe(true);
 
-    const job = await onlyJobFor(repositoryId);
-    expect(job.state).toBe("PENDING");
-    expect(job.run_after.toISOString()).toBe(runAfter.toISOString());
-    expect(job.attempt_count).toBe(1);
-    expect(job.lease_token).toBeNull();
-    expect(job.lease_expires_at).toBeNull();
-    expect(job.lease_duration_ms).toBeNull();
-    expect(job.last_failure_at).not.toBeNull();
+    expect(await onlyJobFor(repositoryId)).toMatchObject({ state: "PENDING", run_after: runAfter, attempt_count: 1,
+      lease_token: null, lease_expires_at: null, lease_duration_ms: null, last_failure_at: expect.any(Date) });
   });
 
   it("marks a failed job FAILED, clears its lease and records the failure", async () => {
@@ -863,33 +850,17 @@ describe("PostgreSQL reconciliation job queue", () => {
 
     expect(await store.failReconciliationJob(claimed.id, claimed.leaseToken)).toBe(true);
 
-    const job = await onlyJobFor(repositoryId);
-    expect(job.state).toBe("FAILED");
-    expect(job.attempt_count).toBe(1);
-    expect(job.lease_token).toBeNull();
-    expect(job.lease_expires_at).toBeNull();
-    expect(job.lease_duration_ms).toBeNull();
-    expect(job.last_failure_at).not.toBeNull();
+    expect(await onlyJobFor(repositoryId)).toMatchObject({ state: "FAILED", attempt_count: 1,
+      lease_token: null, lease_expires_at: null, lease_duration_ms: null, last_failure_at: expect.any(Date) });
     expect(await store.claimNextReconciliationJob()).toBeNull();
   });
 
   it("releases a job whose fold took a mid-flight enqueue, on every path out of RUNNING", async () => {
     const runAfter = new Date(Date.now() + 600_000);
     const releases = [
-      {
-        name: "defer",
-        release: (job: ClaimedReconciliationJob) =>
-          store.deferReconciliationJob(job.id, job.leaseToken, runAfter, job.attemptCount),
-      },
-      {
-        name: "retry",
-        release: (job: ClaimedReconciliationJob) =>
-          store.retryReconciliationJob(job.id, job.leaseToken, runAfter),
-      },
-      {
-        name: "fail",
-        release: (job: ClaimedReconciliationJob) => store.failReconciliationJob(job.id, job.leaseToken),
-      },
+      { name: "defer", release: (job: ClaimedReconciliationJob) => store.deferReconciliationJob(job.id, job.leaseToken, runAfter, job.attemptCount) },
+      { name: "retry", release: (job: ClaimedReconciliationJob) => store.retryReconciliationJob(job.id, job.leaseToken, runAfter) },
+      { name: "fail", release: (job: ClaimedReconciliationJob) => store.failReconciliationJob(job.id, job.leaseToken) },
     ];
 
     for (const { name, release } of releases) {

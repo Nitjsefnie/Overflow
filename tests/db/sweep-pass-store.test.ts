@@ -4,6 +4,7 @@ import type { Sql, TransactionSql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
 import { closeSql, getSql } from "@/lib/db/client";
+import { RECONCILIATION_EVIDENCE_FORMAT } from "@/lib/fold/reconciliation-evidence";
 import { PostgresSweepPassStore } from "@/lib/fold/sweep-pass-store";
 import { SWEEP_PASS_MAX_AGE_MS, type SweepPass } from "@/lib/fold/sweep-pass";
 import { walkReconciliation } from "@/lib/fold/reconciliation-walk";
@@ -190,7 +191,7 @@ describe("paused full-pass pages", () => {
         const subject = subjects.find(({ number }) => number === variables.issueNumber)!;
         return Response.json({ data: { repository: { issue: {
           databaseId: subject.id, number: subject.number, title: "Walked", body: "", url: "https://example.test/issue",
-          state: "OPEN", stateReason: null, createdAt: at.toISOString(), updatedAt: at.toISOString(), closedAt: null,
+          state: "OPEN", stateReason: null, createdAt: at.toISOString(), updatedAt: subject.updated_at, closedAt: null,
           author: null, labels: page([]), assignees: { nodes: [] }, timelineItems: page([]), closedByPullRequestsReferences: page([]),
         } } } });
       }
@@ -200,18 +201,23 @@ describe("paused full-pass pages", () => {
       ) } });
       throw new Error("Unexpected forge request");
     } });
+    await sql`insert into repository_reconciliation_evidence (repository_id, version, format_version, checkpoint, last_full_pass_at)
+      values (${f.repositoryId}, 1, ${RECONCILIATION_EVIDENCE_FORMAT}, ${at}, ${at})`;
     let clock = at;
-    const sweep = { spend: (sponsorId: string, repositoryId: string) => new PostgresSponsorSweepRoundStore(sql).spend(sponsorId, repositoryId, clock, 9),
+    const sweep = { spend: (sponsorId: string, repositoryId: string) => new PostgresSponsorSweepRoundStore(sql).spend(sponsorId, repositoryId, clock, clock === at ? 9 : 30),
       openPass: new PostgresSweepPassStore(sql).open.bind(new PostgresSweepPassStore(sql)), discardPass: (id: string) => new PostgresSweepPassStore(sql).discardByRepository(id) };
     const first = await reconcileRepository({ store: f.store, github, sweep, now: () => clock, onBudgetChange: () => {} }, f.repositoryId, { reason: "SWEEP" });
     expect(first).toMatchObject({ skipped: true, sweepHeldUntil: new Date("2030-01-01T06:00:00Z") });
-    expect(await f.store.getReconciliationEvidence(f.repositoryId)).toBeNull();
+    expect(await f.store.getReconciliationEvidence(f.repositoryId)).toMatchObject({ version: 1, issues: [] });
     expect(await sql`select subject_key from reconciliation_sweep_walk_subjects where pass_id =
       (select pass_id from reconciliation_sweep_passes where repository_id = ${f.repositoryId})`)
       .toEqual([{ subject_key: String(subjects[0]!.id) }]);
     const subject = f.fold.issues[0]!;
     await sql`insert into repository_reconciliation_dirty_subjects (repository_id, kind, github_subject_id, subject_number)
       values (${f.repositoryId}, 'ISSUE', ${subject.githubIssueId}, ${subject.number})`;
+    // Incremental folds publish while the pass is held: it keeps what it has read and reads what changed since again.
+    await sql`update repository_reconciliation_evidence set version = 3 where repository_id = ${f.repositoryId}`;
+    subjects.push({ ...subjects.shift()!, updated_at: "2030-01-01T05:00:00.000Z" });
     clock = new Date("2030-01-01T06:00:00Z");
     const resumed = await reconcileRepository({ store: f.store, github, sweep, now: () => clock, onBudgetChange: () => {} }, f.repositoryId, { reason: "SWEEP" });
     expect(resumed.skipped).toBe(false);

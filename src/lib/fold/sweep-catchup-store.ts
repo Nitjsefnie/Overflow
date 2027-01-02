@@ -19,12 +19,12 @@ export class PostgresSweepCatchupStore {
   }
   private get sql(): SqlClient { return this.connection ?? getSql(); }
 
-  /** Terminal rows whose evidence is missing, in another format, or has stale derived rows: one metadata read, never facts. */
+  /** Rows that had their pass and whose evidence is missing, in another format, or has stale derived rows: one metadata read, never facts. */
   public async requeueRepositoryIds(sponsorId: string, current: { formatVersion: number; foldRevision: number }): Promise<string[]> {
     const rows = await this.sql<{ repository_id: string }[]>`
       select c.repository_id::text as repository_id from reconciliation_sweep_catchups as c
       left join repository_reconciliation_evidence as e on e.repository_id = c.repository_id
-      where c.sponsor_id = ${sponsorId} and c.state in ('completed', 'failed')
+      where c.sponsor_id = ${sponsorId} and (c.state in ('completed', 'failed') or (c.state = 'pending' and c.requeued))
         and (e.format_version is distinct from ${current.formatVersion}
           or ${derivedRowsBelowFoldRevision(this.sql, this.sql`c.repository_id`, current.foldRevision)})`;
     return rows.map((row) => row.repository_id);
@@ -59,7 +59,7 @@ export class PostgresSweepCatchupStore {
       // Re-queue: terminal rows the tick found unsafe (evidence format or fold revision moved).
       if (input.requeueRepositoryIds.length > 0) {
         const rows = await transaction`
-          update reconciliation_sweep_catchups set state = 'pending', updated_at = ${input.now}
+          update reconciliation_sweep_catchups set state = 'pending', requeued = requeued or state = 'completed', updated_at = ${input.now}
           where sponsor_id = ${input.sponsorId} and state in ('completed', 'failed')
             and repository_id = any(${transaction.array([...input.requeueRepositoryIds])}::uuid[])
           returning repository_id`;
@@ -67,20 +67,21 @@ export class PostgresSweepCatchupStore {
       }
 
       // End detection: absent job row = completed (the claim and the job insert commit
-      // together), FAILED = failed, PENDING non-SWEEP = the completed fold's follow-up.
+      // together), FAILED = failed, PENDING non-SWEEP = the completed fold's follow-up,
+      // unless the pass is only held and still owed.
       const [flight] = await transaction<{ repository_id: string }[]>`
         select repository_id::text as repository_id from reconciliation_sweep_catchups
         where sponsor_id = ${input.sponsorId} and state = 'in_flight'
         limit 1`;
       if (flight !== undefined) {
-        const [job] = await transaction<{ state: "PENDING" | "RUNNING" | "FAILED"; reason: string }[]>`
-          select state::text as state, reason from repository_reconciliation_jobs
+        const [job] = await transaction<{ state: "PENDING" | "RUNNING" | "FAILED"; reason: string; pass_owed: boolean }[]>`
+          select state::text as state, reason, sweep_held_until is not null as pass_owed from repository_reconciliation_jobs
           where repository_id = ${flight.repository_id}`;
         const ended = job === undefined
           ? ("completed" as const)
           : job.state === "FAILED"
             ? ("failed" as const)
-            : job.state === "PENDING" && job.reason !== "SWEEP"
+            : job.state === "PENDING" && job.reason !== "SWEEP" && !job.pass_owed
               ? ("completed" as const)
               : null;
         if (ended === null) return outcome;
@@ -93,12 +94,19 @@ export class PostgresSweepCatchupStore {
 
       // The claim: smallest pending catch-up (size asc, ties by id), enqueued and
       // marked in flight in this transaction — the enqueue failing rolls the claim back.
+      // A re-queued repository that an incremental fold has brought up to date needs no pass and ends here.
+      const stale = transaction.array([...input.requeueRepositoryIds]);
       const [next] = await transaction<{ repository_id: string }[]>`
+        with up_to_date as (
+          update reconciliation_sweep_catchups set state = 'completed', updated_at = ${input.now}
+          where sponsor_id = ${input.sponsorId} and state = 'pending' and requeued and repository_id <> all(${stale}::uuid[])
+        )
         select c.repository_id::text as repository_id
         from reconciliation_sweep_catchups as c
         join registered_repositories as r on r.id = c.repository_id and r.active
         left join repository_reconciliation_sizes as s on s.repository_id = c.repository_id
         where c.sponsor_id = ${input.sponsorId} and c.state = 'pending'
+          and (not c.requeued or c.repository_id = any(${stale}::uuid[]))
         order by coalesce(s.total_count, 0), c.repository_id
         limit 1
         for update of c`;

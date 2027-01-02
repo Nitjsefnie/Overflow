@@ -61,9 +61,9 @@ export class PostgresSweepPassStore {
     let pageCount = 0;
     let writes = Promise.resolve();
     const row = await this.sql.begin(async (transaction) => {
-      // The fold's repository lock serializes opens. A changed evidence version
-      // means an incremental publication superseded this snapshot; restart it,
-      // and a pass past its failed-run or age bound, so its subjects are read again.
+      // The fold's repository lock serializes opens. A pass read for another evidence
+      // format, fold revision or catalog is restarted, and one past its failed-run or age
+      // bound. An incremental publication is not: the walk reads what changed since again.
       await transaction`delete from reconciliation_sweep_passes where repository_id = ${input.repositoryId}
         and (evidence_version is distinct from ${input.evidenceVersion} or failed_runs >= ${SWEEP_PASS_FAILED_RUN_BOUND}
           or scan_started_at <= ${new Date(input.scanStartedAt.getTime() - SWEEP_PASS_MAX_AGE_MS)})`;
