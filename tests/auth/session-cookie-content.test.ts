@@ -76,9 +76,6 @@ const githubUserBody = {
 const now = new Date("2026-09-26T12:00:00.000Z");
 const nowSeconds = now.getTime() / 1000;
 
-const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
-const originalAuthUrl = process.env.AUTH_URL;
-const originalNextAuthUrl = process.env.NEXTAUTH_URL;
 let container: StartedTestContainer | undefined;
 let sql: Sql | undefined;
 let userId = "";
@@ -92,7 +89,7 @@ beforeAll(async () => {
     password: "session_cookie_content",
   });
   container = started.container;
-  process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+  vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
   await runMigrations();
   sql = postgres(started.databaseUrl, { max: 1 });
   // The row the sign-in below upserts. Seeding it here makes the tests
@@ -121,8 +118,8 @@ beforeAll(async () => {
   // (through a NextRequest) only when one of them is set. With
   // AUTH_TRUST_HOST the request's own origin is what @auth/core uses,
   // exactly like a request that actually arrives.
-  delete process.env.AUTH_URL;
-  delete process.env.NEXTAUTH_URL;
+  vi.stubEnv("AUTH_URL", undefined);
+  vi.stubEnv("NEXTAUTH_URL", undefined);
 
   // A fresh graph, so @/auth reads this environment when the route first
   // loads it and the route's database client is the one closed below.
@@ -132,28 +129,13 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  vi.unstubAllEnvs();
   // Two module graphs, two pools: the migration ran on this file's static
   // client, the route on the one loaded after the reset.
   await databaseClient?.closeSql();
   await closeSql();
   await sql?.end();
   await container?.stop();
-  if (originalDatabaseUrl === undefined) {
-    delete process.env.OVERFLOW_DATABASE_URL;
-  } else {
-    process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-  }
-  if (originalAuthUrl === undefined) {
-    delete process.env.AUTH_URL;
-  } else {
-    process.env.AUTH_URL = originalAuthUrl;
-  }
-  if (originalNextAuthUrl === undefined) {
-    delete process.env.NEXTAUTH_URL;
-  } else {
-    process.env.NEXTAUTH_URL = originalNextAuthUrl;
-  }
+  vi.unstubAllEnvs();
 });
 
 beforeEach(() => {
@@ -180,16 +162,10 @@ function stubGitHubEndpoints(): void {
   vi.stubGlobal("fetch", vi.fn(async (input: unknown) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url === GITHUB_TOKEN_URL) {
-      return new Response(
-        JSON.stringify({ access_token: "gho_session_cookie_content_access_token", token_type: "bearer", scope: "" }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      );
+      return Response.json({ access_token: "gho_session_cookie_content_access_token", token_type: "bearer", scope: "" });
     }
     if (url === GITHUB_USER_URL) {
-      return new Response(JSON.stringify(githubUserBody), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      return Response.json(githubUserBody);
     }
     throw new Error(`unexpected fetch during the sign-in handshake: ${url}`);
   }));

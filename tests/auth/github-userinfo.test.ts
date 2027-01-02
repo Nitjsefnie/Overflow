@@ -26,10 +26,7 @@ const GITHUB_USER_EMAILS_URL = "https://api.github.com/user/emails";
 const secretAccessToken = "secret-access-token";
 
 function jsonResponse(body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
+  return Response.json(body);
 }
 
 function fetchMockReturning(profile: unknown): ReturnType<typeof vi.fn> {
@@ -127,10 +124,7 @@ describe("requestGitHubPublicIdentity", () => {
     };
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(rateLimitBody), {
-        status: 403,
-        headers: { "content-type": "application/json" },
-      }),
+      Response.json(rateLimitBody, { status: 403 }),
     );
     vi.stubGlobal("fetch", fetchMock);
 

@@ -128,10 +128,7 @@ function fixture(options: {
         if (options.hookCreationStatus !== undefined) {
           return new Response("hook refused", { status: options.hookCreationStatus });
         }
-        return new Response(JSON.stringify({ id: 4242 }), {
-          status: 201,
-          headers: { "content-type": "application/json" },
-        });
+        return Response.json({ id: 4242 }, { status: 201 });
       }
       if (options.hookDeletionStatus !== undefined) {
         return new Response("delete refused", { status: options.hookDeletionStatus });
@@ -145,10 +142,7 @@ function fixture(options: {
       });
     }
     if (request.url.includes("/projects/gitlab-org%2Fgitlab")) {
-      return new Response(JSON.stringify({ ...project, ...options.projectOverrides }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      return Response.json({ ...project, ...options.projectOverrides });
     }
     return new Response("no route", { status: 404 });
   };
@@ -414,11 +408,11 @@ describe("GitLab repository registration", () => {
     const githubFetch = async (req: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(req, init);
       if (request.url.endsWith("/repos/octo/repo")) {
-        return new Response(JSON.stringify({
+        return Response.json({
           id: 278964, name: "repo", full_name: "octo/repo", private: false,
           html_url: "https://github.com/octo/repo", owner: { login: "octo", type: "Organization" },
           permissions: { admin: true },
-        }), { status: 200, headers: { "content-type": "application/json" } });
+        });
       }
       if (request.url.includes("/labels")) {
         return new Response(JSON.stringify(labelsFixture.map((name) => ({ name }))), {
@@ -450,11 +444,11 @@ describe("GitLab repository registration", () => {
     const githubFetch = async (req: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(req, init);
       if (request.url.endsWith("/repos/octo/repo")) {
-        return new Response(JSON.stringify({
+        return Response.json({
           id: 501, name: "repo", full_name: "octo/repo", private: false,
           html_url: "https://github.com/octo/repo", owner: { login: "octo", type: "Organization" },
           permissions: { admin: true },
-        }), { status: 200, headers: { "content-type": "application/json" } });
+        });
       }
       if (request.url.includes("/labels")) {
         return new Response(JSON.stringify(labelsFixture.map((name) => ({ name }))), {
@@ -462,10 +456,10 @@ describe("GitLab repository registration", () => {
         });
       }
       if (request.method === "POST" && request.url.includes("/hooks")) {
-        return new Response(JSON.stringify({ id: 9001 }), { status: 201, headers: { "content-type": "application/json" } });
+        return Response.json({ id: 9001 }, { status: 201 });
       }
       if (request.url.includes("/contents/.github")) {
-        return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
+        return Response.json([]);
       }
       return new Response("no route", { status: 404 });
     };

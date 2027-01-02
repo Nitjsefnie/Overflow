@@ -121,16 +121,10 @@ function fixture(options: {
       });
     }
     if (request.url.includes("/projects/gitlab-org%2Fgitlab")) {
-      return new Response(JSON.stringify({ ...project, ...options.projectOverrides }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      return Response.json({ ...project, ...options.projectOverrides });
     }
     if (request.url.includes("/projects/278964")) {
-      return new Response(JSON.stringify({ ...project, ...options.projectOverrides }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      return Response.json({ ...project, ...options.projectOverrides });
     }
     return new Response("no route", { status: 404 });
   };
@@ -342,7 +336,7 @@ describe("changing a registered GitLab project's catalog (PATCH)", () => {
     f.dependencies.forgeFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
       if (url.includes("/labels")) {
-        return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
+        return Response.json([]);
       }
       return originalFetch!(input, init);
     };

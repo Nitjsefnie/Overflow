@@ -752,7 +752,7 @@ describe("GitLabGateway", () => {
       const request = new Request(input, init);
       requests.push(request.url);
       expect(request.headers.get("authorization")).toBe("Bearer glpat-test");
-      return new Response(JSON.stringify(project), { status: 200, headers: { "content-type": "application/json" } });
+      return Response.json(project);
     });
     const repository = await byId.getRepositoryById(278964);
     expect(repository).toMatchObject({
@@ -769,7 +769,7 @@ describe("GitLabGateway", () => {
     const byPath = gateway(async (input) => {
       const request = new Request(input);
       requests.push(request.url);
-      return new Response(JSON.stringify(project), { status: 200, headers: { "content-type": "application/json" } });
+      return Response.json(project);
     });
     const fromPath = await byPath.getRepository({ owner: "gitlab-org", name: "gitlab" });
     expect(fromPath.id).toBe(278964);
@@ -786,10 +786,7 @@ describe("GitLabGateway", () => {
       web_url: "https://gitlab.com/group/my-project",
       namespace: { id: 2, name: "Group", path: "group", kind: "group" },
     };
-    const client = gateway(async () => new Response(JSON.stringify(displayNamed), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    }));
+    const client = gateway(async () => Response.json(displayNamed));
     const repository = await client.getRepository({ owner: "group", name: "my-project" });
     expect(repository).toMatchObject({
       id: 42,
@@ -810,10 +807,7 @@ describe("GitLabGateway", () => {
       web_url: "https://gitlab.com/group/sub/my-project",
       namespace: { id: 3, name: "Sub", path: "sub", kind: "group" },
     };
-    const client = gateway(async () => new Response(JSON.stringify(nested), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    }));
+    const client = gateway(async () => Response.json(nested));
     const repository = await client.getRepository({ owner: "group/sub", name: "my-project" });
     expect(repository.owner).toBe("group/sub");
     expect(repository.name).toBe("my-project");
@@ -1041,29 +1035,19 @@ describe("GitLabGateway", () => {
       const request = new Request(input);
       requests.push(new URL(request.url).pathname);
       if (request.url.includes("/resource_label_events")) {
-        return new Response(JSON.stringify([addedLabelEvent, removedLabelEvent, deletedLabelEvent]), {
-          status: 200, headers: { "content-type": "application/json" },
-        });
+        return Response.json([addedLabelEvent, removedLabelEvent, deletedLabelEvent]);
       }
       if (request.url.includes("/notes")) {
-        return new Response(JSON.stringify([systemNote, note, editedNote]), {
-          status: 200, headers: { "content-type": "application/json" },
-        });
+        return Response.json([systemNote, note, editedNote]);
       }
       if (request.url.includes("/closed_by")) {
-        return new Response(JSON.stringify([mergeRequest]), {
-          status: 200, headers: { "content-type": "application/json" },
-        });
+        return Response.json([mergeRequest]);
       }
       if (request.url.includes("/merge_requests/17/commits")) {
-        return new Response(JSON.stringify([{ committed_date: "2026-09-11T11:30:00.000Z" }]), {
-          status: 200, headers: { "content-type": "application/json" },
-        });
+        return Response.json([{ committed_date: "2026-09-11T11:30:00.000Z" }]);
       }
       if (request.url.includes("/issues")) {
-        return new Response(JSON.stringify([issue]), {
-          status: 200, headers: { "content-type": "application/json" },
-        });
+        return Response.json([issue]);
       }
       return new Response("no route", { status: 404 });
     });
@@ -1094,9 +1078,7 @@ describe("GitLabGateway", () => {
         && !request.url.includes("/notes")
         && !request.url.includes("/closed_by")
         ? [issue] : [];
-      return new Response(JSON.stringify(body), {
-        status: 200, headers: { "content-type": "application/json" },
-      });
+      return Response.json(body);
     };
     const bare = await gateway(routerFor(bareRequests))
       .listIssues({ owner: "gitlab-org", name: "gitlab" });
@@ -1201,16 +1183,14 @@ describe("GitLabGateway", () => {
       requests.push(request.url);
       if (request.url.includes("/notes")) {
         if (request.url.includes("page=2")) {
-          return new Response(JSON.stringify([editedNote]), {
-            status: 200, headers: { "content-type": "application/json" },
-          });
+          return Response.json([editedNote]);
         }
         return new Response(JSON.stringify([note]), {
           status: 200,
           headers: { "content-type": "application/json", "x-next-page": "2" },
         });
       }
-      return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
+      return Response.json([]);
     });
     const comments = await client.listIssueComments({ owner: "gitlab-org", name: "gitlab" }, 12);
     expect(comments.map((comment) => comment.id)).toEqual(["305", "306"]);
@@ -1271,11 +1251,9 @@ describe("GitLabGateway", () => {
     const client = gateway(async (input) => {
       const request = new Request(input);
       if (request.url.includes("/resource_label_events")) {
-        return new Response(JSON.stringify([addedLabelEvent, emptyNameLabelEvent, deletedLabelEvent]), {
-          status: 200, headers: { "content-type": "application/json" },
-        });
+        return Response.json([addedLabelEvent, emptyNameLabelEvent, deletedLabelEvent]);
       }
-      return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
+      return Response.json([]);
     });
     const history = await client.listIssueLabelEvents({ owner: "gitlab-org", name: "gitlab" }, 12);
     // The union carries ASSIGNED/UNASSIGNED arms without a label field, so
@@ -1286,11 +1264,9 @@ describe("GitLabGateway", () => {
     const client = gateway(async (input) => {
       const request = new Request(input);
       if (request.url.includes("/notes")) {
-        return new Response(JSON.stringify([systemNote, unmarkedNote]), {
-          status: 200, headers: { "content-type": "application/json" },
-        });
+        return Response.json([systemNote, unmarkedNote]);
       }
-      return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
+      return Response.json([]);
     });
     const comments = await client.listIssueComments({ owner: "gitlab-org", name: "gitlab" }, 12);
     expect(comments.map((comment) => comment.id)).toEqual(["307"]);
@@ -1362,7 +1338,7 @@ describe("GitLabGateway", () => {
       if (url.pathname !== "/api/v4/projects/gitlab-org%2Fgitlab/issues") {
         return new Response("unexpected pathname", { status: 404 });
       }
-      return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
+      return Response.json([]);
     });
     await client.listIssues({ owner: "gitlab-org", name: "gitlab" }, { since });
     expect(requests).toHaveLength(1);
@@ -1381,15 +1357,13 @@ describe("GitLabGateway", () => {
       requests.push(request.url);
       const listPage = request.url.includes("updated_after") || new URL(request.url).pathname.endsWith("/issues");
       if (!listPage) {
-        return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
+        return Response.json([]);
       }
       if (requests.filter((url) => new URL(url).pathname.endsWith("/issues")).length > 2) {
         return new Response("pagination loop", { status: 503 });
       }
       if (request.url.includes("cursor=")) {
-        return new Response(JSON.stringify([{ ...issue, iid: 112 }]), {
-          status: 200, headers: { "content-type": "application/json" },
-        });
+        return Response.json([{ ...issue, iid: 112 }]);
       }
       return new Response(JSON.stringify(Array.from({ length: 100 }, (_, index) => ({ ...issue, iid: index + 12 }))), {
         status: 200,
@@ -1436,17 +1410,17 @@ index 0123456..789abcd 100644
       const request = new Request(input, init);
       if (request.method === "POST" && request.url.includes("/hooks")) {
         bodies.push(await request.json());
-        return new Response(JSON.stringify({ id: 77 }), { status: 201, headers: { "content-type": "application/json" } });
+        return Response.json({ id: 77 }, { status: 201 });
       }
       if (request.method === "GET" && request.url.includes("/hooks/77")) {
-        return new Response(JSON.stringify({
+        return Response.json({
           id: 77, url: "https://overflow.example/api/github/webhooks",
           issues_events: false, merge_requests_events: false, push_events: true,
-        }), { status: 200, headers: { "content-type": "application/json" } });
+        });
       }
       if (request.method === "PUT" && request.url.includes("/hooks/77")) {
         bodies.push(await request.json());
-        return new Response(JSON.stringify({ id: 77 }), { status: 200, headers: { "content-type": "application/json" } });
+        return Response.json({ id: 77 });
       }
       if (request.method === "DELETE" && request.url.includes("/hooks/77")) {
         return new Response(null, { status: 204 });
