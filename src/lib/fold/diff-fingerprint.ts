@@ -11,7 +11,7 @@ export function diffFingerprint(rawDiff: string): string {
 }
 
 /** A diff this pass read, or a cached one's fingerprint. */
-export type DiffEvidence = { rawDiff: string; proofSha256?: undefined } | { rawDiff?: undefined; proofSha256: string };
+export type DiffEvidence = ({ rawDiff: string; proofSha256?: undefined } | { rawDiff?: undefined; proofSha256: string }) & { textWanted?: true };
 
 export function proofOf(evidence: DiffEvidence): string {
   return evidence.rawDiff === undefined ? evidence.proofSha256 : diffFingerprint(evidence.rawDiff);

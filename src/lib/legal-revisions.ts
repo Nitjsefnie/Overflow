@@ -67,7 +67,7 @@ export const TERMS_REVISION: LegalRevision = {
 
 export const ACCOUNT_DATA_REVISION: LegalRevision = {
   document: "account-data",
-  version: "1.29",
+  version: "1.30",
   effectiveDate: "2027-01-02",
 };
 

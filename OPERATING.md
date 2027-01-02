@@ -467,8 +467,9 @@ the module constant `forgePersonRemovalDecisions` in
   whose registration still names the person as sponsor.
 - `repository_reconciliation_evidence_facts` — pseudonymised in place: payload
   identity fields (issue authors, comment authors, history actors and
-  assignees, nested closing-PR authors) are tombstoned; titles, reviews and
-  raw diffs are kept — proof material that names no reviewer.
+  assignees, nested closing-PR authors) are tombstoned; titles, reviews,
+  diff fingerprints and the diffs of disputed pull requests are kept — proof
+  material that names no reviewer.
 - `contributor_work_mail_subscriptions`, `contributor_work_mail_confirmations`
   — removed: a matched account's opt-in work-mail address, its pending
   confirmation and its confirmation history are deleted, so no digest reaches

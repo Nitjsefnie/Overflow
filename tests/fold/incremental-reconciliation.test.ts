@@ -90,13 +90,13 @@ describe("incremental reconciliation", () => {
     expect(prRow).toMatchObject({ title: "PR\uFFFDtitle", body: null, proof_sha256: createHash("sha256").update("diff\uFFFDbody").digest("hex") });
     const [cachedIssueFact] = await sql<{ payload: { body?: string; comments: Array<{ body: string }>; closingPullRequests: Array<Record<string, unknown>> } }[]>`
       select payload from repository_reconciliation_evidence_facts where repository_id = ${f.id} and kind = 'issue' and subject_key = ${String(issue.id)}`;
-    const [cachedPrFact] = await sql<{ payload: { id: number; rawDiff: string } }[]>`
-      select payload || jsonb_strip_nulls(jsonb_build_object('rawDiff', raw_diff)) as payload from repository_reconciliation_evidence_facts where repository_id = ${f.id} and kind = 'pull_request' and subject_key = ${String(pr.id)}`;
+    const [cachedPrFact] = await sql<{ payload: { id: number }; proof_sha256: string }[]>`
+      select payload, proof_sha256 from repository_reconciliation_evidence_facts where repository_id = ${f.id} and kind = 'pull_request' and subject_key = ${String(pr.id)}`;
     expect(cachedIssueFact).toBeDefined();
     expect(cachedPrFact).toBeDefined();
     // New cache writes stop holding body text: comment bodies
     // become the fixed placeholder, issue and nested pull request bodies are
-    // dropped, and everything else — sanitized titles and the raw diff — still
+    // dropped, and everything else — sanitized titles and the diff's fingerprint — still
     // round-trips.
     const cachedIssue = cachedIssueFact!.payload;
     expect(cachedIssue).toMatchObject({
@@ -105,7 +105,7 @@ describe("incremental reconciliation", () => {
     });
     expect("body" in cachedIssue).toBe(false);
     expect("body" in cachedIssue.closingPullRequests[0]!).toBe(false);
-    expect(cachedPrFact!.payload).toMatchObject({ id: pr.id, rawDiff: "diff\uFFFDbody" });
+    expect(cachedPrFact).toMatchObject({ payload: { id: pr.id }, proof_sha256: prRow!.proof_sha256 });
 
     await f.runAt("2026-09-08T10:02:00Z");
     const [secondPrRow] = await sql`select proof_sha256 from pull_requests where repository_id = ${f.id} and github_pull_request_id = ${pr.id}`;
@@ -482,7 +482,7 @@ describe("incremental reconciliation", () => {
     const full = await f.run();
     if (full.skipped) throw new Error("Expected a completed full pass.");
     expect(f.scans.at(-1)).toBeUndefined();
-    expect(await sql`select raw_diff from repository_reconciliation_evidence_facts where repository_id = ${f.id} and kind = 'pull_request'`).toEqual([{ raw_diff: diffAt(9) }, { raw_diff: diffAt(9) }]);
+    expect(await sql`select raw_diff from repository_reconciliation_evidence_facts where repository_id = ${f.id} and kind = 'pull_request'`).toEqual([{ raw_diff: null }, { raw_diff: null }]);
     expect([full.changes, await derived(f.id), await settled()]).toEqual([0, before, proofs]);
     expect(await sql`select count(*)::int as count from reconciliation_changes
       where reconciliation_run_id = ${full.runId} and entity_kind = 'SETTLEMENT'`).toEqual([{ count: 0 }]);
@@ -663,7 +663,7 @@ describe("incremental reconciliation", () => {
         await f.runAt("2026-09-08T10:02:00Z");
         expect(await derived(f.id)).toEqual({ ...before, issues: before.issues.map((issue, index) => index === 0 ? { ...issue, title: "Retitled" } : issue) });
         const facts = sent.filter(({ query }) => query.includes("repository_reconciliation_evidence_facts"));
-        expect(facts.filter(({ query }) => query.includes("raw_diff")).map(({ query, parameters }) => [/^\s*insert/.test(query), JSON.stringify(parameters).match(/subject_key[^,]*/g)?.length]))
+        expect(facts.filter(({ query }) => /raw_diff(?! is null)/.test(query)).map(({ query, parameters }) => [/^\s*insert/.test(query), JSON.stringify(parameters).match(/subject_key[^,]*/g)?.length]))
           .toEqual([[true, 2]]);
         passes.push(sent.length);
       }

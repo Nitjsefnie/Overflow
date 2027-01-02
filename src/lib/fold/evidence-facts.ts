@@ -202,14 +202,15 @@ export function chunkEvidenceFactWrites(
   return batches;
 }
 
-/** One stored fact row, as the facts table spells the columns. Absent diff columns keep what is stored. */
+/** One stored fact row, as the facts table spells the columns. Without a fingerprint, both diff columns keep what is stored. */
 type FactStorageRow = { kind: ReconciliationFactKind; subject_key: string; payload: JSONValue; raw_diff?: string; proof_sha256?: string };
 
-function factStorageRow({ kind, subjectKey, payload }: ReconciliationFact): FactStorageRow {
+function factStorageRow({ kind, subjectKey, payload }: ReconciliationFact, disputed: ReadonlySet<string>): FactStorageRow {
   if (!("reviews" in payload)) return { kind, subject_key: subjectKey, payload: payload as JSONValue };
   const { id, reviews, rawDiff } = payload;
   return { kind, subject_key: subjectKey, payload: { id, reviews } as unknown as JSONValue,
-    ...(rawDiff !== undefined && { raw_diff: rawDiff, proof_sha256: proofOf(payload) }) };
+    // The empty text marks a diff the forge refused.
+    ...(rawDiff !== undefined && { proof_sha256: proofOf(payload), ...((rawDiff === "" || disputed.has(subjectKey)) && { raw_diff: rawDiff }) }) };
 }
 
 /**
@@ -272,17 +273,22 @@ export async function synchronizeReconciliationEvidence(
 
   // A fact whose stored payload is jsonb-equal is filtered out before the insert:
   // reaching the conflict would lock its row (a WAL record) even when the guard skips the update.
+  // A moderator compares the two pull requests a dispute names: only their text is stored.
+  const disputed = new Set((await transaction<{ subject_key: string }[]>`
+    select github_pull_request_id::text as subject_key from pull_requests where repository_id = ${repositoryId}
+      and id in (select unnest(array[pull_request_id, landed_pull_request_id]) from closed_pr_dispute_requests)
+  `).map(({ subject_key }) => subject_key));
   for (const batch of chunkEvidenceFactWrites(facts, factByteLimit)) {
     await transaction`
       insert into repository_reconciliation_evidence_facts as stored (repository_id, kind, subject_key, payload, raw_diff, proof_sha256)
       select ${repositoryId}, each->>'kind', each->>'subject_key', each->'payload', each->>'raw_diff', each->>'proof_sha256'
-      from jsonb_array_elements(${transaction.json(batch.map(factStorageRow) as unknown as JSONValue)}) as each
+      from jsonb_array_elements(${transaction.json(batch.map((fact) => factStorageRow(fact, disputed)) as unknown as JSONValue)}) as each
       where not exists (select 1 from repository_reconciliation_evidence_facts stored
         where stored.repository_id = ${repositoryId} and stored.kind = each->>'kind'
           and stored.subject_key = each->>'subject_key' and stored.payload = each->'payload'
-          and (not each ? 'raw_diff' or stored.raw_diff = each->>'raw_diff'))
+          and (not each ? 'proof_sha256' or (stored.proof_sha256 = each->>'proof_sha256' and stored.raw_diff is not distinct from each->>'raw_diff')))
       on conflict (repository_id, kind, subject_key) do update set payload = excluded.payload,
-        raw_diff = coalesce(excluded.raw_diff, stored.raw_diff), proof_sha256 = coalesce(excluded.proof_sha256, stored.proof_sha256)
+        raw_diff = case when excluded.proof_sha256 is null then stored.raw_diff else excluded.raw_diff end, proof_sha256 = coalesce(excluded.proof_sha256, stored.proof_sha256)
     `;
   }
 
@@ -342,10 +348,13 @@ export async function readReconciliationEvidence(
   const rows = await sql<{
     version: number; format_version: number; checkpoint: Date; last_full_pass_at: Date; last_open_listing_at: Date | null;
     omitted_oversized_facts: number; closure_recheck_cursor: string | null;
-    kind: ReconciliationFactKind | null; subject_key: string | null; payload: object; proof_sha256: string | null;
+    kind: ReconciliationFactKind | null; subject_key: string | null; payload: object; proof_sha256: string | null; text_wanted: boolean;
   }[]>`
     select e.version, e.format_version, e.checkpoint, e.last_full_pass_at, e.last_open_listing_at, e.omitted_oversized_facts,
-      e.closure_recheck_cursor, f.kind, f.subject_key, f.payload, f.proof_sha256
+      e.closure_recheck_cursor, f.kind, f.subject_key, f.payload, f.proof_sha256,
+      f.kind = 'pull_request' and f.raw_diff is null and f.subject_key in (
+        select github_pull_request_id::text from pull_requests where repository_id = e.repository_id
+          and id in (select unnest(array[pull_request_id, landed_pull_request_id]) from closed_pr_dispute_requests)) as text_wanted
     from repository_reconciliation_evidence e
     left join repository_reconciliation_evidence_facts f on f.repository_id = e.repository_id
     where e.repository_id = ${repositoryId}
@@ -361,7 +370,7 @@ export async function readReconciliationEvidence(
   for (const row of rows) {
     if (row.kind !== null) {
       factRows.push({ kind: row.kind, subject_key: row.subject_key!,
-        payload: row.proof_sha256 === null ? row.payload : { ...row.payload, proofSha256: row.proof_sha256 } });
+        payload: row.proof_sha256 === null ? row.payload : { ...row.payload, proofSha256: row.proof_sha256, ...(row.text_wanted && { textWanted: true }) } });
     }
   }
   return {

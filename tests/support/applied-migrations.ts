@@ -116,4 +116,5 @@ export const appliedMigrationNames: readonly string[] = [
   "109_stored_diff_columns.sql",
   "110_team_invitations.sql",
   "111_held_pass_and_requeued_catchup.sql",
+  "112_diff_text_only_for_disputes.sql",
 ];

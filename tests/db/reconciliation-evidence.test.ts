@@ -234,16 +234,20 @@ describe("durable reconciliation evidence", () => {
     })).rejects.toBe(rolledBack);
   });
 
-  it("keeps the stored diff under new reviews when the publication carries only its fingerprint", async () => {
+  it("stores the fingerprint of a diff no dispute names, and keeps a stored text only until the diff is read again", async () => {
     const { store, repositoryId, fold } = await materializeRepositoryFixture(sql);
     const publish = async (expectedVersion: number | null, pullRequests: ReconciliationPullRequestEvidence[]) => store.withRepositoryReconciliation(repositoryId,
       async () => store.materialize({ repositoryId, runId: await store.beginRun(repositoryId), fold, synchronization: { ...synchronization(), expectedVersion, pullRequests } }));
+    const stored = () => sql`select payload, raw_diff, proof_sha256 from repository_reconciliation_evidence_facts where repository_id = ${repositoryId} and kind = 'pull_request'`;
     await publish(null, synchronization().pullRequests);
     const reviews = [{ id: 9, state: "APPROVED" as const, submittedAt: null, dismissal: null }];
     const proof = diffFingerprint("retained diff");
+    expect(await stored()).toEqual([{ payload: { id: 201, reviews: [] }, raw_diff: null, proof_sha256: proof }]);
+    await sql`update repository_reconciliation_evidence_facts set raw_diff = 'retained diff' where repository_id = ${repositoryId} and kind = 'pull_request'`;
     await publish(1, [{ id: 201, reviews, proofSha256: proof }]);
-    expect(await sql`select payload, raw_diff, proof_sha256 from repository_reconciliation_evidence_facts where repository_id = ${repositoryId} and kind = 'pull_request'`)
-      .toEqual([{ payload: { id: 201, reviews }, raw_diff: "retained diff", proof_sha256: proof }]);
+    expect(await stored()).toEqual([{ payload: { id: 201, reviews }, raw_diff: "retained diff", proof_sha256: proof }]);
+    await publish(2, [{ id: 201, reviews, rawDiff: "retained diff" }]);
+    expect(await stored()).toEqual([{ payload: { id: 201, reviews }, raw_diff: null, proof_sha256: proof }]);
   });
 
   // A fold committing between the read's metadata and facts selects would
