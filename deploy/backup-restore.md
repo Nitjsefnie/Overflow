@@ -518,6 +518,13 @@ needs neither repair.
 
 ### (e.4) Restoring the encrypted off-host copy
 
+**A full off-site dump comes first.** A deployment that also keeps a full
+off-site copy — one of (a)'s custom-format dumps together with
+`/etc/overflow/overflow.env` — restores from that, as (e.2) has it: it holds
+every row, and its settings still open the stored credentials. This section
+is the way back when there is no such copy, or it is older than the
+reduced one by more than can be lost.
+
 The path for "the host is gone" — or for a restore anywhere the reduced set
 is enough. Its order carries a step the full-dump paths never need — a forced
 full rederivation of every registered repository afterwards — and a limit the
@@ -534,8 +541,8 @@ backup, and (e.2)'s migration discussion applies unchanged.
 
 **The restore order.** Fetch the newest
 `overflow-reduced-<UTC timestamp>.sql.xz.age` attachment from the dedicated
-backups channel (section (i)). Retrieve the age private key from the fleet's
-#credentials store — restoring anywhere requires it (section (i)) — and write
+backups channel (section (i)). Take the age private key from where you keep it
+outside this server — restoring anywhere requires it (section (i)) — and write
 its `AGE-SECRET-KEY-` line to a scratch identity file, mode `0600`, removed
 when this section is done. `age` reads identity files of `AGE-SECRET-KEY-`
 lines, comments allowed around them.
@@ -611,8 +618,8 @@ rename block and the service start, after the migration and its gate.
 order above restores the data, but the host took its environment file with
 it, and two of its entries exist nowhere else: `OVERFLOW_TOKEN_ENCRYPTION_KEY` and
 `AUTH_SECRET` live only in `/etc/overflow/overflow.env` on the host, and
-their custody is deliberately not the #credentials store that keeps the age
-private key (section (i)). What the two keys protect travels only as
+their custody is deliberately not the place that keeps the age private key
+(section (i)). What the two keys protect travels only as
 ciphertext in this copy — sponsors' OAuth tokens, forge credentials and
 webhook secrets — so a host-loss restore without them cannot decrypt any
 stored credential. The forced full rederivation cannot run either: it
@@ -633,11 +640,12 @@ verification stay broken until its sponsor returns:
 - `Nitjsefnie/gh-widgets`
 - `Nitjsefnie-Actions/pr-gate`
 
-**Key custody.** The two keys are kept by the maintainer;
-location to be named. They never join the #credentials store: the
-off-host copy already carries the credential ciphertext those keys open,
-and section (i)'s custody rule — a reader of one store holds neither
-both — forbids one store holding both halves.
+**Key custody.** Keep a copy of the two keys outside the server, in a place
+only the operator reads and apart from the age private key: the off-host copy
+already carries the credential ciphertext the two keys open, and section
+(i)'s custody rule — a reader of one store never holds both halves — forbids
+one store holding them all. A full off-site dump kept with its settings holds
+both halves itself, so it must be encrypted to a key that is not beside it.
 
 ## (f) RPO and RTO
 
@@ -772,11 +780,12 @@ copy — delete it once the limit is raised; it is not in the posted series.
 
 **Key custody.** Only the age public key is on the host: the job cannot read
 what it writes, and neither can anything that takes the host. The private key
-is stored once, in the fleet's Discord #credentials store — never in the
-backups channel, never on the host. The backups channel holds ciphertext;
-#credentials holds the one key that opens it; a reader of one store holds
-neither both. Restoring anywhere requires retrieving the key from there,
-which is (e.4)'s first step.
+is kept by the operator outside this server, in a place that stays readable
+when the server is gone: a password manager, or an encrypted disk elsewhere —
+never in the backups channel, never on the host. The backups channel holds
+ciphertext and the key's place holds the one key that opens it, so a reader
+of one store never holds both. Restoring anywhere starts with fetching the
+key from there, (e.4)'s first step.
 
 The unit's sandbox is the full-backup shape with one addition the full backup
 never needs: the mailbox CLI, a python3 script under `/root`, reached through
@@ -809,19 +818,11 @@ age-keygen -o overflow-offhost-age.txt
 # prints: Public key: age1...
 ```
 
-Store the private key once in #credentials, through the mailbox CLI's `creds`
-subcommand — never in the backups channel:
-
-```bash
-~/.agent-bundle/scripts/discord_mb.py creds "$OVERFLOW_BACKUP_DISCORD_IDENTITY" add overflow-backup age \
-  "$(grep -v '^#' overflow-offhost-age.txt)"
-```
-
-The key rides the command line here, the one-time exposure (b) already
-accepts for the backup role's connection string on a single-administrator
-host — and unlike (b)'s password, this key's custody is off-host the moment
-the command lands. Then remove the file the keypair was generated into; if
-that was the host, removing it is what keeps the custody promise:
+Copy the file's `AGE-SECRET-KEY-` line to the place chosen under **Key
+custody** above — never into the backups channel — and read it back from
+there: no copy of the database opens without it. Then remove the file the
+keypair was generated into; if that was the host, removing it is what keeps
+the custody promise:
 
 ```bash
 rm overflow-offhost-age.txt
