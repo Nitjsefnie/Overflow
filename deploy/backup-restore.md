@@ -540,6 +540,15 @@ its `AGE-SECRET-KEY-` line to a scratch identity file, mode `0600`, removed
 when this section is done. `age` reads identity files of `AGE-SECRET-KEY-`
 lines, comments allowed around them.
 
+A copy over the posting limit is there in numbered attachments instead,
+`…sql.xz.age.part01` and on, and each message says how many there are. Fetch
+all of them and join them first:
+
+```bash
+stamp=20261005T021000Z
+cat "overflow-reduced-$stamp.sql.xz.age.part"?? > "overflow-reduced-$stamp.sql.xz.age"
+```
+
 Decrypt, decompress, and restore into an EMPTY database. The copy is plain
 SQL, not a `pg_restore` archive, so `db-restore.sh` does not apply here: its
 `--clean`, `--if-exists` and `--allow-live` machinery is for (a)'s
@@ -735,8 +744,8 @@ script excludes them:
 
 `reconciliation_sweep_pages` stores a held sweep pass's absence-listing
 records; the forge is the source of truth. A pass restored without them lists
-those subjects again on its next run, so their rows are left out of the copy
-whose encrypted size the size guard bounds.
+those subjects again on its next run, so their rows are left out of the
+copy, which has to stay small.
 `reconciliation_sweep_walk_subjects` holds the open pass's staged evidence
 and is also excluded; completing or discarding the pass deletes those rows by
 cascade.
@@ -760,15 +769,17 @@ Retention is 14 days on both copies: the job deletes its own posted messages
 older than 14 days from that channel — one generous page per run, and a
 message the page misses is swept on a later run — and prunes local
 `overflow-reduced-*.sql.xz.age` files older than 14 days after a dump has
-installed and cleared the size guard, before it posts — earlier in the run
+installed, before it posts — earlier in the run
 than (d)'s prune, so a run whose post fails has already pruned.
 
-The size guard comes before anything is posted: an encrypted file at or over
-`OVERFLOW_BACKUP_MAX_BYTES` (default 9961472 bytes — 9.5 MiB, under Discord's
-attachment limit) is never posted and never split. The run fails instead, so
-`OnFailure=` alerts through `overflow-alert@` exactly as (h) documents for
-the full backup, and the local encrypted file stays behind as a good local
-copy — delete it once the limit is raised; it is not in the posted series.
+An encrypted file at or over `OVERFLOW_BACKUP_MAX_BYTES` (default 9961472
+bytes — 9.5 MiB, under Discord's attachment limit) is posted in numbered
+parts below that size, one message each; (e.4) joins them. The local copy
+stays one file. A copy of more than 4 parts is posted in full and the run
+then fails, so `OnFailure=` alerts through `overflow-alert@` exactly as (h)
+documents for the full backup: the 14-day deletion reads one page of 100
+messages, and from 7 parts a night on that page no longer reaches the oldest
+ones. Make the copy smaller or let the deletion read more pages before then.
 
 **Key custody.** Only the age public key is on the host: the job cannot read
 what it writes, and neither can anything that takes the host. The private key
