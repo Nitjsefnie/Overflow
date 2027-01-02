@@ -702,6 +702,26 @@ exit 0
     expect(entries.some((entry) => entry.cmd === "pnpm" && entry.args[0] === "release:switch")).toBe(true);
   });
 
+  it.each([
+    ["in_progress", undefined, 0, "c"],
+    ["completed", "failure", 1, undefined],
+  ])("deploys the newest green commit below a tip that is %s (%s), and none below a red one", async (status, conclusion, exit, deployed) => {
+    const fixture = await makeFixture();
+    const older = ["b", "c", "d"].map((digit) => digit.repeat(40));
+    const tip = await writeCheckRuns(fixture, "gate-tip", [["verify", "completed", "success"], ["deploy-gate", status, conclusion]]);
+    const red = await writeCheckRuns(fixture, "gate-older-red", [["verify", "completed", "failure"], ["deploy-gate", "completed", "success"]]);
+    const result = await runDeploy(fixture, {
+      GH_SHIM_GATE_SEQUENCE: `${tip}:${red}:${fixture.gateSuccess}`, GIT_SHIM_OLDER: `${older.join("\\n")}\\n`,
+    });
+
+    const entries = (await readLog(fixture.shimLog)).map(describeEntry);
+    expect(entries.filter((line) => line.startsWith("git merge "))).toEqual(deployed === undefined ? [] : [`git merge --ff-only ${deployed.repeat(40)}`]);
+    expect(entries.filter((line) => line.startsWith("sleep "))).toEqual([]);
+    expect(entries.some((line) => line.includes(older[2]!))).toBe(false);
+    if (deployed !== undefined) expect(result.stderr).toContain(`Deploying ${deployed.repeat(40)}, the newest commit of main below it`);
+    else expect([result.status, result.stderr]).toEqual([exit, expect.stringContaining("deploy-gate concluded failure")]);
+  });
+
   it("refuses on the timeout while a required check stays pending, before mutating anything", async () => {
     const fixture = await makeFixture();
     const pending = await writeCheckRuns(fixture, "gate-stuck-pending", [

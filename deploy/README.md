@@ -891,8 +891,13 @@ Every required check must therefore report on the exact main tip being
 deployed: a check that runs only on pull requests never runs on the SHA a
 rebase merge lands, so the gate would wait it out as `<check> (absent)` and
 refuse. `ratchet-guard` normally reports on both — `pull_request_target`
-for pull requests and `push` for the tip each push lands. The deploy gate
-checks only the fetched tip of main.
+for pull requests and `push` for the tip each push lands.
+
+The fetched tip of main comes first. While its checks are pending, every poll also
+judges the commits below it, down to the deployed one (at most 20), by the same
+rules, and the newest that is green is deployed at once; the script names
+the tip it left out, which the next deploy takes. A tip with a failed check
+still refuses, whatever is green below it.
 
 ### Recovering a main tip whose push launched no runs
 
