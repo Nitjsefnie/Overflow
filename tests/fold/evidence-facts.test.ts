@@ -253,7 +253,7 @@ describe("synchronizeReconciliationEvidence oversized log", () => {
     const errorLog = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { calls.push(args); });
     try {
       const hostileId = "102\nPrivileged action {\n  action: 'moderator-role.grant'\n}\n\u001b[31mred";
-      const transaction = vi.fn().mockResolvedValue([]) as unknown as TransactionClient;
+      const transaction = vi.fn(async ([text]: TemplateStringsArray) => text!.includes("insert into repository_reconciliation_evidence\n") ? [{ disputed: [] }] : []) as unknown as TransactionClient;
       await synchronizeReconciliationEvidence(transaction, "repository-1", {
         expectedVersion: null,
         scanStartedAt: new Date("2030-01-02T03:04:05.678Z"),

@@ -260,7 +260,8 @@ export async function synchronizeReconciliationEvidence(
   }
 
   // A full pass re-observes every issue, so it counts as an open listing; null (rows before the column) lists next.
-  await transaction`insert into repository_reconciliation_evidence
+  // A moderator compares the two pull requests a dispute names: only their text is stored.
+  const [written] = await transaction<{ disputed: string[] }[]>`insert into repository_reconciliation_evidence
     (repository_id, version, format_version, checkpoint, last_full_pass_at, last_open_listing_at, omitted_oversized_facts, closure_recheck_cursor)
     values (${repositoryId}, ${(current?.version ?? 0) + 1}, ${RECONCILIATION_EVIDENCE_FORMAT},
       ${synchronization.scanStartedAt}, ${synchronization.full ? synchronization.scanStartedAt : current?.last_full_pass_at ?? null},
@@ -269,15 +270,13 @@ export async function synchronizeReconciliationEvidence(
     on conflict (repository_id) do update set version = excluded.version, format_version = excluded.format_version,
       checkpoint = excluded.checkpoint, last_full_pass_at = excluded.last_full_pass_at, last_open_listing_at = excluded.last_open_listing_at,
       omitted_oversized_facts = excluded.omitted_oversized_facts,
-      closure_recheck_cursor = coalesce(excluded.closure_recheck_cursor, repository_reconciliation_evidence.closure_recheck_cursor)`;
+      closure_recheck_cursor = coalesce(excluded.closure_recheck_cursor, repository_reconciliation_evidence.closure_recheck_cursor)
+    returning array(select github_pull_request_id::text from pull_requests where repository_id = ${repositoryId}
+      and id in (select unnest(array[pull_request_id, landed_pull_request_id]) from closed_pr_dispute_requests)) as disputed`;
+  const disputed = new Set(written!.disputed);
 
   // A fact whose stored payload is jsonb-equal is filtered out before the insert:
   // reaching the conflict would lock its row (a WAL record) even when the guard skips the update.
-  // A moderator compares the two pull requests a dispute names: only their text is stored.
-  const disputed = new Set((await transaction<{ subject_key: string }[]>`
-    select github_pull_request_id::text as subject_key from pull_requests where repository_id = ${repositoryId}
-      and id in (select unnest(array[pull_request_id, landed_pull_request_id]) from closed_pr_dispute_requests)
-  `).map(({ subject_key }) => subject_key));
   for (const batch of chunkEvidenceFactWrites(facts, factByteLimit)) {
     await transaction`
       insert into repository_reconciliation_evidence_facts as stored (repository_id, kind, subject_key, payload, raw_diff, proof_sha256)
