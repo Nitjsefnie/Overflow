@@ -1,4 +1,5 @@
 import { formatInstant } from "@/lib/format-instant";
+import type { AuditCandidateProjection } from "@/lib/dashboard/audit-candidates";
 import type { NeverClaimed } from "@/lib/dashboard/never-claimed";
 import type { SettlementStatus } from "@/lib/dashboard/queries";
 import { unsettledStatus } from "@/lib/dashboard/unsettled-status";
@@ -117,4 +118,10 @@ export function enforcementStateLabel(state: string): string {
     default:
       return "Unknown";
   }
+}
+
+/** An account's login; two accounts that share one are told apart by their GitHub id. */
+export function describeLogin(account: AuditCandidateProjection, accounts: readonly AuditCandidateProjection[]): string {
+  const sharedLogin = accounts.some((other) => other.id !== account.id && other.githubLogin === account.githubLogin);
+  return sharedLogin ? `${account.githubLogin} (GitHub id ${account.githubUserId})` : account.githubLogin;
 }

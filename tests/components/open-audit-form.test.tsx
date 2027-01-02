@@ -567,7 +567,7 @@ describe("open audit form", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("opens the audit without a preview, reports the target and refreshes the queue", async () => {
+  it("opens the audit without a preview, reports the target until that audit is decided and refreshes the queue", async () => {
     let resolveResponse: ((response: Response) => void) | undefined;
     const fetchMock = vi.fn(
       () =>
@@ -576,7 +576,7 @@ describe("open audit form", () => {
         }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    render(<OpenAuditForm candidates={candidates} repositories={repositories} />);
+    const { rerender } = render(<OpenAuditForm candidates={candidates} repositories={repositories} />);
 
     chooseTarget(miraId);
     chooseWindow();
@@ -606,6 +606,10 @@ describe("open audit form", () => {
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("An audit is open for mira."));
     expect(refresh).toHaveBeenCalledTimes(1);
+    for (const [openAuditId, lines] of [[auditId, 1], [null, 0]] as const) {
+      rerender(<OpenAuditForm candidates={[{ ...candidates[0]!, openAuditId }]} repositories={repositories} />);
+      expect(screen.queryAllByText("An audit is open for mira.")).toHaveLength(lines);
+    }
   });
 
   it("sends the chosen repository with the opened audit", async () => {
