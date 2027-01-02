@@ -8,13 +8,17 @@ import { refusalText } from "@/components/refusal-text";
 import { MINIMUM_CALIBRATION_SAMPLE_SIZE, type CalibrationSummary } from "@/lib/calibration/statistics";
 import type { ModerationRepositoryProjection } from "@/lib/dashboard/queries";
 import type { AuditCandidateProjection } from "@/lib/dashboard/audit-candidates";
+import { describeLogin } from "@/lib/dashboard/labels";
 import { formatSigned } from "@/lib/format-signed";
 import { parseDateTimeLocalAsUtc } from "@/lib/format-instant";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { plural } from "@/lib/plural";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
-type Feedback = { kind: "error" | "success"; message: ReactNode } | null;
+type Feedback =
+  | { kind: "error"; message: ReactNode }
+  | { kind: "success"; target: AuditCandidateProjection; candidates: AuditCandidateProjection[] }
+  | null;
 type PendingRequest = "preview" | "open";
 
 /** The selections a preview was fetched for, as the moderator entered them. */
@@ -84,6 +88,9 @@ export function OpenAuditForm({ candidates, repositories }: OpenAuditFormProps) 
   // A preview describes the selections it was fetched for, so it stops being an answer about
   // this form the moment any of them changes.
   const currentPreview = preview !== null && isSameSelection(preview.selection, selection) ? preview : null;
+  // The list the audit was opened from does not show it yet; every later one does until the audit is decided.
+  const openedTarget = feedback?.kind === "success" && (feedback.candidates === candidates
+    || candidates.some((candidate) => candidate.id === feedback.target.id && candidate.openAuditId !== null)) ? feedback.target : null;
 
   async function previewCohort() {
     setFeedback(null);
@@ -174,7 +181,7 @@ export function OpenAuditForm({ candidates, repositories }: OpenAuditFormProps) 
         });
         return;
       }
-      setFeedback({ kind: "success", message: `An audit is open for ${target.githubLogin}.` });
+      setFeedback({ kind: "success", target, candidates });
       router.refresh();
     } catch {
       setFeedback({
@@ -308,7 +315,7 @@ export function OpenAuditForm({ candidates, repositories }: OpenAuditFormProps) 
         <p className="feedback pending" role="status">Opening the audit for {openingTargetLogin}…</p>
       ) : null}
       {feedback?.kind === "error" ? <p className="feedback error" role="alert">{feedback.message}</p> : null}
-      {feedback?.kind === "success" ? <SuccessLine message={feedback.message} /> : null}
+      {openedTarget === null ? null : <SuccessLine message={`An audit is open for ${openedTarget.githubLogin}.`} />}
     </div>
   );
 }
@@ -395,9 +402,4 @@ function describeSelection(
 function describeCandidate(candidate: AuditCandidateProjection, candidates: AuditCandidateProjection[]): string {
   const summary = `${describeLogin(candidate, candidates)} · ${candidate.selfWorkPairCount} self-work · ${candidate.outsiderPairCount} outsider ${plural(candidate.outsiderPairCount, "settlement")}`;
   return candidate.openAuditId === null ? summary : `${summary} · audit already open`;
-}
-
-function describeLogin(candidate: AuditCandidateProjection, candidates: AuditCandidateProjection[]): string {
-  const sharedLogin = candidates.some((other) => other.id !== candidate.id && other.githubLogin === candidate.githubLogin);
-  return sharedLogin ? `${candidate.githubLogin} (GitHub id ${candidate.githubUserId})` : candidate.githubLogin;
 }
