@@ -16,6 +16,9 @@ const moderators = [
   { accountId: "self-id", githubLogin: "ada", isConfigured: true },
   { accountId: "other-id", githubLogin: "grace", isConfigured: false },
 ];
+const candidates = [["self-id", "ada", 1], ["other-id", "grace", 2], ["new-id", "hopper", 3], ["old-id", "hopper", 4]].map(([id, githubLogin, githubUserId]) => ({
+  id: String(id), githubLogin: String(githubLogin), githubUserId: Number(githubUserId), enforcementState: "ACTIVE", selfWorkPairCount: 0, outsiderPairCount: 0, openAuditId: null,
+}));
 
 afterEach(() => {
   refresh.mockClear();
@@ -24,7 +27,7 @@ afterEach(() => {
 
 describe("moderator roster", () => {
   it("lists every moderator and marks the ones the deployment configures", () => {
-    render(<ModeratorRoster moderators={moderators} currentAccountId="self-id" />);
+    render(<ModeratorRoster moderators={moderators} candidates={candidates} currentAccountId="self-id" />);
 
     expect(screen.getByText("ada")).toBeVisible();
     expect(screen.getByText("grace")).toBeVisible();
@@ -32,21 +35,16 @@ describe("moderator roster", () => {
   });
 
   it("offers no revoke control for your own account", () => {
-    render(<ModeratorRoster moderators={moderators} currentAccountId="self-id" />);
+    render(<ModeratorRoster moderators={moderators} candidates={candidates} currentAccountId="self-id" />);
 
     expect(screen.queryByRole("button", { name: "Revoke ada" })).toBeNull();
     expect(screen.getByRole("button", { name: "Revoke grace" })).toBeVisible();
   });
 
   it("revokes another moderator and reports it", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ change: { targetGitHubLogin: "grace", role: "MEMBER" } }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ change: { targetGitHubLogin: "grace", role: "MEMBER" } }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<ModeratorRoster moderators={moderators} currentAccountId="self-id" />);
+    render(<ModeratorRoster moderators={moderators} candidates={candidates} currentAccountId="self-id" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Revoke grace" }));
 
@@ -59,16 +57,13 @@ describe("moderator roster", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("grants moderator status to a named account", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ change: { targetGitHubLogin: "hopper", role: "MODERATOR" } }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
+  it("grants moderator status to an account chosen by its login from those who are not moderators", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ change: { targetGitHubLogin: "hopper", role: "MODERATOR" } }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<ModeratorRoster moderators={moderators} currentAccountId="self-id" />);
+    render(<ModeratorRoster moderators={moderators} candidates={candidates} currentAccountId="self-id" />);
 
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Choose an account", "hopper (GitHub id 3)", "hopper (GitHub id 4)"]);
+    expect(screen.getByRole("button", { name: "Grant moderator" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Account to promote"), { target: { value: "new-id" } });
     fireEvent.click(screen.getByRole("button", { name: "Grant moderator" }));
 
@@ -78,6 +73,7 @@ describe("moderator roster", () => {
       moderator: true,
     });
     expect(await screen.findByRole("status")).toHaveTextContent("hopper is now a moderator.");
+    expect(screen.getByLabelText("Account to promote")).toHaveValue("");
   });
 
   it.each([
@@ -89,7 +85,7 @@ describe("moderator roster", () => {
       "Overflow did not say whether the moderator change was made. Reload this page and check the moderator list before trying again."],
   ])("surfaces %s and does not refresh the roster", async (_label, answer, message) => {
     vi.stubGlobal("fetch", vi.fn(answer));
-    render(<ModeratorRoster moderators={moderators} currentAccountId="self-id" />);
+    render(<ModeratorRoster moderators={moderators} candidates={candidates} currentAccountId="self-id" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Revoke grace" }));
 

@@ -306,7 +306,7 @@ export default async function ModerationPage() {
         {moderators === null ? (
           <p>The moderators could not be loaded.</p>
         ) : (
-          <ModeratorRoster moderators={moderators} currentAccountId={session.user.id} />
+          <ModeratorRoster moderators={moderators} candidates={auditCandidates} currentAccountId={session.user.id} />
         )}
       </section>
       <section className="surface" aria-labelledby="unwritable-closure-history-heading">
