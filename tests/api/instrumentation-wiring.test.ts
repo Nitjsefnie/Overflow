@@ -17,19 +17,8 @@ import { validDifficultyScheme } from "../support/difficulty-scheme";
 const { enqueued, jobs, missed, skipped, startSweep, startWorker, sweep, catchups, drain, resolveToken, markRejected, finalizeRuns, pruneRows, workSql, coordinationSql } = vi.hoisted(() => ({
   enqueued: [] as { repositoryId: string; reason: string }[],
   jobs: [] as { repositoryId: string; reason: string; sql: unknown }[],
-  missed: vi.fn(),
-  skipped: vi.fn(),
-  startSweep: vi.fn(),
-  startWorker: vi.fn(),
-  sweep: vi.fn(),
-  catchups: vi.fn(),
-  drain: vi.fn(),
-  resolveToken: vi.fn(),
-  markRejected: vi.fn(),
-  finalizeRuns: vi.fn(),
-  pruneRows: vi.fn(),
-  workSql: vi.fn(),
-  coordinationSql: vi.fn(),
+  missed: vi.fn(), skipped: vi.fn(), startSweep: vi.fn(), startWorker: vi.fn(), sweep: vi.fn(), catchups: vi.fn(), drain: vi.fn(),
+  resolveToken: vi.fn(), markRejected: vi.fn(), finalizeRuns: vi.fn(), pruneRows: vi.fn(), workSql: vi.fn(), coordinationSql: vi.fn(),
 }));
 
 vi.mock("@/lib/fold/abandoned-runs", () => ({ finalizeAbandonedRuns: finalizeRuns }));
@@ -116,7 +105,7 @@ beforeEach(() => {
   skipped.mockReset().mockReturnValue(false);
   startSweep.mockReset();
   startWorker.mockReset();
-  sweep.mockReset();
+  sweep.mockReset().mockResolvedValue({ attempted: 0, enqueued: 0, failed: 0 });
   catchups.mockReset();
   drain.mockReset().mockImplementation(async (dependencies: ReconciliationWorkerDependencies) => {
     await dependencies.reconcile("repository-1", { rederive: false, reason: "SWEEP" });
@@ -176,14 +165,9 @@ describe("server instrumentation", () => {
 
     expect(events).toEqual([
       { sink: "error", args: [expect.any(String), failure] },
-      { sink: "info", args: [expect.any(String), { attempted: 3, enqueued: 2, failed: 1 }] },
-      { sink: "info", args: [expect.any(String), {
-        processedReceipts: 0,
-        failedReceipts: 0,
-        abandonedPendingReceipts: 0,
-        expiredRuns: 0,
-        changesOfExpiredRuns: 0,
-      }] },
+      { sink: "info", args: [expect.any(String), JSON.stringify({ attempted: 3, enqueued: 2, failed: 1, idleSweeps: 0 })] },
+      { sink: "info", args: [expect.any(String),
+        { processedReceipts: 0, failedReceipts: 0, abandonedPendingReceipts: 0, expiredRuns: 0, changesOfExpiredRuns: 0 }] },
       { sink: "info", args: [expect.any(String)] },
       { sink: "info", args: [expect.any(String), { DEFERRED: 3, IDLE: 1, FAILED: 1 }] },
       { sink: "info", args: [expect.any(String), { BUDGET_HELD: 1 }] },
