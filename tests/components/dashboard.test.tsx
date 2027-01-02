@@ -283,16 +283,24 @@ describe("member dashboard", () => {
     expect(screen.getByText("API token").parentElement).toHaveTextContent("API token: expires 2027-01-20 09:00 UTC. Generate a new one");
   });
 
-  it("announces an open audit in its own section whatever the enforcement state and notices say", () => {
-    renderDashboard({
-      enforcementState: "BANNED",
-      openAudit: { id: "audit-9", openedAt: "2026-09-04T00:00:00.000Z" },
-    });
+  it.each([
+    ["a ban without notices", { enforcementState: "BANNED" }],
+    ["no enforcement state and a standing notice", { enforcementNotices: [{
+      id: "notice-2",
+      priorState: "ACTIVE",
+      newState: "BANNED",
+      reason: "Sustained overestimate pattern.",
+      createdAt: "2026-09-02T00:00:00.000Z",
+    }] }],
+  ])("announces an open audit in its own section with %s, and a ban right under the heading", (_label, standing) => {
+    renderDashboard({ ...standing, openAudit: { id: "audit-9", openedAt: "2026-09-04T00:00:00.000Z" } });
+
+    const top = screen.getByRole("heading", { level: 1 }).closest("section")!.nextElementSibling!;
+    expect(top.textContent!.startsWith("Your account is banned: ")).toBe("enforcementState" in standing);
 
     // Located structurally: the section carries its own heading id, and the
-    // date the audit opened is shown. The section renders even though the
-    // account is BANNED with no enforcement notices — the notice's presence
-    // rides the open audit alone.
+    // date the audit opened is shown. The section's presence rides the open
+    // audit alone.
     const section = document.querySelector('section[aria-labelledby="account-audit-heading"]') as HTMLElement | null;
     expect(section).not.toBeNull();
     expect(section).toBeVisible();
@@ -304,31 +312,6 @@ describe("member dashboard", () => {
     expect(within(section!).getByText(/2026-09-04 00:00 UTC/)).toBeVisible();
     // The day only: the raw timestamp form must not reach the page.
     expect(within(section!).queryByText(/2026-09-04T/)).not.toBeInTheDocument();
-  });
-
-  it("announces the open audit with no enforcement state present and notices standing", () => {
-    renderDashboard({
-      enforcementNotices: [{
-        id: "notice-2",
-        priorState: "ACTIVE",
-        newState: "BANNED",
-        reason: "Sustained overestimate pattern.",
-        createdAt: "2026-09-02T00:00:00.000Z",
-      }],
-      openAudit: { id: "audit-7", openedAt: "2026-09-05T00:00:00.000Z" },
-    });
-
-    // No enforcementState key at all, and a standing notice: the section's
-    // presence still rides the open audit alone.
-    const section = document.querySelector('section[aria-labelledby="account-audit-heading"]') as HTMLElement | null;
-    expect(section).not.toBeNull();
-    // The labelledby target is the heading itself: a refactor that drops or
-    // renames its id would leave the section silently unlabelled.
-    const heading = within(section!).getByRole("heading");
-    expect(heading).toBeVisible();
-    expect(heading).toHaveAttribute("id", "account-audit-heading");
-    expect(within(section!).getByText(/2026-09-05 00:00 UTC/)).toBeVisible();
-    expect(within(section!).queryByText(/2026-09-05T/)).not.toBeInTheDocument();
   });
 
   it("renders no audit section when no audit is open on the account", () => {

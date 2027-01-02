@@ -3,6 +3,7 @@ import { readEnv } from "@/lib/env";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { BalanceCard } from "@/components/balance-card";
+import { SanctionWarning } from "@/components/sanction-warning";
 import { findLiveModeratorStanding, isLastLiveModeratorStanding } from "@/lib/accounts/deletion";
 import { enforcementStateLabel, waitingLabel } from "@/lib/dashboard/labels";
 import type { HaltedClaimProjection } from "@/lib/dashboard/member-issues";
@@ -76,6 +77,7 @@ export function DashboardContent({
         <h1 id="dashboard-title">Your credits.</h1>
         <p>You earn them with work on other members&apos; issues and spend them on your own.</p>
       </section>
+      <SanctionWarning state={dashboard.enforcementState} />
       {awaitingPoints.map((merged) => (
         <p key={merged.settlementId} className={`feedback ${merged.sponsor ? "warning" : "pending"}`}>
           <a href={merged.issueUrl}>{merged.repositoryName} #{merged.issueNumber}</a> was merged.{" "}
