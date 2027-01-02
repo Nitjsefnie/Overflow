@@ -129,7 +129,12 @@ export const { handlers: { GET, POST }, auth, signIn, signOut } = NextAuth({
       return decideGitHubSignIn({
         profile,
         accessToken: account?.access_token,
-        persist: upsertGitHubIdentity,
+        async persist(identity, accessToken) {
+          const { keptStoredToken, ...user } = await upsertGitHubIdentity(identity, accessToken);
+          // Auth.js hands this same account to jwt next.
+          if (keptStoredToken && account) Object.assign(account, { scope: GITHUB_REPOSITORY_REGISTRATION_SCOPE });
+          return user;
+        },
       });
     },
     async jwt({ token, profile, account }) {
@@ -143,7 +148,8 @@ export const { handlers: { GET, POST }, auth, signIn, signOut } = NextAuth({
       delete token.email;
       delete token.picture;
       // The scopes GitHub reports granting arrive once, on the initial OAuth
-      // callback (account.scope). Reduced to one boolean hint: it decides
+      // callback (account.scope, which persist sets when it kept the stored
+      // authorization). Reduced to one boolean hint: it decides
       // whether the registration page shows its form or the widening
       // sign-in, never whether registration proceeds — the route re-reads
       // the grant from GitHub. A JWT issued by a build without the hint
@@ -257,7 +263,7 @@ export async function upsertGitHubIdentity(
   identity: GitHubIdentity,
   accessToken: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<PersistedGitHubUser> {
+): Promise<PersistedGitHubUser & { keptStoredToken: boolean }> {
   const tokenEncryptionKey = readEnv("TOKEN_ENCRYPTION_KEY");
   if (tokenEncryptionKey === undefined || tokenEncryptionKey.length === 0) {
     throw new Error("Token encryption key must be configured.");
@@ -317,13 +323,14 @@ export async function upsertGitHubIdentity(
     encryptedAccessToken,
   });
 
-  if (encryptedAccessToken !== existingToken) {
+  const keptStoredToken = encryptedAccessToken === existingToken;
+  if (!keptStoredToken) {
     await restartFailedReconciliationJobs(getSql(), { sponsorId: user.id, provider: "github", instanceUrl: null });
   }
 
   await claimGitHubIdentity(getSql(), user.id, identity.githubUserId);
 
-  return user;
+  return { ...user, keptStoredToken };
 }
 
 /**
