@@ -124,17 +124,24 @@ async function storedTokenRow(githubUserId: number): Promise<{
   };
 }
 
-/** One active registration sponsored by this user row: the ruling's condition. */
+/** One active registration sponsored by this user row, the ruling's condition, whose reads have failed. */
 async function sponsorRepository(sponsorId: string): Promise<void> {
   const repositoryGithubId = nextExternalId();
-  await sql`
+  const [repository] = await sql<{ id: string }[]>`
     insert into registered_repositories (
       github_repository_id, owner_name, sponsor_id, visibility, github_webhook_id, difficulty_scheme
     ) values (
       ${repositoryGithubId}, ${`owner-${repositoryGithubId}/repo`}, ${sponsorId}, 'PUBLIC',
       ${repositoryGithubId + 900_000}, ${sql.json(validDifficultyScheme())}
-    )
+    ) returning id
   `;
+  await sql`insert into repository_reconciliation_jobs (repository_id, reason, state, attempt_count, run_after, last_failure_at)
+    values (${repository!.id}, 'SWEEP', 'FAILED', 5, now() + interval '1 hour', now())`;
+}
+
+async function dueJobs(sponsorId: string) {
+  return sql`select attempt_count from repository_reconciliation_jobs join registered_repositories as repositories on repositories.id = repository_id
+    where sponsor_id = ${sponsorId} and state = 'PENDING' and run_after <= now()`;
 }
 
 // The GitHub double: a GET /user whose X-OAuth-Scopes header is exactly the
@@ -200,6 +207,7 @@ describe("sign-in token continuity in the storage path (issue 1154)", () => {
     // token itself answered its own probe with webhook administration.
     expect(stored.bytes).toEqual(seededBytes);
     expect(stored.token).toBe(wideToken);
+    expect(await dueJobs(sponsorId)).toEqual([]);
     // The login still updates while the token bytes stay, and the avatar
     // column stays untouched at its null — the storage path writes none.
     expect(stored.login).toBe(identityFor(githubUserId).login);
@@ -249,7 +257,7 @@ describe("sign-in token continuity in the storage path (issue 1154)", () => {
     }
   });
 
-  it.each([401, 404])("stores the new token when the stored token answers %i (revoked)", async (status) => {
+  it.each([401, 404])("stores the new token and restarts the failed reads when the stored token answers %i (revoked)", async (status) => {
     const githubUserId = nextExternalId();
     const { sponsorId } = await seedAccount(githubUserId, wideToken);
     await sponsorRepository(sponsorId);
@@ -263,6 +271,7 @@ describe("sign-in token continuity in the storage path (issue 1154)", () => {
     await upsertGitHubIdentity(identityFor(githubUserId), narrowToken, revokedStored);
 
     expect((await storedTokenRow(githubUserId)).token).toBe(narrowToken);
+    expect(await dueJobs(sponsorId)).toEqual([{ attempt_count: 0 }]);
   });
 
   it("stores the new token when the stored token answers without webhook administration", async () => {

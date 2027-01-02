@@ -4,6 +4,7 @@ import GitHub from "next-auth/providers/github";
 import type { UserRole } from "@/lib/db/types";
 import { getSql } from "@/lib/db/client";
 import { claimGitHubIdentity } from "@/lib/fold/postgres-store";
+import { restartFailedReconciliationJobs } from "@/lib/fold/reconciliation-job-store";
 import { normalizeModeratorGitHubUserIds } from "@/lib/moderation/roles";
 import {
   credentialBinding,
@@ -315,6 +316,10 @@ export async function upsertGitHubIdentity(
     role,
     encryptedAccessToken,
   });
+
+  if (encryptedAccessToken !== existingToken) {
+    await restartFailedReconciliationJobs(getSql(), { sponsorId: user.id, provider: "github", instanceUrl: null });
+  }
 
   await claimGitHubIdentity(getSql(), user.id, identity.githubUserId);
 

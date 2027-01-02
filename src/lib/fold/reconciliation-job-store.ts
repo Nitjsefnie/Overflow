@@ -60,6 +60,25 @@ function reconciliationJobConflictUpdate(sql: SqlClient | TransactionClient) {
   `;
 }
 
+/**
+ * Makes the sponsor's failed and backing-off jobs on one forge due now, once a credential replaced
+ * the one those runs may have failed for. `instanceUrl` is null for GitHub.
+ */
+export async function restartFailedReconciliationJobs(
+  sql: SqlClient | TransactionClient,
+  { sponsorId, provider, instanceUrl }: { sponsorId: string; provider: string; instanceUrl: string | null },
+): Promise<void> {
+  await sql`
+    update repository_reconciliation_jobs as jobs
+    set state = 'PENDING', attempt_count = 0, run_after = now()
+    from registered_repositories as repositories
+    where repositories.id = jobs.repository_id and repositories.active
+      and repositories.sponsor_id = ${sponsorId} and repositories.provider = ${provider}
+      and repositories.instance_url is not distinct from ${instanceUrl}
+      and jobs.state <> 'RUNNING' and jobs.last_failure_at is not null
+  `;
+}
+
 export class PostgresReconciliationJobStore {
   private readonly sql: SqlClient;
 
