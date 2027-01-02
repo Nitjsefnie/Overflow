@@ -371,6 +371,10 @@ if [ "$1" = fetch ]; then
   fi
   exit 0
 fi
+if [ "$1" = rev-list ]; then
+  printf '%b' "\${GIT_SHIM_OLDER:-}"
+  exit 0
+fi
 if [ "$1" = merge-base ]; then
   exit "\${GIT_SHIM_ANCESTOR_RC:-0}"
 fi

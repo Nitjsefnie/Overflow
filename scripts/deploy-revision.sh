@@ -111,6 +111,9 @@ map_refusal_prefix='Could not read a valid .github/required-checks.json at %s (a
 # path-filtered workflow — or a check-run that never becomes attributable
 # still refuses at the deadline, named with its marker.
 #
+# While the tip is pending, the newest green commit between it and HEAD is
+# deployed: main can move faster than CI finishes. A red tip still refuses.
+#
 # Why the ledger App's check-runs are trusted: protection matches a required
 # check by name and app alone, so the relay (a workflow_run workflow running
 # main's own workflow definitions) must post the required contexts under the
@@ -129,14 +132,8 @@ map_refusal_prefix='Could not read a valid .github/required-checks.json at %s (a
 # just after a merge, a legitimate job's check-run can be listed before its
 # run is.
 required_checks_gate() {
-  local remote_url repo slug_ok required pins check check_pins unmapped check_runs runs run_id run_path run_event run_head_branch run_jobs jobs
+  local remote_url repo slug_ok required check
   local classic_required rules_required required_stderr required_response required_status required_body required_header
-  local map map_status tree_parse_status fallback_parser fallback_read_status fallback_parse_status
-  local job_line job_run job_path job_id job_name job_attempt job_status job_conclusion
-  local run_eligible excluded_ids run_suite run_attempt cr_suite read_jobs known known_jobs
-  local -A cached_jobs=() cached_attempts=()
-  local cr_id cr_name cr_app cr_status cr_conclusion producer_ids status conclusion
-  local decided_run decided_attempt pending timeout deadline ledger_app_id ledger_id
   remote_url=$(git config --get remote.origin.url)
   repo=
   case "$remote_url" in
@@ -217,6 +214,21 @@ required_checks_gate() {
     printf 'could not determine required checks for main: main publishes no required checks in either source; refusing to deploy\n' >&2
     exit 1
   fi
+  commit_checks_gate "${OVERFLOW_DEPLOY_CI_TIMEOUT:-900}"
+}
+
+# Waits up to $1 seconds for $full_sha, which it may move to an older green
+# commit, or judges only the commit $2 (in a subshell, which keeps $full_sha).
+commit_checks_gate() {
+  local timeout=$1 only=${2:-} older older_commits
+  local pins check check_pins unmapped check_runs runs run_id run_path run_event run_head_branch run_jobs jobs
+  local map map_status tree_parse_status fallback_parser fallback_read_status fallback_parse_status
+  local job_line job_run job_path job_id job_name job_attempt job_status job_conclusion
+  local run_eligible excluded_ids run_suite run_attempt cr_suite read_jobs known known_jobs
+  local -A cached_jobs=() cached_attempts=()
+  local cr_id cr_name cr_app cr_status cr_conclusion producer_ids status conclusion
+  local decided_run decided_attempt pending deadline ledger_app_id ledger_id
+  [ -z "$only" ] || full_sha=$only
   # The pin map as `check<TAB>workflow path` lines, one line per path: a check
   # may be pinned to several workflow files (one required context is produced by
   # a pull_request_target file and a push file), and every path it names is a
@@ -233,15 +245,9 @@ required_checks_gate() {
     printf "${map_refusal_prefix}; refusing to deploy.\n" "$full_sha" >&2
     exit 1
   fi
-  # The parse itself (jq present but the shape rejected, the file unreadable)
-  # is recoverable in a way a missing binary is not: the tree's copy predates
-  # the map's shape exactly until the fast-forward this gate otherwise refuses,
-  # and the target SHA carries its own copy of the
-  # same tracked file, so re-parse with that one before giving up. A read of
-  # the MAP that fails is not recoverable this way — there is nothing to
-  # re-parse — and refuses above without any fallback read. jq exiting 127
-  # means jq itself is missing, not that a shape was rejected, so it refuses
-  # at once too: a missing binary would fail the fallback identically.
+  # The tree's copy can predate the map's shape, so a rejected parse is tried
+  # again with the target SHA's own copy. jq exiting 127 is a missing binary,
+  # which would fail the fallback identically, so it refuses at once.
   tree_parse_status=0
   pins=$(jq -rs -f "$tree/scripts/required-checks-parse.jq" <<<"$map") || tree_parse_status=$?
   if [ "$tree_parse_status" -eq 127 ]; then
@@ -276,7 +282,6 @@ required_checks_gate() {
     printf 'Required checks with no pin in .github/required-checks.json at %s: %s; refusing to deploy.\n' "$full_sha" "$unmapped" >&2
     exit 1
   fi
-  timeout="${OVERFLOW_DEPLOY_CI_TIMEOUT:-900}"
   # The ledger App's id: check-runs it posted attribute a required context to
   # the relay, and their newest decides. A test-only knob, like the timeout:
   # production runs on the default and never sets the name.
@@ -391,11 +396,8 @@ required_checks_gate() {
       # attempt. On equal keys (two same-named jobs in one attempt) a
       # non-success replaces a success, so a tie can only hold the deploy back.
       #
-      # The pins are read ONCE per check, before the job loop: a check's pin
-      # set does not vary by row, and resolving it per row costs a command
-      # substitution per row — 40x the loop's time at 9000 rows, charged
-      # against OVERFLOW_DEPLOY_CI_TIMEOUT in full because the deadline is only
-      # checked after this loop.
+      # The pins are read once per check: resolving them per row costs 40x the
+      # loop's time at 9000 rows, charged against OVERFLOW_DEPLOY_CI_TIMEOUT.
       check_pins=$(pins_for "$check")
       producer_ids=$'\n' decided_run=0 decided_attempt=0 status='' conclusion=''
       while IFS=$'\t' read -r job_run job_path job_id job_name job_attempt job_status job_conclusion; do
@@ -448,6 +450,18 @@ required_checks_gate() {
       done <<<"$check_runs"
     done <<<"$required"
     [ -z "$pending" ] && break
+    if [ -z "$only" ]; then
+      # shortcut: 20 commits bound one poll's reads; raise it when deploys fall further behind.
+      older_commits=$(git rev-list --first-parent --skip=1 --max-count=20 "HEAD..$full_sha") || older_commits=
+      while IFS= read -r older; do
+        [ -n "$older" ] || continue
+        if (commit_checks_gate 0 "$older") >/dev/null 2>&1 </dev/null; then
+          printf 'Required checks still pending on %s: %s. Deploying %s, the newest commit of main below it whose required checks are green.\n' "$full_sha" "$pending" "$older" >&2
+          full_sha=$older
+          break 2
+        fi
+      done <<<"$older_commits"
+    fi
     if [ "$SECONDS" -ge "$deadline" ]; then
       printf 'Required checks still pending after %ss: %s. The deploy was refused; HEAD, the index and the working tree are untouched; only the fetched refs moved.\n' "$timeout" "$pending" >&2
       exit 1
@@ -470,11 +484,8 @@ pins_for() {
   done <<<"$pins"
 }
 
-# Whether a workflow path is one of a check's pins, given the check's pins as
-# the newline-separated list pins_for printed. The list is a PARAMETER so the
-# caller can resolve a check's pins once and test every row against them: taking
-# the check instead would re-read the pin map on every call, and this runs once
-# per job row.
+# Whether a workflow path is in the newline-separated list pins_for printed. The
+# caller resolves that list once, because this runs once per job row.
 is_pinned_one_of() {
   local pin
   while IFS= read -r pin; do
