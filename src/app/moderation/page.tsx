@@ -227,7 +227,7 @@ export default async function ModerationPage() {
                   {account.ownSanction
                     ? <RecalibrationPlanControl targetAccountId={account.id} targetLogin={account.githubLogin} />
                     : <OwnerSanctionNotice sanction="recalibration" ownerLogins={account.ownerLogins} />}
-                  <RecalibrationCreditAdjustmentControl targetAccountId={account.id} targetLogin={account.githubLogin} />
+                  <RecalibrationCreditAdjustmentControl targetAccountId={account.id} targetLogin={account.githubLogin} candidates={auditCandidates} />
                 </li>
               ))}
             </ol>

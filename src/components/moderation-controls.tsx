@@ -6,7 +6,8 @@ import { useDecisionFeedback } from "@/components/decision-notice";
 import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
 import { refusalText } from "@/components/refusal-text";
-import { enforcementStateLabel } from "@/lib/dashboard/labels";
+import type { AuditCandidateProjection } from "@/lib/dashboard/audit-candidates";
+import { describeLogin, enforcementStateLabel } from "@/lib/dashboard/labels";
 import { isParticipationEligible, type EnforcementState } from "@/lib/db/types";
 import { formatSigned } from "@/lib/format-signed";
 import { formatInstant } from "@/lib/format-instant";
@@ -348,6 +349,12 @@ function groupLinesByCreditor(lines: readonly CreditAdjustmentLine[]): { credito
     .map(([creditorId, amount]) => ({ creditorId, amount }));
 }
 
+function creditorName(creditorId: string, candidates: AuditCandidateProjection[] | null): string {
+  if (candidates === null) return "an account whose name could not be loaded";
+  const creditor = candidates.find((candidate) => candidate.id === creditorId);
+  return creditor === undefined ? "a deleted account" : describeLogin(creditor, candidates);
+}
+
 /**
  * The credit half of the recalibration control: it shows the
  * figure the latest SUBSTANTIATED audit's stored snapshot supports, and it is
@@ -359,9 +366,12 @@ function groupLinesByCreditor(lines: readonly CreditAdjustmentLine[]): { credito
 export function RecalibrationCreditAdjustmentControl({
   targetAccountId,
   targetLogin,
+  candidates,
 }: {
   targetAccountId: string;
   targetLogin: string;
+  /** Every live account, for the contributors' logins; null when they could not be read. */
+  candidates: AuditCandidateProjection[] | null;
 }) {
   const router = useRouter();
   const [preview, setPreview] = useState<RecalibrationPreviewBody | null>(null);
@@ -433,8 +443,8 @@ export function RecalibrationCreditAdjustmentControl({
         kind: "success",
         message:
           typeof appliedTotal === "number"
-            ? `Applied a ${appliedTotal}-credit adjustment to ${targetLogin}.`
-            : `The credit adjustment was applied to ${targetLogin}.`,
+            ? `Moved ${appliedTotal} ${plural(appliedTotal, "credit")} from ${targetLogin} to the contributors.`
+            : `Moved the credits from ${targetLogin} to the contributors.`,
       });
       setApplyReason("");
       router.refresh();
@@ -473,7 +483,7 @@ export function RecalibrationCreditAdjustmentControl({
       }
       setFeedback({
         kind: "success",
-        message: `The credit adjustment was reversed and its mirrored lines were withdrawn from ${targetLogin}.`,
+        message: `The credit adjustment was reversed and its credits went back to ${targetLogin}.`,
       });
       router.refresh();
       await loadPreview();
@@ -535,7 +545,7 @@ export function RecalibrationCreditAdjustmentControl({
               <ul>
                 {groupLinesByCreditor(preview.lines).map(({ creditorId, amount }) => (
                   <li key={creditorId}>
-                    <span>{creditorId}</span> <span>{formatSigned(amount)}</span>
+                    <span>{creditorName(creditorId, candidates)}</span> <span>{formatSigned(amount)}</span>
                   </li>
                 ))}
               </ul>
@@ -544,7 +554,7 @@ export function RecalibrationCreditAdjustmentControl({
         </>
       )}
       <label className="field">
-        <span>Reason for crediting {targetLogin}</span>
+        <span>Reason for moving {figure === null ? "credits" : `${figure.totalAmount} ${plural(figure.totalAmount, "credit")}`} from {targetLogin} to the contributors</span>
         <textarea
           value={applyReason}
           onChange={(event) => setApplyReason(event.target.value)}

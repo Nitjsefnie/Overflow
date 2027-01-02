@@ -73,9 +73,11 @@ function reverseBan() {
   submit("Reversal reason for mira", reversalReason, "Reverse ban");
 }
 
+const candidates = [{ id: "creditor-a", githubLogin: "nils", githubUserId: 102, enforcementState: "ACTIVE", selfWorkPairCount: 0, outsiderPairCount: 0, openAuditId: null }];
+const applyLabel = "Reason for moving 104 credits from mira to the contributors";
 const reversalLabel = "Reason for reversing adjustment 00000000-0000-4000-8000-0000000000c9";
 async function decideCredit(field: string, button: string) {
-  render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
+  render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" candidates={candidates} />);
   await screen.findByLabelText(field);
   submit(field, "The stored evidence decides this.", button);
 }
@@ -155,7 +157,7 @@ describe("refused moderation requests", () => {
     ["audit decision control", () => decideAudit("Substantiate audit", "The evidence is sufficient."), "This audit was already resolved."],
     ["recalibration closure control", closeRecalibration, "This account is not recalibrating."],
     ["ban reversal control", reverseBan, "This account is not banned."],
-    ["credit apply control", () => decideCredit("Reason for crediting mira", "Apply credit adjustment"), "The proposed figure is stale; reload the comparison."],
+    ["credit apply control", () => decideCredit(applyLabel, "Apply credit adjustment"), "The proposed figure is stale; reload the comparison."],
     ["credit reversal control", () => decideCredit(reversalLabel, "Reverse adjustment"), "This adjustment was already reversed."],
   ])("shows the structured API error and does not refresh when the %s is refused", async (_label, send, message) => {
     stubFetch((url) => url === previewUrl ? json({ preview: appliedPreview }) : refusal(message));
@@ -240,6 +242,7 @@ const actionablePreview = {
   lines: [
     { settlementId: "00000000-0000-4000-8000-0000000000b1", creditorId: "creditor-a", amount: 70 },
     { settlementId: "00000000-0000-4000-8000-0000000000b2", creditorId: "creditor-a", amount: 34 },
+    { settlementId: "00000000-0000-4000-8000-0000000000b3", creditorId: "creditor-b", amount: 0 },
   ],
   adjustments: [],
 };
@@ -275,7 +278,7 @@ const appliedPreview = { ...actionablePreview, adjustments: [adjustmentRecord()]
 /** Renders the credit control over `preview`; `writes` answers the POST each of its keys names. */
 function renderFigure(preview: unknown, writes: Record<string, () => Response> = {}) {
   const fetchMock = stubFetch((url) => writes[url]?.() ?? json({ preview }));
-  render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
+  render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" candidates={candidates} />);
   return fetchMock;
 }
 
@@ -284,7 +287,7 @@ describe("recalibration credit adjustment controls", () => {
     renderFigure(appliedPreview);
 
     await screen.findByLabelText(reversalLabel);
-    expect(screen.getByLabelText("Reason for crediting mira")).toHaveProperty("maxLength", MAX_REASON_LENGTH);
+    expect(screen.getByLabelText(applyLabel)).toHaveProperty("maxLength", MAX_REASON_LENGTH);
     expect(screen.getByLabelText(reversalLabel)).toHaveProperty("maxLength", MAX_REASON_LENGTH);
   });
 
@@ -295,7 +298,8 @@ describe("recalibration credit adjustment controls", () => {
     expect(screen.getByText("Outsider pairs sampled: 12")).toBeInTheDocument();
     expect(screen.getByText(/Gap per pair:/)).toHaveTextContent("+8.68");
     expect(screen.getByText(/Proposed adjustment total:/)).toHaveTextContent("104 credits");
-    expect(screen.getByText("creditor-a")).toBeInTheDocument();
+    expect(screen.getByText("nils")).toBeInTheDocument();
+    expect(screen.getByText("a deleted account")).toBeInTheDocument();
     expect(screen.getByText("+104")).toBeInTheDocument();
     expect(screen.queryByText(/Not actionable/)).toBeNull();
     expect(screen.getByText("No credit adjustments have been applied to mira.")).toBeInTheDocument();
@@ -317,10 +321,7 @@ describe("recalibration credit adjustment controls", () => {
     const fetchMock = renderFigure(gaplessPreview);
 
     await screen.findByText(/Not actionable/);
-    fireEvent.change(screen.getByLabelText("Reason for crediting mira"), {
-      target: { value: "The paired evidence shows outsiders were under-credited." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Apply credit adjustment" }));
+    submit("Reason for moving credits from mira to the contributors", "The paired evidence shows outsiders were under-credited.", "Apply credit adjustment");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls.every(([url]) => String(url) === previewUrl)).toBe(true);
@@ -359,12 +360,9 @@ describe("recalibration credit adjustment controls", () => {
     });
 
     await screen.findByText(/Proposed adjustment total:/);
-    fireEvent.change(screen.getByLabelText("Reason for crediting mira"), {
-      target: { value: "The paired evidence shows outsiders were under-credited." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Apply credit adjustment" }));
+    submit(applyLabel, "The paired evidence shows outsiders were under-credited.", "Apply credit adjustment");
 
-    await screen.findByText("Applied a 104-credit adjustment to mira.");
+    await screen.findByText("Moved 104 credits from mira to the contributors.");
     expect(fetchMock).toHaveBeenCalledWith("/api/moderation/recalibration/adjustment", expect.objectContaining({
       method: "POST",
       body: JSON.stringify({ targetAccountId: accountId, reason: "The paired evidence shows outsiders were under-credited." }),
@@ -395,12 +393,9 @@ describe("recalibration credit adjustment controls", () => {
     });
 
     await screen.findByLabelText("Reason for reversing adjustment 00000000-0000-4000-8000-0000000000c9");
-    fireEvent.change(screen.getByLabelText("Reason for reversing adjustment 00000000-0000-4000-8000-0000000000c9"), {
-      target: { value: "The stored evidence no longer matches the live settlements." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Reverse adjustment" }));
+    submit("Reason for reversing adjustment 00000000-0000-4000-8000-0000000000c9", "The stored evidence no longer matches the live settlements.", "Reverse adjustment");
 
-    await screen.findByText("The credit adjustment was reversed and its mirrored lines were withdrawn from mira.");
+    await screen.findByText("The credit adjustment was reversed and its credits went back to mira.");
     expect(fetchMock).toHaveBeenCalledWith("/api/moderation/adjustments/reversal", expect.objectContaining({
       method: "POST",
       body: JSON.stringify({ adjustmentId: "00000000-0000-4000-8000-0000000000c9", reason: "The stored evidence no longer matches the live settlements." }),
@@ -411,7 +406,7 @@ describe("recalibration credit adjustment controls", () => {
 
   it("shows the structured API error when the figure cannot be read", async () => {
     stubFetch(() => refusal("Unable to process moderation request."));
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
+    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" candidates={candidates} />);
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Unable to process moderation request."));
     expect(screen.queryByRole("button", { name: "Apply credit adjustment" })).toBeNull();
@@ -420,7 +415,7 @@ describe("recalibration credit adjustment controls", () => {
   it("shows the connection fallback when the figure request cannot reach Overflow", async () => {
     const fetchMock = vi.fn(() => Promise.reject(new TypeError("Failed to fetch")));
     vi.stubGlobal("fetch", fetchMock);
-    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />);
+    render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" candidates={candidates} />);
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("The recalibration figure could not reach Overflow. Check your connection and try again."));
   });
@@ -438,9 +433,9 @@ describe.each([
       "Overflow did not say whether the recalibration was closed. Reload this page and check the enforcement history before trying again."],
     ["Reverse ban", "Reversal reason for mira", <BanReversalControl targetAccountId={accountId} targetLogin="mira" />,
       "Overflow did not say whether the ban was reversed. Reload this page and check the enforcement history before trying again."],
-    ["Apply credit adjustment", "Reason for crediting mira", <RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />,
+    ["Apply credit adjustment", applyLabel, <RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" candidates={candidates} />,
       "Overflow did not say whether the credit adjustment was applied. Reload this page and check the applied credit adjustments before trying again."],
-    ["Reverse adjustment", reversalLabel, <RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" />,
+    ["Reverse adjustment", reversalLabel, <RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" candidates={candidates} />,
       "Overflow did not say whether the credit adjustment was reversed. Reload this page and check the applied credit adjustments before trying again."],
     ["Deny the dispute", "Reason for the dispute decision", <ClosedPrDisputeDecisionControl requestId={auditId} />,
       "Overflow did not say whether the dispute decision was recorded. Reload this page and check the closed PR dispute requests before trying again."],
