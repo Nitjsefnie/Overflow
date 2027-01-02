@@ -44,8 +44,6 @@ const sessionCookieName = "authjs.session-token";
 const authSecret = "undecryptable-session-logging-test-secret-not-for-production";
 const wrongSecret = "undecryptable-session-logging-test-wrong-secret-not-for-production";
 
-const originalAuthUrl = process.env.AUTH_URL;
-const originalNextAuthUrl = process.env.NEXTAUTH_URL;
 
 let authRoute: typeof import("@/app/api/auth/[...nextauth]/route") | undefined;
 let authModule: typeof import("@/auth") | undefined;
@@ -60,8 +58,8 @@ beforeAll(async () => {
   // with one set, next-auth rewrites the request origin through a NextRequest
   // before @auth/core reads it; with neither, the request's own origin is
   // what @auth/core sees, exactly like a request that actually arrives.
-  delete process.env.AUTH_URL;
-  delete process.env.NEXTAUTH_URL;
+  vi.stubEnv("AUTH_URL", undefined);
+  vi.stubEnv("NEXTAUTH_URL", undefined);
 
   // A fresh graph, so @/auth reads this environment when the route first
   // loads it.
@@ -72,16 +70,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   vi.unstubAllEnvs();
-  if (originalAuthUrl === undefined) {
-    delete process.env.AUTH_URL;
-  } else {
-    process.env.AUTH_URL = originalAuthUrl;
-  }
-  if (originalNextAuthUrl === undefined) {
-    delete process.env.NEXTAUTH_URL;
-  } else {
-    process.env.NEXTAUTH_URL = originalNextAuthUrl;
-  }
 });
 
 /** Workers are reused across files (isolate: false): no console spy may survive this file. */

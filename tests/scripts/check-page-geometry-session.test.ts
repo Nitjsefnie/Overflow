@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { decode } from "next-auth/jwt";
@@ -269,32 +269,26 @@ describe("loadRepoEnvFile — the gate process's own .env (issue 453 round 4)", 
  * an absent one.
  */
 describe("fixtureAuthSecret — the signed-in contract's secret read (issue 555)", () => {
-  const originalAuthSecret = process.env.AUTH_SECRET;
-
   afterAll(() => {
-    if (originalAuthSecret === undefined) {
-      delete process.env.AUTH_SECRET;
-    } else {
-      process.env.AUTH_SECRET = originalAuthSecret;
-    }
+    vi.unstubAllEnvs();
   });
 
   it("throws, naming the variable and CONTRIBUTING, when AUTH_SECRET is unset", () => {
-    delete process.env.AUTH_SECRET;
+    vi.stubEnv("AUTH_SECRET", undefined);
 
     expect(() => fixtureAuthSecret()).toThrow(/^AUTH_SECRET is not set/);
     expect(() => fixtureAuthSecret()).toThrow(/CONTRIBUTING/);
   });
 
   it("throws the same refusal when AUTH_SECRET is set to the empty string", () => {
-    process.env.AUTH_SECRET = "";
+    vi.stubEnv("AUTH_SECRET", "");
 
     expect(() => fixtureAuthSecret()).toThrow(/^AUTH_SECRET is not set/);
     expect(() => fixtureAuthSecret()).toThrow(/CONTRIBUTING/);
   });
 
   it("returns the exact value when AUTH_SECRET is set", () => {
-    process.env.AUTH_SECRET = "geometry-fixture-issue-555-secret";
+    vi.stubEnv("AUTH_SECRET", "geometry-fixture-issue-555-secret");
 
     expect(fixtureAuthSecret()).toBe("geometry-fixture-issue-555-secret");
   });
@@ -342,7 +336,6 @@ describe("seedFixtureUsers (issue 453)", () => {
   let container: StartedTestContainer | undefined;
   let sql: Sql;
   let databaseUrl: string;
-  const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 
   beforeAll(async () => {
     const started = await startPostgresContainer({
@@ -352,7 +345,7 @@ describe("seedFixtureUsers (issue 453)", () => {
     });
     container = started.container;
     databaseUrl = started.databaseUrl;
-    process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+    vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
     sql = getSql();
     // The second run replays every migration against the installed schema, the
     // same re-runnability guard the other container suites apply.
@@ -364,11 +357,7 @@ describe("seedFixtureUsers (issue 453)", () => {
     await closeSql();
     await container?.stop();
 
-    if (originalDatabaseUrl === undefined) {
-      delete process.env.OVERFLOW_DATABASE_URL;
-    } else {
-      process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-    }
+    vi.unstubAllEnvs();
   });
 
   it("seeds both fixture users, then repeats with the same ids and no new rows", async () => {

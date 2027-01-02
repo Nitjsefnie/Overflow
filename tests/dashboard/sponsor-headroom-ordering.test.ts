@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
 import type { StartedTestContainer } from "testcontainers";
 import { runMigrations } from "../../scripts/migrate";
@@ -15,7 +15,6 @@ import { listEligibleIssues } from "@/lib/dashboard/eligible-issues";
 describe("sponsor headroom ordering against PostgreSQL", () => {
   describe("equal balances with different reservations", () => {
     let container: StartedTestContainer | undefined;
-    const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 
     beforeAll(async () => {
       const started = await startPostgresContainer({
@@ -24,7 +23,7 @@ describe("sponsor headroom ordering against PostgreSQL", () => {
         password: "sponsor_headroom_repro",
       });
       container = started.container;
-      process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+      vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
       sql = getSql();
       await runMigrations();
       await seedReproWorld();
@@ -33,11 +32,7 @@ describe("sponsor headroom ordering against PostgreSQL", () => {
     afterAll(async () => {
       await closeSql();
       await container?.stop();
-      if (originalDatabaseUrl === undefined) {
-        delete process.env.OVERFLOW_DATABASE_URL;
-      } else {
-        process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-      }
+      vi.unstubAllEnvs();
     });
 
     it("ignores claims in ordering and keeps all four issues ordered by reserve then age", async () => {
@@ -59,7 +54,6 @@ describe("sponsor headroom ordering against PostgreSQL", () => {
 
   describe("exact settled balances", () => {
     let container: StartedTestContainer | undefined;
-    const originalDatabaseUrl = process.env.OVERFLOW_DATABASE_URL;
 
     beforeAll(async () => {
       const started = await startPostgresContainer({
@@ -68,7 +62,7 @@ describe("sponsor headroom ordering against PostgreSQL", () => {
         password: "sponsor_headroom_tiers",
       });
       container = started.container;
-      process.env.OVERFLOW_DATABASE_URL = started.databaseUrl;
+      vi.stubEnv("OVERFLOW_DATABASE_URL", started.databaseUrl);
       sql = getSql();
       await runMigrations();
       await seedTierWorld();
@@ -77,11 +71,7 @@ describe("sponsor headroom ordering against PostgreSQL", () => {
     afterAll(async () => {
       await closeSql();
       await container?.stop();
-      if (originalDatabaseUrl === undefined) {
-        delete process.env.OVERFLOW_DATABASE_URL;
-      } else {
-        process.env.OVERFLOW_DATABASE_URL = originalDatabaseUrl;
-      }
+      vi.unstubAllEnvs();
     });
 
     it("counts only the member's own reservations when several sponsors have claims", async () => {
