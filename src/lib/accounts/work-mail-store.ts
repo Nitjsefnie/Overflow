@@ -244,11 +244,16 @@ export class PostgresWorkMailStore {
     }
   }
 
-  /** Takes back the watermark a claim stamped for a digest that was not sent; the 24-hour floor stays. */
-  public async restoreWatermark(id: string, t0: Date, prevLastNotifiedAt: Date | null): Promise<void> {
+  /**
+   * Takes back the watermark a claim stamped for a digest that was not sent, and its ceiling unit unless the mail
+   * may have left; the 24-hour floor stays. The unit of a subscription deleted or replaced meanwhile stays spent.
+   */
+  public async restoreWatermark(id: string, t0: Date, prevLastNotifiedAt: Date | null, mayHaveLeft: boolean): Promise<void> {
     await this.sql`
-      update contributor_work_mail_subscriptions set last_notified_at = ${prevLastNotifiedAt}, updated_at = now()
-      where id = ${id} and last_notified_at = ${t0}
+      with restored as (update contributor_work_mail_subscriptions set last_notified_at = ${prevLastNotifiedAt}, updated_at = now()
+        where id = ${id} and last_notified_at = ${t0} returning last_digest_at)
+      update contributor_work_mail_daily set sent = sent - 1 from restored
+      where not ${mayHaveLeft} and utc_day = (restored.last_digest_at at time zone 'UTC')::date and sent > 0
     `;
   }
 

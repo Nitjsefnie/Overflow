@@ -196,8 +196,18 @@ describe("the digest cycle over the real store and board", () => {
     await expect(cycle(store, transport, 1)).resolves.toMatchObject({ due: 2, sent: 1, ceiling: true });
     expect(transport.sent.map((message) => message.to)).toEqual([first.address]);
     expect(await lastNotifiedAt(second.id)).toBeNull();
-    const [day] = await sql<{ sent: number }[]>`select sent from contributor_work_mail_daily`;
-    expect(day!.sent).toBe(1);
+    expect(await sql`select sent from contributor_work_mail_daily`).toEqual([{ sent: 1 }]);
+  });
+
+  it.each([[undefined, 0], [true, 1]] as const)("gives the unit of an unsent digest back to the day that lent it, unless it may have left (spent: %s)", async (spent, sent) => {
+    await subscriber("2 hours");
+    await openIssue("1 hour");
+    await cycle(store, { sent: [], send: async () => {
+      await sql`update contributor_work_mail_subscriptions set last_digest_at = last_digest_at - interval '1 day'`;
+      await sql`update contributor_work_mail_daily set utc_day = utc_day - 1`;
+      return { ok: false, code: 421, spent };
+    } });
+    expect(await sql`select sent from contributor_work_mail_daily`).toEqual([{ sent }]);
   });
 
   // The notice promises what is new "since your last one": a mail the server refused was none.
