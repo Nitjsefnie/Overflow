@@ -7,7 +7,7 @@ import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
 import { refusalText } from "@/components/refusal-text";
 import type { AuditCandidateProjection } from "@/lib/dashboard/audit-candidates";
-import { describeLogin, enforcementStateLabel } from "@/lib/dashboard/labels";
+import { accountName, enforcementStateLabel } from "@/lib/dashboard/labels";
 import { isParticipationEligible, type EnforcementState } from "@/lib/db/types";
 import { formatSigned } from "@/lib/format-signed";
 import { formatInstant } from "@/lib/format-instant";
@@ -349,12 +349,6 @@ function groupLinesByCreditor(lines: readonly CreditAdjustmentLine[]): { credito
     .map(([creditorId, amount]) => ({ creditorId, amount }));
 }
 
-function creditorName(creditorId: string, candidates: AuditCandidateProjection[] | null): string {
-  if (candidates === null) return "an account whose name could not be loaded";
-  const creditor = candidates.find((candidate) => candidate.id === creditorId);
-  return creditor === undefined ? "a deleted account" : describeLogin(creditor, candidates);
-}
-
 /**
  * The credit half of the recalibration control: it shows the
  * figure the latest SUBSTANTIATED audit's stored snapshot supports, and it is
@@ -545,7 +539,7 @@ export function RecalibrationCreditAdjustmentControl({
               <ul>
                 {groupLinesByCreditor(preview.lines).map(({ creditorId, amount }) => (
                   <li key={creditorId}>
-                    <span>{creditorName(creditorId, candidates)}</span> <span>{formatSigned(amount)}</span>
+                    <span>{accountName(creditorId, candidates)}</span> <span>{formatSigned(amount)}</span>
                   </li>
                 ))}
               </ul>
@@ -587,7 +581,7 @@ export function RecalibrationCreditAdjustmentControl({
               ) : (
                 <>
                   <label className="field">
-                    <span>Reason for reversing adjustment {adjustment.id}</span>
+                    <span>Reason for giving {adjustment.totalAmount} {plural(adjustment.totalAmount, "credit")} back to {targetLogin}</span>
                     <textarea
                       value={reverseReasons[adjustment.id] ?? ""}
                       onChange={(event) =>

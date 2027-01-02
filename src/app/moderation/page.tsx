@@ -6,6 +6,7 @@ import { DecisionNotice } from "@/components/decision-notice";
 import type { ClosedPrDisputeRequest } from "@/lib/moderation/closed-pr-dispute-service";
 import type { GitHubGraphqlBudgetAssessment } from "@/lib/github/rate-limit-budget";
 import { formatInstant } from "@/lib/format-instant";
+import { accountName } from "@/lib/dashboard/labels";
 import { plural } from "@/lib/plural";
 import type { BannedAccountProjection } from "@/lib/moderation/banned-accounts";
 import type { OpenContestRequestProjection } from "@/lib/moderation/sanction-contest-service";
@@ -390,7 +391,7 @@ export default async function ModerationPage() {
           <p data-testid="github-budget-empty" data-budget-state="UNKNOWN">No account budgets have been observed yet.</p>
         ) : githubBudget.map(({ owner, assessment }) => (
           <GitHubBudgetPanel key={owner} owner={owner}
-            label={moderators?.find((account) => account.accountId === owner)?.githubLogin}
+            label={accountName(owner, auditCandidates)}
             assessment={assessment} />
         ))}
       </section>

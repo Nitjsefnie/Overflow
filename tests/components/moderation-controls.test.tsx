@@ -75,7 +75,7 @@ function reverseBan() {
 
 const candidates = [{ id: "creditor-a", githubLogin: "nils", githubUserId: 102, enforcementState: "ACTIVE", selfWorkPairCount: 0, outsiderPairCount: 0, openAuditId: null }];
 const applyLabel = "Reason for moving 104 credits from mira to the contributors";
-const reversalLabel = "Reason for reversing adjustment 00000000-0000-4000-8000-0000000000c9";
+const reversalLabel = "Reason for giving 104 credits back to mira";
 async function decideCredit(field: string, button: string) {
   render(<RecalibrationCreditAdjustmentControl targetAccountId={accountId} targetLogin="mira" candidates={candidates} />);
   await screen.findByLabelText(field);
@@ -383,7 +383,7 @@ describe("recalibration credit adjustment controls", () => {
     renderFigure(reversed);
 
     await screen.findByText("Reversed");
-    expect(screen.queryByLabelText("Reason for reversing adjustment 00000000-0000-4000-8000-0000000000c9")).toBeNull();
+    expect(screen.queryByLabelText(reversalLabel)).toBeNull();
     expect(screen.queryByRole("button", { name: "Reverse adjustment" })).toBeNull();
   });
 
@@ -392,8 +392,8 @@ describe("recalibration credit adjustment controls", () => {
       "/api/moderation/adjustments/reversal": () => json({ reversal: { id: "rev-1" } }, 201),
     });
 
-    await screen.findByLabelText("Reason for reversing adjustment 00000000-0000-4000-8000-0000000000c9");
-    submit("Reason for reversing adjustment 00000000-0000-4000-8000-0000000000c9", "The stored evidence no longer matches the live settlements.", "Reverse adjustment");
+    await screen.findByLabelText(reversalLabel);
+    submit(reversalLabel, "The stored evidence no longer matches the live settlements.", "Reverse adjustment");
 
     await screen.findByText("The credit adjustment was reversed and its credits went back to mira.");
     expect(fetchMock).toHaveBeenCalledWith("/api/moderation/adjustments/reversal", expect.objectContaining({
