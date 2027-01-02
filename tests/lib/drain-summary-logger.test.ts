@@ -18,14 +18,9 @@ describe("drain summary logging", () => {
       const logger = new DrainSummaryLogger({ now: () => 0, info });
       logger.record(["DEFERRED", "IDLE"]);
       logger.record([outcome, outcome, "DEFERRED"]);
-      expect(info.mock.calls).toEqual([
-        [expect.any(String), { DEFERRED: 2, IDLE: 1, [outcome]: 2 }],
-      ]);
+      expect(info.mock.calls).toEqual([[expect.any(String), { DEFERRED: 2, IDLE: 1, [outcome]: 2 }]]);
       logger.record(["FAILED"]);
-      expect(info.mock.calls).toEqual([
-        [expect.any(String), { DEFERRED: 2, IDLE: 1, [outcome]: 2 }],
-        [expect.any(String), { FAILED: 1 }],
-      ]);
+      expect(info.mock.calls).toEqual([[expect.any(String), { DEFERRED: 2, IDLE: 1, [outcome]: 2 }], [expect.any(String), { FAILED: 1 }]]);
     },
   );
 
@@ -39,17 +34,12 @@ describe("drain summary logging", () => {
     expect(info).not.toHaveBeenCalled();
     now = 10_000 + elapsed;
     logger.record(["DEFERRED", "IDLE", "IDLE"]);
-    expect(info.mock.calls).toEqual([
-      [expect.any(String), { DEFERRED: 3, IDLE: 3 }],
-    ]);
+    expect(info.mock.calls).toEqual([[expect.any(String), { DEFERRED: 3, IDLE: 3 }]]);
     logger.record(["DEFERRED"]);
     expect(info).toHaveBeenCalledTimes(1);
     now += DRAIN_SUMMARY_INTERVAL_MS;
     logger.record([]);
-    expect(info.mock.calls).toEqual([
-      [expect.any(String), { DEFERRED: 3, IDLE: 3 }],
-      [expect.any(String), { DEFERRED: 1 }],
-    ]);
+    expect(info.mock.calls).toEqual([[expect.any(String), { DEFERRED: 3, IDLE: 3 }], [expect.any(String), { DEFERRED: 1 }]]);
   });
 
   it("flushes pending counts on an empty pass and never emits empty counts", () => {
@@ -67,10 +57,7 @@ describe("drain summary logging", () => {
     expect(info).toHaveBeenCalledTimes(1);
     now += 900_000;
     logger.record([]);
-    expect(info.mock.calls).toEqual([
-      [expect.any(String), { DEFERRED: 1 }],
-      [expect.any(String), { IDLE: 1 }],
-    ]);
+    expect(info.mock.calls).toEqual([[expect.any(String), { DEFERRED: 1 }], [expect.any(String), { IDLE: 1 }]]);
     now += 900_000;
     logger.record([]);
     expect(info).toHaveBeenCalledTimes(2);
@@ -87,14 +74,9 @@ describe("drain summary logging", () => {
     logger.record(["DEFERRED"]);
     now = 1_399_999;
     logger.record(["IDLE"]);
-    expect(info.mock.calls).toEqual([
-      [expect.any(String), { DEFERRED: 1, RECONCILED: 1 }],
-    ]);
+    expect(info.mock.calls).toEqual([[expect.any(String), { DEFERRED: 1, RECONCILED: 1 }]]);
     now += 1;
     logger.record([]);
-    expect(info.mock.calls).toEqual([
-      [expect.any(String), { DEFERRED: 1, RECONCILED: 1 }],
-      [expect.any(String), { DEFERRED: 1, IDLE: 1 }],
-    ]);
+    expect(info.mock.calls).toEqual([[expect.any(String), { DEFERRED: 1, RECONCILED: 1 }], [expect.any(String), { DEFERRED: 1, IDLE: 1 }]]);
   });
 });

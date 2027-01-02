@@ -16,6 +16,7 @@ import {
 } from "@/lib/fold/sweep";
 import { FailureLogger } from "@/lib/worker/failure-logger";
 import { DrainSummaryLogger } from "@/lib/logging/drain-summary-logger";
+import { SweepSummaryLogger } from "@/lib/logging/sweep-summary-logger";
 import { readGitHubRegistrationAppAuthConfig } from "@/lib/github/app-installation-auth";
 import { errorLogToken } from "@/lib/webhooks/log-field";
 import { installJournalLevels } from "@/lib/logging/journal-levels";
@@ -89,6 +90,7 @@ export async function registerNodejs(): Promise<void> {
   // keys so neither site's outage suppresses the other's first failure.
   const failureLogger = new FailureLogger();
   const drainSummaryLogger = new DrainSummaryLogger();
+  const sweepSummaryLogger = new SweepSummaryLogger();
 
   startReconciliationWorker({
     drain: async () => {
@@ -179,9 +181,9 @@ export async function registerNodejs(): Promise<void> {
           console.error(`Reconciliation sweep failed for repository ${repositoryId}`, errorLogToken(error));
         },
       });
-      // One line per sweep, so an operator can see the repair path running rather
-      // than inferring it from the absence of complaints.
-      console.info("Reconciliation sweep", summary);
+      // An operator sees the repair path running rather than inferring it from
+      // the absence of complaints.
+      sweepSummaryLogger.record(summary);
       await sweepReconciliationCatchups({
         listActiveRepositorySponsors: () => store.listActiveRepositorySponsors(),
         backlog: repositorySizes,
