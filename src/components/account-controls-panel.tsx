@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { PendingButton } from "@/components/pending-button";
+import { refusalText } from "@/components/refusal-text";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 /** The route's refusals this panel reads a branch from. */
@@ -63,8 +64,8 @@ export function AccountControlsPanel({
   moderatorFloorConfigured = false,
 }: AccountControlsPanelProps) {
   const [confirmLogin, setConfirmLogin] = useState("");
-  const [exportError, setExportError] = useState<string | null>(null);
-  const [deletionError, setDeletionError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<ReactNode>(null);
+  const [deletionError, setDeletionError] = useState<ReactNode>(null);
   const [blockedRepositories, setBlockedRepositories] = useState<BlockedRepository[] | null>(null);
   const [blockingTeam, setBlockingTeam] = useState<string | null>(null);
   const [needsReauthentication, setNeedsReauthentication] = useState(false);
@@ -80,7 +81,7 @@ export function AccountControlsPanel({
       const response = await fetch("/api/account/export", { method: "POST", credentials: "same-origin" });
       if (!response.ok) {
         const refusal = await refusalOf(response);
-        setExportError(refusal?.message ?? "Unable to export the account data. Try again.");
+        setExportError(refusalText(refusal, "Unable to export the account data. Try again."));
         return;
       }
       triggerDownload(await response.blob());
@@ -130,7 +131,7 @@ export function AccountControlsPanel({
         setDeletionError(refusal.message ?? "Remove your team's other members and distribute its balance before deleting your account.");
         return;
       }
-      setDeletionError(refusal?.message ?? unknown);
+      setDeletionError(refusalText(refusal, unknown));
     } catch {
       setDeletionError(unknown);
     } finally {

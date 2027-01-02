@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { PendingButton } from "@/components/pending-button";
+import { refusalText } from "@/components/refusal-text";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
@@ -13,7 +14,7 @@ export function ClosedPrDisputeRequestForm() {
   const [landedPullRequestUrl, setLandedPullRequestUrl] = useState("");
   const [landedCommitUrl, setLandedCommitUrl] = useState("");
   const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: ReactNode } | null>(null);
 
   async function fileDispute() {
     const unknown = unknownOutcome("the dispute was recorded", "your disputes");
@@ -33,7 +34,7 @@ export function ClosedPrDisputeRequestForm() {
       });
       const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
       if (!response.ok) {
-        setFeedback({ kind: "error", message: body?.error?.message ?? unknown });
+        setFeedback({ kind: "error", message: refusalText(body?.error, unknown) });
         return;
       }
       setFeedback({ kind: "success", message: "A moderator will review this dispute." });

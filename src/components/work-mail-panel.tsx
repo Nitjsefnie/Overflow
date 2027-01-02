@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
 import { takeConfirmToken } from "@/components/work-mail-confirmation";
+import { refusalText } from "@/components/refusal-text";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
 type WorkMailState = {
@@ -12,16 +13,16 @@ type WorkMailState = {
 };
 
 /** `confirming` marks what the mailed link came to: moot once the address is confirmed, as on a second opening of it. */
-type Feedback = { kind: "error" | "success"; message: string; confirming?: boolean };
+type Feedback = { kind: "error" | "success"; message: ReactNode; confirming?: boolean };
 
 const ROUTE = "/api/account/work-mail";
 /** When to look whether the mail just asked for went out; a send gives up after 30 s. */
 const SEND_CHECKS_MS = [2_000, 5_000, 10_000, 20_000];
 const JSON_HEADERS = { "content-type": "application/json" };
 
-async function refusalMessage(response: Response, fallback: string): Promise<string> {
+async function refusalMessage(response: Response, fallback: string): Promise<ReactNode> {
   const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-  return body?.error?.message ?? fallback;
+  return refusalText(body?.error, fallback);
 }
 
 /**

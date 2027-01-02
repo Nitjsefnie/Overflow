@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { PendingButton } from "@/components/pending-button";
+import { refusalText } from "@/components/refusal-text";
 import { formatInstant } from "@/lib/format-instant";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import { API_TOKEN_DELIVERY_WINDOW_MINUTES, API_TOKEN_LIFETIME_DAYS } from "@/lib/tokens/lifetime";
@@ -94,7 +95,7 @@ type ApiTokenPanelProps = {
 export function ApiTokenPanel({ summary, reauthenticateAction }: ApiTokenPanelProps) {
   const router = useRouter();
   const [issued, setIssued] = useState<({ token: string } & ApiTokenSummary) | null>(null);
-  const [error, setError] = useState<{ message: string; code?: string } | null>(null);
+  const [error, setError] = useState<{ message: ReactNode; code?: string } | null>(null);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   const currentSummary = issued ?? summary;
@@ -119,7 +120,7 @@ export function ApiTokenPanel({ summary, reauthenticateAction }: ApiTokenPanelPr
       const response = await fetch("/api/tokens", { method: "POST", credentials: "same-origin" });
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
-        setError({ message: body?.error?.message ?? unknown, code: body?.error?.code });
+        setError({ message: refusalText(body?.error, unknown), code: body?.error?.code });
         return;
       }
       const body = await response.json().catch(() => null) as ({ token: string } & ApiTokenSummary) | null;

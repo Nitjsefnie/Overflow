@@ -1,14 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
+import { refusalText } from "@/components/refusal-text";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import type { SettlementOverrideTarget } from "@/lib/overrides/service";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
-type Feedback = { kind: "error" | "success"; message: string } | null;
+type Feedback = { kind: "error" | "success"; message: ReactNode } | null;
 
 type SettlementOverrideRequestFormProps = {
   target: SettlementOverrideTarget;
@@ -65,7 +66,7 @@ export function SettlementOverrideRequestForm({ target, awaiting = false }: Sett
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknown,
+          message: refusalText(body?.error, unknown),
         });
         return;
       }

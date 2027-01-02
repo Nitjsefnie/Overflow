@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useDecisionFeedback } from "@/components/decision-notice";
 import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
+import { refusalText } from "@/components/refusal-text";
 import { formatInstant } from "@/lib/format-instant";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 import type { TeamInvitation, TeamInvitee, TeamMember } from "@/lib/teams/store";
@@ -27,7 +28,7 @@ function useTeamRequest() {
       });
       if (!response.ok) {
         const refusal = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-        setFeedback({ kind: "error", message: refusal?.error?.message ?? unknown });
+        setFeedback({ kind: "error", message: refusalText(refusal?.error, unknown) });
         return false;
       }
       setFeedback({ kind: "success", message: done });

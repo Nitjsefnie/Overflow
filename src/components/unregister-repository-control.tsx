@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { refusalText } from "@/components/refusal-text";
 import { repositoryPlace } from "@/lib/dashboard/labels";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
@@ -27,7 +28,7 @@ export function UnregisterRepositoryControl({ ownerName, instanceUrl, unregister
   const place = repositoryPlace(ownerName, instanceUrl);
   const [confirming, setConfirming] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string; appAccessRemains?: UnregisterResponse["appAccessRemains"] } | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: ReactNode; appAccessRemains?: UnregisterResponse["appAccessRemains"] } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const keepRegisteredRef = useRef<HTMLButtonElement>(null);
   const successRef = useRef<HTMLParagraphElement>(null);
@@ -94,7 +95,7 @@ export function UnregisterRepositoryControl({ ownerName, instanceUrl, unregister
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknown,
+          message: refusalText(body?.error, unknown),
         });
         return;
       }

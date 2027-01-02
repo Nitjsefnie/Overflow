@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
+import { refusalText } from "@/components/refusal-text";
 import { formatInstant } from "@/lib/format-instant";
 import { unknownOutcome } from "@/lib/http/unknown-outcome";
 
@@ -32,7 +33,7 @@ export function ForgeIdentitiesPanel() {
   const [instanceUrl, setInstanceUrl] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: ReactNode } | null>(null);
   const [refreshWarning, setRefreshWarning] = useState<string | null>(null);
 
   useEffect(() => {
@@ -68,7 +69,7 @@ export function ForgeIdentitiesPanel() {
         });
         const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
         if (!response.ok) {
-          setFeedback({ kind: "error", message: body?.error?.message ?? unknown });
+          setFeedback({ kind: "error", message: refusalText(body?.error, unknown) });
           return;
         }
       } catch {
@@ -109,7 +110,7 @@ export function ForgeIdentitiesPanel() {
         router.refresh();
       } else {
         const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-        setFeedback({ kind: "error", message: body?.error?.message ?? unknown });
+        setFeedback({ kind: "error", message: refusalText(body?.error, unknown) });
       }
     } catch {
       setFeedback({ kind: "error", message: unknown });

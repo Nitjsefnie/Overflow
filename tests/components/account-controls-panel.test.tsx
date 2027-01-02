@@ -148,7 +148,6 @@ describe("account controls panel", () => {
   });
 
   it.each([
-    [401, "UNAUTHENTICATED", "Sign in is required."],
     [403, "FORBIDDEN", "A member account is required."],
     [502, "UPSTREAM_FAILURE", "Unable to export account data."],
   ])("reports a %s %s export refusal without triggering a download", async (status, code, message) => {
@@ -248,7 +247,7 @@ describe("account controls panel", () => {
 
   it.each([
     ["a mismatched confirmation", 400, "CONFIRMATION_MISMATCH", "The confirmation login does not match your account."],
-    ["a signed-out session", 401, "UNAUTHENTICATED", "Sign in is required."],
+    ["a signed-out session", 401, "UNAUTHENTICATED", "Your sign-in has ended. What you entered stays on this page: sign in again in a new tab, then come back and try again."],
     ["a forbidden account", 403, "FORBIDDEN", "A member account is required."],
     ["an upstream failure", 502, "UPSTREAM_FAILURE", "Unable to delete account."],
     ["a proxy's page", 504, null, "Overflow did not say whether the account was deleted. Reload this page and check whether it still opens before trying again."],
@@ -258,14 +257,16 @@ describe("account controls panel", () => {
       if (status === null) throw new TypeError("offline");
       return code === null
         ? new Response("<html><body><h1>504 Gateway Time-out</h1></body></html>", { status })
-        : Response.json({ error: { code, message } }, { status });
+        : Response.json({ error: { code, message: code === "UNAUTHENTICATED" ? "Send an API token." : message } }, { status });
     }));
     render(<AccountControlsPanel reauthenticateAction={vi.fn(async () => {})} />);
     typedConfirmation();
 
     fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
 
-    expect((await screen.findByRole("alert")).textContent).toBe(message);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(message);
+    expect(within(alert).queryAllByRole("link").map((link) => link.getAttribute("target"))).toEqual(code === "UNAUTHENTICATED" ? ["_blank"] : []);
     expect(reauthenticateForm()).toBeNull();
     expect(assign).not.toHaveBeenCalled();
   });

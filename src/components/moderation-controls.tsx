@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useDecisionFeedback } from "@/components/decision-notice";
 import { PendingButton } from "@/components/pending-button";
 import { SuccessLine } from "@/components/success-line";
+import { refusalText } from "@/components/refusal-text";
 import { enforcementStateLabel } from "@/lib/dashboard/labels";
 import { isParticipationEligible, type EnforcementState } from "@/lib/db/types";
 import { formatSigned } from "@/lib/format-signed";
@@ -14,7 +15,7 @@ import { plural } from "@/lib/plural";
 import { MAX_REASON_LENGTH } from "@/lib/validation/reason";
 
 type AuditAction = "dismiss" | "substantiate";
-type Feedback = { kind: "error" | "success"; message: string } | null;
+type Feedback = { kind: "error" | "success"; message: ReactNode } | null;
 
 type ModerationControlsProps = {
   auditId: string;
@@ -66,7 +67,7 @@ export function ModerationControls({ auditId, targetLogin }: ModerationControlsP
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknown,
+          message: refusalText(body?.error, unknown),
         });
         return;
       }
@@ -158,7 +159,7 @@ export function RecalibrationPlanControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknown,
+          message: refusalText(body?.error, unknown),
         });
         return;
       }
@@ -231,7 +232,7 @@ export function BanReversalControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknown,
+          message: refusalText(body?.error, unknown),
         });
         return;
       }
@@ -383,7 +384,7 @@ export function RecalibrationCreditAdjustmentControl({
       if (!response.ok || body === null || typeof body.preview !== "object" || body.preview === null) {
         setLoadFeedback({
           kind: "error",
-          message: body?.error?.message ?? "The recalibration figure could not be loaded. Check the account state and try again.",
+          message: refusalText(body?.error, "The recalibration figure could not be loaded. Check the account state and try again."),
         });
         return;
       }
@@ -423,7 +424,7 @@ export function RecalibrationCreditAdjustmentControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknown,
+          message: refusalText(body?.error, unknown),
         });
         return;
       }
@@ -466,7 +467,7 @@ export function RecalibrationCreditAdjustmentControl({
       if (!response.ok) {
         setFeedback({
           kind: "error",
-          message: body?.error?.message ?? unknown,
+          message: refusalText(body?.error, unknown),
         });
         return;
       }
