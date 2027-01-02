@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -8,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/sign-out-action", () => ({ signOutAction: mocks.signOutAction }));
+vi.mock("next/link", () => ({ default: (props: ComponentProps<"a">) => <a data-fetched-ahead="" {...props} /> }));
 
 import { AppShell, PublicAppShell } from "@/components/app-shell";
 
@@ -125,16 +127,6 @@ describe("application shell sign-out", () => {
     expect(links.map((link) => [link.textContent, link.getAttribute("href")]))
       .toEqual(expectedNavigation(isModerator));
   });
-
-  it("shows Moderation only in the moderator variant", () => {
-    render(
-      <AppShell memberName="Lin" isModerator={false}>
-        <p>content</p>
-      </AppShell>,
-    );
-
-    expect(screen.queryByRole("link", { name: "Moderation" })).not.toBeInTheDocument();
-  });
 });
 
 describe("footer links", () => {
@@ -146,6 +138,8 @@ describe("footer links", () => {
   ])("reach every page that the %s header leaves out", (_label, hrefs, shell) => {
     render(shell);
 
-    expect(within(screen.getByRole("contentinfo")).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(hrefs);
+    const links = within(screen.getByRole("contentinfo")).getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(hrefs);
+    expect(links.filter((link) => !("fetchedAhead" in link.dataset))).toEqual([screen.getByText("Third-party notices")]);
   });
 });

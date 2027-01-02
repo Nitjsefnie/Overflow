@@ -21,13 +21,11 @@ export function AppShell({ memberName, isModerator, children }: AppShellProps) {
           <span>Overflow</span>
         </Link>
         <nav aria-label="Member navigation">
-          {/* The account-data notice is deliberately NOT in this list. The
-              header contract is measured: the moderator nav (the widest
-              Overflow ships) nearly fills the middle column at every desktop
-              width, so a ninth link wraps inside the column and re-creates the
-              issue-40 defect. The notice links from the footer instead, and
-              scripts/measure-header-geometry.mjs holds the line if this list
-              ever changes. */}
+          {/* The account-data notice links from the footer, not here: the
+              moderator nav (the widest) nearly fills the middle column at
+              every desktop width, so a ninth link wraps inside the column, as
+              in issue 40. scripts/measure-header-geometry.mjs holds the line if
+              this list ever changes. */}
           <ul className="site-nav">
             <li>
               <Link href="/dashboard">Dashboard</Link>
@@ -98,7 +96,8 @@ function SiteFooter({ links }: { links: { href: string; label: string }[] }) {
         {links.map(({ href, label }, index) => (
           <Fragment key={href}>
             {index === 0 ? null : " · "}
-            <Link href={href}>{label}</Link>
+            {/* A Link would fetch the whole notices file ahead, on every page. */}
+            {href.endsWith(".txt") ? <a href={href}>{label}</a> : <Link href={href}>{label}</Link>}
           </Fragment>
         ))}
       </p>
